@@ -8,7 +8,12 @@ import '../data/hobby_default_data.dart';
 import '../models/hobby_item.dart';
 import '../providers/hobby_provider.dart';
 
-/// 새 취미 등록 및 기존 취미 수정 모달 바텀시트
+const Color _kSageBg = Color(0xFFECFDF5);
+const Color _kSageSoft = Color(0xFFF0FDF4);
+const Color _kSageAccent = Color(0xFF059669);
+const Color _kSageBorder = Color(0xFFA7F3D0);
+
+/// 새 취미 등록 및 기존 취미 수정 모달 바텀시트 (파스텔 세이지 & 확장 아이콘)
 class AddHobbyModal extends ConsumerStatefulWidget {
   const AddHobbyModal({
     super.key,
@@ -38,6 +43,7 @@ class _AddHobbyModalState extends ConsumerState<AddHobbyModal> {
   late final TextEditingController _memoController;
   late String _selectedIcon;
   late DateTime _selectedStartDate;
+  String _selectedGroup = kHobbyIconGroupNames.first;
 
   @override
   void initState() {
@@ -47,11 +53,16 @@ class _AddHobbyModalState extends ConsumerState<AddHobbyModal> {
     _memoController = TextEditingController(text: hobby?.memo ?? '');
     _selectedIcon = hobby?.icon ?? '🎸';
     _selectedStartDate = hobby?.startDate ?? DateTime.now();
+
+    final match = kHobbyIconOptions.where((o) => o.icon == _selectedIcon).firstOrNull;
+    if (match != null) {
+      _selectedGroup = match.group;
+    }
   }
 
   @override
   void dispose() {
-    _nameController.disposenatural();
+    _nameController.dispose();
     _memoController.dispose();
     super.dispose();
   }
@@ -62,13 +73,11 @@ class _AddHobbyModalState extends ConsumerState<AddHobbyModal> {
       initialDate: _selectedStartDate,
       firstDate: DateTime(1980),
       lastDate: DateTime.now().add(const Duration(days: 365)),
-      accentColor: const Color(0xFF354235),
+      accentColor: _kSageAccent,
       title: '취미 시작일 선택',
     );
     if (picked != null && mounted) {
-      setState(() {
-        _selectedStartDate = picked;
-      });
+      setState(() => _selectedStartDate = picked);
     }
   }
 
@@ -82,7 +91,8 @@ class _AddHobbyModalState extends ConsumerState<AddHobbyModal> {
     }
 
     final isEdit = widget.initialHobby != null;
-    final hobbyId = widget.initialHobby?.id ?? 'hobby-${DateTime.now().millisecondsSinceEpoch}';
+    final hobbyId =
+        widget.initialHobby?.id ?? 'hobby-${DateTime.now().millisecondsSinceEpoch}';
 
     final newHobby = HobbyItem(
       id: hobbyId,
@@ -90,7 +100,7 @@ class _AddHobbyModalState extends ConsumerState<AddHobbyModal> {
       icon: _selectedIcon,
       startDate: _selectedStartDate,
       memo: _memoController.text.trim().isEmpty ? null : _memoController.text.trim(),
-      colorHex: '#354235',
+      colorHex: '#059669',
       createdAt: widget.initialHobby?.createdAt ?? DateTime.now(),
     );
 
@@ -110,199 +120,275 @@ class _AddHobbyModalState extends ConsumerState<AddHobbyModal> {
     Navigator.pop(context);
   }
 
+  InputDecoration _inputDeco(String hint) => InputDecoration(
+        hintText: hint,
+        hintStyle: const TextStyle(fontSize: 12.5, color: Color(0xFF9CA3AF)),
+        isDense: true,
+        filled: true,
+        fillColor: AppColors.cleanCanvasBg,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(11),
+          borderSide: const BorderSide(color: AppColors.border),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(11),
+          borderSide: const BorderSide(color: AppColors.border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(11),
+          borderSide: const BorderSide(color: _kSageAccent, width: 1.3),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.initialHobby != null;
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final groupIcons =
+        kHobbyIconOptions.where((o) => o.group == _selectedGroup).toList();
 
     return Container(
       decoration: const BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
-      padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 20,
-        bottom: bottomInset + 24,
-      ),
+      padding: EdgeInsets.fromLTRB(14, 12, 14, bottomInset + 18),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 드래그 핸들
             Center(
               child: Container(
-                width: 40,
-                height: 4,
+                width: 36,
+                height: 3.5,
                 decoration: BoxDecoration(
                   color: Colors.grey.shade300,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 10),
 
-            // 상단 타이틀 & 닫기
+            // 타이틀 & 닫기
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
                   isEdit ? '취미 수정하기' : '새 취미 등록',
-                  style: AppTypography.heading2.copyWith(fontSize: 18),
+                  style: AppTypography.heading2.copyWith(fontSize: 16),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.close_rounded, color: AppColors.textSecondary),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  icon: const Icon(Icons.close_rounded,
+                      size: 20, color: AppColors.protoSubtitle),
                   onPressed: () => Navigator.pop(context),
                 ),
               ],
             ),
-            const SizedBox(height: 16),
-
-            // 대표 아이콘 선택기
-            const Text(
-              '대표 아이콘 선택',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF4B5563)),
-            ),
             const SizedBox(height: 10),
+
+            // 카테고리별 대표 아이콘 선택기
+            const Text(
+              '대표 아이콘',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.protoSubtitle,
+              ),
+            ),
+            const SizedBox(height: 6),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
-                children: [
-                  for (final icon in kHobbyIconPresets) ...[
-                    GestureDetector(
-                      onTap: () => setState(() => _selectedIcon = icon),
+                children: kHobbyIconGroupNames.map((group) {
+                  final isSel = _selectedGroup == group;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: InkWell(
+                      onTap: () => setState(() => _selectedGroup = group),
+                      borderRadius: BorderRadius.circular(8),
                       child: Container(
-                        margin: const EdgeInsets.only(right: 8),
-                        width: 44,
-                        height: 44,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 9, vertical: 4.5),
                         decoration: BoxDecoration(
-                          color: _selectedIcon == icon
-                              ? const Color(0xFFDDE7DD)
-                              : const Color(0xFFF4F7F4),
-                          shape: BoxShape.circle,
+                          color: isSel ? _kSageBg : AppColors.cleanCanvasBg,
+                          borderRadius: BorderRadius.circular(8),
                           border: Border.all(
-                            color: _selectedIcon == icon
-                                ? const Color(0xFF354235)
-                                : const Color(0xFFE5E7EB),
-                            width: _selectedIcon == icon ? 2 : 1,
+                            color: isSel ? _kSageAccent : AppColors.border,
                           ),
                         ),
-                        alignment: Alignment.center,
-                        child: Text(icon, style: const TextStyle(fontSize: 22)),
+                        child: Text(
+                          group,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: isSel ? FontWeight.w700 : FontWeight.w500,
+                            color: isSel ? _kSageAccent : AppColors.protoCardText,
+                          ),
+                        ),
                       ),
                     ),
-                  ],
-                ],
+                  );
+                }).toList(),
               ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: groupIcons.map((opt) {
+                final isSel = _selectedIcon == opt.icon;
+                return InkWell(
+                  onTap: () {
+                    setState(() {
+                      _selectedIcon = opt.icon;
+                      if (_nameController.text.trim().isEmpty) {
+                        _nameController.text = opt.label;
+                      }
+                    });
+                  },
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 8, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: isSel ? _kSageBg : _kSageSoft.withValues(alpha: 0.5),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isSel ? _kSageAccent : AppColors.border,
+                        width: isSel ? 1.3 : 0.9,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(opt.icon, style: const TextStyle(fontSize: 15)),
+                        const SizedBox(width: 4),
+                        Text(
+                          opt.label,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: isSel ? FontWeight.w700 : FontWeight.w500,
+                            color: isSel ? _kSageAccent : AppColors.protoHeading,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 12),
 
             // 취미 이름
             const Text(
               '취미 이름',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF4B5563)),
-            ),
-            const SizedBox(height: 6),
-            TextField(
-              controller: _nameController,
-              decoration: InputDecoration(
-                hintText: 'ex. 기타 연습, 클라이밍, 베이킹, 러닝',
-                filled: true,
-                fillColor: const Color(0xFFF9FAFB),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: Color(0xFF354235), width: 1.5),
-                ),
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.protoSubtitle,
               ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 5),
+            TextField(
+              controller: _nameController,
+              style: const TextStyle(fontSize: 13),
+              decoration: _inputDeco('예: 기타 연습, 클라이밍, 베이킹, 러닝'),
+            ),
+            const SizedBox(height: 10),
 
-            // 시작일 선택 (공통 캘린더 팝업 호출)
+            // 시작일 선택
             const Text(
               '취미 시작일',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF4B5563)),
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.protoSubtitle,
+              ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 5),
             InkWell(
               onTap: _onPickStartDate,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(11),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF9FAFB),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE5E7EB)),
+                  color: AppColors.cleanCanvasBg,
+                  borderRadius: BorderRadius.circular(11),
+                  border: Border.all(color: AppColors.border),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Row(
                       children: [
-                        const Icon(Icons.calendar_month_rounded, size: 18, color: Color(0xFF354235)),
-                        const SizedBox(width: 8),
+                        const Icon(Icons.calendar_month_rounded,
+                            size: 16, color: _kSageAccent),
+                        const SizedBox(width: 7),
                         Text(
                           '${_selectedStartDate.year}.${_selectedStartDate.month.toString().padLeft(2, '0')}.${_selectedStartDate.day.toString().padLeft(2, '0')}',
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFF1F2937)),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.protoHeading,
+                          ),
                         ),
                       ],
                     ),
-                    const Text('변경', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF354235))),
+                    const Text(
+                      '변경',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: _kSageAccent,
+                      ),
+                    ),
                   ],
                 ),
               ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 10),
 
-            // 메모 (선택 사항)
+            // 메모 (선택)
             const Text(
-              '한 줄 목표 또는 메모 (선택)',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF4B5563)),
-            ),
-            const SizedBox(height: 6),
-            TextField(
-              controller: _memoController,
-              decoration: InputDecoration(
-                hintText: 'ex. 주 2회 꾸준히 하기, 올해 안에 마스터하기',
-                filled: true,
-                fillColor: const Color(0xFFF9FAFB),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: Color(0xFF354235), width: 1.5),
-                ),
+              '메모 (선택)',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.protoSubtitle,
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 5),
+            TextField(
+              controller: _memoController,
+              style: const TextStyle(fontSize: 13),
+              decoration: _inputDeco('예: 주 2회 꾸준히 하기'),
+            ),
+            const SizedBox(height: 14),
 
-            // 저장 및 삭제 버튼
+            // 파스텔 세이지 저장 버튼
             Row(
               children: [
                 if (isEdit) ...[
                   IconButton(
                     onPressed: _onDelete,
-                    icon: const Icon(Icons.delete_outline_rounded, color: Colors.red),
+                    icon: const Icon(Icons.delete_outline_rounded,
+                        color: AppColors.danger),
                     tooltip: '취미 삭제',
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                 ],
                 Expanded(
                   child: ElevatedButton(
                     onPressed: _onSave,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF354235),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      backgroundColor: _kSageBg,
+                      foregroundColor: _kSageAccent,
+                      side: const BorderSide(color: _kSageBorder),
+                      padding: const EdgeInsets.symmetric(vertical: 13),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -310,7 +396,10 @@ class _AddHobbyModalState extends ConsumerState<AddHobbyModal> {
                     ),
                     child: Text(
                       isEdit ? '수정 완료' : '취미 추가하기',
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
                 ),
@@ -320,11 +409,5 @@ class _AddHobbyModalState extends ConsumerState<AddHobbyModal> {
         ),
       ),
     );
-  }
-}
-
-extension on TextEditingController {
-  void disposenatural() {
-    dispose();
   }
 }

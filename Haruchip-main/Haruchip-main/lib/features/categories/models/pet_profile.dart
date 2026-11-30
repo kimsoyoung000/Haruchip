@@ -20,6 +20,7 @@ class PetCategoryOption {
 }
 
 const List<PetCategoryOption> kPetCategories = [
+  // 농장 / 대형동물 & 대표 반려동물
   PetCategoryOption(
     categoryKey: 'dog',
     label: '강아지',
@@ -58,19 +59,8 @@ const List<PetCategoryOption> kPetCategories = [
       '기타 (직접 입력)',
     ],
   ),
-  PetCategoryOption(
-    categoryKey: 'rabbit',
-    label: '토끼',
-    icon: '🐰',
-    subBreeds: [
-      '드워프 토끼',
-      '롭이어',
-      '라이언헤드',
-      '렉스',
-      '네덜란드 드워프',
-      '기타 (직접 입력)',
-    ],
-  ),
+
+  // 소형동물 / 설치류
   PetCategoryOption(
     categoryKey: 'hamster',
     label: '햄스터',
@@ -83,73 +73,160 @@ const List<PetCategoryOption> kPetCategories = [
     ],
   ),
   PetCategoryOption(
-    categoryKey: 'bird',
-    label: '앵무새',
-    icon: '🦜',
-    subBreeds: [
-      '사랑앵무(세키세이)',
-      '모란앵무',
-      '왕관앵무',
-      '코뉴어',
-      '카카리키',
-      '회색앵무',
-      '기타 (직접 입력)',
-    ],
+    categoryKey: 'guinea_pig',
+    label: '기니피그',
+    icon: '🐹',
+    subBreeds: ['아메리칸', '아비시니안', '페루비안', '스키니', '기타 (직접 입력)'],
   ),
   PetCategoryOption(
-    categoryKey: 'reptile',
-    label: '파충류/양서류',
-    icon: '🦎',
-    subBreeds: [
-      '크레스티드 게코',
-      '레오파드 게코',
-      '비어디드 드래곤',
-      '거북이',
-      '뱀',
-      '개구리/팩맨',
-      '기타 (직접 입력)',
-    ],
+    categoryKey: 'mouse',
+    label: '쥐',
+    icon: '🐭',
+    subBreeds: ['팬시 래트', '덤보 래트', '팬시 마우스', '저빌', '기타 (직접 입력)'],
   ),
   PetCategoryOption(
-    categoryKey: 'fish',
-    label: '물고기(관상어)',
-    icon: '🐠',
-    subBreeds: [
-      '구피',
-      '베타',
-      '금붕어',
-      '네온 테트라',
-      '엔젤피쉬',
-      '디스커스',
-      '시클리드',
-      '기타 (직접 입력)',
-    ],
+    categoryKey: 'squirrel',
+    label: '다람쥐',
+    icon: '🐿️',
+    subBreeds: ['줄무늬 다람쥐', '하늘다람쥐', '청설모', '기타 (직접 입력)'],
   ),
   PetCategoryOption(
     categoryKey: 'hedgehog',
     label: '고슴도치',
     icon: '🦔',
-    subBreeds: [
-      '플라티나',
-      '스탠다드',
-      '화이트초코',
-      '스노우샴페인',
-      '알비노',
-      '기타 (직접 입력)',
-    ],
+    subBreeds: ['플라티나', '스탠다드', '화이트초코', '스노우샴페인', '알비노', '기타 (직접 입력)'],
+  ),
+  PetCategoryOption(
+    categoryKey: 'rabbit',
+    label: '토끼',
+    icon: '🐰',
+    subBreeds: ['드워프 토끼', '롭이어', '라이언헤드', '렉스', '네덜란드 드워프', '기타 (직접 입력)'],
+  ),
+  PetCategoryOption(
+    categoryKey: 'meerkat',
+    label: '미어캣',
+    icon: '🦦',
+    subBreeds: ['미어캣', '기타 (직접 입력)'],
+  ),
+  PetCategoryOption(
+    categoryKey: 'raccoon',
+    label: '라쿤/너구리',
+    icon: '🦝',
+    subBreeds: ['라쿤', '화이트 라쿤', '너구리', '기타 (직접 입력)'],
+  ),
+
+  // 조류 / 가금류
+  PetCategoryOption(
+    categoryKey: 'bird',
+    label: '앵무새',
+    icon: '🦜',
+    subBreeds: ['사랑앵무(세키세이)', '모란앵무', '왕관앵무', '코뉴어', '카카리키', '회색앵무', '기타 (직접 입력)'],
+  ),
+  PetCategoryOption(
+    categoryKey: 'chicken',
+    label: '닭',
+    icon: '🐔',
+    subBreeds: ['실키(오골계)', '반탐', '토종닭', '기타 (직접 입력)'],
+  ),
+  PetCategoryOption(
+    categoryKey: 'duck',
+    label: '오리',
+    icon: '🦆',
+    subBreeds: ['콜덕', '청둥오리', '집오리', '기타 (직접 입력)'],
+  ),
+  PetCategoryOption(
+    categoryKey: 'chick',
+    label: '병아리',
+    icon: '🐥',
+    subBreeds: ['병아리', '메추리', '기타 (직접 입력)'],
+  ),
+  PetCategoryOption(
+    categoryKey: 'sparrow',
+    label: '참새',
+    icon: '🐦',
+    subBreeds: ['참새', '문조', '십자매', '카나리아', '기타 (직접 입력)'],
+  ),
+
+  // 농장 / 대형동물
+  PetCategoryOption(
+    categoryKey: 'cow',
+    label: '소/송아지',
+    icon: '🐮',
+    subBreeds: ['송아지', '한우', '젖소', '기타 (직접 입력)'],
+  ),
+  PetCategoryOption(
+    categoryKey: 'horse',
+    label: '말/조랑말',
+    icon: '🐴',
+    subBreeds: ['포니(조랑말)', '제주마', '승용마', '기타 (직접 입력)'],
+  ),
+  PetCategoryOption(
+    categoryKey: 'sheep',
+    label: '양',
+    icon: '🐑',
+    subBreeds: ['면양', '산양/염소', '기타 (직접 입력)'],
+  ),
+  PetCategoryOption(
+    categoryKey: 'pig',
+    label: '돼지',
+    icon: '🐷',
+    subBreeds: ['미니피그', '마이크로 피그', '기타 (직접 입력)'],
+  ),
+
+  // 파충류 / 곤충 / 수중생물
+  PetCategoryOption(
+    categoryKey: 'fish',
+    label: '물고기',
+    icon: '🐟',
+    subBreeds: ['구피', '베타', '금붕어', '네온 테트라', '엔젤피쉬', '디스커스', '시클리드', '기타 (직접 입력)'],
+  ),
+  PetCategoryOption(
+    categoryKey: 'snake',
+    label: '뱀',
+    icon: '🐍',
+    subBreeds: ['콘스네이크', '볼파이톤', '킹스네이크', '호그노즈', '기타 (직접 입력)'],
+  ),
+  PetCategoryOption(
+    categoryKey: 'turtle',
+    label: '거북이',
+    icon: '🐢',
+    subBreeds: ['리버쿠터', '커먼머스크', '육지거북(설가타/헤르만)', '반수생 거북이', '기타 (직접 입력)'],
+  ),
+  PetCategoryOption(
+    categoryKey: 'snail',
+    label: '달팽이',
+    icon: '🐌',
+    subBreeds: ['백와달팽이', '흑와달팽이', '금와달팽이', '기타 (직접 입력)'],
+  ),
+  PetCategoryOption(
+    categoryKey: 'ant',
+    label: '개미',
+    icon: '🐜',
+    subBreeds: ['일본왕개미', '곰개미', '수확개미', '기타 (직접 입력)'],
+  ),
+  PetCategoryOption(
+    categoryKey: 'earthworm',
+    label: '지렁이',
+    icon: '🪱',
+    subBreeds: ['붉은지렁이', '분변토 지렁이', '기타 (직접 입력)'],
+  ),
+  PetCategoryOption(
+    categoryKey: 'mole',
+    label: '두더지',
+    icon: '🦫',
+    subBreeds: ['두더지', '기타 (직접 입력)'],
+  ),
+  PetCategoryOption(
+    categoryKey: 'reptile',
+    label: '도마뱀/파충류',
+    icon: '🦎',
+    subBreeds: ['크레스티드 게코', '레오파드 게코', '비어디드 드래곤', '개구리/팩맨', '기타 (직접 입력)'],
   ),
   PetCategoryOption(
     categoryKey: 'other',
     label: '기타/소동물',
     icon: '🐾',
-    subBreeds: [
-      '페럿',
-      '친칠라',
-      '슈가글라이더',
-      '기니피그',
-      '다람쥐',
-      '기타 (직접 입력)',
-    ],
+    subBreeds: ['페럿', '친칠라', '슈가글라이더', '기타 (직접 입력)'],
   ),
 ];
 

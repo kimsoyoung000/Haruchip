@@ -1,4 +1,104 @@
+import 'package:flutter/foundation.dart';
+
 import '../models/exam_model.dart';
+
+/// 추후 MariaDB 백엔드 1:1 매핑용 공식 시험 일정 엔티티.
+///
+/// 필드 규격:
+/// `{ examName, round, registrationStartDate, registrationEndDate, examDate, resultDate }`
+@immutable
+class OfficialExamScheduleEntity {
+  const OfficialExamScheduleEntity({
+    required this.examName,
+    required this.round,
+    this.registrationStartDate,
+    this.registrationEndDate,
+    required this.examDate,
+    this.resultDate,
+  });
+
+  final String examName;
+  final String round;
+  final DateTime? registrationStartDate;
+  final DateTime? registrationEndDate;
+  final DateTime examDate;
+  final DateTime? resultDate;
+
+  /// 접수 마감일까지 남은 일수 (접수 마감일 없으면 null)
+  int? registrationDaysRemaining([DateTime? relativeTo]) {
+    final target = registrationEndDate ?? registrationStartDate;
+    if (target == null) return null;
+    final now = relativeTo ?? DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final t = DateTime(target.year, target.month, target.day);
+    return t.difference(today).inDays;
+  }
+
+  /// 본 시험일까지 남은 일수
+  int examDaysRemaining([DateTime? relativeTo]) {
+    final now = relativeTo ?? DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final t = DateTime(examDate.year, examDate.month, examDate.day);
+    return t.difference(today).inDays;
+  }
+
+  Map<String, dynamic> toJson() => {
+        'examName': examName,
+        'round': round,
+        'registrationStartDate': registrationStartDate?.toIso8601String(),
+        'registrationEndDate': registrationEndDate?.toIso8601String(),
+        'examDate': examDate.toIso8601String(),
+        'resultDate': resultDate?.toIso8601String(),
+      };
+
+  factory OfficialExamScheduleEntity.fromJson(Map<String, dynamic> json) {
+    DateTime? parseOpt(dynamic v) =>
+        v is String && v.isNotEmpty ? DateTime.parse(v) : null;
+    return OfficialExamScheduleEntity(
+      examName: json['examName'] as String? ?? '',
+      round: json['round'] as String? ?? '',
+      registrationStartDate: parseOpt(json['registrationStartDate']),
+      registrationEndDate: parseOpt(json['registrationEndDate']),
+      examDate: DateTime.parse(json['examDate'] as String),
+      resultDate: parseOpt(json['resultDate']),
+    );
+  }
+
+  /// DB 엔티티를 앱 내부 [ExamStageItem] 리스트로 변환
+  List<ExamStageItem> toExamStages({String idPrefix = 'db'}) {
+    final list = <ExamStageItem>[];
+    if (registrationStartDate != null || registrationEndDate != null) {
+      list.add(
+        ExamStageItem(
+          id: '$idPrefix-reg',
+          stageType: ExamStageType.application,
+          name: '원서 접수 마감',
+          startDate: registrationStartDate ?? registrationEndDate!,
+          endDate: registrationEndDate,
+        ),
+      );
+    }
+    list.add(
+      ExamStageItem(
+        id: '$idPrefix-exam',
+        stageType: ExamStageType.writtenTest,
+        name: '본 시험일',
+        startDate: examDate,
+      ),
+    );
+    if (resultDate != null) {
+      list.add(
+        ExamStageItem(
+          id: '$idPrefix-result',
+          stageType: ExamStageType.finalResult,
+          name: '합격 / 성적 발표',
+          startDate: resultDate!,
+        ),
+      );
+    }
+    return list;
+  }
+}
 
 /// 공식 시험 회차 정보
 class OfficialExamRound {
@@ -11,6 +111,40 @@ class OfficialExamRound {
   final String roundName; // e.g. '2026년 제1회', '제538회 (9월)'
   final int year;
   final List<ExamStageItem> stages;
+
+  /// MariaDB 1:1 매핑 엔티티로 변환
+  OfficialExamScheduleEntity toScheduleEntity(String examName) {
+    ExamStageItem? regStage;
+    ExamStageItem? examStage;
+    ExamStageItem? resultStage;
+
+    for (final s in stages) {
+      if (s.stageType == ExamStageType.application && regStage == null) {
+        regStage = s;
+      } else if (s.stageType == ExamStageType.writtenTest && examStage == null) {
+        examStage = s;
+      } else if (s.stageType == ExamStageType.practicalTest && examStage == null) {
+        examStage = s;
+      }
+      if (s.stageType == ExamStageType.finalResult ||
+          s.stageType == ExamStageType.writtenResult) {
+        resultStage = s;
+      }
+    }
+
+    final fallbackDate = stages.isNotEmpty
+        ? stages.first.startDate
+        : DateTime(year, 12, 31);
+
+    return OfficialExamScheduleEntity(
+      examName: examName,
+      round: roundName,
+      registrationStartDate: regStage?.startDate,
+      registrationEndDate: regStage?.endDate ?? regStage?.startDate,
+      examDate: examStage?.startDate ?? fallbackDate,
+      resultDate: resultStage?.endDate ?? resultStage?.startDate,
+    );
+  }
 
   /// 최종 합격자 발표일 (또는 최종 결과/성적 발표일)
   DateTime get finalResultDate {
@@ -650,8 +784,8 @@ final List<OfficialExamPreset> kOfficialExamPresets = [
     id: 'preset-qnet-cs',
     groupCategory: '국가기술자격',
     title: '정보처리기사 (Q-Net 정기 기사)',
-    description: '한국산업인력공단 정기 국가기술자격 5단계 풀 파이프라인',
-    colorHex: '#4F46E5',
+    description: '한국산업인력공단 정기 국가기술자격 필기·실기 시험 일정',
+    colorHex: '#6366F1',
     type: ExamType.qualification,
     defaultChecklist: ['신분증', '수험표', '검정색 필기도구(볼펜)', '컴퓨터용 싸인펜', '수정테이프'],
     rounds: [
@@ -794,7 +928,7 @@ final List<OfficialExamPreset> kOfficialExamPresets = [
     id: 'preset-qnet-cs-ind',
     groupCategory: '국가기술자격',
     title: '정보처리산업기사 (Q-Net 정기 산업기사)',
-    description: '한국산업인력공단 IT 개발 및 인프라 실무 국가기술자격 파이프라인',
+    description: '한국산업인력공단 IT 개발 및 인프라 실무 국가기술자격 시험 일정',
     colorHex: '#3B82F6',
     type: ExamType.qualification,
     defaultChecklist: ['신분증', '수험표', '검정색 볼펜', '컴퓨터용 사인펜'],
@@ -871,7 +1005,7 @@ final List<OfficialExamPreset> kOfficialExamPresets = [
     id: 'preset-realtor',
     groupCategory: '국가기술자격',
     title: '공인중개사 (한국산업인력공단)',
-    description: '부동산 중개 전문자격증 1차/2차 동차 파이프라인 (연 1회 시행)',
+    description: '부동산 중개 전문자격증 1차·2차 시험 일정 (연 1회 시행)',
     colorHex: '#047857',
     type: ExamType.qualification,
     defaultChecklist: ['수험표', '신분증', '컴퓨터용 싸인펜', '수정테이프', '단기 계산기'],
@@ -1347,7 +1481,7 @@ final List<OfficialExamPreset> kOfficialExamPresets = [
     groupCategory: '학교시험',
     title: '2학기 중간고사 (타임테이블 템플릿)',
     description: '중·고·대학교 중간고사 과목별 날짜 & 교시 타임테이블',
-    colorHex: '#7C3AED',
+    colorHex: '#6366F1',
     type: ExamType.midterm,
     defaultChecklist: ['학생증/신분증', '컴퓨터용 싸인펜', '수정테이프', '계산기', '필기도구'],
     rounds: [
@@ -1378,7 +1512,7 @@ final List<OfficialExamPreset> kOfficialExamPresets = [
     groupCategory: '학교시험',
     title: '2학기 기말고사 (타임테이블 템플릿)',
     description: '학기말 총정리 기말고사 과목별 타임테이블',
-    colorHex: '#9333EA',
+    colorHex: '#6366F1',
     type: ExamType.finalExam,
     defaultChecklist: ['학생증/신분증', '컴퓨터용 싸인펜', '수정테이프', '필기도구'],
     rounds: [

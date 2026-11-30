@@ -10,6 +10,7 @@ import '../../categories/data/baby_health_database.dart';
 import '../../categories/logic/repeat_rule.dart';
 import '../../categories/models/baby_profile.dart';
 import '../../categories/models/category.dart';
+import '../../categories/logic/exam_title_formatter.dart';
 import '../../categories/models/exam_model.dart';
 import '../../categories/models/solo_profile.dart';
 import '../../categories/widgets/skin_theme_card_container.dart';
@@ -180,6 +181,7 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
     this.onTap,
     this.onLongPress,
     this.onHide,
+    this.onDelete,
     this.isEditMode = false,
     this.isWideList = false,
   });
@@ -208,6 +210,7 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final VoidCallback? onHide;
+  final VoidCallback? onDelete;
   final bool isEditMode;
   final bool isWideList;
 
@@ -336,12 +339,32 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
               const SizedBox(width: 6),
               const Icon(Icons.drag_handle_rounded,
                   size: 18, color: Color(0xFF9CA3AF)),
-            ] else
+            ] else ...[
+              if (onDelete != null) ...[
+                InkWell(
+                  key: Key('category_delete_btn_${category.id}'),
+                  onTap: onDelete,
+                  borderRadius: BorderRadius.circular(10),
+                  child: Padding(
+                    padding: const EdgeInsets.all(2),
+                    child: Tooltip(
+                      message: '카테고리 삭제',
+                      child: Icon(
+                        Icons.delete_outline_rounded,
+                        size: 15,
+                        color: palette.primary.withValues(alpha: 0.65),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 2),
+              ],
               Icon(
                 Icons.chevron_right_rounded,
                 size: 17,
                 color: palette.primary.withValues(alpha: 0.7),
               ),
+            ],
           ],
         ),
         const SizedBox(height: 6),
@@ -591,6 +614,7 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
 
     if (key == 'exam' || key == 'study') {
       final raw = category.metadata?['exams'] as List<dynamic>?;
+      final seenExamKeys = <String>{};
       if (raw != null) {
         for (final r in raw) {
           try {
@@ -606,11 +630,17 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
                   : stage.startDate;
               final d = DateTime(target.year, target.month, target.day);
               if (!d.isBefore(today)) {
-                entries.add(_UpcomingDdayEntry(
-                  title: '${exam.title} · ${stage.name}',
-                  dDayBadge: _formatUpcomingDday(d, today),
-                  sortDateTime: d,
-                ));
+                final cleanTitle =
+                    ExamTitleFormatter.formatStageTitle(exam.title, stage.name);
+                final dedupeKey =
+                    '${cleanTitle.toLowerCase()}|${d.year}-${d.month}-${d.day}';
+                if (seenExamKeys.add(dedupeKey)) {
+                  entries.add(_UpcomingDdayEntry(
+                    title: cleanTitle,
+                    dDayBadge: _formatUpcomingDday(d, today),
+                    sortDateTime: d,
+                  ));
+                }
               }
             }
             for (final sub in exam.subjects) {
@@ -618,17 +648,39 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
               final d = DateTime(
                   sub.examDate.year, sub.examDate.month, sub.examDate.day);
               if (!d.isBefore(today)) {
-                entries.add(_UpcomingDdayEntry(
-                  title: '${exam.title} · ${sub.subjectName}',
-                  dDayBadge: _formatUpcomingDday(d, today),
-                  sortDateTime: d,
-                ));
+                final cleanTitle = ExamTitleFormatter.formatStageTitle(
+                    exam.title, sub.subjectName);
+                final dedupeKey =
+                    '${cleanTitle.toLowerCase()}|${d.year}-${d.month}-${d.day}';
+                if (seenExamKeys.add(dedupeKey)) {
+                  entries.add(_UpcomingDdayEntry(
+                    title: cleanTitle,
+                    dDayBadge: _formatUpcomingDday(d, today),
+                    sortDateTime: d,
+                  ));
+                }
               }
             }
           } catch (_) {}
         }
       }
-      entries.addAll(_upcomingFromPlanItems(countDownItems, now, today));
+      // exam-plan-* 미러 항목은 위 exams 메타데이터와 중복되므로 제외하고,
+      // 직접 추가된 일반 일정만 중복 체크 후 병합한다.
+      final nonMirrorPlans =
+          countDownItems.where((p) => !p.id.startsWith('exam-plan-')).toList();
+      for (final planEntry in _upcomingFromPlanItems(nonMirrorPlans, now, today)) {
+        final cleanTitle = ExamTitleFormatter.cleanPlanItemTitle(planEntry.title);
+        final d = planEntry.sortDateTime;
+        final dedupeKey =
+            '${cleanTitle.toLowerCase()}|${d.year}-${d.month}-${d.day}';
+        if (seenExamKeys.add(dedupeKey)) {
+          entries.add(_UpcomingDdayEntry(
+            title: cleanTitle,
+            dDayBadge: planEntry.dDayBadge,
+            sortDateTime: d,
+          ));
+        }
+      }
     } else if (key == 'wedding') {
       final weddingDate = ref.watch(weddingDateProvider);
       if (weddingDate != null) {
@@ -663,26 +715,15 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
             trip.startDate.year, trip.startDate.month, trip.startDate.day);
         final e =
             DateTime(trip.endDate.year, trip.endDate.month, trip.endDate.day);
-        if (e.isBefore(today)) continue; // 지난 여행 제외
+        if (e.isBefore(today)) continue; // 지난 여행은 보관함으로 분리
         final isOngoing = !today.isBefore(s) && !today.isAfter(e);
         entries.add(_UpcomingDdayEntry(
-          title: '${trip.emoji} ${trip.destination}',
+          title: trip.destination,
           dDayBadge: isOngoing
               ? '${trip.currentDayNumber()}일차'
               : _formatUpcomingDday(s, today),
           sortDateTime: isOngoing ? today : s,
         ));
-      }
-      final interPlans = ref.watch(interTripPlanListProvider);
-      for (final p in interPlans) {
-        final d = DateTime(p.date.year, p.date.month, p.date.day);
-        if (!d.isBefore(today)) {
-          entries.add(_UpcomingDdayEntry(
-            title: p.title,
-            dDayBadge: _formatUpcomingDday(d, today),
-            sortDateTime: d,
-          ));
-        }
       }
       entries.addAll(_upcomingFromPlanItems(countDownItems, now, today));
     } else if (key == 'hobby') {
@@ -929,7 +970,7 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
               ),
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 10),
           Text(
             dDayBadge,
             style: TextStyle(

@@ -26,6 +26,20 @@ class TrashService {
 
   final Ref _ref;
 
+  /// 카테고리 자체를 Soft Delete 마킹(`isDeleted = true`, `deletedAt = now`)하고
+  /// 전역 휴지통(`TrashItem(entityType: TrashEntityType.category)`)에 30일 보관한다.
+  TrashItem trashCategory(Category category) {
+    final now = DateTime.now();
+    final marked = _ref
+            .read(categoryListProvider.notifier)
+            .softDeleteCategory(category.id, deletedAt: now) ??
+        category.copyWith(isDeleted: true, deletedAt: now);
+
+    final item = TrashItem.fromCategory(marked);
+    _ref.read(trashBinProvider.notifier).moveToTrash(item);
+    return item;
+  }
+
   /// 카테고리 항목 하나를 휴지통으로 보내고, 캘린더 미러 PlanItem을
   /// 일정 목록에서 내린다(휴지통에 보관되므로 복구 가능).
   void trashCategoryEntry({
@@ -88,6 +102,12 @@ class TrashService {
     }
 
     switch (item.entityType) {
+      case TrashEntityType.category:
+        final restoredCategory = CategoryModel.fromJson(data);
+        _ref
+            .read(categoryListProvider.notifier)
+            .restoreSoftDeletedCategory(restoredCategory);
+        return true;
       case TrashEntityType.plan:
         final json = {
           ...data,

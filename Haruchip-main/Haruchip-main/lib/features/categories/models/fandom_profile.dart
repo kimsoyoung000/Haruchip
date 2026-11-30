@@ -67,6 +67,7 @@ class FandomMember {
     String? name,
     DateTime? birthDate,
     String? photoUrl,
+    bool clearPhotoUrl = false,
     String? emoji,
     String? position,
     String? memo,
@@ -76,7 +77,7 @@ class FandomMember {
       id: id ?? this.id,
       name: name ?? this.name,
       birthDate: birthDate ?? this.birthDate,
-      photoUrl: photoUrl ?? this.photoUrl,
+      photoUrl: clearPhotoUrl ? null : (photoUrl ?? this.photoUrl),
       emoji: emoji ?? this.emoji,
       position: position ?? this.position,
       memo: memo ?? this.memo,
@@ -111,7 +112,7 @@ class FandomMember {
   }
 }
 
-/// 최애곡 정보
+/// 레거시 직렬화 호환용 최애곡 모델 (UI 재생 위젯은 저작권 이슈로 영구 제거됨)
 @immutable
 class FandomMusicTrack {
   const FandomMusicTrack({
@@ -157,29 +158,40 @@ class FandomMusicTrack {
   }
 }
 
-/// 포토카드 탑꾸 (Topkku) 설정 데이터
+/// 포토카드 탑꾸 (Toploader) 설정 데이터
 @immutable
 class FandomTopkkuCard {
   const FandomTopkkuCard({
     this.photocardUrl,
+    this.frameStyle = 'lavender',
     this.decorations = const [],
     this.customOverlayText = '',
     this.musicTrack,
   });
 
   final String? photocardUrl;
+
+  /// 탑꾸 프레임 스타일 ('lavender' | 'silver' | 'pink' | 'cream')
+  final String frameStyle;
+
   final List<StickerConfig> decorations;
   final String customOverlayText;
+
+  /// 레거시 JSON 역직렬화 호환용 (UI 미노출)
   final FandomMusicTrack? musicTrack;
 
   FandomTopkkuCard copyWith({
     String? photocardUrl,
+    bool clearPhotocardUrl = false,
+    String? frameStyle,
     List<StickerConfig>? decorations,
     String? customOverlayText,
     FandomMusicTrack? musicTrack,
   }) {
     return FandomTopkkuCard(
-      photocardUrl: photocardUrl ?? this.photocardUrl,
+      photocardUrl:
+          clearPhotocardUrl ? null : (photocardUrl ?? this.photocardUrl),
+      frameStyle: frameStyle ?? this.frameStyle,
       decorations: decorations ?? this.decorations,
       customOverlayText: customOverlayText ?? this.customOverlayText,
       musicTrack: musicTrack ?? this.musicTrack,
@@ -188,6 +200,7 @@ class FandomTopkkuCard {
 
   Map<String, dynamic> toJson() => {
         'photocardUrl': photocardUrl,
+        'frameStyle': frameStyle,
         'decorations': decorations.map((d) => d.toJson()).toList(),
         'customOverlayText': customOverlayText,
         if (musicTrack != null) 'musicTrack': musicTrack!.toJson(),
@@ -196,13 +209,16 @@ class FandomTopkkuCard {
   factory FandomTopkkuCard.fromJson(Map<String, dynamic> json) {
     return FandomTopkkuCard(
       photocardUrl: json['photocardUrl'] as String?,
+      frameStyle: json['frameStyle'] as String? ?? 'lavender',
       decorations: (json['decorations'] as List<dynamic>?)
               ?.map((d) => StickerConfig.fromJson(d as Map<String, dynamic>))
               .toList() ??
           const [],
       customOverlayText: json['customOverlayText'] as String? ?? '',
       musicTrack: json['musicTrack'] != null
-          ? FandomMusicTrack.fromJson(json['musicTrack'] as Map<String, dynamic>)
+          ? FandomMusicTrack.fromJson(
+              json['musicTrack'] as Map<String, dynamic>,
+            )
           : null,
     );
   }

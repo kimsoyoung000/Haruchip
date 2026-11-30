@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../models/group/group_room.dart';
+import '../../calendar/providers/schedule_room_provider.dart';
 import '../data/group_default_data.dart';
 import '../models/group_category_item.dart';
 
@@ -183,4 +185,39 @@ final pastSchedulesForSelectedGroupProvider =
       .toList();
   filtered.sort((a, b) => b.dateTime.compareTo(a.dateTime));
   return filtered;
+});
+
+/// 협업 모임(`ScheduleRoom`)과 개인 모임 카테고리(`GroupCategoryItem`)를
+/// 단일 표준 `GroupRoom` 파이프라인으로 통합 제공하는 프로바이더
+final unifiedGroupRoomsProvider = Provider<List<GroupRoom>>((ref) {
+  final scheduleRooms = ref.watch(scheduleRoomsProvider);
+  final categoryGroups = ref.watch(groupListProvider);
+
+  final byId = <String, GroupRoom>{};
+  for (final room in scheduleRooms) {
+    if (room.isDeleted) continue;
+    byId[room.id] = room.toGroupRoom();
+  }
+  for (final item in categoryGroups) {
+    byId.putIfAbsent(
+      item.id,
+      () => GroupRoom(
+        id: item.id,
+        title: item.name,
+        categoryTag: '모임',
+        groupCommonColorHex: item.themeColorHex,
+        creatorId: 'local_user_self',
+        createdAt: item.createdAt,
+        members: const [
+          GroupMember(
+            userId: 'local_user_self',
+            nickname: '나',
+            memberColorHex: '#DFE7FD',
+            role: GroupRole.host,
+          ),
+        ],
+      ),
+    );
+  }
+  return byId.values.toList(growable: false);
 });

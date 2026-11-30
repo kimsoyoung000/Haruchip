@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:haruchip/features/categories/controllers/exam_category_controller.dart';
 import 'package:haruchip/features/categories/data/official_exam_database.dart';
+import 'package:haruchip/features/categories/logic/exam_title_formatter.dart';
 import 'package:haruchip/features/categories/models/exam_model.dart';
 import 'package:haruchip/features/categories/models/exam_timeline.dart';
 import 'package:haruchip/features/categories/widgets/exam_card_widget.dart';
@@ -369,27 +370,27 @@ void main() {
   });
 
   group('Exam Widgets Tests', () {
-    testWidgets('ExamCardWidget renders qualification pipeline stages properly', (tester) async {
+    testWidgets('ExamCardWidget renders upcoming stages and folds past stages', (tester) async {
+      final now = DateTime.now();
       final exam = ExamProfile(
         id: 'test-card-1',
         title: '2026 토익 제539회',
         type: ExamType.qualification,
         categoryName: '어학',
-        colorHex: '#2563EB',
-        targetScore: '850점',
+        colorHex: '#6366F1',
         stages: [
           ExamStageItem(
             id: 'stage-1',
             stageType: ExamStageType.application,
             name: '원서 접수 마감',
-            startDate: DateTime(2026, 10, 1),
-            endDate: DateTime(2026, 10, 19),
+            startDate: now.add(const Duration(days: 2)),
+            endDate: now.add(const Duration(days: 5)),
           ),
           ExamStageItem(
             id: 'stage-2',
             stageType: ExamStageType.writtenTest,
             name: '토익 정기시험일',
-            startDate: DateTime(2026, 10, 25),
+            startDate: now.add(const Duration(days: 12)),
             testTime: '09:20 입실완료',
             checklist: const ['신분증', '연필', '지우개'],
           ),
@@ -410,7 +411,6 @@ void main() {
       );
 
       expect(find.text('2026 토익 제539회'), findsOneWidget);
-      expect(find.text('850점'), findsOneWidget);
       expect(find.text('원서 접수 마감'), findsOneWidget);
       expect(find.text('토익 정기시험일'), findsOneWidget);
       expect(find.text('신분증'), findsOneWidget);
@@ -492,6 +492,30 @@ void main() {
 
       await tester.tap(find.byIcon(Icons.visibility_rounded));
       expect(toggled, true);
+    });
+  });
+
+  group('ExamTitleFormatter Tests', () {
+    test('cleans nested parentheses and duplicate exam names', () {
+      const rawExam = '토플 (TOEFL iBT) (2026년 12월 정기시험 (2026.12.19))';
+      expect(
+        ExamTitleFormatter.formatStageTitle(rawExam, '토플 본시험'),
+        '토플 · 본시험',
+      );
+      expect(
+        ExamTitleFormatter.formatStageSubtitle(
+          examTitle: rawExam,
+          date: DateTime(2026, 12, 19),
+          testTime: '08:30 입실완료',
+        ),
+        '2026년 12월 정기 · 12.19 (토) 08:30',
+      );
+      expect(
+        ExamTitleFormatter.cleanPlanItemTitle(
+          '[$rawExam] 토플 본시험',
+        ),
+        '토플 · 본시험',
+      );
     });
   });
 }

@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../logic/exam_title_formatter.dart';
+
 /// 시험 대분류 유형
 enum ExamType {
   qualification, // 자격증 / 어학 / 공무원 / 입시 (다단계 파이프라인)
@@ -310,6 +312,12 @@ class ExamProfile {
   final bool isHidden;
   final int sortOrder;
   final DateTime? createdAt;
+
+  /// 괄호 중첩/회차/기관명을 정리한 핵심 시험명 (예: '토플', '정보처리기사')
+  String get cleanTitle => ExamTitleFormatter.cleanExamName(title);
+
+  /// 시험명에서 분리한 회차 라벨 (예: '2026년 12월 정기', '2026년 정기 기사 2회차')
+  String? get roundLabel => ExamTitleFormatter.extractRoundLabel(title);
 
   ExamProfile copyWith({
     String? id,

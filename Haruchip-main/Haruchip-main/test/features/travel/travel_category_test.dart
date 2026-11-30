@@ -194,7 +194,7 @@ void main() {
   });
 
   group('TravelCategoryView Widget Tests', () {
-    testWidgets('renders top summary card with pastel sky blue theme and Next Trip info', (tester) async {
+    testWidgets('renders 3-tier compact travel cards without inter-trip plans', (tester) async {
       await tester.pumpWidget(
         const ProviderScope(
           child: MaterialApp(
@@ -208,27 +208,26 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 상단 요약 카드 확인
-      expect(find.text('새 여행 추가'), findsOneWidget);
-      expect(find.textContaining('다음 여행:'), findsOneWidget);
-      expect(find.text('여행 로드맵 타임라인'), findsOneWidget);
+      // 상단 요약 카드 & 헤더 확인
+      expect(find.text('새 여행'), findsOneWidget);
+      expect(find.textContaining('다음 여행 ·'), findsOneWidget);
+      expect(find.text('내 여행 일정'), findsOneWidget);
 
-      // 여행 노드 티켓들 렌더링 확인 (제주도, 오사카, 삿포로)
+      // 여행 카드들 렌더링 확인 (제주도, 오사카, 삿포로)
       expect(find.text('제주도 힐링 여행'), findsOneWidget);
       expect(find.text('오사카 & 교토 단풍 투어'), findsOneWidget);
       expect(find.text('삿포로 & 오타루 눈꽃 축제'), findsOneWidget);
 
-      // 짐 싸기 진행률 바 및 텍스트 노출 확인
-      expect(find.text('짐 싸기 진행률'), findsWidgets);
+      // 3단 구조 확인 (동행 친구 추가, 예약 & 티켓, 준비물 체크리스트)
+      expect(find.text('동행 친구 추가'), findsWidgets);
+      expect(find.text('준비물 체크리스트'), findsWidgets);
 
-      // 여행 사이사이 계획 인서트 확인
-      expect(find.textContaining('사이 준비'), findsWidgets);
-      expect(find.text('사이 계획 추가'), findsWidgets);
-      expect(find.text('오사카 특급 라피트 열차 왕복권 예매'), findsOneWidget);
-      expect(find.text('엔화(JPY) 우대 환전 신청 (트래블로그)'), findsOneWidget);
+      // 복잡한 '사이 계획' 제거 확인
+      expect(find.textContaining('사이 준비'), findsNothing);
+      expect(find.text('사이 계획 추가'), findsNothing);
     });
 
-    testWidgets('tapping 새 여행 추가 opens AddTripModal', (tester) async {
+    testWidgets('tapping 새 여행 opens AddTripModal', (tester) async {
       await tester.pumpWidget(
         const ProviderScope(
           child: MaterialApp(
@@ -242,7 +241,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('새 여행 추가'));
+      await tester.tap(find.text('새 여행'));
       await tester.pumpAndSettle();
 
       expect(find.byType(AddTripModal), findsOneWidget);
@@ -251,7 +250,7 @@ void main() {
       expect(find.text('여행 기간 (출발일 ~ 도착일)'), findsOneWidget);
     });
 
-    testWidgets('tapping 사이 계획 추가 opens AddInterPlanModal', (tester) async {
+    testWidgets('tapping 동행 친구 추가 opens companion picker and saves companionUserIds', (tester) async {
       await tester.pumpWidget(
         const ProviderScope(
           child: MaterialApp(
@@ -265,12 +264,16 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('사이 계획 추가').first);
+      await tester.tap(find.text('동행 친구 추가').first);
       await tester.pumpAndSettle();
 
-      expect(find.byType(AddInterPlanModal), findsOneWidget);
-      expect(find.text('여행 사이사이 계획 추가'), findsOneWidget);
-      expect(find.text('마일스톤 / 태스크 명칭'), findsOneWidget);
+      expect(find.textContaining('동행 친구 선택'), findsOneWidget);
+      await tester.tap(find.text('소영'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('동행 친구 저장'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('소영'), findsOneWidget);
     });
 
     testWidgets('tapping a trip card opens TripDetailSheet with packing & schedule tabs', (tester) async {

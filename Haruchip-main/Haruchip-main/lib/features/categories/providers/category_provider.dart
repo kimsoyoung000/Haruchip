@@ -117,6 +117,33 @@ class CategoryListNotifier extends Notifier<List<Category>> {
     state = state.where((c) => c.id != id).toList();
   }
 
+  /// 카테고리 Soft Delete 마킹 (`isDeleted = true`, `deletedAt = now`)
+  Category? softDeleteCategory(String id, {DateTime? deletedAt}) {
+    final now = deletedAt ?? DateTime.now();
+    Category? marked;
+    state = state.map((c) {
+      if (c.id == id) {
+        marked = c.copyWith(isDeleted: true, deletedAt: now);
+        return marked!;
+      }
+      return c;
+    }).toList();
+    return marked;
+  }
+
+  /// Soft Delete된 카테고리 복구 (`isDeleted = false`, `deletedAt = null`)
+  void restoreSoftDeletedCategory(Category category) {
+    final restored = category.copyWith(
+      isDeleted: false,
+      clearDeletedAt: true,
+    );
+    if (state.any((c) => c.id == restored.id)) {
+      updateCategory(restored);
+    } else {
+      state = [...state, restored];
+    }
+  }
+
   void updateCategory(Category category) {
     state = state.map((c) => c.id == category.id ? category : c).toList();
   }
@@ -209,32 +236,34 @@ final categoryListProvider =
   CategoryListNotifier.new,
 );
 
-/// 대시보드에 정상 노출되는 (숨겨지지 않은) 카테고리 목록
+/// 대시보드에 정상 노출되는 (숨겨지지 않았고 삭제되지 않은) 카테고리 목록
 final visibleCategoriesProvider = Provider<List<Category>>((ref) {
   return ref
       .watch(categoryListProvider)
       .where((c) =>
+          !c.isDeleted &&
           !c.isDashboardHidden &&
           !kRemovedDdayCategoryKeys.contains(c.categoryKey))
       .toList();
 });
 
-/// 대시보드에서 숨김 처리된 카테고리 보관함 목록
+/// 대시보드에서 숨김 처리된 (삭제되지 않은) 카테고리 보관함 목록
 final hiddenCategoriesProvider = Provider<List<Category>>((ref) {
   return ref
       .watch(categoryListProvider)
       .where((c) =>
+          !c.isDeleted &&
           c.isDashboardHidden &&
           !kRemovedDdayCategoryKeys.contains(c.categoryKey))
       .toList();
 });
 
-/// categoryKey별로 필터링한 인스턴스 목록
+/// categoryKey별로 필터링한 활성 인스턴스 목록
 final categoriesOfKeyProvider =
     Provider.family<List<Category>, String>((ref, categoryKey) {
   return ref
       .watch(categoryListProvider)
-      .where((c) => c.categoryKey == categoryKey)
+      .where((c) => !c.isDeleted && c.categoryKey == categoryKey)
       .toList();
 });
 

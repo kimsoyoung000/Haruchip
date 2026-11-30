@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
+
+import '../../../design_system/colors.dart';
+import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
 import '../data/official_exam_database.dart';
-import '../models/category.dart';
 import '../models/exam_model.dart';
 
-/// 공식 시험일정 데이터베이스 검색 및 1초 원클릭 로드 모달
+/// 공식 시험일정 데이터베이스 검색 및 원클릭 등록 모달
+///
+/// 추후 MariaDB 백엔드 1:1 매핑을 위해 [OfficialExamScheduleEntity]
+/// `{ examName, round, registrationStartDate, registrationEndDate, examDate, resultDate }`
+/// 구조를 기준으로 핵심 일정(접수 마감 D-Day / 본 시험일 D-Day)을 표시한다.
 Future<ExamProfile?> showExamOfficialDbModal(BuildContext context) {
   return showModalBottomSheet<ExamProfile>(
     context: context,
@@ -18,10 +24,12 @@ class _ExamOfficialDbModalContent extends StatefulWidget {
   const _ExamOfficialDbModalContent();
 
   @override
-  State<_ExamOfficialDbModalContent> createState() => _ExamOfficialDbModalContentState();
+  State<_ExamOfficialDbModalContent> createState() =>
+      _ExamOfficialDbModalContentState();
 }
 
-class _ExamOfficialDbModalContentState extends State<_ExamOfficialDbModalContent> {
+class _ExamOfficialDbModalContentState
+    extends State<_ExamOfficialDbModalContent> {
   final _searchController = TextEditingController();
   String _selectedTab = '전체';
   String _searchQuery = '';
@@ -29,7 +37,7 @@ class _ExamOfficialDbModalContentState extends State<_ExamOfficialDbModalContent
   // 각 프리셋별 선택된 회차 인덱스 맵 (presetId -> roundIndex)
   final Map<String, int> _selectedRoundMap = {};
 
-  final List<String> _tabs = [
+  static const List<String> _tabs = [
     '전체',
     '어학/상시',
     '국가기술자격',
@@ -41,7 +49,6 @@ class _ExamOfficialDbModalContentState extends State<_ExamOfficialDbModalContent
   @override
   void initState() {
     super.initState();
-    // 기본 회차 index 0 설정 (만료되지 않은 유효 공식 프리셋만 로드)
     for (final preset in getActiveOfficialExamPresets()) {
       _selectedRoundMap[preset.id] = 0;
     }
@@ -56,7 +63,8 @@ class _ExamOfficialDbModalContentState extends State<_ExamOfficialDbModalContent
   List<OfficialExamPreset> get _filteredPresets {
     final activePresets = getActiveOfficialExamPresets();
     return activePresets.where((preset) {
-      final matchesTab = _selectedTab == '전체' || preset.groupCategory == _selectedTab;
+      final matchesTab =
+          _selectedTab == '전체' || preset.groupCategory == _selectedTab;
       final query = _searchQuery.trim().toLowerCase();
       final matchesSearch = query.isEmpty ||
           preset.title.toLowerCase().contains(query) ||
@@ -68,14 +76,13 @@ class _ExamOfficialDbModalContentState extends State<_ExamOfficialDbModalContent
 
   void _selectAndReturnPreset(OfficialExamPreset preset) {
     final roundIndex = _selectedRoundMap[preset.id] ?? 0;
-    final selectedRound = preset.rounds[roundIndex];
+    final selectedRound =
+        preset.rounds[roundIndex.clamp(0, preset.rounds.length - 1)];
 
     final id = 'exam-${DateTime.now().microsecondsSinceEpoch}';
     final examTitle = '${preset.title} (${selectedRound.roundName})';
 
-    // ExamProfile 생성
     if (preset.type == ExamType.midterm || preset.type == ExamType.finalExam) {
-      // 학교 시험 모드인 경우 템플릿 과목 생성
       final baseDate = selectedRound.stages.isNotEmpty
           ? selectedRound.stages.first.startDate
           : DateTime.now().add(const Duration(days: 14));
@@ -89,7 +96,7 @@ class _ExamOfficialDbModalContentState extends State<_ExamOfficialDbModalContent
           startTime: '09:00',
           endTime: '10:00',
           classroom: '지정 고사장',
-          checklist: ['컴퓨터용 사인펜', '수정테이프', '필기도구'],
+          checklist: const ['컴퓨터용 사인펜', '수정테이프', '필기도구'],
         ),
         ExamSubjectItem(
           id: '$id-sub2',
@@ -99,7 +106,7 @@ class _ExamOfficialDbModalContentState extends State<_ExamOfficialDbModalContent
           startTime: '10:30',
           endTime: '11:40',
           classroom: '지정 고사장',
-          checklist: ['컴퓨터용 사인펜', '수정테이프', '자/계산기'],
+          checklist: const ['컴퓨터용 사인펜', '수정테이프', '자/계산기'],
         ),
         ExamSubjectItem(
           id: '$id-sub3',
@@ -109,7 +116,7 @@ class _ExamOfficialDbModalContentState extends State<_ExamOfficialDbModalContent
           startTime: '09:00',
           endTime: '10:00',
           classroom: '지정 고사장',
-          checklist: ['컴퓨터용 사인펜', '수정테이프'],
+          checklist: const ['컴퓨터용 사인펜', '수정테이프'],
         ),
       ];
 
@@ -118,7 +125,7 @@ class _ExamOfficialDbModalContentState extends State<_ExamOfficialDbModalContent
         title: examTitle,
         type: preset.type,
         categoryName: preset.groupCategory,
-        colorHex: preset.colorHex,
+        colorHex: '#6366F1',
         stages: selectedRound.stages,
         subjects: templateSubjects,
         showInMainCalendar: true,
@@ -126,13 +133,12 @@ class _ExamOfficialDbModalContentState extends State<_ExamOfficialDbModalContent
       );
       Navigator.of(context).pop(profile);
     } else {
-      // 자격증/공인시험 파이프라인
       final profile = ExamProfile(
         id: id,
         title: examTitle,
         type: preset.type,
         categoryName: preset.groupCategory,
-        colorHex: preset.colorHex,
+        colorHex: '#6366F1',
         stages: selectedRound.stages,
         showInMainCalendar: true,
         createdAt: DateTime.now(),
@@ -141,77 +147,86 @@ class _ExamOfficialDbModalContentState extends State<_ExamOfficialDbModalContent
     }
   }
 
-  String _formatDate(DateTime d) =>
+  String _formatShortDate(DateTime d) =>
       '${d.month.toString().padLeft(2, '0')}.${d.day.toString().padLeft(2, '0')}';
+
+  String _formatDDay(int days) {
+    if (days == 0) return 'D-Day';
+    if (days > 0) return 'D-$days';
+    return '마감';
+  }
 
   @override
   Widget build(BuildContext context) {
     final filtered = _filteredPresets;
 
     return DraggableScrollableSheet(
-      initialChildSize: 0.88,
+      initialChildSize: 0.86,
       minChildSize: 0.5,
-      maxChildSize: 0.95,
+      maxChildSize: 0.94,
       builder: (context, scrollController) {
         return Container(
           decoration: const BoxDecoration(
-            color: Color(0xFFF8FAFC),
-            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+            color: AppColors.cleanCanvasBg,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
           ),
           child: Column(
             children: [
-              // 드래그 핸들 & 헤더
+              // 드래그 핸들
               Center(
                 child: Container(
-                  margin: const EdgeInsets.only(top: 10, bottom: 6),
-                  width: 40,
-                  height: 4,
+                  margin: const EdgeInsets.only(top: 8, bottom: 4),
+                  width: 36,
+                  height: 3.5,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFCBD5E1),
+                    color: const Color(0xFFD1D5DB),
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
               ),
+              // 슬림 헤더 (이모지 제거)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppLayoutTokens.screenHorizontalMargin,
+                  vertical: 4,
+                ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Expanded(
                       child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Text('📚', style: TextStyle(fontSize: 20)),
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: Text(
-                                '공식 시험일정 불러오기',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTypography.heading2.copyWith(
-                                  color: const Color(0xFF0F172A),
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 18,
-                                ),
-                              ),
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '공식 시험일정 불러오기',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.heading2.copyWith(
+                              color: AppColors.protoHeading,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 16.5,
                             ),
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        const Text(
-                          '매년 회차별 공식 일정을 원클릭으로 일괄 등록합니다',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Color(0xFF64748B),
                           ),
-                        ),
-                      ],
-                    ),
+                          const SizedBox(height: 1),
+                          const Text(
+                            '회차를 선택하면 접수 마감과 본 시험일이 바로 등록됩니다',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: AppColors.protoSubtitle,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.close_rounded, color: Color(0xFF64748B)),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        size: 20,
+                        color: AppColors.protoSubtitle,
+                      ),
+                      padding: EdgeInsets.zero,
+                      constraints:
+                          const BoxConstraints(minWidth: 32, minHeight: 32),
                       onPressed: () => Navigator.of(context).pop(),
                     ),
                   ],
@@ -220,17 +235,33 @@ class _ExamOfficialDbModalContentState extends State<_ExamOfficialDbModalContent
 
               // 검색 바
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+                padding: const EdgeInsets.fromLTRB(
+                  AppLayoutTokens.screenHorizontalMargin,
+                  4,
+                  AppLayoutTokens.screenHorizontalMargin,
+                  6,
+                ),
                 child: TextField(
                   controller: _searchController,
                   onChanged: (val) => setState(() => _searchQuery = val),
+                  style: const TextStyle(fontSize: 13),
                   decoration: InputDecoration(
                     hintText: '시험명 또는 자격증 검색 (토익, 정보처리기사, 수능...)',
-                    hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
-                    prefixIcon: const Icon(Icons.search_rounded, size: 20, color: Color(0xFF64748B)),
+                    hintStyle:
+                        const TextStyle(fontSize: 12.5, color: Color(0xFF9CA3AF)),
+                    isDense: true,
+                    prefixIcon: const Icon(
+                      Icons.search_rounded,
+                      size: 18,
+                      color: AppColors.protoSubtitle,
+                    ),
                     suffixIcon: _searchQuery.isNotEmpty
                         ? IconButton(
-                            icon: const Icon(Icons.clear_rounded, size: 18, color: Color(0xFF64748B)),
+                            icon: const Icon(
+                              Icons.clear_rounded,
+                              size: 16,
+                              color: AppColors.protoSubtitle,
+                            ),
                             onPressed: () {
                               _searchController.clear();
                               setState(() => _searchQuery = '');
@@ -238,53 +269,71 @@ class _ExamOfficialDbModalContentState extends State<_ExamOfficialDbModalContent
                           )
                         : null,
                     filled: true,
-                    fillColor: Colors.white,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    fillColor: AppColors.cleanWhiteBg,
+                    contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: AppColors.border),
                     ),
                     enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: AppColors.border),
                     ),
                     focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: Color(0xFF3B82F6), width: 1.5),
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(
+                        color: AppColors.examAccent,
+                        width: 1.3,
+                      ),
                     ),
                   ),
                 ),
               ),
 
-              // 카테고리 탭 리스트
+              // 카테고리 탭 리스트 (파스텔 인디고)
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppLayoutTokens.screenHorizontalMargin,
+                  vertical: 2,
+                ),
                 child: Row(
                   children: _tabs.map((tab) {
                     final isSelected = _selectedTab == tab;
                     return Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: ChoiceChip(
-                        label: Text(tab),
-                        selected: isSelected,
-                        onSelected: (val) {
-                          if (val) setState(() => _selectedTab = tab);
-                        },
-                        selectedColor: const Color(0xFF0F172A),
-                        backgroundColor: Colors.white,
-                        labelStyle: TextStyle(
-                          color: isSelected ? Colors.white : const Color(0xFF475569),
-                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                          fontSize: 12,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          side: BorderSide(
-                            color: isSelected ? const Color(0xFF0F172A) : const Color(0xFFE2E8F0),
+                      padding: const EdgeInsets.only(right: 6),
+                      child: InkWell(
+                        onTap: () => setState(() => _selectedTab = tab),
+                        borderRadius: BorderRadius.circular(9),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? AppColors.examBg
+                                : AppColors.cleanWhiteBg,
+                            borderRadius: BorderRadius.circular(9),
+                            border: Border.all(
+                              color: isSelected
+                                  ? AppColors.examAccent
+                                  : AppColors.border,
+                            ),
+                          ),
+                          child: Text(
+                            tab,
+                            style: TextStyle(
+                              color: isSelected
+                                  ? AppColors.examText
+                                  : AppColors.protoCardText,
+                              fontWeight:
+                                  isSelected ? FontWeight.w700 : FontWeight.w500,
+                              fontSize: 11.5,
+                            ),
                           ),
                         ),
-                        showCheckmark: false,
                       ),
                     );
                   }).toList(),
@@ -292,170 +341,201 @@ class _ExamOfficialDbModalContentState extends State<_ExamOfficialDbModalContent
               ),
               const SizedBox(height: 6),
 
-              // 시험 프리셋 목록
+              // 시험 프리셋 목록 (컴팩트 카드 + 한 줄 핵심 D-Day)
               Expanded(
                 child: filtered.isEmpty
-                    ? Center(
+                    ? const Center(
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            const Text('🔍', style: TextStyle(fontSize: 36)),
-                            const SizedBox(height: 10),
-                            const Text(
-                              '검색된 공식 시험 일정이 없습니다.',
-                              style: TextStyle(fontSize: 14, color: Color(0xFF64748B), fontWeight: FontWeight.bold),
+                            Icon(
+                              Icons.search_off_rounded,
+                              size: 32,
+                              color: Color(0xFF9CA3AF),
                             ),
-                            const SizedBox(height: 4),
-                            const Text(
+                            SizedBox(height: 8),
+                            Text(
+                              '검색된 공식 시험 일정이 없습니다.',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                color: AppColors.protoCardText,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            SizedBox(height: 2),
+                            Text(
                               '직접 시험 일정을 등록할 수 있습니다.',
-                              style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.protoSubtitle,
+                              ),
                             ),
                           ],
                         ),
                       )
                     : ListView.builder(
                         controller: scrollController,
-                        padding: const EdgeInsets.fromLTRB(20, 6, 20, 40),
+                        padding: const EdgeInsets.fromLTRB(
+                          AppLayoutTokens.screenHorizontalMargin,
+                          4,
+                          AppLayoutTokens.screenHorizontalMargin,
+                          24,
+                        ),
                         itemCount: filtered.length,
                         itemBuilder: (context, index) {
                           final preset = filtered[index];
-                          final selectedRoundIdx = _selectedRoundMap[preset.id] ?? 0;
-                          final activeRound = preset.rounds[selectedRoundIdx.clamp(0, preset.rounds.length - 1)];
-                          final themeColor = colorFromHex(preset.colorHex);
+                          final selectedRoundIdx =
+                              _selectedRoundMap[preset.id] ?? 0;
+                          final activeRound = preset.rounds[
+                              selectedRoundIdx.clamp(
+                                  0, preset.rounds.length - 1)];
+                          final entity =
+                              activeRound.toScheduleEntity(preset.title);
+
+                          final regDays = entity.registrationDaysRemaining();
+                          final regTargetDate = entity.registrationEndDate ??
+                              entity.registrationStartDate;
+                          final examDays = entity.examDaysRemaining();
 
                           return Container(
-                            margin: const EdgeInsets.only(bottom: 16),
-                            padding: const EdgeInsets.all(16),
+                            margin: const EdgeInsets.only(bottom: 9),
+                            padding: const EdgeInsets.fromLTRB(13, 11, 13, 11),
                             decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: const Color(0xFFE2E8F0)),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.02),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ],
+                              color: AppColors.cleanWhiteBg,
+                              borderRadius: BorderRadius.circular(15),
+                              boxShadow: AppLayoutTokens.luxuryCardShadow,
                             ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                // 상단 배지 & 시험명
+                                // 1줄: 분류 배지 + 시험명 + 등록 버튼
                                 Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  crossAxisAlignment: CrossAxisAlignment.center,
                                   children: [
-                                    Container(
-                                      padding: const EdgeInsets.all(8),
-                                      decoration: BoxDecoration(
-                                        color: themeColor.withValues(alpha: 0.12),
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: Text(preset.type.emoji, style: const TextStyle(fontSize: 20)),
-                                    ),
-                                    const SizedBox(width: 12),
                                     Expanded(
                                       child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
                                         children: [
-                                          Row(
-                                            children: [
-                                              Container(
-                                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                                decoration: BoxDecoration(
-                                                  color: const Color(0xFFF1F5F9),
-                                                  borderRadius: BorderRadius.circular(6),
-                                                ),
-                                                child: Text(
-                                                  preset.groupCategory,
-                                                  style: const TextStyle(
-                                                    fontSize: 11,
-                                                    fontWeight: FontWeight.w600,
-                                                    color: Color(0xFF475569),
-                                                  ),
-                                                ),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 1.5,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.surfaceMuted,
+                                              borderRadius:
+                                                  BorderRadius.circular(5),
+                                            ),
+                                            child: Text(
+                                              preset.groupCategory,
+                                              style: const TextStyle(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w600,
+                                                color: AppColors.protoSubtitle,
                                               ),
-                                              const SizedBox(width: 6),
-                                              Text(
-                                                '${activeRound.stages.length}단계 플로우',
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: themeColor,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            preset.title,
-                                            style: const TextStyle(
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.bold,
-                                              color: Color(0xFF0F172A),
                                             ),
                                           ),
-                                          const SizedBox(height: 2),
+                                          const SizedBox(height: 3),
                                           Text(
-                                            preset.description,
+                                            preset.title,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
                                             style: const TextStyle(
-                                              fontSize: 12,
-                                              color: Color(0xFF64748B),
+                                              fontSize: 14.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppColors.protoHeading,
                                             ),
                                           ),
                                         ],
                                       ),
                                     ),
+                                    const SizedBox(width: 8),
+                                    InkWell(
+                                      onTap: () =>
+                                          _selectAndReturnPreset(preset),
+                                      borderRadius: BorderRadius.circular(9),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 11,
+                                          vertical: 6.5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.examBg,
+                                          borderRadius:
+                                              BorderRadius.circular(9),
+                                          border: Border.all(
+                                            color: AppColors.examBorder,
+                                          ),
+                                        ),
+                                        child: const Text(
+                                          '등록',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.examText,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
                                   ],
                                 ),
-                                const SizedBox(height: 14),
 
-                                // 회차(Round) 선택 칩 리스트 (회차가 여러 개인 경우)
+                                // 회차 선택 칩 (여러 회차가 있을 때만)
                                 if (preset.rounds.length > 1) ...[
-                                  const Text(
-                                    '📅 회차 선택',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold,
-                                      color: Color(0xFF64748B),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
+                                  const SizedBox(height: 7),
                                   SingleChildScrollView(
                                     scrollDirection: Axis.horizontal,
                                     child: Row(
-                                      children: preset.rounds.asMap().entries.map((entry) {
+                                      children: preset.rounds
+                                          .asMap()
+                                          .entries
+                                          .map((entry) {
                                         final rIdx = entry.key;
                                         final rItem = entry.value;
-                                        final isRoundSelected = rIdx == selectedRoundIdx;
+                                        final isRoundSelected =
+                                            rIdx == selectedRoundIdx;
 
                                         return Padding(
-                                          padding: const EdgeInsets.only(right: 6),
+                                          padding:
+                                              const EdgeInsets.only(right: 5),
                                           child: InkWell(
                                             onTap: () {
                                               setState(() {
-                                                _selectedRoundMap[preset.id] = rIdx;
+                                                _selectedRoundMap[preset.id] =
+                                                    rIdx;
                                               });
                                             },
-                                            borderRadius: BorderRadius.circular(8),
+                                            borderRadius:
+                                                BorderRadius.circular(7),
                                             child: Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 8,
+                                                vertical: 3.5,
+                                              ),
                                               decoration: BoxDecoration(
                                                 color: isRoundSelected
-                                                    ? themeColor.withValues(alpha: 0.15)
-                                                    : const Color(0xFFF8FAFC),
-                                                borderRadius: BorderRadius.circular(8),
+                                                    ? AppColors.examBg
+                                                    : AppColors.cleanCanvasBg,
+                                                borderRadius:
+                                                    BorderRadius.circular(7),
                                                 border: Border.all(
-                                                  color: isRoundSelected ? themeColor : const Color(0xFFE2E8F0),
-                                                  width: isRoundSelected ? 1.5 : 1,
+                                                  color: isRoundSelected
+                                                      ? AppColors.examAccent
+                                                      : AppColors.border,
                                                 ),
                                               ),
                                               child: Text(
                                                 rItem.roundName,
                                                 style: TextStyle(
-                                                  fontSize: 12,
-                                                  fontWeight: isRoundSelected ? FontWeight.bold : FontWeight.normal,
-                                                  color: isRoundSelected ? themeColor : const Color(0xFF475569),
+                                                  fontSize: 11,
+                                                  fontWeight: isRoundSelected
+                                                      ? FontWeight.w700
+                                                      : FontWeight.w500,
+                                                  color: isRoundSelected
+                                                      ? AppColors.examText
+                                                      : AppColors.protoCardText,
                                                 ),
                                               ),
                                             ),
@@ -464,101 +544,125 @@ class _ExamOfficialDbModalContentState extends State<_ExamOfficialDbModalContent
                                       }).toList(),
                                     ),
                                   ),
-                                  const SizedBox(height: 12),
                                 ],
 
-                                // 단계별 일정 프리뷰 타임라인
-                                Container(
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFF8FAFC),
-                                    borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(color: const Color(0xFFF1F5F9)),
-                                  ),
-                                  child: Column(
-                                    children: activeRound.stages.asMap().entries.map((stageEntry) {
-                                      final sIdx = stageEntry.key;
-                                      final stage = stageEntry.value;
-                                      final isLast = sIdx == activeRound.stages.length - 1;
+                                const SizedBox(height: 8),
 
-                                      String dateStr = _formatDate(stage.startDate);
-                                      if (stage.endDate != null) {
-                                        dateStr += ' ~ ${_formatDate(stage.endDate!)}';
-                                      }
-
-                                      return Padding(
-                                        padding: EdgeInsets.only(bottom: isLast ? 0 : 8),
+                                // 핵심 2가지: [접수 마감 D-Day] + [본 시험일 D-Day] 한 줄 컴팩트 배치
+                                Row(
+                                  children: [
+                                    if (regTargetDate != null &&
+                                        regDays != null) ...[
+                                      Expanded(
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 5.5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: regDays < 0
+                                                ? AppColors.surfaceMuted
+                                                : AppColors.examRegBg,
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Text(
+                                                '접수',
+                                                style: TextStyle(
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: regDays < 0
+                                                      ? AppColors.protoSubtitle
+                                                      : AppColors.examRegText,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Expanded(
+                                                child: Text(
+                                                  _formatShortDate(
+                                                      regTargetDate),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontSize: 11,
+                                                    color:
+                                                        AppColors.protoSubtitle,
+                                                  ),
+                                                ),
+                                              ),
+                                              Text(
+                                                _formatDDay(regDays),
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: regDays < 0
+                                                      ? AppColors.protoSubtitle
+                                                      : AppColors.examRegText,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                    ],
+                                    Expanded(
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 5.5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: examDays < 0
+                                              ? AppColors.surfaceMuted
+                                              : AppColors.examBg,
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                        ),
                                         child: Row(
                                           children: [
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                              decoration: BoxDecoration(
-                                                color: stage.stageType.isExamDay
-                                                    ? themeColor
-                                                    : const Color(0xFFE2E8F0),
-                                                borderRadius: BorderRadius.circular(6),
-                                              ),
-                                              child: Text(
-                                                stage.stageType.shortLabel,
-                                                style: TextStyle(
-                                                  fontSize: 10,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: stage.stageType.isExamDay ? Colors.white : const Color(0xFF475569),
-                                                ),
+                                            Text(
+                                              '시험',
+                                              style: TextStyle(
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: examDays < 0
+                                                    ? AppColors.protoSubtitle
+                                                    : AppColors.examText,
                                               ),
                                             ),
-                                            const SizedBox(width: 8),
+                                            const SizedBox(width: 4),
                                             Expanded(
                                               child: Text(
-                                                stage.name,
-                                                style: TextStyle(
-                                                  fontSize: 12,
-                                                  fontWeight: stage.stageType.isExamDay ? FontWeight.bold : FontWeight.w500,
-                                                  color: const Color(0xFF1E293B),
+                                                _formatShortDate(
+                                                    entity.examDate),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontSize: 11,
+                                                  color:
+                                                      AppColors.protoSubtitle,
                                                 ),
                                               ),
                                             ),
-                                            const SizedBox(width: 6),
-                                            // 날짜는 자르지 않고, 좁으면 두 줄로
-                                            Flexible(
-                                              child: Text(
-                                              dateStr,
-                                              textAlign: TextAlign.right,
+                                            Text(
+                                              _formatDDay(examDays),
                                               style: TextStyle(
                                                 fontSize: 11,
-                                                fontWeight: FontWeight.w600,
-                                                color: stage.stageType.isExamDay ? themeColor : const Color(0xFF64748B),
+                                                fontWeight: FontWeight.w800,
+                                                color: examDays < 0
+                                                    ? AppColors.protoSubtitle
+                                                    : AppColors.examText,
                                               ),
-                                            ),
                                             ),
                                           ],
                                         ),
-                                      );
-                                    }).toList(),
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-
-                                // 원클릭 등록 버튼
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: ElevatedButton.icon(
-                                    onPressed: () => _selectAndReturnPreset(preset),
-                                    icon: const Icon(Icons.check_circle_outline_rounded, size: 17),
-                                    label: Text(
-                                      '${preset.title} (${activeRound.roundName}) 등록',
-                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                                    ),
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: themeColor,
-                                      foregroundColor: Colors.white,
-                                      elevation: 0,
-                                      padding: const EdgeInsets.symmetric(vertical: 12),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(12),
                                       ),
                                     ),
-                                  ),
+                                  ],
                                 ),
                               ],
                             ),

@@ -18,6 +18,7 @@ import '../../trash/logic/trash_service.dart';
 import '../../trash/models/trash_item.dart';
 import '../data/baby_health_database.dart';
 import '../logic/category_entry_mirrors.dart';
+import '../logic/exam_title_formatter.dart';
 import '../models/baby_profile.dart';
 import '../models/birthday_profile.dart';
 import '../models/category.dart';
@@ -36,9 +37,8 @@ import '../widgets/birthday_grid_card_widget.dart';
 import '../widgets/category_edit_modal.dart';
 import '../widgets/category_onboarding_sheets.dart';
 import '../widgets/skin_theme_card_container.dart';
-import '../widgets/unified_category_top_card.dart';
 import '../widgets/fandom_member_list_widget.dart';
-import '../widgets/fandom_topkku_card_widget.dart';
+import '../widgets/fandom_mini_album_widget.dart';
 import '../widgets/pet_family_card_carousel_widget.dart';
 import '../../professional/models/appointment_model.dart';
 import '../../professional/models/goal_model.dart';
@@ -88,6 +88,8 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
   // Edit & Hidden filter mode for Exam category
   bool _isExamEditMode = false;
   bool _showHiddenExamsOnly = false;
+  bool _showPastTimelineEvents = false;
+  bool _showAllTimelineEvents = false;
 
   // Countdown timer for real-time D-Day tick and auto-expiration
   Timer? _countdownTicker;
@@ -626,12 +628,23 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     if (mounted) _reloadCategory();
   }
 
-  FandomTopkkuCard _getFandomTopkku() {
+  List<String> _getFandomAlbumPhotos() {
     final meta = _category.metadata;
-    if (meta != null && meta['topkku'] != null) {
-      return FandomTopkkuCard.fromJson(Map<String, dynamic>.from(meta['topkku'] as Map));
+    if (meta != null && meta['albumPhotos'] is List) {
+      return (meta['albumPhotos'] as List<dynamic>)
+          .map((e) => e.toString())
+          .where((e) => e.isNotEmpty)
+          .take(FandomMiniAlbumWidget.maxPhotos)
+          .toList();
     }
-    return const FandomTopkkuCard();
+    // 레거시 topkku.photocardUrl 단일 사진이 남아 있으면 미니 앨범 첫 장으로 마이그레이션
+    if (meta != null && meta['topkku'] is Map) {
+      final legacyUrl = (meta['topkku'] as Map)['photocardUrl'] as String?;
+      if (legacyUrl != null && legacyUrl.isNotEmpty) {
+        return [legacyUrl];
+      }
+    }
+    return const [];
   }
 
   List<FandomMember> _getFandomMembers() {
@@ -645,9 +658,9 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     return const [];
   }
 
-  void _saveFandomTopkku(FandomTopkkuCard topkku) {
+  void _saveFandomAlbumPhotos(List<String> photos) {
     final updatedMeta = Map<String, dynamic>.from(_category.metadata ?? {});
-    updatedMeta['topkku'] = topkku.toJson();
+    updatedMeta['albumPhotos'] = photos.take(FandomMiniAlbumWidget.maxPhotos).toList();
     final updated = _category.copyWith(metadata: updatedMeta);
     setState(() => _category = updated);
     ref.read(categoryListProvider.notifier).updateCategory(updated);
@@ -1244,8 +1257,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
         title: '정보처리기사 (2026년 정기 기사 2회차)',
         type: ExamType.qualification,
         categoryName: '국가기술자격',
-        colorHex: '#4F46E5',
-        targetScore: '동차 합격',
+        colorHex: '#6366F1',
         showInMainCalendar: true,
         stages: [
           ExamStageItem(
@@ -1674,9 +1686,15 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
       body: Stack(
         children: [
           SafeArea(
-            child: SingleChildScrollView(
-              padding: AppLayoutTokens.detailScreenPadding,
-              child: _category.categoryKey == 'goal'
+            child: _isCustomCategory
+                ? _buildCustomCategoryBody(
+                    countUpItems,
+                    countDownItems,
+                    petProfiles,
+                  )
+                : SingleChildScrollView(
+                    padding: AppLayoutTokens.detailScreenPadding,
+                    child: _category.categoryKey == 'goal'
                   ? GoalCategoryView(
                       goals: _getGoals(),
                       onGoalsChanged: (updated) => _saveGoals(updated),
@@ -1708,7 +1726,9 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                                                   ? _buildGroupBody()
                                                   : _category.categoryKey == 'military'
                                                       ? const MilitaryCategoryView()
-                                                      : Column(
+                                                      : _category.categoryKey == 'fandom'
+                                                          ? _buildFandomBody(rawItems)
+                                                          : Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                   // 1. 상단 카드 영역 (Pet: 패밀리 카드 캐러셀 / 기타: 커스텀 꾸미기 카드)
@@ -1734,25 +1754,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                         if (updated == true && mounted) _reloadCategory();
                       },
                     ),
-                    const SizedBox(height: 20),
-                  ] else if (_category.categoryKey == 'fandom') ...[
-                    FandomTopkkuCardWidget(
-                      topkkuCard: _getFandomTopkku(),
-                      artistName: _category.metadata?['starName'] as String? ?? _category.name,
-                      fandomName: _category.metadata?['fandomName'] as String? ?? '팬덤',
-                      debutDate: _category.metadata?['debutDate'] != null
-                          ? DateTime.parse(_category.metadata!['debutDate'] as String)
-                          : null,
-                      fandomStartDate: _category.metadata?['fandomStartDate'] != null
-                          ? DateTime.parse(_category.metadata!['fandomStartDate'] as String)
-                          : null,
-                      onTopkkuChanged: (topkku) => _saveFandomTopkku(topkku),
-                    ),
                     const SizedBox(height: 10),
-                    FandomMemberListWidget(
-                      members: _getFandomMembers(),
-                      onMembersChanged: (members) => _saveFandomMembers(members),
-                    ),
                   ] else if (_category.categoryKey == 'baby') ...[
                     BabyGrowthCardWidget(
                       profile: _getBabyProfile(),
@@ -1869,7 +1871,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                                                     fontSize: 12,
                                                   ),
                                                 ),
-                                                if (['military', 'baby', 'solo', 'fandom', 'custom'].contains(_category.categoryKey)) ...[
+                                                if (['military', 'baby', 'solo', 'fandom'].contains(_category.categoryKey)) ...[
                                                   const SizedBox(width: 4),
                                                   const Icon(Icons.settings_rounded, size: 12, color: Color(0xFF007AFF)),
                                                 ],
@@ -1922,79 +1924,6 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                             height: 190,
                             onTap: _openCategorySpecificSettings,
                             child: cardContent,
-                          );
-                        }
-
-                        if (!hasImage &&
-                            (_category.categoryKey == 'custom' ||
-                             _category.categoryKey == 'plan' ||
-                             _category.categoryKey == 'hobby' ||
-                             _category.categoryKey == 'travel')) {
-                          final topCountDown = countDownItems.isNotEmpty ? countDownItems.first : null;
-                          final topCountUp = countUpItems.isNotEmpty ? countUpItems.first : null;
-                          final now = DateTime.now();
-                          final today = DateTime(now.year, now.month, now.day);
-
-                          String dDayStr;
-                          String startStr;
-                          String badgeStr;
-
-                          if (_category.categoryKey == 'hobby') {
-                            if (topCountDown != null) {
-                              dDayStr = '${topCountDown.title} ${dDayLabel(topCountDown.date)}';
-                            } else if (topCountUp != null) {
-                              final days = now.difference(topCountUp.date).inDays + 1;
-                              dDayStr = '${_category.name} 시작한 지 $days일째';
-                            } else {
-                              dDayStr = '${_category.name} 시작한 지 1일째';
-                            }
-                            startStr = topCountUp != null
-                                ? '시작일: ${topCountUp.date.year}.${topCountUp.date.month.toString().padLeft(2, '0')}.${topCountUp.date.day.toString().padLeft(2, '0')}'
-                                : '나만의 취미 기록';
-                            badgeStr = '이번 달 12회 완료';
-                          } else if (_category.categoryKey == 'travel') {
-                            final targetDate = topCountDown?.date ?? topCountUp?.date;
-                            if (targetDate != null) {
-                              final tDate = DateTime(targetDate.year, targetDate.month, targetDate.day);
-                              if (today.isBefore(tDate)) {
-                                final diff = tDate.difference(today).inDays;
-                                dDayStr = diff == 0 ? '오늘 출발 D-Day' : '출발 D-$diff';
-                              } else if (today.isAtSameMomentAs(tDate)) {
-                                dDayStr = '여행 1일차';
-                              } else {
-                                final past = today.difference(tDate).inDays;
-                                dDayStr = '다녀온 지 $past일째';
-                              }
-                              startStr = '여행 기간: ${targetDate.year}.${targetDate.month.toString().padLeft(2, '0')}.${targetDate.day.toString().padLeft(2, '0')}';
-                            } else {
-                              dDayStr = '설레는 여행 준비 중';
-                              startStr = '여행 기간 미정';
-                            }
-                            badgeStr = '여행 준비 일정 ${countDownItems.length}개';
-                          } else {
-                            dDayStr = topCountDown != null
-                                ? dDayLabel(topCountDown.date)
-                                : (topCountUp != null
-                                    ? '시작한 지 ${now.difference(topCountUp.date).inDays + 1}일째'
-                                    : '목표 설정 중');
-                            startStr = topCountDown != null
-                                ? '목표일: ${topCountDown.date.year}.${topCountDown.date.month.toString().padLeft(2, '0')}.${topCountDown.date.day.toString().padLeft(2, '0')}'
-                                : '나만의 시간 기록';
-                            badgeStr = '진행 중인 일정 ${countDownItems.length}개';
-                          }
-
-                          return UnifiedCategoryTopCard(
-                            categoryKey: _category.categoryKey,
-                            title: _category.name,
-                            symbol: _category.icon,
-                            coreDDayText: dDayStr,
-                            startDateText: startStr,
-                            reunionOrExtraBadge: badgeStr,
-                            skinTheme: _category.skinTheme,
-                            backgroundImageUrl: hasImage ? bgConfig.imageUrl : null,
-                            onEditAvatar: () => _openCategorySpecificSettings(),
-                            onManageSection: () => _openCategorySpecificSettings(),
-                            manageSectionText: '설정 관리',
                           );
                         }
 
@@ -2175,6 +2104,93 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     );
   }
 
+  bool get _isCustomCategory =>
+      _category.categoryKey == 'custom' ||
+      _category.categoryKey.startsWith('custom_');
+
+  Widget _buildCustomCategoryBody(
+    List<PlanItem> countUpItems,
+    List<PlanItem> countDownItems,
+    List<PetProfile> petProfiles,
+  ) {
+    final isEmpty = countDownItems.isEmpty && countUpItems.isEmpty;
+
+    if (isEmpty) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          return SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(
+              AppLayoutTokens.screenHorizontalMargin,
+              14,
+              AppLayoutTokens.screenHorizontalMargin,
+              32,
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: (constraints.maxHeight - 46).clamp(0.0, double.infinity),
+              ),
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEEF2FF),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: const Icon(
+                        Icons.event_note_rounded,
+                        size: 24,
+                        color: Color(0xFF6366F1),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      '등록된 일정이 없어요',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.protoHeading,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      '우측 상단 + 버튼으로 D-Day나 N일째 일정을 추가해보세요',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF8E8E93),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    }
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(
+        AppLayoutTokens.screenHorizontalMargin,
+        14,
+        AppLayoutTokens.screenHorizontalMargin,
+        32,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildCountDownSection(countDownItems, petProfiles),
+          const SizedBox(height: 18),
+          _buildCountUpSection(countUpItems, petProfiles),
+        ],
+      ),
+    );
+  }
+
   Widget _buildBabySectionContent(
     String secKey,
     List<PlanItem> countUpItems,
@@ -2257,19 +2273,18 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
               ),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 6),
         if (countUpItems.isEmpty)
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 20),
+            padding: const EdgeInsets.symmetric(vertical: 14),
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-            
-boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8, offset: const Offset(0, 2))],
-),
-            child: const Text('등록된 N일째 항목이 없습니다.', style: TextStyle(color: Colors.grey, fontSize: 13)),
+              borderRadius: BorderRadius.circular(14),
+              boxShadow: AppLayoutTokens.luxuryCardShadow,
+            ),
+            child: const Text('등록된 N일째 항목이 없습니다.', style: TextStyle(color: Colors.grey, fontSize: 12)),
           )
         else
           for (final item in _customCountUpOrder)
@@ -2320,23 +2335,23 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
             ),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 6),
         if (countDownItems.isEmpty)
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 28),
+            padding: const EdgeInsets.symmetric(vertical: 16),
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-            
-boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8, offset: const Offset(0, 2))],
-),
-            child: const Column(
+              borderRadius: BorderRadius.circular(14),
+              boxShadow: AppLayoutTokens.luxuryCardShadow,
+            ),
+            child: const Row(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.event_available_rounded, size: 28, color: Colors.grey),
-                SizedBox(height: 6),
-                Text('예정된 D-Day 일정이 없어요', style: TextStyle(color: Colors.grey, fontSize: 13)),
+                Icon(Icons.event_available_rounded, size: 18, color: Colors.grey),
+                SizedBox(width: 6),
+                Text('예정된 D-Day 일정이 없어요', style: TextStyle(color: Colors.grey, fontSize: 12)),
               ],
             ),
           )
@@ -2804,6 +2819,252 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     return const GroupCategoryView();
   }
 
+  /// 덕질 카테고리 슬림 뷰:
+  /// 1) 상단: 컴팩트 미니 포토 앨범 (1~5장 슬라이더)
+  /// 2) 중단: 슬림 멤버 프로필 & 생일 D-Day 카드
+  /// 3) 하단: 다가오는 덕질 일정 컴팩트 리스트 + [일정 추가] (UnifiedScheduleItem 시트 연동)
+  Widget _buildFandomBody(List<PlanItem> rawItems) {
+    final members = _getFandomMembers();
+    final artistName = _category.metadata?['starName'] as String? ?? _category.name;
+    final fandomName = _category.metadata?['fandomName'] as String? ?? '팬덤';
+    final debutDate = _category.metadata?['debutDate'] != null
+        ? DateTime.tryParse(_category.metadata!['debutDate'] as String)
+        : null;
+    final fandomStartDate = _category.metadata?['fandomStartDate'] != null
+        ? DateTime.tryParse(_category.metadata!['fandomStartDate'] as String)
+        : null;
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+
+    // 다가오는 주요 덕질 일정(컴백·콘서트·티켓팅 등) + 다가오는 멤버 생일 통합
+    final upcomingSchedules = <({
+      String title,
+      DateTime date,
+      int daysLeft,
+      bool isBirthday,
+      PlanItem? planItem,
+    })>[];
+
+    for (final item in rawItems) {
+      final d = DateTime(item.date.year, item.date.month, item.date.day);
+      final diff = d.difference(today).inDays;
+      if (diff >= 0) {
+        upcomingSchedules.add((
+          title: item.title,
+          date: d,
+          daysLeft: diff,
+          isBirthday: false,
+          planItem: item,
+        ));
+      }
+    }
+
+    for (final member in members) {
+      var nextBday = DateTime(today.year, member.birthDate.month, member.birthDate.day);
+      if (nextBday.isBefore(today)) {
+        nextBday = DateTime(today.year + 1, member.birthDate.month, member.birthDate.day);
+      }
+      final diff = nextBday.difference(today).inDays;
+      if (diff <= 60) {
+        upcomingSchedules.add((
+          title: '${member.name} 생일',
+          date: nextBday,
+          daysLeft: diff,
+          isBirthday: true,
+          planItem: null,
+        ));
+      }
+    }
+
+    upcomingSchedules.sort((a, b) => a.daysLeft.compareTo(b.daysLeft));
+
+    const lavenderBg = Color(0xFFEDE9FE);
+    const lavenderText = Color(0xFF6D28D9);
+    const softGoldBg = Color(0xFFFEF9C3);
+    const softGoldText = Color(0xFF92400E);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // 1. 상단: 아티스트 D-Day & 컴팩트 미니 포토 앨범
+        FandomMiniAlbumWidget(
+          photos: _getFandomAlbumPhotos(),
+          artistName: artistName,
+          fandomName: fandomName,
+          fandomStartDate: fandomStartDate,
+          debutDate: debutDate,
+          onPhotosChanged: _saveFandomAlbumPhotos,
+          onTapSettings: _openCategorySpecificSettings,
+        ),
+        const SizedBox(height: 10),
+
+        // 2. 중단: 슬림 멤버 프로필 & 생일 D-Day 카드
+        FandomMemberListWidget(
+          members: members,
+          onMembersChanged: _saveFandomMembers,
+        ),
+        const SizedBox(height: 10),
+
+        // 3. 하단: 덕질 일정 컴팩트 리스트 (다가오는 일정 있을 때만 칩 노출 + 일정 추가 버튼)
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: AppColors.cleanWhiteBg,
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: AppLayoutTokens.luxuryCardShadow,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Text(
+                    '덕질 일정',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.protoHeading,
+                    ),
+                  ),
+                  if (upcomingSchedules.isNotEmpty) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                      decoration: BoxDecoration(
+                        color: lavenderBg,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '${upcomingSchedules.length}건',
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: lavenderText,
+                        ),
+                      ),
+                    ),
+                  ],
+                  const Spacer(),
+                  InkWell(
+                    key: const Key('fandom_add_schedule_btn'),
+                    onTap: () => showAddEventBottomSheet(
+                      context,
+                      categoryKey: 'fandom',
+                    ),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4.5),
+                      decoration: BoxDecoration(
+                        color: lavenderBg,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.add_rounded, size: 13, color: lavenderText),
+                          SizedBox(width: 2),
+                          Text(
+                            '일정 추가',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: lavenderText,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (upcomingSchedules.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                ...upcomingSchedules.map((ev) {
+                  final dateText =
+                      '${ev.date.month.toString().padLeft(2, '0')}.${ev.date.day.toString().padLeft(2, '0')}';
+                  final dDayText = ev.daysLeft == 0 ? 'D-Day' : 'D-${ev.daysLeft}';
+                  final chipBg = ev.isBirthday ? softGoldBg : lavenderBg;
+                  final chipFg = ev.isBirthday ? softGoldText : lavenderText;
+
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: InkWell(
+                      onTap: ev.planItem != null
+                          ? () => showAddEventBottomSheet(
+                                context,
+                                categoryKey: 'fandom',
+                                existingItem: ev.planItem,
+                              )
+                          : null,
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: AppColors.cleanCanvasBg,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: chipBg,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                ev.isBirthday ? '생일' : '일정',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: chipFg,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                ev.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.protoHeading,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              dateText,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: AppColors.protoSubtitle,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              dDayText,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: chipFg,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   void _toggleHideExam(ExamProfile exam) {
     final exams = _getExams();
     final newHidden = !exam.isHidden;
@@ -2842,55 +3103,68 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     if (exams.isEmpty) {
       return Container(
         width: double.infinity,
-        padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
+        padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 20),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(24),
-        
-boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8, offset: const Offset(0, 2))],
-),
+          color: AppColors.cleanWhiteBg,
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: AppLayoutTokens.luxuryCardShadow,
+        ),
         child: Column(
           children: [
-            const Text('📝', style: TextStyle(fontSize: 44)),
-            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.examBg,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const Icon(
+                Icons.event_note_rounded,
+                size: 26,
+                color: AppColors.examAccent,
+              ),
+            ),
+            const SizedBox(height: 10),
             Text(
               '등록된 시험 일정이 없습니다',
-              style: AppTypography.heading2.copyWith(color: AppColors.protoHeading),
+              style: AppTypography.heading2.copyWith(
+                color: AppColors.protoHeading,
+                fontSize: 15.5,
+              ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             const Text(
-              '원클릭으로 공식 시험 일정을 불러오거나 직접 추가해보세요!',
-              style: TextStyle(color: Colors.grey, fontSize: 13),
+              '공식 시험 일정을 불러오거나 직접 추가해보세요',
+              style: TextStyle(color: AppColors.protoSubtitle, fontSize: 12),
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 20),
-            // 좁은 폭에서는 두 버튼이 한 줄에 안 들어가 넘치므로 줄바꿈 허용
+            const SizedBox(height: 16),
             Wrap(
               alignment: WrapAlignment.center,
-              spacing: 10,
+              spacing: 8,
               runSpacing: 8,
               children: [
-                OutlinedButton.icon(
+                OutlinedButton(
                   onPressed: _openExamOfficialDbModal,
-                  icon: const Text('📚', style: TextStyle(fontSize: 18)),
-                  label: const Text('공식 DB 불러오기'),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF2563EB),
-                    side: const BorderSide(color: Color(0xFF2563EB)),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    foregroundColor: AppColors.examText,
+                    backgroundColor: AppColors.examBg,
+                    side: const BorderSide(color: AppColors.examBorder),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
+                  child: const Text('공식 일정 불러오기', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                 ),
                 ElevatedButton.icon(
                   onPressed: () => _openAddExamModal(),
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('직접 시험 추가'),
+                  icon: const Icon(Icons.add_rounded, size: 16),
+                  label: const Text('직접 추가', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0F172A),
+                    backgroundColor: AppColors.examAccent,
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                 ),
               ],
@@ -2903,37 +3177,37 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // 시험 리스트 상단 컨트롤 헤더 (중복 박스 제거 & [편집]/[숨긴 시험] 툴바)
+        // 시험 리스트 상단 슬림 컨트롤 헤더
         Padding(
-          padding: const EdgeInsets.only(bottom: 12, top: 2),
+          padding: const EdgeInsets.only(bottom: 8),
           child: Row(
             children: [
               Text(
                 _showHiddenExamsOnly ? '숨긴 시험 보관함' : '등록된 시험',
                 style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF1E293B),
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.protoHeading,
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
+                  color: AppColors.examBg,
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
                   '${displayExams.length}개',
                   style: const TextStyle(
                     fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF2563EB),
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.examText,
                   ),
                 ),
               ),
               const Spacer(),
-              // [숨긴 시험 모아보기] 필터 토글
+              // [숨긴 시험] 필터 토글
               if (hiddenCount > 0 || _showHiddenExamsOnly) ...[
                 InkWell(
                   onTap: () {
@@ -2943,12 +3217,12 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                   },
                   borderRadius: BorderRadius.circular(8),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4.5),
                     decoration: BoxDecoration(
-                      color: _showHiddenExamsOnly ? const Color(0xFFEEF2FF) : Colors.white,
+                      color: _showHiddenExamsOnly ? AppColors.examBg : AppColors.cleanWhiteBg,
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                        color: _showHiddenExamsOnly ? const Color(0xFF6366F1) : const Color(0xFFE2E8F0),
+                        color: _showHiddenExamsOnly ? AppColors.examAccent : AppColors.border,
                       ),
                     ),
                     child: Row(
@@ -2957,15 +3231,15 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                         Icon(
                           _showHiddenExamsOnly ? Icons.visibility_rounded : Icons.visibility_off_outlined,
                           size: 13,
-                          color: _showHiddenExamsOnly ? const Color(0xFF4F46E5) : const Color(0xFF64748B),
+                          color: _showHiddenExamsOnly ? AppColors.examText : AppColors.protoSubtitle,
                         ),
                         const SizedBox(width: 4),
                         Text(
-                          _showHiddenExamsOnly ? '일반 목록' : '숨긴 시험 ($hiddenCount)',
+                          _showHiddenExamsOnly ? '일반 목록' : '숨김 ($hiddenCount)',
                           style: TextStyle(
-                            fontSize: 11.5,
+                            fontSize: 11,
                             fontWeight: FontWeight.w600,
-                            color: _showHiddenExamsOnly ? const Color(0xFF4F46E5) : const Color(0xFF64748B),
+                            color: _showHiddenExamsOnly ? AppColors.examText : AppColors.protoSubtitle,
                           ),
                         ),
                       ],
@@ -2983,12 +3257,12 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                 },
                 borderRadius: BorderRadius.circular(8),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4.5),
                   decoration: BoxDecoration(
-                    color: _isExamEditMode ? const Color(0xFFECFDF5) : Colors.white,
+                    color: _isExamEditMode ? AppColors.examBg : AppColors.cleanWhiteBg,
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(
-                      color: _isExamEditMode ? const Color(0xFF10B981) : const Color(0xFFE2E8F0),
+                      color: _isExamEditMode ? AppColors.examAccent : AppColors.border,
                     ),
                   ),
                   child: Row(
@@ -2997,15 +3271,15 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                       Icon(
                         _isExamEditMode ? Icons.check_rounded : Icons.sort_rounded,
                         size: 13,
-                        color: _isExamEditMode ? const Color(0xFF10B981) : const Color(0xFF475569),
+                        color: _isExamEditMode ? AppColors.examText : AppColors.protoCardText,
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        _isExamEditMode ? '편집 완료' : '편집',
+                        _isExamEditMode ? '완료' : '편집',
                         style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.bold,
-                          color: _isExamEditMode ? const Color(0xFF10B981) : const Color(0xFF475569),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: _isExamEditMode ? AppColors.examText : AppColors.protoCardText,
                         ),
                       ),
                     ],
@@ -3171,23 +3445,46 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
 
     if (events.isEmpty) return const SizedBox.shrink();
 
-    // 남은 일수(D-Day)가 가장 빠른 순서대로 정렬 (0, 1, 2... 임박순 우선, 지난 일정은 하단)
-    events.sort((a, b) {
-      final aPast = a.daysRemaining < 0;
-      final bPast = b.daysRemaining < 0;
-      if (aPast != bPast) return aPast ? 1 : -1;
-      return a.daysRemaining.compareTo(b.daysRemaining);
-    });
+    // 동일 (정리된 타이틀 + 날짜) 중복 제거
+    final seenEventKeys = <String>{};
+    final dedupedEvents = events.where((ev) {
+      final cleanTitle =
+          ExamTitleFormatter.formatStageTitle(ev.examTitle, ev.stageName);
+      final key =
+          '${cleanTitle.toLowerCase()}|${ev.date.year}-${ev.date.month}-${ev.date.day}';
+      return seenEventKeys.add(key);
+    }).toList();
+
+    // 다가오는 일정 vs 지난/완료 일정 분리
+    final upcomingEvents = dedupedEvents
+        .where((e) => e.daysRemaining >= 0 && !e.isCompleted)
+        .toList()
+      ..sort((a, b) => a.daysRemaining.compareTo(b.daysRemaining));
+    final pastEvents = dedupedEvents
+        .where((e) => e.daysRemaining < 0 || e.isCompleted)
+        .toList()
+      ..sort((a, b) => b.daysRemaining.compareTo(a.daysRemaining));
+
+    // 임박순 기본 노출: 60일 이내 임박 일정 상위 3~4개만 기본 노출,
+    // D-61 / D-100+ 먼 미래 일정 및 초과분은 [+ 먼 일정 N개 더보기] 아코디언으로 접음
+    final imminentCandidates =
+        upcomingEvents.where((e) => e.daysRemaining <= 60).toList();
+    final defaultUpcoming = imminentCandidates.isNotEmpty
+        ? imminentCandidates.take(4).toList()
+        : upcomingEvents.take(3).toList();
+    final defaultIds = defaultUpcoming.map((e) => e.id).toSet();
+    final farEvents =
+        upcomingEvents.where((e) => !defaultIds.contains(e.id)).toList();
+
+    final visibleUpcoming =
+        _showAllTimelineEvents ? upcomingEvents : defaultUpcoming;
 
     return Container(
-      margin: const EdgeInsets.only(
-        top: AppLayoutTokens.cardVerticalGap,
-        bottom: AppLayoutTokens.cardVerticalGap,
-      ),
-      padding: AppLayoutTokens.cardInternalPadding,
+      margin: const EdgeInsets.only(top: 4, bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
+        color: AppColors.cleanWhiteBg,
+        borderRadius: BorderRadius.circular(15),
         boxShadow: AppLayoutTokens.luxuryCardShadow,
       ),
       child: Column(
@@ -3195,191 +3492,227 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
-                  borderRadius: BorderRadius.circular(10),
+              const Text(
+                '다가오는 시험 일정',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.protoHeading,
                 ),
-                child: const Text('⏱️', style: TextStyle(fontSize: 16)),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      '통합 임박 일정 타임라인',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF0F172A),
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 1.5),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE0E7FF),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '${upcomingEvents.length}건',
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF4338CA),
+                  ),
+                ),
+              ),
+              const Spacer(),
+              if (pastEvents.isNotEmpty)
+                InkWell(
+                  onTap: () => setState(() => _showPastTimelineEvents = !_showPastTimelineEvents),
+                  borderRadius: BorderRadius.circular(6),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                    child: Text(
+                      _showPastTimelineEvents
+                          ? '지난 일정 숨기기'
+                          : '지난 일정 보기 (${pastEvents.length})',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.protoSubtitle,
                       ),
                     ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (visibleUpcoming.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 4),
+              child: Text(
+                '예정된 시험 일정이 없습니다.',
+                style: TextStyle(fontSize: 12, color: AppColors.protoSubtitle),
+              ),
+            )
+          else
+            ...visibleUpcoming.map((ev) {
+              final isReg = ev.stageType == ExamStageType.application;
+              final isExamDay = ev.stageType?.isExamDay ?? false;
+              // 뱃지 컬러: 원서접수(#FFEDD5/#C2410C), 본시험(#E0E7FF/#4338CA), 발표(#F3F4F6/#4B5563)
+              final badgeBg = isReg
+                  ? const Color(0xFFFFEDD5)
+                  : (isExamDay ? const Color(0xFFE0E7FF) : const Color(0xFFF3F4F6));
+              final badgeFg = isReg
+                  ? const Color(0xFFC2410C)
+                  : (isExamDay ? const Color(0xFF4338CA) : const Color(0xFF4B5563));
+              final dDayLabel = ev.daysRemaining == 0 ? 'D-Day' : 'D-${ev.daysRemaining}';
+
+              final mainTitle = ExamTitleFormatter.formatStageTitle(
+                ev.examTitle,
+                ev.stageName,
+              );
+              final subTitle = ExamTitleFormatter.formatStageSubtitle(
+                examTitle: ev.examTitle,
+                date: ev.date,
+                endDate: ev.endDate,
+                testTime: ev.testTime,
+              );
+
+              return Container(
+                margin: const EdgeInsets.only(bottom: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7.5),
+                decoration: BoxDecoration(
+                  color: AppColors.cleanCanvasBg,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 2.5),
+                      decoration: BoxDecoration(
+                        color: badgeBg,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        ev.stageType?.shortLabel ?? '일정',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: badgeFg,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            mainTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.protoHeading,
+                            ),
+                          ),
+                          const SizedBox(height: 1),
+                          Text(
+                            subTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              color: AppColors.protoSubtitle,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
                     Text(
-                      '모든 시험의 세부 단계(접수·필기·실기·발표) D-Day 순',
+                      dDayLabel,
                       style: TextStyle(
-                        fontSize: 11.5,
-                        color: Colors.grey.shade600,
-                        fontWeight: FontWeight.w500,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: badgeFg,
                       ),
                     ),
                   ],
                 ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  '총 ${events.length}개',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF2563EB),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          const Divider(height: 1, color: Color(0xFFF1F5F9)),
-          const SizedBox(height: 12),
-          ListView.separated(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: events.length,
-            separatorBuilder: (ctx, i) => Padding(
-              padding: const EdgeInsets.only(left: 17),
+              );
+            }),
+          if (farEvents.isNotEmpty)
+            InkWell(
+              onTap: () => setState(() => _showAllTimelineEvents = !_showAllTimelineEvents),
+              borderRadius: BorderRadius.circular(9),
               child: Container(
-                width: 2,
-                height: 14,
-                color: const Color(0xFFE2E8F0),
-              ),
-            ),
-            itemBuilder: (context, index) {
-              final ev = events[index];
-              final isPast = ev.daysRemaining < 0 || ev.isCompleted;
-              final color = colorFromHex(ev.examColorHex);
-
-              String dDayBadge;
-              Color badgeBg;
-              Color badgeText;
-              if (ev.isCompleted) {
-                dDayBadge = '완료';
-                badgeBg = const Color(0xFFF1F5F9);
-                badgeText = const Color(0xFF94A3B8);
-              } else if (ev.daysRemaining == 0) {
-                dDayBadge = 'D-Day';
-                badgeBg = const Color(0xFFFEE2E2);
-                badgeText = const Color(0xFFEF4444);
-              } else if (ev.daysRemaining > 0) {
-                dDayBadge = 'D-${ev.daysRemaining}';
-                if (ev.daysRemaining <= 7) {
-                  badgeBg = const Color(0xFFFEF3C7);
-                  badgeText = const Color(0xFFD97706);
-                } else {
-                  badgeBg = const Color(0xFFEFF6FF);
-                  badgeText = const Color(0xFF2563EB);
-                }
-              } else {
-                dDayBadge = 'D+${-ev.daysRemaining}';
-                badgeBg = const Color(0xFFF1F5F9);
-                badgeText = const Color(0xFF94A3B8);
-              }
-
-              final dateStr = '${ev.date.year}.${ev.date.month.toString().padLeft(2, '0')}.${ev.date.day.toString().padLeft(2, '0')}';
-              final stageEmoji = ev.stageType?.defaultEmoji ?? '📌';
-
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // 타임라인 도트 노드
-                  Container(
-                    margin: const EdgeInsets.only(top: 3),
-                    width: 12,
-                    height: 12,
-                    decoration: BoxDecoration(
-                      color: isPast ? const Color(0xFFCBD5E1) : color,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: isPast ? const Color(0xFFE2E8F0) : color.withValues(alpha: 0.3),
-                        width: 2.5,
+                width: double.infinity,
+                margin: const EdgeInsets.only(top: 2),
+                padding: const EdgeInsets.symmetric(vertical: 7),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: AppColors.cleanCanvasBg,
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _showAllTimelineEvents
+                          ? '먼 일정 접기'
+                          : '+ 먼 일정 ${farEvents.length}개 더보기',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF4338CA),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  // 본문 내용
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: color.withValues(alpha: 0.1),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  ev.examTitle,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.bold,
-                                    color: color,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
-                              decoration: BoxDecoration(
-                                color: badgeBg,
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Text(
-                                dDayBadge,
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: badgeText,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '$stageEmoji ${ev.stageName}',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                            color: isPast ? const Color(0xFF94A3B8) : const Color(0xFF1E293B),
-                            decoration: isPast ? TextDecoration.lineThrough : null,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '$dateStr${ev.testTime != null ? ' · ${ev.testTime}' : ''}${ev.location != null ? ' · ${ev.location}' : ''}',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: Color(0xFF64748B),
-                          ),
-                        ),
-                      ],
+                    const SizedBox(width: 3),
+                    Icon(
+                      _showAllTimelineEvents
+                          ? Icons.keyboard_arrow_up_rounded
+                          : Icons.keyboard_arrow_down_rounded,
+                      size: 15,
+                      color: const Color(0xFF4338CA),
                     ),
-                  ),
-                ],
+                  ],
+                ),
+              ),
+            ),
+          if (_showPastTimelineEvents && pastEvents.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            const Divider(height: 1, color: Color(0xFFF3F4F6)),
+            const SizedBox(height: 6),
+            ...pastEvents.map((ev) {
+              final dateStr =
+                  '${ev.date.month.toString().padLeft(2, '0')}.${ev.date.day.toString().padLeft(2, '0')}';
+              final mainTitle = ExamTitleFormatter.formatStageTitle(
+                ev.examTitle,
+                ev.stageName,
               );
-            },
-          ),
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  children: [
+                    const Icon(Icons.check_circle_rounded, size: 13, color: Color(0xFFCBD5E1)),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        mainTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: Color(0xFF9CA3AF),
+                          decoration: TextDecoration.lineThrough,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      dateStr,
+                      style: const TextStyle(fontSize: 10.5, color: Color(0xFF9CA3AF)),
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ],
         ],
       ),
     );

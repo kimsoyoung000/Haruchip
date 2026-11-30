@@ -13,6 +13,7 @@ import '../../couple/providers/couple_provider.dart';
 import '../../onboarding/providers/dashboard_view_mode_provider.dart';
 import '../../plan/models/plan_item.dart';
 import '../../plan/providers/plan_provider.dart';
+import '../../trash/logic/trash_service.dart';
 import '../providers/dashboard_filter_provider.dart';
 import '../widgets/category_summary_dashboard_card.dart';
 import '../widgets/dashboard_category_filter_sheet.dart';
@@ -54,6 +55,73 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ),
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 3),
+      ),
+    );
+  }
+
+  /// 카테고리 삭제 확인 다이얼로그 → Soft Delete + 휴지통 이동
+  void _confirmDeleteCategory(CategoryModel category) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          '카테고리를 삭제할까요?',
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+            color: AppColors.protoHeading,
+          ),
+        ),
+        content: Text(
+          "'${category.name}' 및 하위 일정이 휴지통으로 이동합니다. 30일 동안 보관되며 언제든 복원할 수 있습니다.",
+          style: const TextStyle(
+            fontSize: 13.5,
+            height: 1.45,
+            color: AppColors.protoSubtitle,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text(
+              '취소',
+              style: TextStyle(
+                color: Color(0xFF6B7280),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          ElevatedButton(
+            key: const Key('confirm_move_category_to_trash_btn'),
+            onPressed: () {
+              ref.read(trashServiceProvider).trashCategory(category);
+              Navigator.of(ctx).pop();
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('카테고리가 휴지통으로 이동되었습니다.'),
+                  behavior: SnackBarBehavior.floating,
+                  duration: Duration(seconds: 3),
+                ),
+              );
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            child: const Text(
+              '휴지통으로 이동',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -169,14 +237,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 leading: const Icon(
                   Icons.visibility_off_outlined,
                   size: 16,
-                  color: Color(0xFFE11D48),
+                  color: Color(0xFF6B7280),
                 ),
                 title: const Text(
                   '대시보드에서 숨기기',
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
                     fontSize: 13.5,
-                    color: Color(0xFFE11D48),
+                    color: AppColors.protoHeading,
                   ),
                 ),
                 subtitle: const Text(
@@ -189,6 +257,34 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 onTap: () {
                   Navigator.of(ctx).pop();
                   _hideCategoryWithFeedback(category);
+                },
+              ),
+              const Divider(height: 10, color: Color(0xFFF3F4F6)),
+              ListTile(
+                key: Key('category_sheet_delete_${category.id}'),
+                leading: const Icon(
+                  Icons.delete_outline_rounded,
+                  size: 17,
+                  color: Color(0xFFDC2626),
+                ),
+                title: const Text(
+                  '카테고리 삭제',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13.5,
+                    color: Color(0xFFDC2626),
+                  ),
+                ),
+                subtitle: const Text(
+                  '휴지통으로 이동하며 30일 동안 언제든 복원할 수 있습니다.',
+                  style: TextStyle(fontSize: 10.5, color: Color(0xFF9CA3AF)),
+                ),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                visualDensity: VisualDensity.compact,
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _confirmDeleteCategory(category);
                 },
               ),
             ],
@@ -261,6 +357,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       onTap: () => _navigateToCategoryDetail(category),
                       onLongPress: () => _showCategoryActionSheet(category),
                       onHide: () => _hideCategoryWithFeedback(category),
+                      onDelete: () => _confirmDeleteCategory(category),
                     );
                   },
                 ),
@@ -297,6 +394,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                           onTap: () => _navigateToCategoryDetail(category),
                           onLongPress: () => _showCategoryActionSheet(category),
                           onHide: () => _hideCategoryWithFeedback(category),
+                          onDelete: () => _confirmDeleteCategory(category),
                         );
                       }),
                       if (i < displayedCategories.length - 1)

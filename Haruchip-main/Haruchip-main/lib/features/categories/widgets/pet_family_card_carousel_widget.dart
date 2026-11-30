@@ -1,10 +1,17 @@
 import 'package:flutter/material.dart';
 
 import '../../../design_system/colors.dart';
+import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
 import '../models/pet_profile.dart';
 
-/// 반려동물 패밀리 카드 (명함 / 프로필형) 가로 스와이프 캐러셀 위젯
+/// 하루칩 파스텔 웜베이지/소프트 버터 톤 토큰
+const Color _kPetButterBg = Color(0xFFFDE68A);
+const Color _kPetButterSoft = Color(0xFFFEF3C7);
+const Color _kPetButterText = Color(0xFF78350F);
+const Color _kPetButterBorder = Color(0xFFFCD34D);
+
+/// 반려동물 패밀리 슬림 카드 가로 스와이프 캐러셀 위젯
 class PetFamilyCardCarouselWidget extends StatefulWidget {
   const PetFamilyCardCarouselWidget({
     super.key,
@@ -18,17 +25,19 @@ class PetFamilyCardCarouselWidget extends StatefulWidget {
   final VoidCallback? onAddNewPet;
 
   @override
-  State<PetFamilyCardCarouselWidget> createState() => _PetFamilyCardCarouselWidgetState();
+  State<PetFamilyCardCarouselWidget> createState() =>
+      _PetFamilyCardCarouselWidgetState();
 }
 
-class _PetFamilyCardCarouselWidgetState extends State<PetFamilyCardCarouselWidget> {
+class _PetFamilyCardCarouselWidgetState
+    extends State<PetFamilyCardCarouselWidget> {
   late PageController _pageController;
   int _currentPage = 0;
 
   @override
   void initState() {
     super.initState();
-    _pageController = PageController(viewportFraction: 0.95);
+    _pageController = PageController(viewportFraction: 0.96);
   }
 
   @override
@@ -47,32 +56,30 @@ class _PetFamilyCardCarouselWidgetState extends State<PetFamilyCardCarouselWidge
       mainAxisSize: MainAxisSize.min,
       children: [
         SizedBox(
-          height: 195,
+          height: 136,
           child: PageView.builder(
             controller: _pageController,
             itemCount: widget.pets.length,
-            onPageChanged: (index) {
-              setState(() => _currentPage = index);
-            },
-            itemBuilder: (context, index) {
-              final pet = widget.pets[index];
-              return _buildFamilyCard(pet, index);
-            },
+            onPageChanged: (index) => setState(() => _currentPage = index),
+            itemBuilder: (context, index) =>
+                _buildFamilyCard(widget.pets[index]),
           ),
         ),
         if (widget.pets.length > 1) ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: List.generate(widget.pets.length, (index) {
               final isSelected = _currentPage == index;
               return AnimatedContainer(
-                duration: const Duration(milliseconds: 250),
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                width: isSelected ? 18 : 6,
-                height: 6,
+                duration: const Duration(milliseconds: 220),
+                margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                width: isSelected ? 14 : 5,
+                height: 5,
                 decoration: BoxDecoration(
-                  color: isSelected ? const Color(0xFFD97706) : const Color(0xFFD1D1D6),
+                  color: isSelected
+                      ? const Color(0xFFF59E0B)
+                      : const Color(0xFFD1D5DB),
                   borderRadius: BorderRadius.circular(3),
                 ),
               );
@@ -86,42 +93,48 @@ class _PetFamilyCardCarouselWidgetState extends State<PetFamilyCardCarouselWidge
   Widget _buildEmptyCard() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        color: AppColors.cleanWhiteBg,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: AppLayoutTokens.luxuryCardShadow,
       ),
       child: Column(
         children: [
-          const Text('🐾', style: TextStyle(fontSize: 36)),
-          const SizedBox(height: 10),
+          const Text('🐾', style: TextStyle(fontSize: 28)),
+          const SizedBox(height: 6),
           Text(
             '등록된 반려동물 프로필이 없습니다',
-            style: AppTypography.heading2.copyWith(fontSize: 16, color: AppColors.protoHeading),
+            style: AppTypography.heading2.copyWith(
+              fontSize: 14.5,
+              color: AppColors.protoHeading,
+            ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 2),
           Text(
-            '우리 아이의 프로필을 등록하고 기념일과 케어 일정을 관리해보세요.',
-            style: AppTypography.caption.copyWith(color: AppColors.protoSubtitle),
+            '우리 아이의 프로필을 등록하고 기념일을 관리해보세요',
+            style: AppTypography.caption.copyWith(
+              fontSize: 11.5,
+              color: AppColors.protoSubtitle,
+            ),
             textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           ElevatedButton.icon(
             onPressed: widget.onAddNewPet,
-            icon: const Icon(Icons.add, size: 18),
-            label: const Text('반려동물 프로필 등록하기', style: TextStyle(fontWeight: FontWeight.bold)),
+            icon: const Icon(Icons.add_rounded, size: 16),
+            label: const Text(
+              '반려동물 등록하기',
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+            ),
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFD97706),
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              backgroundColor: _kPetButterBg,
+              foregroundColor: _kPetButterText,
+              elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
           ),
         ],
@@ -129,51 +142,35 @@ class _PetFamilyCardCarouselWidgetState extends State<PetFamilyCardCarouselWidge
     );
   }
 
-  Widget _buildFamilyCard(PetProfile pet, int index) {
+  Widget _buildFamilyCard(PetProfile pet) {
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 4),
-      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.symmetric(horizontal: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
+        color: AppColors.cleanWhiteBg,
+        borderRadius: BorderRadius.circular(18),
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            Color(0xFFFFFDF9),
-            Color(0xFFFFF7ED),
-          ],
+          colors: [Color(0xFFFFFEFA), Color(0xFFFFFBEB)],
         ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFFD97706).withValues(alpha: 0.08),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        boxShadow: AppLayoutTokens.luxuryCardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          // Upper Row: Avatar + Name / Species / Days Together + Actions
+          // 상단 행: 슬림 아바타 + 이름/품종/함께한 일수 + 수정/추가 버튼
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              // Circular Profile Avatar
               Container(
-                width: 62,
-                height: 62,
+                width: 48,
+                height: 48,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: const Color(0xFFFEF3C7),
-                  border: Border.all(color: const Color(0xFFFDE68A), width: 2),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.06),
-                      blurRadius: 6,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
+                  color: _kPetButterSoft,
+                  border: Border.all(color: _kPetButterBg, width: 1.5),
                 ),
                 child: ClipOval(
                   child: pet.photoUrl != null && pet.photoUrl!.isNotEmpty
@@ -181,17 +178,21 @@ class _PetFamilyCardCarouselWidgetState extends State<PetFamilyCardCarouselWidge
                           image: getPetAvatarImageProvider(pet.photoUrl)!,
                           fit: BoxFit.cover,
                           errorBuilder: (_, __, ___) => Center(
-                            child: Text(pet.icon, style: const TextStyle(fontSize: 30)),
+                            child: Text(
+                              pet.icon,
+                              style: const TextStyle(fontSize: 24),
+                            ),
                           ),
                         )
                       : Center(
-                          child: Text(pet.icon, style: const TextStyle(fontSize: 32)),
+                          child: Text(
+                            pet.icon,
+                            style: const TextStyle(fontSize: 24),
+                          ),
                         ),
                 ),
               ),
-              const SizedBox(width: 14),
-
-              // Pet Main Info
+              const SizedBox(width: 11),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -202,7 +203,7 @@ class _PetFamilyCardCarouselWidgetState extends State<PetFamilyCardCarouselWidge
                           child: Text(
                             pet.name,
                             style: AppTypography.heading2.copyWith(
-                              fontSize: 18,
+                              fontSize: 15.5,
                               fontWeight: FontWeight.w800,
                               color: AppColors.protoHeading,
                             ),
@@ -212,54 +213,51 @@ class _PetFamilyCardCarouselWidgetState extends State<PetFamilyCardCarouselWidge
                         ),
                         const SizedBox(width: 6),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 1.5,
+                          ),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF3F4F6),
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: const Color(0xFFE5E7EB)),
+                            color: AppColors.surfaceMuted,
+                            borderRadius: BorderRadius.circular(5),
                           ),
                           child: Text(
                             pet.species.isNotEmpty ? pet.species : '반려동물',
                             style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF4B5563),
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.protoCardText,
                             ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 5),
-
-                    // 함께한 지 N일째 배지
+                    const SizedBox(height: 4),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFEF3C7),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0xFFFCD34D)),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.favorite_rounded, size: 12, color: Color(0xFFD97706)),
-                          const SizedBox(width: 4),
-                          Text(
-                            '함께한 지 D+${pet.daysTogether}일째',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFFB45309),
-                            ),
-                          ),
-                        ],
+                      decoration: BoxDecoration(
+                        color: _kPetButterSoft,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: _kPetButterBorder.withValues(alpha: 0.7),
+                        ),
+                      ),
+                      child: Text(
+                        '함께한 지 D+${pet.daysTogether}일째',
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: _kPetButterText,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-
-              // Action Buttons (Edit / Add)
+              const SizedBox(width: 6),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -267,100 +265,95 @@ class _PetFamilyCardCarouselWidgetState extends State<PetFamilyCardCarouselWidge
                     onTap: () => widget.onEditPet?.call(pet),
                     borderRadius: BorderRadius.circular(20),
                     child: Container(
-                      padding: const EdgeInsets.all(6),
+                      padding: const EdgeInsets.all(5.5),
                       decoration: BoxDecoration(
                         color: Colors.white,
                         shape: BoxShape.circle,
-                        border: Border.all(color: const Color(0xFFE5E7EB)),
+                        border: Border.all(color: AppColors.border),
                       ),
-                      child: const Icon(Icons.edit_rounded, size: 14, color: Color(0xFF6B7280)),
+                      child: const Icon(
+                        Icons.edit_rounded,
+                        size: 13,
+                        color: AppColors.protoSubtitle,
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 5),
                   InkWell(
                     onTap: widget.onAddNewPet,
                     borderRadius: BorderRadius.circular(20),
                     child: Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFD97706),
+                      padding: const EdgeInsets.all(5.5),
+                      decoration: const BoxDecoration(
+                        color: _kPetButterBg,
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(Icons.add_rounded, size: 14, color: Colors.white),
+                      child: const Icon(
+                        Icons.add_rounded,
+                        size: 13,
+                        color: _kPetButterText,
+                      ),
                     ),
                   ),
                 ],
               ),
             ],
           ),
+          const SizedBox(height: 8),
+          const Divider(height: 1, color: Color(0xFFF3ECE0)),
+          const SizedBox(height: 7),
 
-          const SizedBox(height: 12),
-          const Divider(height: 1, color: Color(0xFFF3E8D8)),
-          const SizedBox(height: 10),
-
-          // Lower Section: Personality note & Birthday summary
+          // 하단 행: 나이 & 생일 D-Day (+ 성격 한 줄)
           Row(
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (pet.personality.isNotEmpty) ...[
-                      Row(
-                        children: [
-                          const Icon(Icons.format_quote_rounded, size: 13, color: Color(0xFFD97706)),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: Text(
-                              pet.personality,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: Color(0xFF4B5563),
-                                fontWeight: FontWeight.w600,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                    ],
-                    Row(
-                      children: [
-                        const Icon(Icons.cake_outlined, size: 13, color: Color(0xFF9CA3AF)),
-                        const SizedBox(width: 4),
-                        Text(
-                          '나이: ${pet.formattedAge}',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: Color(0xFF6B7280),
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        if (pet.nextBirthdayDDayLabel != null) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFEE2E2),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: Text(
-                              '생일 ${pet.nextBirthdayDDayLabel}',
-                              style: const TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFFDC2626),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ],
+              const Icon(
+                Icons.cake_outlined,
+                size: 12,
+                color: AppColors.protoSubtitle,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                pet.formattedAge,
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: AppColors.protoCardText,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
+              if (pet.nextBirthdayDDayLabel != null) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 5.5, vertical: 1.5),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFCE7F3),
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                  child: Text(
+                    '생일 ${pet.nextBirthdayDDayLabel}',
+                    style: const TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFFBE185D),
+                    ),
+                  ),
+                ),
+              ],
+              if (pet.personality.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    pet.personality,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      color: AppColors.protoSubtitle,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ],

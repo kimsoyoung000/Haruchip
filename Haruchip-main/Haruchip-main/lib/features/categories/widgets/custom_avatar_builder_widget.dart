@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../../../design_system/colors.dart';
-import '../../../design_system/typography.dart';
 import '../models/birthday_profile.dart';
 
-/// 2D 귀여운 커스텀 아바타 실시간 렌더러 위젯
+/// 하루칩 파스텔 로즈/소프트 핑크 톤 토큰
+const Color _kPastelRoseAccent = Color(0xFFF472B6);
+const Color _kPastelRoseBg = Color(0xFFFDF2F8);
+const Color _kPastelRoseText = Color(0xFF9D174D);
+
+/// 2D 플랫/라인 벡터 커스텀 아바타 실시간 렌더러 위젯
 class CustomAvatarRendererWidget extends StatelessWidget {
   const CustomAvatarRendererWidget({
     super.key,
@@ -42,14 +46,14 @@ class CustomAvatarRendererWidget extends StatelessWidget {
         color: bgColor,
         shape: BoxShape.circle,
         border: showBorder
-            ? Border.all(color: Colors.white, width: size > 70 ? 3 : 2)
+            ? Border.all(color: Colors.white, width: size > 70 ? 2.5 : 1.8)
             : null,
         boxShadow: showBorder
             ? [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.08),
-                  blurRadius: 8,
-                  offset: const Offset(0, 3),
+                  color: Colors.black.withValues(alpha: 0.06),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
                 ),
               ]
             : null,
@@ -58,7 +62,7 @@ class CustomAvatarRendererWidget extends StatelessWidget {
         child: Stack(
           alignment: Alignment.center,
           children: [
-            // 1. 헤어 뒷부분 (긴머리 / 포니테일 / 똥머리)
+            // 1. 헤어 뒷부분
             if (config.hairStyle == 'long' || config.hairStyle == 'wave')
               Positioned(
                 top: size * 0.22,
@@ -76,8 +80,8 @@ class CustomAvatarRendererWidget extends StatelessWidget {
                 top: size * 0.08,
                 right: size * 0.12,
                 child: Container(
-                  width: size * 0.38,
-                  height: size * 0.42,
+                  width: size * 0.36,
+                  height: size * 0.40,
                   decoration: BoxDecoration(
                     color: hairColor,
                     borderRadius: BorderRadius.circular(size * 0.2),
@@ -86,10 +90,10 @@ class CustomAvatarRendererWidget extends StatelessWidget {
               ),
             if (config.hairStyle == 'bun')
               Positioned(
-                top: size * 0.04,
+                top: size * 0.05,
                 child: Container(
-                  width: size * 0.34,
-                  height: size * 0.34,
+                  width: size * 0.32,
+                  height: size * 0.32,
                   decoration: BoxDecoration(
                     color: hairColor,
                     shape: BoxShape.circle,
@@ -111,55 +115,55 @@ class CustomAvatarRendererWidget extends StatelessWidget {
                         bottom: Radius.circular(size * 0.22),
                       ),
                     'square' => BorderRadius.circular(size * 0.16),
-                    _ => BorderRadius.circular(size * 0.26), // round
+                    _ => BorderRadius.circular(size * 0.26),
                   },
                 ),
               ),
             ),
 
-            // 3. 볼터치 (기본 또는 표정에 따라)
+            // 3. 소프트 볼터치
             Positioned(
-              top: size * 0.48,
+              top: size * 0.49,
               left: size * 0.24,
               child: Container(
-                width: size * 0.12,
-                height: size * 0.06,
+                width: size * 0.11,
+                height: size * 0.055,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFF85A1).withValues(alpha: 0.55),
+                  color: _kPastelRoseAccent.withValues(alpha: 0.45),
                   borderRadius: BorderRadius.circular(size * 0.04),
                 ),
               ),
             ),
             Positioned(
-              top: size * 0.48,
+              top: size * 0.49,
               right: size * 0.24,
               child: Container(
-                width: size * 0.12,
-                height: size * 0.06,
+                width: size * 0.11,
+                height: size * 0.055,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFF85A1).withValues(alpha: 0.55),
+                  color: _kPastelRoseAccent.withValues(alpha: 0.45),
                   borderRadius: BorderRadius.circular(size * 0.04),
                 ),
               ),
             ),
 
-            // 4. 눈 & 입 & 표정
+            // 4. 플랫 벡터 표정
             Positioned(
               top: size * 0.40,
               child: _buildFaceExpression(config.expression, size),
             ),
 
-            // 5. 헤어 앞부분 (앞머리 및 전체 헤어 프레임)
+            // 5. 헤어 앞부분
             Positioned(
               top: size * 0.15,
               child: _buildHairFront(config.hairStyle, hairColor, size),
             ),
 
-            // 6. 악세사리
+            // 6. 플랫 벡터 악세사리 (OS 이모지 완전 제거)
             if (config.accessory != 'none')
               Positioned(
                 top: _getAccessoryTop(config.accessory, size),
-                child: _buildAccessory(config.accessory, size),
+                child: _buildVectorAccessory(config.accessory, size),
               ),
           ],
         ),
@@ -168,52 +172,120 @@ class CustomAvatarRendererWidget extends StatelessWidget {
   }
 
   Widget _buildFaceExpression(String expression, double size) {
+    const ink = Color(0xFF2C1D11);
     switch (expression) {
       case 'wink':
-        return Row(
+        return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // 왼쪽 윙크 ^
-            Text('^', style: TextStyle(fontSize: size * 0.16, fontWeight: FontWeight.w900, color: const Color(0xFF2C1D11), height: 1.0)),
-            SizedBox(width: size * 0.14),
-            // 오른쪽 똥그란 눈 •
-            Container(width: size * 0.07, height: size * 0.07, decoration: const BoxDecoration(color: Color(0xFF2C1D11), shape: BoxShape.circle)),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: size * 0.08,
+                  height: size * 0.025,
+                  decoration: BoxDecoration(
+                    color: ink,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                SizedBox(width: size * 0.15),
+                Container(
+                  width: size * 0.065,
+                  height: size * 0.065,
+                  decoration: const BoxDecoration(color: ink, shape: BoxShape.circle),
+                ),
+              ],
+            ),
+            SizedBox(height: size * 0.045),
+            Container(
+              width: size * 0.08,
+              height: size * 0.04,
+              decoration: BoxDecoration(
+                border: const Border(bottom: BorderSide(color: ink, width: 1.6)),
+                borderRadius: BorderRadius.circular(size * 0.04),
+              ),
+            ),
           ],
         );
       case 'sparkle':
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('★', style: TextStyle(fontSize: size * 0.14, color: const Color(0xFFEAB308), height: 1.0)),
-            SizedBox(width: size * 0.12),
-            Text('★', style: TextStyle(fontSize: size * 0.14, color: const Color(0xFFEAB308), height: 1.0)),
+            Icon(Icons.star_rounded, size: size * 0.13, color: const Color(0xFFF59E0B)),
+            SizedBox(width: size * 0.09),
+            Icon(Icons.star_rounded, size: size * 0.13, color: const Color(0xFFF59E0B)),
           ],
         );
       case 'cool':
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(width: size * 0.08, height: size * 0.04, decoration: BoxDecoration(color: const Color(0xFF2C1D11), borderRadius: BorderRadius.circular(2))),
+            Container(
+              width: size * 0.085,
+              height: size * 0.032,
+              decoration: BoxDecoration(color: ink, borderRadius: BorderRadius.circular(2)),
+            ),
             SizedBox(width: size * 0.14),
-            Container(width: size * 0.08, height: size * 0.04, decoration: BoxDecoration(color: const Color(0xFF2C1D11), borderRadius: BorderRadius.circular(2))),
+            Container(
+              width: size * 0.085,
+              height: size * 0.032,
+              decoration: BoxDecoration(color: ink, borderRadius: BorderRadius.circular(2)),
+            ),
           ],
         );
       case 'peace':
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('u', style: TextStyle(fontSize: size * 0.13, fontWeight: FontWeight.bold, color: const Color(0xFF2C1D11), height: 1.0)),
-            SizedBox(width: size * 0.15),
-            Text('u', style: TextStyle(fontSize: size * 0.13, fontWeight: FontWeight.bold, color: const Color(0xFF2C1D11), height: 1.0)),
+            Container(
+              width: size * 0.075,
+              height: size * 0.04,
+              decoration: BoxDecoration(
+                border: const Border(bottom: BorderSide(color: ink, width: 1.6)),
+                borderRadius: BorderRadius.circular(size * 0.04),
+              ),
+            ),
+            SizedBox(width: size * 0.14),
+            Container(
+              width: size * 0.075,
+              height: size * 0.04,
+              decoration: BoxDecoration(
+                border: const Border(bottom: BorderSide(color: ink, width: 1.6)),
+                borderRadius: BorderRadius.circular(size * 0.04),
+              ),
+            ),
           ],
         );
       case 'blush':
-        return Row(
+        return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('•', style: TextStyle(fontSize: size * 0.18, fontWeight: FontWeight.bold, color: const Color(0xFF2C1D11), height: 0.9)),
-            SizedBox(width: size * 0.15),
-            Text('•', style: TextStyle(fontSize: size * 0.18, fontWeight: FontWeight.bold, color: const Color(0xFF2C1D11), height: 0.9)),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: size * 0.06,
+                  height: size * 0.06,
+                  decoration: const BoxDecoration(color: ink, shape: BoxShape.circle),
+                ),
+                SizedBox(width: size * 0.16),
+                Container(
+                  width: size * 0.06,
+                  height: size * 0.06,
+                  decoration: const BoxDecoration(color: ink, shape: BoxShape.circle),
+                ),
+              ],
+            ),
+            SizedBox(height: size * 0.04),
+            Container(
+              width: size * 0.055,
+              height: size * 0.055,
+              decoration: BoxDecoration(
+                color: _kPastelRoseAccent.withValues(alpha: 0.75),
+                shape: BoxShape.circle,
+              ),
+            ),
           ],
         );
       case 'smile':
@@ -224,9 +296,17 @@ class CustomAvatarRendererWidget extends StatelessWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(width: size * 0.065, height: size * 0.065, decoration: const BoxDecoration(color: Color(0xFF2C1D11), shape: BoxShape.circle)),
+                Container(
+                  width: size * 0.065,
+                  height: size * 0.065,
+                  decoration: const BoxDecoration(color: ink, shape: BoxShape.circle),
+                ),
                 SizedBox(width: size * 0.16),
-                Container(width: size * 0.065, height: size * 0.065, decoration: const BoxDecoration(color: Color(0xFF2C1D11), shape: BoxShape.circle)),
+                Container(
+                  width: size * 0.065,
+                  height: size * 0.065,
+                  decoration: const BoxDecoration(color: ink, shape: BoxShape.circle),
+                ),
               ],
             ),
             SizedBox(height: size * 0.04),
@@ -234,9 +314,7 @@ class CustomAvatarRendererWidget extends StatelessWidget {
               width: size * 0.09,
               height: size * 0.045,
               decoration: BoxDecoration(
-                border: const Border(
-                  bottom: BorderSide(color: Color(0xFF2C1D11), width: 1.8),
-                ),
+                border: const Border(bottom: BorderSide(color: ink, width: 1.6)),
                 borderRadius: BorderRadius.circular(size * 0.04),
               ),
             ),
@@ -251,7 +329,7 @@ class CustomAvatarRendererWidget extends StatelessWidget {
       case 'wave':
         return Container(
           width: size * 0.60,
-          height: size * 0.32,
+          height: size * 0.31,
           decoration: BoxDecoration(
             color: color,
             borderRadius: BorderRadius.vertical(
@@ -264,7 +342,7 @@ class CustomAvatarRendererWidget extends StatelessWidget {
       case 'ponytail':
         return Container(
           width: size * 0.58,
-          height: size * 0.28,
+          height: size * 0.27,
           decoration: BoxDecoration(
             color: color,
             borderRadius: BorderRadius.vertical(
@@ -276,7 +354,7 @@ class CustomAvatarRendererWidget extends StatelessWidget {
       case 'bangs':
         return Container(
           width: size * 0.56,
-          height: size * 0.26,
+          height: size * 0.25,
           decoration: BoxDecoration(
             color: color,
             borderRadius: BorderRadius.vertical(
@@ -288,7 +366,7 @@ class CustomAvatarRendererWidget extends StatelessWidget {
       case 'curly':
         return Container(
           width: size * 0.62,
-          height: size * 0.32,
+          height: size * 0.31,
           decoration: BoxDecoration(
             color: color,
             borderRadius: BorderRadius.circular(size * 0.2),
@@ -297,7 +375,7 @@ class CustomAvatarRendererWidget extends StatelessWidget {
       case 'dandy':
         return Container(
           width: size * 0.56,
-          height: size * 0.25,
+          height: size * 0.24,
           decoration: BoxDecoration(
             color: color,
             borderRadius: BorderRadius.only(
@@ -311,7 +389,7 @@ class CustomAvatarRendererWidget extends StatelessWidget {
       default:
         return Container(
           width: size * 0.56,
-          height: size * 0.28,
+          height: size * 0.27,
           decoration: BoxDecoration(
             color: color,
             borderRadius: BorderRadius.vertical(
@@ -326,15 +404,15 @@ class CustomAvatarRendererWidget extends StatelessWidget {
   double _getAccessoryTop(String accessory, double size) {
     return switch (accessory) {
       'glasses_round' || 'glasses_square' => size * 0.36,
-      'ribbon' => size * 0.10,
+      'ribbon' => size * 0.09,
       'beret' => size * 0.06,
-      'party_hat' => size * 0.02,
-      'star' || 'heart' => size * 0.12,
+      'party_hat' => size * 0.04,
+      'star' || 'heart' => size * 0.10,
       _ => size * 0.2,
     };
   }
 
-  Widget _buildAccessory(String accessory, double size) {
+  Widget _buildVectorAccessory(String accessory, double size) {
     switch (accessory) {
       case 'glasses_round':
         return Row(
@@ -345,16 +423,16 @@ class CustomAvatarRendererWidget extends StatelessWidget {
               height: size * 0.17,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border: Border.all(color: const Color(0xFF1F2937), width: 1.6),
+                border: Border.all(color: const Color(0xFF334155), width: 1.5),
               ),
             ),
-            Container(width: size * 0.06, height: 1.5, color: const Color(0xFF1F2937)),
+            Container(width: size * 0.05, height: 1.4, color: const Color(0xFF334155)),
             Container(
               width: size * 0.17,
               height: size * 0.17,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border: Border.all(color: const Color(0xFF1F2937), width: 1.6),
+                border: Border.all(color: const Color(0xFF334155), width: 1.5),
               ),
             ),
           ],
@@ -368,37 +446,87 @@ class CustomAvatarRendererWidget extends StatelessWidget {
               height: size * 0.13,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(3),
-                border: Border.all(color: const Color(0xFF111827), width: 1.8),
+                border: Border.all(color: const Color(0xFF1E293B), width: 1.6),
               ),
             ),
-            Container(width: size * 0.06, height: 1.5, color: const Color(0xFF111827)),
+            Container(width: size * 0.05, height: 1.4, color: const Color(0xFF1E293B)),
             Container(
               width: size * 0.17,
               height: size * 0.13,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(3),
-                border: Border.all(color: const Color(0xFF111827), width: 1.8),
+                border: Border.all(color: const Color(0xFF1E293B), width: 1.6),
               ),
             ),
           ],
         );
       case 'ribbon':
-        return Text('🎀', style: TextStyle(fontSize: size * 0.22));
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: size * 0.11,
+              height: size * 0.08,
+              decoration: BoxDecoration(
+                color: _kPastelRoseAccent,
+                borderRadius: BorderRadius.circular(size * 0.04),
+              ),
+            ),
+            Container(
+              width: size * 0.05,
+              height: size * 0.05,
+              decoration: const BoxDecoration(
+                color: Color(0xFFEC4899),
+                shape: BoxShape.circle,
+              ),
+            ),
+            Container(
+              width: size * 0.11,
+              height: size * 0.08,
+              decoration: BoxDecoration(
+                color: _kPastelRoseAccent,
+                borderRadius: BorderRadius.circular(size * 0.04),
+              ),
+            ),
+          ],
+        );
       case 'beret':
-        return Text('👒', style: TextStyle(fontSize: size * 0.26));
+        return Container(
+          width: size * 0.44,
+          height: size * 0.16,
+          decoration: BoxDecoration(
+            color: const Color(0xFFF9A8D4),
+            borderRadius: BorderRadius.vertical(
+              top: Radius.circular(size * 0.14),
+              bottom: Radius.circular(size * 0.04),
+            ),
+          ),
+        );
       case 'party_hat':
-        return Text('🥳', style: TextStyle(fontSize: size * 0.26));
+        return Icon(
+          Icons.celebration_rounded,
+          size: size * 0.22,
+          color: const Color(0xFFF59E0B),
+        );
       case 'star':
-        return Text('⭐', style: TextStyle(fontSize: size * 0.20));
+        return Icon(
+          Icons.star_rounded,
+          size: size * 0.20,
+          color: const Color(0xFFFBBF24),
+        );
       case 'heart':
-        return Text('💖', style: TextStyle(fontSize: size * 0.20));
+        return Icon(
+          Icons.favorite_rounded,
+          size: size * 0.19,
+          color: _kPastelRoseAccent,
+        );
       default:
         return const SizedBox.shrink();
     }
   }
 }
 
-/// 아바타 인터랙티브 커스터마이저 위젯 (피커 툴바)
+/// 아바타 인터랙티브 커스터마이저 위젯 (4개 핵심 탭 + 플랫/라인 벡터 스타일)
 class CustomAvatarBuilderWidget extends StatefulWidget {
   const CustomAvatarBuilderWidget({
     super.key,
@@ -410,7 +538,8 @@ class CustomAvatarBuilderWidget extends StatefulWidget {
   final ValueChanged<CustomAvatarConfig> onChanged;
 
   @override
-  State<CustomAvatarBuilderWidget> createState() => _CustomAvatarBuilderWidgetState();
+  State<CustomAvatarBuilderWidget> createState() =>
+      _CustomAvatarBuilderWidgetState();
 }
 
 class _CustomAvatarBuilderWidgetState extends State<CustomAvatarBuilderWidget>
@@ -418,12 +547,10 @@ class _CustomAvatarBuilderWidgetState extends State<CustomAvatarBuilderWidget>
   late CustomAvatarConfig _config;
   late TabController _tabController;
 
-  final List<({String key, String label})> _tabs = const [
-    (key: 'hair', label: '헤어스타일'),
-    (key: 'hairColor', label: '머리색'),
-    (key: 'expression', label: '표정/눈'),
-    (key: 'accessory', label: '악세사리'),
-    (key: 'skin', label: '피부/얼굴'),
+  static const List<({String key, String label})> _tabs = [
+    (key: 'hair', label: '헤어'),
+    (key: 'expression', label: '표정'),
+    (key: 'accessory', label: '소품/악세사리'),
     (key: 'bg', label: '배경색'),
   ];
 
@@ -449,70 +576,58 @@ class _CustomAvatarBuilderWidgetState extends State<CustomAvatarBuilderWidget>
   Widget build(BuildContext context) {
     return Column(
       children: [
-        // 실시간 아바타 프리뷰
+        // 중앙 아바타 프리뷰 (컴팩트 직경 80dp)
         Center(
-          child: Column(
-            children: [
-              CustomAvatarRendererWidget(
-                config: _config,
-                size: 96,
-                showBorder: true,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '✨ 나만의 커스텀 아바타',
-                style: AppTypography.caption.copyWith(
-                  color: AppColors.protoSubtitle,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 11,
-                ),
-              ),
-            ],
+          child: CustomAvatarRendererWidget(
+            config: _config,
+            size: 80,
+            showBorder: true,
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
 
-        // 커스텀 탭 바
+        // 4개 핵심 탭 바 ([헤어] - [표정] - [소품/악세사리] - [배경색])
         Container(
-          height: 36,
+          height: 34,
+          padding: const EdgeInsets.all(2.5),
           decoration: BoxDecoration(
-            color: const Color(0xFFF1F5F9),
+            color: AppColors.surfaceMuted,
             borderRadius: BorderRadius.circular(10),
           ),
           child: TabBar(
             controller: _tabController,
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
+            indicatorSize: TabBarIndicatorSize.tab,
+            dividerColor: Colors.transparent,
             indicator: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(8),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.05),
+                  color: Colors.black.withValues(alpha: 0.04),
                   blurRadius: 3,
                 ),
               ],
             ),
-            labelColor: AppColors.protoHeading,
+            labelColor: _kPastelRoseText,
             unselectedLabelColor: AppColors.protoSubtitle,
-            labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-            unselectedLabelStyle: const TextStyle(fontSize: 12),
+            labelPadding: EdgeInsets.zero,
+            labelStyle:
+                const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+            unselectedLabelStyle: const TextStyle(fontSize: 11.5),
             tabs: _tabs.map((t) => Tab(text: t.label)).toList(),
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
 
-        // 탭 컨텐츠 영역
+        // 슬림 탭 컨텐츠 영역
         SizedBox(
-          height: 100,
+          height: 92,
           child: TabBarView(
             controller: _tabController,
             children: [
-              _buildHairStyleTab(),
-              _buildHairColorTab(),
+              _buildHairTab(),
               _buildExpressionTab(),
               _buildAccessoryTab(),
-              _buildSkinAndFaceTab(),
               _buildBgColorTab(),
             ],
           ),
@@ -521,343 +636,287 @@ class _CustomAvatarBuilderWidgetState extends State<CustomAvatarBuilderWidget>
     );
   }
 
-  Widget _buildHairStyleTab() {
-    final styles = [
-      (key: 'short', label: '단발', icon: '💇'),
-      (key: 'long', label: '긴머리', icon: '👩'),
-      (key: 'wave', label: '웨이브', icon: '🦱'),
-      (key: 'ponytail', label: '포니테일', icon: '👱‍♀️'),
-      (key: 'bun', label: '똥머리', icon: '👧'),
-      (key: 'bangs', label: '앞머리', icon: '🧑'),
-      (key: 'curly', label: '뽀글이', icon: '🧑‍🦱'),
-      (key: 'dandy', label: '댄디', icon: '👦'),
+  Widget _buildHairTab() {
+    const styles = [
+      (key: 'short', label: '단발', icon: Icons.face_3_outlined),
+      (key: 'long', label: '긴머리', icon: Icons.face_4_outlined),
+      (key: 'wave', label: '웨이브', icon: Icons.waves_rounded),
+      (key: 'ponytail', label: '포니테일', icon: Icons.face_2_outlined),
+      (key: 'bun', label: '똥머리', icon: Icons.blur_circular_rounded),
+      (key: 'bangs', label: '앞머리', icon: Icons.face_outlined),
+      (key: 'curly', label: '뽀글이', icon: Icons.cloud_outlined),
+      (key: 'dandy', label: '댄디', icon: Icons.face_6_outlined),
+    ];
+    const hairColors = [
+      '#2C1D11',
+      '#5C3A21',
+      '#8B5A2B',
+      '#C68B59',
+      '#E5A65D',
+      '#D47B95',
+      '#7B889B',
     ];
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: styles.map((s) {
-          final isSelected = _config.hairStyle == s.key;
-          return Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: InkWell(
-              onTap: () => _update(_config.copyWith(hairStyle: s.key)),
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                width: 64,
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                decoration: BoxDecoration(
-                  color: isSelected ? const Color(0xFFFFE4E6) : Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: isSelected ? const Color(0xFFE11D48) : const Color(0xFFE2E8F0),
-                    width: isSelected ? 2 : 1,
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: styles.map((s) {
+              final isSelected = _config.hairStyle == s.key;
+              return _buildOptionCard(
+                label: s.label,
+                icon: s.icon,
+                isSelected: isSelected,
+                onTap: () => _update(_config.copyWith(hairStyle: s.key)),
+              );
+            }).toList(),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: hairColors.map((hex) {
+            final isSel = _config.hairColor.toLowerCase() == hex.toLowerCase();
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: InkWell(
+                onTap: () => _update(_config.copyWith(hairColor: hex)),
+                borderRadius: BorderRadius.circular(999),
+                child: Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: Color(int.parse('0xFF${hex.replaceAll('#', '')}')),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: isSel ? _kPastelRoseAccent : Colors.white,
+                      width: isSel ? 2.2 : 1.2,
+                    ),
                   ),
                 ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(s.icon, style: const TextStyle(fontSize: 20)),
-                    const SizedBox(height: 4),
-                    Text(
-                      s.label,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
-                        color: isSelected ? const Color(0xFF881337) : AppColors.protoHeading,
-                      ),
-                    ),
-                  ],
-                ),
               ),
-            ),
-          );
-        }).toList(),
-      ),
-    );
-  }
-
-  Widget _buildHairColorTab() {
-    final colors = [
-      (hex: '#2C1D11', label: '내추럴 블랙'),
-      (hex: '#5C3A21', label: '다크 브라운'),
-      (hex: '#8B5A2B', label: '초코 브라운'),
-      (hex: '#C68B59', label: '라이트 브라운'),
-      (hex: '#E5A65D', label: '골드 블론드'),
-      (hex: '#D47B95', label: '파스텔 핑크'),
-      (hex: '#7B889B', label: '애쉬 그레이'),
-    ];
-
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: colors.map((c) {
-          final isSelected = _config.hairColor.toLowerCase() == c.hex.toLowerCase();
-          return Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: InkWell(
-              onTap: () => _update(_config.copyWith(hairColor: c.hex)),
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                width: 64,
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                decoration: BoxDecoration(
-                  color: isSelected ? const Color(0xFFFFF1F2) : Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: isSelected ? const Color(0xFFE11D48) : const Color(0xFFE2E8F0),
-                    width: isSelected ? 2 : 1,
-                  ),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(
-                      width: 24,
-                      height: 24,
-                      decoration: BoxDecoration(
-                        color: Color(int.parse('0xFF${c.hex.replaceAll('#', '')}')),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 2),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      c.label,
-                      style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w600),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        }).toList(),
-      ),
+            );
+          }).toList(),
+        ),
+      ],
     );
   }
 
   Widget _buildExpressionTab() {
-    final expressions = [
-      (key: 'smile', label: '미소', icon: '😊'),
-      (key: 'wink', label: '윙크', icon: '😉'),
-      (key: 'sparkle', label: '초롱초롱', icon: '✨'),
-      (key: 'blush', label: '발그레', icon: '🥰'),
-      (key: 'cool', label: '시크', icon: '😎'),
-      (key: 'peace', label: '뿌듯', icon: '😌'),
+    const expressions = [
+      (key: 'smile', label: '미소', icon: Icons.sentiment_satisfied_outlined),
+      (key: 'wink', label: '윙크', icon: Icons.sentiment_very_satisfied_outlined),
+      (key: 'sparkle', label: '초롱', icon: Icons.auto_awesome_outlined),
+      (key: 'blush', label: '발그레', icon: Icons.favorite_border_rounded),
+      (key: 'cool', label: '시크', icon: Icons.sentiment_neutral_outlined),
+      (key: 'peace', label: '뿌듯', icon: Icons.mood_outlined),
     ];
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: expressions.map((e) {
-          final isSelected = _config.expression == e.key;
-          return Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: InkWell(
+    return Center(
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: expressions.map((e) {
+            return _buildOptionCard(
+              label: e.label,
+              icon: e.icon,
+              isSelected: _config.expression == e.key,
               onTap: () => _update(_config.copyWith(expression: e.key)),
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                width: 64,
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                decoration: BoxDecoration(
-                  color: isSelected ? const Color(0xFFFFE4E6) : Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: isSelected ? const Color(0xFFE11D48) : const Color(0xFFE2E8F0),
-                    width: isSelected ? 2 : 1,
-                  ),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(e.icon, style: const TextStyle(fontSize: 20)),
-                    const SizedBox(height: 4),
-                    Text(
-                      e.label,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
-                        color: isSelected ? const Color(0xFF881337) : AppColors.protoHeading,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        }).toList(),
+            );
+          }).toList(),
+        ),
       ),
     );
   }
 
   Widget _buildAccessoryTab() {
-    final accessories = [
-      (key: 'none', label: '없음', icon: '❌'),
-      (key: 'glasses_round', label: '동글안경', icon: '👓'),
-      (key: 'glasses_square', label: '뿔테안경', icon: '🕶️'),
-      (key: 'ribbon', label: '리본핀', icon: '🎀'),
-      (key: 'beret', label: '모자', icon: '👒'),
-      (key: 'party_hat', label: '고깔모자', icon: '🥳'),
-      (key: 'star', label: '별핀', icon: '⭐'),
-      (key: 'heart', label: '하트핀', icon: '💖'),
+    const accessories = [
+      (key: 'none', label: '없음', icon: Icons.block_rounded),
+      (key: 'glasses_round', label: '동글안경', icon: Icons.visibility_outlined),
+      (key: 'glasses_square', label: '뿔테안경', icon: Icons.crop_landscape_rounded),
+      (key: 'ribbon', label: '리본핀', icon: Icons.redeem_outlined),
+      (key: 'beret', label: '베레모', icon: Icons.umbrella_outlined),
+      (key: 'party_hat', label: '고깔', icon: Icons.celebration_outlined),
+      (key: 'star', label: '별핀', icon: Icons.star_outline_rounded),
+      (key: 'heart', label: '하트핀', icon: Icons.favorite_border_rounded),
     ];
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: accessories.map((a) {
-          final isSelected = _config.accessory == a.key;
-          return Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: InkWell(
+    return Center(
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: accessories.map((a) {
+            return _buildOptionCard(
+              label: a.label,
+              icon: a.icon,
+              isSelected: _config.accessory == a.key,
               onTap: () => _update(_config.copyWith(accessory: a.key)),
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                width: 64,
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                decoration: BoxDecoration(
-                  color: isSelected ? const Color(0xFFFFE4E6) : Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: isSelected ? const Color(0xFFE11D48) : const Color(0xFFE2E8F0),
-                    width: isSelected ? 2 : 1,
-                  ),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(a.icon, style: const TextStyle(fontSize: 20)),
-                    const SizedBox(height: 4),
-                    Text(
-                      a.label,
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
-                        color: isSelected ? const Color(0xFF881337) : AppColors.protoHeading,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        }).toList(),
-      ),
-    );
-  }
-
-  Widget _buildSkinAndFaceTab() {
-    final skins = [
-      (hex: '#FFE0BD', label: '밝은 톤'),
-      (hex: '#F5D0A9', label: '웜톤'),
-      (hex: '#E8B887', label: '내추럴'),
-      (hex: '#C68642', label: '태닝'),
-    ];
-
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: skins.map((s) {
-          final isSelected = _config.skinColor.toLowerCase() == s.hex.toLowerCase();
-          return Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: InkWell(
-              onTap: () => _update(_config.copyWith(skinColor: s.hex)),
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                width: 64,
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                decoration: BoxDecoration(
-                  color: isSelected ? const Color(0xFFFFF1F2) : Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: isSelected ? const Color(0xFFE11D48) : const Color(0xFFE2E8F0),
-                    width: isSelected ? 2 : 1,
-                  ),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(
-                      width: 24,
-                      height: 24,
-                      decoration: BoxDecoration(
-                        color: Color(int.parse('0xFF${s.hex.replaceAll('#', '')}')),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 2),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      s.label,
-                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        }).toList(),
+            );
+          }).toList(),
+        ),
       ),
     );
   }
 
   Widget _buildBgColorTab() {
-    final bgColors = [
-      (hex: '#FFE4E6', label: '핑크'),
-      (hex: '#FEF08A', label: '버터 옐로우'),
-      (hex: '#DBEAFE', label: '스카이 블루'),
-      (hex: '#DCFCE7', label: '민트 그린'),
-      (hex: '#F3E8FF', label: '라벤더'),
-      (hex: '#FFEDD5', label: '살구 오렌지'),
+    const bgColors = [
+      (hex: '#FFE4E6', label: '로즈'),
+      (hex: '#FEF3C7', label: '레몬'),
+      (hex: '#E0E7FF', label: '인디고'),
+      (hex: '#DCFCE7', label: '민트'),
+      (hex: '#EDE9FE', label: '라벤더'),
+      (hex: '#FFEDD5', label: '피치'),
+      (hex: '#F3F4F6', label: '실버'),
     ];
+    const skins = ['#FFE0BD', '#F5D0A9', '#E8B887', '#C68642'];
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: bgColors.map((b) {
-          final isSelected = _config.bgColor.toLowerCase() == b.hex.toLowerCase();
-          return Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: InkWell(
-              onTap: () => _update(_config.copyWith(bgColor: b.hex)),
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                width: 64,
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                decoration: BoxDecoration(
-                  color: isSelected ? const Color(0xFFFFF1F2) : Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: isSelected ? const Color(0xFFE11D48) : const Color(0xFFE2E8F0),
-                    width: isSelected ? 2 : 1,
-                  ),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(
-                      width: 24,
-                      height: 24,
-                      decoration: BoxDecoration(
-                        color: Color(int.parse('0xFF${b.hex.replaceAll('#', '')}')),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 2),
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: bgColors.map((b) {
+              final isSelected =
+                  _config.bgColor.toLowerCase() == b.hex.toLowerCase();
+              return Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: InkWell(
+                  onTap: () => _update(_config.copyWith(bgColor: b.hex)),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    width: 50,
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    decoration: BoxDecoration(
+                      color: isSelected ? _kPastelRoseBg : Colors.white,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isSelected ? _kPastelRoseAccent : AppColors.border,
+                        width: isSelected ? 1.5 : 1,
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      b.label,
-                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 20,
+                          height: 20,
+                          decoration: BoxDecoration(
+                            color: Color(
+                              int.parse('0xFF${b.hex.replaceAll('#', '')}'),
+                            ),
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 1.5),
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          b.label,
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            fontWeight:
+                                isSelected ? FontWeight.w700 : FontWeight.w500,
+                            color: isSelected
+                                ? _kPastelRoseText
+                                : AppColors.protoCardText,
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
+              );
+            }).toList(),
+          ),
+        ),
+        const SizedBox(height: 7),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Text(
+              '피부톤',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                color: AppColors.protoSubtitle,
               ),
             ),
-          );
-        }).toList(),
+            const SizedBox(width: 8),
+            ...skins.map((hex) {
+              final isSel = _config.skinColor.toLowerCase() == hex.toLowerCase();
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: InkWell(
+                  onTap: () => _update(_config.copyWith(skinColor: hex)),
+                  borderRadius: BorderRadius.circular(999),
+                  child: Container(
+                    width: 20,
+                    height: 20,
+                    decoration: BoxDecoration(
+                      color: Color(int.parse('0xFF${hex.replaceAll('#', '')}')),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: isSel ? _kPastelRoseAccent : Colors.white,
+                        width: isSel ? 2 : 1.2,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildOptionCard({
+    required String label,
+    required IconData icon,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          width: 54,
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          decoration: BoxDecoration(
+            color: isSelected ? _kPastelRoseBg : Colors.white,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: isSelected ? _kPastelRoseAccent : AppColors.border,
+              width: isSelected ? 1.5 : 1,
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                size: 18,
+                color: isSelected ? _kPastelRoseText : AppColors.protoCardText,
+              ),
+              const SizedBox(height: 3),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  color: isSelected ? _kPastelRoseText : AppColors.protoHeading,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

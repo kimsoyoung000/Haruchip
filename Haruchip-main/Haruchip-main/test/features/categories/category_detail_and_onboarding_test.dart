@@ -140,8 +140,8 @@ void main() {
       expect(pet.formattedAge, contains('살'));
     });
 
-    test('PetCategoryOption & kPetCategories define 9 animal groups with subBreeds', () {
-      expect(kPetCategories.length, 9);
+    test('PetCategoryOption & kPetCategories define expanded animal groups with subBreeds', () {
+      expect(kPetCategories.length, greaterThanOrEqualTo(26));
       final dogCategory = kPetCategories.firstWhere((c) => c.categoryKey == 'dog');
       expect(dogCategory.label, '강아지');
       expect(dogCategory.icon, '🐶');
@@ -151,6 +151,12 @@ void main() {
       expect(catCategory.label, '고양이');
       expect(catCategory.icon, '🐱');
       expect(catCategory.subBreeds, containsAll(['코리안 숏헤어', '페르시안', '러시안 블루', '기타 (직접 입력)']));
+
+      final keys = kPetCategories.map((c) => c.categoryKey).toSet();
+      expect(
+        keys,
+        containsAll(['hamster', 'guinea_pig', 'mouse', 'squirrel', 'hedgehog', 'rabbit', 'meerkat', 'raccoon', 'bird', 'chicken', 'duck', 'chick', 'sparrow', 'cow', 'horse', 'sheep', 'pig', 'fish', 'snake', 'turtle', 'snail', 'ant', 'earthworm', 'mole']),
+      );
     });
 
     test('getPetAvatarImageProvider handles network, asset, and base64 data URLs cleanly', () {

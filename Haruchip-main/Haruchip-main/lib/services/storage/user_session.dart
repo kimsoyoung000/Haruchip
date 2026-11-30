@@ -3,28 +3,68 @@ import 'dart:developer' as developer;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../models/user/app_user.dart';
 import 'local_store.dart';
 import 'user_data_remote.dart';
 import 'user_scoped_local_store.dart';
 
-/// 로그인한 사용자 (Firebase Auth에서 필요한 값만 — 테스트에서 직접 만들 수 있게 분리).
+/// 로그인한 사용자 인증 식별 브리지 (Firebase Auth/테스트 주입 → `AppUser` 변환용).
 class AuthIdentity {
-  const AuthIdentity({required this.uid, this.name, this.email, this.provider});
+  const AuthIdentity({
+    required this.uid,
+    this.name,
+    this.email,
+    this.provider,
+    this.profileImageUrl,
+    this.createdAt,
+  });
 
   final String uid;
   final String? name;
   final String? email;
   final String? provider;
+  final String? profileImageUrl;
+  final DateTime? createdAt;
+
+  /// 단일 표준 `AppUser` 모델로 변환
+  AppUser toAppUser({
+    String? tag,
+    DateTime? marketingAgreedAt,
+  }) {
+    final trimmedName = name?.trim();
+    return AppUser(
+      id: uid,
+      email: email ?? '',
+      provider: provider ?? 'local',
+      nickname: (trimmedName != null && trimmedName.isNotEmpty)
+          ? trimmedName
+          : '하루칩 여행자',
+      tag: (tag != null && isValidBattleTag(tag)) ? tag : generateBattleTag(),
+      profileImageUrl: profileImageUrl,
+      marketingAgreedAt: marketingAgreedAt,
+      isDeleted: false,
+      createdAt: createdAt ?? DateTime.now(),
+    );
+  }
 }
 
-/// 현재 데이터가 어느 계정 기준인지. [uid]가 null이면 게스트(기기 로컬).
+/// 현재 데이터가 어느 계정 기준인지. [currentUser] / [uid]가 null이면 게스트(기기 로컬).
 class UserSession {
-  const UserSession({this.uid, this.ready = true});
+  const UserSession({
+    this.uid,
+    this.currentUser,
+    this.ready = true,
+  });
 
   final String? uid;
 
+  /// 로그인된 단일 표준 사용자 모델 (`AppUser`)
+  final AppUser? currentUser;
+
   /// 로그인 직후 서버 데이터를 불러오는 동안 false.
   final bool ready;
+
+  String? get resolvedUid => currentUser?.id ?? uid;
 }
 
 /// 기기 로컬 저장소(계정 구분 없는 원본). 앱은 `main()`에서 SharedPreferences로 override.
@@ -89,7 +129,9 @@ class UserSessionNotifier extends Notifier<UserSession> {
     final hasCache = LocalStoreKeys.all.any(
       (k) => base.readString(UserScopedLocalStore.scopedKey(user.uid, k)) != null,
     );
-    state = (hydrated || hasCache) ? UserSession(uid: user.uid) : const UserSession();
+    state = (hydrated || hasCache)
+        ? UserSession(uid: user.uid, currentUser: user.toAppUser())
+        : const UserSession();
     _complete();
   }
 

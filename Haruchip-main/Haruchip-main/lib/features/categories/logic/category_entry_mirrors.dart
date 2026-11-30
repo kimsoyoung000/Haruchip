@@ -10,6 +10,7 @@ import '../models/birthday_profile.dart';
 import '../models/exam_model.dart';
 import '../widgets/add_exam_modal.dart';
 import '../widgets/birthday_friend_modal.dart';
+import 'exam_title_formatter.dart';
 
 // 카테고리 metadata 항목(목표/약속/생일친구/시험)이 메인 캘린더에 보이도록
 // 만드는 "미러" PlanItem 규칙. 카테고리 상세 화면과 "카테고리 첫 추가"
@@ -59,7 +60,7 @@ List<PlanItem> examMirrors(ExamProfile exam, String categoryId) {
       for (final sub in exam.subjects)
         PlanItem(
           id: 'exam-plan-${sub.id}',
-          title: '[${exam.title}] ${sub.period}교시 ${sub.subjectName}',
+          title: ExamTitleFormatter.formatStageTitle(exam.title, '${sub.period}교시 ${sub.subjectName}'),
           date: sub.examDate,
           categoryKey: 'exam',
           categoryInstanceId: categoryId,
@@ -72,7 +73,7 @@ List<PlanItem> examMirrors(ExamProfile exam, String categoryId) {
       if (!stage.isEnded() || stage.stageType.isExamDay)
         PlanItem(
           id: 'exam-plan-${stage.id}',
-          title: '[${exam.title}] ${stage.name}',
+          title: ExamTitleFormatter.formatStageTitle(exam.title, stage.name),
           date: stage.startDate,
           categoryKey: 'exam',
           categoryInstanceId: categoryId,

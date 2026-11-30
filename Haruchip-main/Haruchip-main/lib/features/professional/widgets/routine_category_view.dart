@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../../design_system/colors.dart';
+import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
 import '../models/routine_model.dart';
 import 'add_routine_modal.dart';
 
-/// 루틴 / 주간 계획표 카테고리 뷰 (타임테이블 & 요일별 리스트 듀얼 모드)
+/// 루틴 / 주간 계획표 카테고리 뷰 (1시간 단위 + 24시간 동적 확장 타임테이블 & 요일별 리스트)
 class RoutineCategoryView extends StatefulWidget {
   const RoutineCategoryView({
     super.key,
@@ -23,10 +24,13 @@ class RoutineCategoryView extends StatefulWidget {
 }
 
 class _RoutineCategoryViewState extends State<RoutineCategoryView> {
-  bool _isTimetableView = true; // true: 주간 시간표, false: 요일별 리스트
-  int _selectedDayFilter = DateTime.now().weekday; // 1=월..7=일
+  bool _isTimetableView = true;
+  int _selectedDayFilter = DateTime.now().weekday;
 
-  final List<String> _dayNames = ['월', '화', '수', '목', '금', '토', '일'];
+  static const List<String> _dayNames = ['월', '화', '수', '목', '금', '토', '일'];
+  static const int _defaultStartHour = 8;
+  static const int _defaultEndHour = 22;
+  static const double _hourRowHeight = 28.0;
 
   RoutineItem? _getClosestUpcomingRoutine() {
     if (widget.routines.isEmpty) return null;
@@ -35,18 +39,45 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
     return list.first;
   }
 
+  /// 기본 뷰(08:00~22:00)를 유지하되, 새벽(00~07시) 또는 심야(22~24시) 루틴이
+  /// 등록되어 있으면 해당 시간대까지 동적으로 자동 확장한다.
+  ({int startHour, int endHour}) _computeDynamicHourBounds() {
+    int startHour = _defaultStartHour;
+    int endHour = _defaultEndHour;
+
+    for (final r in widget.routines) {
+      if (r.startTime.hour < startHour) {
+        startHour = r.startTime.hour;
+      }
+      final endMinuteTotal = r.endTime.hour * 60 + r.endTime.minute;
+      final effectiveEndHour = (endMinuteTotal + 59) ~/ 60;
+      if (effectiveEndHour > endHour) {
+        endHour = effectiveEndHour.clamp(0, 24);
+      }
+    }
+
+    startHour = startHour.clamp(0, 23);
+    if (endHour <= startHour) {
+      endHour = (startHour + 1).clamp(1, 24);
+    }
+    return (startHour: startHour, endHour: endHour);
+  }
+
   Future<void> _editRoutine(RoutineItem routine) async {
     final updated = await showAddRoutineModal(
       context,
       existingRoutine: routine,
       allowDelete: true,
       onDelete: () {
-        final newList = widget.routines.where((r) => r.id != routine.id).toList();
+        final newList =
+            widget.routines.where((r) => r.id != routine.id).toList();
         widget.onRoutinesChanged(newList);
       },
     );
     if (updated != null) {
-      final newList = widget.routines.map((r) => r.id == routine.id ? updated : r).toList();
+      final newList = widget.routines
+          .map((r) => r.id == routine.id ? updated : r)
+          .toList();
       widget.onRoutinesChanged(newList);
     }
   }
@@ -58,184 +89,184 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // 1. 다가오는 가장 빠른 일정 카운트다운 알림 배너
+        // 1. 다가오는 다음 루틴 슬림 파스텔 배너
         if (closest != null) ...[
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             decoration: BoxDecoration(
-              color: const Color(0xFF0F172A), // Slate Minimal Black
-              borderRadius: BorderRadius.circular(16),
+              color: AppColors.examBg,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.examBorder),
             ),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
+                const Icon(
+                  Icons.schedule_rounded,
+                  size: 16,
+                  color: AppColors.examText,
+                ),
+                const SizedBox(width: 8),
                 Expanded(
-                  child: Row(
-                    children: [
-                      const Text('⏱️', style: TextStyle(fontSize: 16)),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              '다음 루틴 일정',
-                              style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8), fontWeight: FontWeight.w500),
-                            ),
-                            Text(
-                              closest.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    '다음 루틴 · ${closest.title}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.examText,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 7.5, vertical: 2.5),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF1E293B),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: const Color(0xFF334155)),
+                    color: AppColors.cleanWhiteBg,
+                    borderRadius: BorderRadius.circular(7),
                   ),
                   child: Text(
                     closest.nextDDayLabel,
                     style: const TextStyle(
-                      fontSize: 12,
+                      fontSize: 11,
                       fontWeight: FontWeight.w800,
-                      color: Color(0xFF38BDF8),
+                      color: AppColors.examText,
                     ),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
         ],
 
-        // 2. 뷰 모드 토글 바: [주간 시간표 (타임테이블)] <-> [요일별 리스트]
+        // 2. 뷰 모드 토글 바: [주간 시간표] <-> [요일별 리스트]
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            // 아주 좁은 폰·큰 글씨에서만 토글을 살짝 줄여 한 줄에 맞춘다.
             Flexible(
               flex: 3,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
                 child: Container(
-              height: 36,
-              padding: const EdgeInsets.all(3),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF1F5F9),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                children: [
-                  GestureDetector(
-                    onTap: () => setState(() => _isTimetableView = true),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        color: _isTimetableView ? Colors.white : Colors.transparent,
-                        borderRadius: BorderRadius.circular(8),
-                        boxShadow: _isTimetableView
-                            ? [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.04),
-                                  blurRadius: 3,
-                                ),
-                              ]
-                            : null,
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        '📊 주간 시간표',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: _isTimetableView ? FontWeight.bold : FontWeight.w500,
-                          color: _isTimetableView ? const Color(0xFF0F172A) : const Color(0xFF64748B),
+                  height: 33,
+                  padding: const EdgeInsets.all(2.5),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceMuted,
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Row(
+                    children: [
+                      GestureDetector(
+                        onTap: () => setState(() => _isTimetableView = true),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 11),
+                          decoration: BoxDecoration(
+                            color: _isTimetableView
+                                ? Colors.white
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(7),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            '주간 시간표',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: _isTimetableView
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: _isTimetableView
+                                  ? AppColors.protoHeading
+                                  : AppColors.protoSubtitle,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                  GestureDetector(
-                    onTap: () => setState(() => _isTimetableView = false),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        color: !_isTimetableView ? Colors.white : Colors.transparent,
-                        borderRadius: BorderRadius.circular(8),
-                        boxShadow: !_isTimetableView
-                            ? [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.04),
-                                  blurRadius: 3,
-                                ),
-                              ]
-                            : null,
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        '📋 요일별 리스트',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: !_isTimetableView ? FontWeight.bold : FontWeight.w500,
-                          color: !_isTimetableView ? const Color(0xFF0F172A) : const Color(0xFF64748B),
+                      GestureDetector(
+                        onTap: () => setState(() => _isTimetableView = false),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 11),
+                          decoration: BoxDecoration(
+                            color: !_isTimetableView
+                                ? Colors.white
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(7),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            '요일별 리스트',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: !_isTimetableView
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: !_isTimetableView
+                                  ? AppColors.protoHeading
+                                  : AppColors.protoSubtitle,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                ],
-              ),
-            ),
+                ),
               ),
             ),
             const SizedBox(width: 8),
-            Flexible(
-              flex: 2,
-              child: Text(
-                '총 ${widget.routines.length}개 루틴',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.right,
-                style: const TextStyle(fontSize: 12, color: Colors.grey, fontWeight: FontWeight.w600),
+            Text(
+              '총 ${widget.routines.length}개',
+              style: const TextStyle(
+                fontSize: 11.5,
+                color: AppColors.protoSubtitle,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ],
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
 
         // 3. 메인 뷰 컨텐츠
         if (widget.routines.isEmpty)
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 20),
+            padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 14),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.cleanWhiteBg,
               borderRadius: BorderRadius.circular(16),
-            
-boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8, offset: const Offset(0, 2))],
-),
+              boxShadow: AppLayoutTokens.luxuryCardShadow,
+            ),
             child: Column(
               children: [
-                const Icon(Icons.alarm_outlined, size: 40, color: Colors.grey),
-                const SizedBox(height: 10),
-                const Text('등록된 루틴 및 시간표가 없습니다', style: TextStyle(color: Colors.grey, fontSize: 13)),
-                const SizedBox(height: 14),
-                OutlinedButton.icon(
+                const Icon(
+                  Icons.alarm_outlined,
+                  size: 32,
+                  color: AppColors.protoSubtitle,
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  '등록된 루틴 및 시간표가 없습니다',
+                  style: TextStyle(color: AppColors.protoSubtitle, fontSize: 12.5),
+                ),
+                const SizedBox(height: 12),
+                ElevatedButton.icon(
                   onPressed: widget.onOpenAddModal,
-                  icon: const Icon(Icons.add, size: 16),
-                  label: const Text('새 루틴 등록하기'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF0F172A),
-                    side: const BorderSide(color: Color(0xFFCBD5E1)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  icon: const Icon(Icons.add_rounded, size: 16),
+                  label: const Text(
+                    '새 루틴 등록하기',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.examBg,
+                    foregroundColor: AppColors.examText,
+                    elevation: 0,
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                 ),
               ],
@@ -249,42 +280,50 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     );
   }
 
-  /// 📊 주간 타임테이블 그리드 뷰 (월~일 x 06:00~24:00)
+  /// 주간 타임테이블 그리드 (1시간 단위, 기본 08:00~22:00 + 새벽/심야 동적 24시간 확장)
   Widget _buildWeeklyTimetableGrid() {
-    // 06:00 부터 24:00 까지 2시간 간격
-    final hours = [6, 8, 10, 12, 14, 16, 18, 20, 22, 24];
+    final bounds = _computeDynamicHourBounds();
+    final startHour = bounds.startHour;
+    final endHour = bounds.endHour;
+    final hourSpan = endHour - startHour;
+    final hours = List<int>.generate(hourSpan + 1, (i) => startHour + i);
+    final gridHeight = hourSpan * _hourRowHeight;
+    final viewportHeight = (gridHeight + _hourRowHeight).clamp(240.0, 440.0);
 
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.cleanWhiteBg,
         borderRadius: BorderRadius.circular(16),
-      
-boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8, offset: const Offset(0, 2))],
-),
+        boxShadow: AppLayoutTokens.luxuryCardShadow,
+      ),
       child: Column(
         children: [
           // 요일 헤더 행
           Container(
-            padding: const EdgeInsets.symmetric(vertical: 10),
+            padding: const EdgeInsets.symmetric(vertical: 8),
             decoration: const BoxDecoration(
-              color: Color(0xFFF8FAFC),
+              color: AppColors.cleanCanvasBg,
               borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-              border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
+              border: Border(bottom: BorderSide(color: AppColors.border)),
             ),
             child: Row(
               children: [
-                const SizedBox(width: 44), // 시간 라벨 폭
+                const SizedBox(width: 38),
                 for (int i = 0; i < 7; i++)
                   Expanded(
                     child: Center(
                       child: Text(
                         _dayNames[i],
                         style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: (i + 1) == DateTime.now().weekday ? FontWeight.w900 : FontWeight.w600,
+                          fontSize: 11.5,
+                          fontWeight: (i + 1) == DateTime.now().weekday
+                              ? FontWeight.w800
+                              : FontWeight.w600,
                           color: (i + 1) == DateTime.now().weekday
-                              ? const Color(0xFF2563EB)
-                              : (i >= 5 ? const Color(0xFFEF4444) : const Color(0xFF334155)),
+                              ? const Color(0xFF4338CA)
+                              : (i >= 5
+                                  ? const Color(0xFFEF4444)
+                                  : AppColors.protoCardText),
                         ),
                       ),
                     ),
@@ -293,42 +332,52 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
             ),
           ),
 
-          // 타임테이블 바디 (시간대별 행)
+          // 1시간 단위 동적 그리드 바디
           LayoutBuilder(
             builder: (context, constraints) {
-              final totalWidth = constraints.maxWidth - 44;
+              const labelWidth = 38.0;
+              final totalWidth = constraints.maxWidth - labelWidth;
               final colWidth = totalWidth / 7;
-              const totalHeight = 480.0;
+              const pxPerMinute = _hourRowHeight / 60.0;
 
               return SizedBox(
-                height: 380,
+                height: viewportHeight,
                 child: SingleChildScrollView(
                   child: SizedBox(
-                    height: totalHeight,
+                    height: gridHeight + _hourRowHeight,
                     child: Stack(
                       children: [
-                        // 배경 시간 가이드 라인
+                        // 1시간 단위 배경 가이드 라인
                         Column(
                           children: hours.map((hour) {
                             return Container(
-                              height: 48,
+                              height: _hourRowHeight,
                               decoration: const BoxDecoration(
-                                border: Border(bottom: BorderSide(color: Color(0xFFF1F5F9))),
+                                border: Border(
+                                  bottom: BorderSide(color: Color(0xFFF3F4F6)),
+                                ),
                               ),
                               child: Row(
                                 children: [
                                   SizedBox(
-                                    width: 44,
+                                    width: labelWidth,
                                     child: Text(
                                       '${hour.toString().padLeft(2, '0')}:00',
                                       textAlign: TextAlign.center,
-                                      style: const TextStyle(fontSize: 10, color: Color(0xFF94A3B8), fontWeight: FontWeight.w500),
+                                      style: const TextStyle(
+                                        fontSize: 9.5,
+                                        color: Color(0xFF94A3B8),
+                                        fontWeight: FontWeight.w500,
+                                      ),
                                     ),
                                   ),
                                   Expanded(
                                     child: Container(
                                       decoration: const BoxDecoration(
-                                        border: Border(left: BorderSide(color: Color(0xFFF1F5F9))),
+                                        border: Border(
+                                          left: BorderSide(
+                                              color: Color(0xFFF3F4F6)),
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -338,53 +387,62 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                           }).toList(),
                         ),
 
-                        // 루틴 컬러 블록들
+                        // 루틴 컬러 블록들 (00:00~24:00 전 시간대 지원)
                         ...widget.routines.expand((routine) {
                           return routine.daysOfWeek.map((day) {
-                            final colIndex = day - 1; // 0=Mon..6=Sun
-                            final left = 44 + (colIndex * colWidth);
+                            final colIndex = day - 1;
+                            final left = labelWidth + (colIndex * colWidth);
 
-                            // Calculate top and height (06:00 = 0px, 24:00 = 18*24px)
-                            final startMinutes = routine.startTime.hour * 60 + routine.startTime.minute - (6 * 60);
-                            final endMinutes = routine.endTime.hour * 60 + routine.endTime.minute - (6 * 60);
-                            final clampedStart = startMinutes.clamp(0, 18 * 60);
-                            final clampedEnd = endMinutes.clamp(clampedStart + 30, 18 * 60);
+                            final startMin =
+                                (routine.startTime.hour * 60 +
+                                        routine.startTime.minute) -
+                                    (startHour * 60);
+                            final endMin =
+                                (routine.endTime.hour * 60 +
+                                        routine.endTime.minute) -
+                                    (startHour * 60);
+                            final maxMin = hourSpan * 60;
+                            final clampedStart = startMin.clamp(0, maxMin);
+                            final clampedEnd =
+                                endMin.clamp(clampedStart + 30, maxMin);
 
-                            // Total 18 hours mapped to (hours.length - 1) * 48 = 9 * 48 = 432px
-                            final pxPerMinute = (9 * 48.0) / (18 * 60);
                             final top = clampedStart * pxPerMinute;
-                            final height = (clampedEnd - clampedStart) * pxPerMinute;
+                            final height =
+                                ((clampedEnd - clampedStart) * pxPerMinute)
+                                    .clamp(22.0, gridHeight);
 
-                            final color = Color(int.parse('0xFF${routine.colorHex.replaceAll('#', '')}'));
+                            final color = Color(
+                              int.parse(
+                                  '0xFF${routine.colorHex.replaceAll('#', '')}'),
+                            );
 
                             return Positioned(
                               top: top,
-                              left: left + 2,
-                              width: colWidth - 4,
-                              height: height < 24 ? 24 : height,
+                              left: left + 1.5,
+                              width: colWidth - 3,
+                              height: height,
                               child: GestureDetector(
                                 behavior: HitTestBehavior.opaque,
                                 onTap: () => _editRoutine(routine),
                                 child: Container(
-                                  padding: const EdgeInsets.all(4),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 3,
+                                    vertical: 2,
+                                  ),
                                   decoration: BoxDecoration(
-                                    color: color,
-                                    borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(color: Colors.black.withValues(alpha: 0.1)),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black.withValues(alpha: 0.05),
-                                        blurRadius: 2,
-                                        offset: const Offset(0, 1),
-                                      ),
-                                    ],
+                                    color: color.withValues(alpha: 0.85),
+                                    borderRadius: BorderRadius.circular(5),
+                                    border: Border.all(
+                                      color: Colors.black.withValues(alpha: 0.08),
+                                    ),
                                   ),
                                   child: Text(
                                     routine.title,
                                     style: const TextStyle(
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.bold,
-                                      color: Color(0xFF0F172A),
+                                      fontSize: 8.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.protoHeading,
+                                      height: 1.1,
                                     ),
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
@@ -406,63 +464,83 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     );
   }
 
-  /// 📋 요일별 리스트 뷰
+  /// 요일별 슬림 리스트 뷰
   Widget _buildDailyListView() {
     return Column(
       children: [
-        // 요일 셀렉터 칩
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
             children: List.generate(7, (index) {
               final day = index + 1;
               final isSelected = _selectedDayFilter == day;
-              final count = widget.routines.where((r) => r.daysOfWeek.contains(day)).length;
+              final count = widget.routines
+                  .where((r) => r.daysOfWeek.contains(day))
+                  .length;
 
               return Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: ChoiceChip(
-                  label: Text('${_dayNames[index]}요일 ($count)', style: const TextStyle(fontSize: 12)),
-                  selected: isSelected,
-                  onSelected: (_) => setState(() => _selectedDayFilter = day),
-                  selectedColor: const Color(0xFF0F172A),
-                  labelStyle: TextStyle(
-                    color: isSelected ? Colors.white : const Color(0xFF334155),
-                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                padding: const EdgeInsets.only(right: 5),
+                child: InkWell(
+                  onTap: () => setState(() => _selectedDayFilter = day),
+                  borderRadius: BorderRadius.circular(9),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? const Color(0xFFE0E7FF)
+                          : AppColors.cleanWhiteBg,
+                      borderRadius: BorderRadius.circular(9),
+                      border: Border.all(
+                        color: isSelected
+                            ? const Color(0xFF6366F1)
+                            : AppColors.border,
+                      ),
+                    ),
+                    child: Text(
+                      '${_dayNames[index]} ($count)',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: isSelected
+                            ? const Color(0xFF4338CA)
+                            : AppColors.protoCardText,
+                        fontWeight:
+                            isSelected ? FontWeight.w700 : FontWeight.w500,
+                      ),
+                    ),
                   ),
-                  backgroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  showCheckmark: false,
                 ),
               );
             }),
           ),
         ),
-        const SizedBox(height: 12),
-
-        // 선택된 요일의 루틴 목록
+        const SizedBox(height: 10),
         () {
-          final routinesForDay = widget.routines.where((r) => r.daysOfWeek.contains(_selectedDayFilter)).toList();
-          routinesForDay.sort((a, b) {
-            final aMin = a.startTime.hour * 60 + a.startTime.minute;
-            final bMin = b.startTime.hour * 60 + b.startTime.minute;
-            return aMin.compareTo(bMin);
-          });
+          final routinesForDay = widget.routines
+              .where((r) => r.daysOfWeek.contains(_selectedDayFilter))
+              .toList()
+            ..sort((a, b) {
+              final aMin = a.startTime.hour * 60 + a.startTime.minute;
+              final bMin = b.startTime.hour * 60 + b.startTime.minute;
+              return aMin.compareTo(bMin);
+            });
 
           if (routinesForDay.isEmpty) {
             return Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 36),
+              padding: const EdgeInsets.symmetric(vertical: 24),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-              
-boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8, offset: const Offset(0, 2))],
-),
+                color: AppColors.cleanWhiteBg,
+                borderRadius: BorderRadius.circular(14),
+                boxShadow: AppLayoutTokens.luxuryCardShadow,
+              ),
               child: Text(
                 '${_dayNames[_selectedDayFilter - 1]}요일에 예정된 루틴이 없습니다',
-                style: const TextStyle(color: Colors.grey, fontSize: 13),
+                style:
+                    const TextStyle(color: AppColors.protoSubtitle, fontSize: 12),
               ),
             );
           }
@@ -471,82 +549,79 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: routinesForDay.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 8),
+            separatorBuilder: (_, __) => const SizedBox(height: 6),
             itemBuilder: (context, index) {
               final routine = routinesForDay[index];
-              final color = Color(int.parse('0xFF${routine.colorHex.replaceAll('#', '')}'));
+              final color = Color(
+                int.parse('0xFF${routine.colorHex.replaceAll('#', '')}'),
+              );
 
               return InkWell(
                 onTap: () => _editRoutine(routine),
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(13),
                 child: Container(
-                  padding: const EdgeInsets.all(14),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                   decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(14),
-                  
-boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8, offset: const Offset(0, 2))],
-),
+                    color: AppColors.cleanWhiteBg,
+                    borderRadius: BorderRadius.circular(13),
+                    boxShadow: AppLayoutTokens.luxuryCardShadow,
+                  ),
                   child: Row(
                     children: [
                       Container(
-                        width: 12,
-                        height: 40,
+                        width: 6,
+                        height: 32,
                         decoration: BoxDecoration(
                           color: color,
-                          borderRadius: BorderRadius.circular(4),
+                          borderRadius: BorderRadius.circular(3),
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               routine.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: AppTypography.heading2.copyWith(
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
                                 color: AppColors.protoHeading,
                               ),
                             ),
-                            const SizedBox(height: 4),
-                            Row(
-                              children: [
-                                const Icon(Icons.access_time_rounded, size: 13, color: Color(0xFF64748B)),
-                                const SizedBox(width: 4),
-                                Text(
-                                  routine.formattedTimeRange,
-                                  style: const TextStyle(fontSize: 12, color: Color(0xFF475569), fontWeight: FontWeight.w600),
-                                ),
-                                if (routine.location != null) ...[
-                                  const SizedBox(width: 8),
-                                  const Icon(Icons.location_on_outlined, size: 13, color: Color(0xFF64748B)),
-                                  const SizedBox(width: 2),
-                                  Expanded(
-                                    child: Text(
-                                      routine.location!,
-                                      style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                ],
-                              ],
+                            const SizedBox(height: 2),
+                            Text(
+                              '${routine.formattedTimeRange}${routine.location != null && routine.location!.isNotEmpty ? ' · ${routine.location}' : ''}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: AppColors.protoSubtitle,
+                              ),
                             ),
                           ],
                         ),
                       ),
                       const SizedBox(width: 8),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 3,
+                        ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF1F5F9),
-                          borderRadius: BorderRadius.circular(8),
+                          color: AppColors.surfaceMuted,
+                          borderRadius: BorderRadius.circular(7),
                         ),
                         child: Text(
                           routine.formattedDays,
-                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF475569)),
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.protoCardText,
+                          ),
                         ),
                       ),
                     ],

@@ -1,84 +1,15 @@
-import 'dart:math';
-
 import 'package:flutter/foundation.dart';
 
-const String _kBattleTagChars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+import '../../../models/friend/friend_relationship.dart';
+import '../../../models/user/app_user.dart';
 
-/// 영문 대문자/숫자 4자리 암호학적 난수 배틀태그 생성 (예: '7F2K')
-String generateBattleTag() {
-  final rng = Random.secure();
-  return List.generate(
-    4,
-    (_) => _kBattleTagChars[rng.nextInt(_kBattleTagChars.length)],
-  ).join();
-}
+export '../../../models/friend/friend_relationship.dart';
+export '../../../models/user/app_user.dart';
 
-/// 4자리 영문 대문자/숫자 태그 유효성 검사
-bool isValidBattleTag(String raw) {
-  return RegExp(r'^[A-Z0-9]{4}$').hasMatch(raw.trim().toUpperCase());
-}
+/// 하위 호환 Type Alias (`BattleTagUser` -> 단일 표준 `AppUser`)
+typedef BattleTagUser = AppUser;
 
-/// 배틀태그(`닉네임#TAG`) 기반 하루칩 유저 프로필 모델 (`users/{uid}`)
-@immutable
-class BattleTagUser {
-  const BattleTagUser({
-    required this.uid,
-    required this.nickname,
-    required this.tag,
-    this.avatarIcon = 'simple_chick',
-    this.photoUrl,
-  });
-
-  final String uid;
-  final String nickname;
-  final String tag; // 4-char uppercase alphanumeric e.g. '7F2K'
-  final String avatarIcon;
-  final String? photoUrl;
-
-  /// 검색 및 친구 식별용 유니크 핸들 (예: '소영#7F2K')
-  String get fullHandle => '$nickname#$tag';
-
-  BattleTagUser copyWith({
-    String? uid,
-    String? nickname,
-    String? tag,
-    String? avatarIcon,
-    String? photoUrl,
-    bool clearPhotoUrl = false,
-  }) {
-    return BattleTagUser(
-      uid: uid ?? this.uid,
-      nickname: nickname ?? this.nickname,
-      tag: tag ?? this.tag,
-      avatarIcon: avatarIcon ?? this.avatarIcon,
-      photoUrl: clearPhotoUrl ? null : (photoUrl ?? this.photoUrl),
-    );
-  }
-
-  Map<String, dynamic> toJson() => {
-        'uid': uid,
-        'nickname': nickname,
-        'tag': tag,
-        'fullHandle': fullHandle,
-        'avatarIcon': avatarIcon,
-        if (photoUrl != null && photoUrl!.isNotEmpty) 'photoUrl': photoUrl,
-      };
-
-  factory BattleTagUser.fromJson(Map<String, dynamic> json) {
-    final rawTag = (json['tag'] as String?)?.trim().toUpperCase();
-    return BattleTagUser(
-      uid: json['uid'] as String? ?? '',
-      nickname: json['nickname'] as String? ?? '하루칩 여행자',
-      tag: (rawTag != null && isValidBattleTag(rawTag))
-          ? rawTag
-          : generateBattleTag(),
-      avatarIcon: json['avatarIcon'] as String? ?? 'simple_chick',
-      photoUrl: json['photoUrl'] as String?,
-    );
-  }
-}
-
-/// 받은 친구 요청 항목
+/// 받은 친구 요청 항목 (단일 `FriendRelationship`과 상호 변환 지원)
 @immutable
 class FriendRequestItem {
   const FriendRequestItem({
@@ -88,8 +19,22 @@ class FriendRequestItem {
   });
 
   final String id;
-  final BattleTagUser fromUser;
+  final AppUser fromUser;
   final DateTime createdAt;
+
+  FriendRelationship toRelationship() => FriendRelationship(
+        id: id,
+        targetUser: fromUser,
+        status: FriendStatus.incoming,
+        createdAt: createdAt,
+      );
+
+  factory FriendRequestItem.fromRelationship(FriendRelationship rel) =>
+      FriendRequestItem(
+        id: rel.id,
+        fromUser: rel.targetUser,
+        createdAt: rel.createdAt,
+      );
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -100,11 +45,11 @@ class FriendRequestItem {
   factory FriendRequestItem.fromJson(Map<String, dynamic> json) {
     return FriendRequestItem(
       id: json['id'] as String? ?? '',
-      fromUser: BattleTagUser.fromJson(
+      fromUser: AppUser.fromJson(
         Map<String, dynamic>.from(json['fromUser'] as Map),
       ),
       createdAt: json['createdAt'] != null
-          ? DateTime.parse(json['createdAt'] as String)
+          ? (DateTime.tryParse(json['createdAt'].toString()) ?? DateTime.now())
           : DateTime.now(),
     );
   }
@@ -121,7 +66,7 @@ class CategoryPartnerLink {
   });
 
   final String categoryKey; // 'couple' | 'military' | 'wedding'
-  final BattleTagUser partner;
+  final AppUser partner;
   final String roomId;
   final DateTime connectedAt;
 
@@ -135,132 +80,221 @@ class CategoryPartnerLink {
   factory CategoryPartnerLink.fromJson(Map<String, dynamic> json) {
     return CategoryPartnerLink(
       categoryKey: json['categoryKey'] as String? ?? '',
-      partner: BattleTagUser.fromJson(
+      partner: AppUser.fromJson(
         Map<String, dynamic>.from(json['partner'] as Map),
       ),
       roomId: json['roomId'] as String? ?? '',
       connectedAt: json['connectedAt'] != null
-          ? DateTime.parse(json['connectedAt'] as String)
+          ? (DateTime.tryParse(json['connectedAt'].toString()) ?? DateTime.now())
           : DateTime.now(),
     );
   }
 }
 
-/// 친구·차단·파트너 연결·로컬 별명 통합 상태
+/// 친구·요청·차단·로컬 별명 통합 상태
+///
+/// 단일 원본 리스트 [relationships] (`List<FriendRelationship>`)를 기준으로
+/// 상태(`FriendStatus`)별 필터링 게터를 제공한다.
 @immutable
 class FriendSystemState {
   const FriendSystemState({
     required this.myProfile,
-    this.friends = const [],
-    this.incomingRequests = const [],
-    this.sentRequestUids = const {},
-    this.blockedUsers = const [],
+    this.relationships = const [],
     this.partnerLinks = const {},
-    this.friendAliases = const {},
   });
 
-  final BattleTagUser myProfile;
-  final List<BattleTagUser> friends;
-  final List<FriendRequestItem> incomingRequests;
-  final Set<String> sentRequestUids;
-  final List<BattleTagUser> blockedUsers;
+  final AppUser myProfile;
+
+  /// 친구/보낸요청/받은요청/차단/로컬별명 단일 원본 리스트
+  final List<FriendRelationship> relationships;
+
   final Map<String, CategoryPartnerLink> partnerLinks;
 
-  /// 나만 볼 수 있는 친구별 로컬 별명(별칭) 맵 (`uid -> 별명`)
-  final Map<String, String> friendAliases;
+  // ── 상태별 단일 필터링 뷰 ─────────────────────────────────────────────
 
-  bool isFriend(String uid) => friends.any((f) => f.uid == uid);
-  bool isBlocked(String uid) => blockedUsers.any((b) => b.uid == uid);
-  bool hasSentRequest(String uid) => sentRequestUids.contains(uid);
+  List<FriendRelationship> get acceptedRelationships => relationships
+      .where((r) => r.status == FriendStatus.accepted)
+      .toList(growable: false);
+
+  List<FriendRelationship> get pendingRelationships => relationships
+      .where((r) => r.status == FriendStatus.pending)
+      .toList(growable: false);
+
+  List<FriendRelationship> get incomingRelationships => relationships
+      .where((r) => r.status == FriendStatus.incoming)
+      .toList(growable: false);
+
+  List<FriendRelationship> get blockedRelationships => relationships
+      .where((r) => r.status == FriendStatus.blocked)
+      .toList(growable: false);
+
+  // ── 기존 UI/테스트 호환 파생 게터 ──────────────────────────────────────
+
+  List<AppUser> get friends =>
+      acceptedRelationships.map((r) => r.targetUser).toList(growable: false);
+
+  List<FriendRequestItem> get incomingRequests => incomingRelationships
+      .map(FriendRequestItem.fromRelationship)
+      .toList(growable: false);
+
+  Set<String> get sentRequestUids =>
+      pendingRelationships.map((r) => r.targetUser.id).toSet();
+
+  List<AppUser> get blockedUsers =>
+      blockedRelationships.map((r) => r.targetUser).toList(growable: false);
+
+  Map<String, String> get friendAliases => {
+        for (final r in relationships)
+          if (r.alias != null && r.alias!.trim().isNotEmpty)
+            r.targetUser.id: r.alias!.trim(),
+      };
+
+  FriendRelationship? relationshipFor(String uid) =>
+      relationships.where((r) => r.targetUser.id == uid).firstOrNull;
+
+  bool isFriend(String uid) => relationships
+      .any((r) => r.targetUser.id == uid && r.status == FriendStatus.accepted);
+
+  bool isBlocked(String uid) => relationships
+      .any((r) => r.targetUser.id == uid && r.status == FriendStatus.blocked);
+
+  bool hasSentRequest(String uid) => relationships
+      .any((r) => r.targetUser.id == uid && r.status == FriendStatus.pending);
+
   CategoryPartnerLink? partnerFor(String categoryKey) =>
       partnerLinks[categoryKey];
 
   String? aliasFor(String uid) {
-    final v = friendAliases[uid]?.trim();
+    final v = relationshipFor(uid)?.alias?.trim();
     return (v != null && v.isNotEmpty) ? v : null;
   }
 
   /// 별명이 있으면 `설정한 별명 (본래 닉네임#태그)` 표기, 없으면 `본래 닉네임#태그`
-  String displayLabelFor(BattleTagUser user) {
-    final alias = aliasFor(user.uid);
-    if (alias != null) return '$alias (${user.fullHandle})';
+  String displayLabelFor(AppUser user) {
+    final rel = relationshipFor(user.id);
+    if (rel != null) return rel.displayHandleLabel;
     return user.fullHandle;
   }
 
   /// 모임 대화상대 목록용 표시명: 별명이 있으면 `설정한 별명 (원래이름#태그 또는 원래이름)`
   String displayMemberName(String uid, String fallbackName) {
-    final alias = aliasFor(uid);
-    if (alias == null) return fallbackName;
-    final friend = friends.where((f) => f.uid == uid).firstOrNull;
-    if (friend != null) return '$alias (${friend.fullHandle})';
+    final rel = relationshipFor(uid);
+    final alias = rel?.alias?.trim();
+    if (alias == null || alias.isEmpty) return fallbackName;
+    if (rel != null && rel.status == FriendStatus.accepted) {
+      return rel.displayHandleLabel;
+    }
     return '$alias ($fallbackName)';
   }
 
   FriendSystemState copyWith({
-    BattleTagUser? myProfile,
-    List<BattleTagUser>? friends,
-    List<FriendRequestItem>? incomingRequests,
-    Set<String>? sentRequestUids,
-    List<BattleTagUser>? blockedUsers,
+    AppUser? myProfile,
+    List<FriendRelationship>? relationships,
     Map<String, CategoryPartnerLink>? partnerLinks,
-    Map<String, String>? friendAliases,
   }) {
     return FriendSystemState(
       myProfile: myProfile ?? this.myProfile,
-      friends: friends ?? this.friends,
-      incomingRequests: incomingRequests ?? this.incomingRequests,
-      sentRequestUids: sentRequestUids ?? this.sentRequestUids,
-      blockedUsers: blockedUsers ?? this.blockedUsers,
+      relationships: relationships ?? this.relationships,
       partnerLinks: partnerLinks ?? this.partnerLinks,
-      friendAliases: friendAliases ?? this.friendAliases,
     );
   }
 
   Map<String, dynamic> toJson() => {
         'myProfile': myProfile.toJson(),
-        'friends': friends.map((f) => f.toJson()).toList(),
-        'incomingRequests': incomingRequests.map((r) => r.toJson()).toList(),
-        'sentRequestUids': sentRequestUids.toList(),
-        'blockedUsers': blockedUsers.map((b) => b.toJson()).toList(),
-        'partnerLinks':
-            partnerLinks.map((k, v) => MapEntry(k, v.toJson())),
-        'friendAliases': friendAliases,
+        'relationships': relationships.map((r) => r.toJson()).toList(),
+        'partnerLinks': partnerLinks.map((k, v) => MapEntry(k, v.toJson())),
       };
 
   factory FriendSystemState.fromJson(Map<String, dynamic> json) {
     final rawLinks = json['partnerLinks'] as Map<String, dynamic>? ?? const {};
+    final partnerLinks = rawLinks.map(
+      (k, v) => MapEntry(
+        k,
+        CategoryPartnerLink.fromJson(Map<String, dynamic>.from(v as Map)),
+      ),
+    );
+
+    final myProfile = AppUser.fromJson(
+      Map<String, dynamic>.from(json['myProfile'] as Map),
+    );
+
+    // 신규 단일 스키마(`relationships`) 우선 복원
+    if (json['relationships'] is List) {
+      final rels = (json['relationships'] as List<dynamic>)
+          .whereType<Map>()
+          .map((e) => FriendRelationship.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+      return FriendSystemState(
+        myProfile: myProfile,
+        relationships: rels,
+        partnerLinks: partnerLinks,
+      );
+    }
+
+    // 레거시 5분할 스키마 자동 마이그레이션
     final rawAliases =
         json['friendAliases'] as Map<String, dynamic>? ?? const {};
-    return FriendSystemState(
-      myProfile: BattleTagUser.fromJson(
-        Map<String, dynamic>.from(json['myProfile'] as Map),
-      ),
-      friends: (json['friends'] as List<dynamic>?)
-              ?.map((e) =>
-                  BattleTagUser.fromJson(Map<String, dynamic>.from(e as Map)))
-              .toList() ??
-          const [],
-      incomingRequests: (json['incomingRequests'] as List<dynamic>?)
-              ?.map((e) => FriendRequestItem.fromJson(
-                  Map<String, dynamic>.from(e as Map)))
-              .toList() ??
-          const [],
-      sentRequestUids: (json['sentRequestUids'] as List<dynamic>?)
-              ?.map((e) => e.toString())
-              .toSet() ??
-          const {},
-      blockedUsers: (json['blockedUsers'] as List<dynamic>?)
-              ?.map((e) =>
-                  BattleTagUser.fromJson(Map<String, dynamic>.from(e as Map)))
-              .toList() ??
-          const [],
-      partnerLinks: rawLinks.map(
-        (k, v) => MapEntry(
-          k,
-          CategoryPartnerLink.fromJson(Map<String, dynamic>.from(v as Map)),
+    final aliases = rawAliases.map((k, v) => MapEntry(k, v.toString()));
+    final migrated = <String, FriendRelationship>{};
+
+    for (final raw in (json['friends'] as List<dynamic>? ?? const [])) {
+      if (raw is! Map) continue;
+      final user = AppUser.fromJson(Map<String, dynamic>.from(raw));
+      migrated[user.id] = FriendRelationship(
+        id: 'rel_${user.id}',
+        targetUser: user,
+        status: FriendStatus.accepted,
+        alias: aliases[user.id],
+      );
+    }
+
+    for (final raw in (json['incomingRequests'] as List<dynamic>? ?? const [])) {
+      if (raw is! Map) continue;
+      final req = FriendRequestItem.fromJson(Map<String, dynamic>.from(raw));
+      migrated.putIfAbsent(
+        req.fromUser.id,
+        () => FriendRelationship(
+          id: req.id,
+          targetUser: req.fromUser,
+          status: FriendStatus.incoming,
+          alias: aliases[req.fromUser.id],
+          createdAt: req.createdAt,
         ),
-      ),
-      friendAliases: rawAliases.map((k, v) => MapEntry(k, v.toString())),
+      );
+    }
+
+    for (final rawUid in (json['sentRequestUids'] as List<dynamic>? ?? const [])) {
+      final targetId = rawUid.toString();
+      if (targetId.isEmpty) continue;
+      migrated.putIfAbsent(
+        targetId,
+        () => FriendRelationship(
+          id: 'req_out_$targetId',
+          targetUser: AppUser(
+            id: targetId,
+            nickname: '요청 대기 중',
+            tag: generateBattleTag(),
+          ),
+          status: FriendStatus.pending,
+          alias: aliases[targetId],
+        ),
+      );
+    }
+
+    for (final raw in (json['blockedUsers'] as List<dynamic>? ?? const [])) {
+      if (raw is! Map) continue;
+      final user = AppUser.fromJson(Map<String, dynamic>.from(raw));
+      migrated[user.id] = FriendRelationship(
+        id: 'block_${user.id}',
+        targetUser: user,
+        status: FriendStatus.blocked,
+      );
+    }
+
+    return FriendSystemState(
+      myProfile: myProfile,
+      relationships: migrated.values.toList(),
+      partnerLinks: partnerLinks,
     );
   }
 }

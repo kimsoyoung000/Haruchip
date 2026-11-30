@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/icons/haruchip_icon_registry.dart';
+import '../../../models/calendar/unified_schedule_item.dart';
 import '../../categories/data/category_types.dart' as cat_types;
 import '../../categories/providers/category_provider.dart';
 import '../../hobby/providers/hobby_provider.dart';
@@ -118,25 +119,28 @@ final selectedDateProvider = Provider<DateTime?>(
   (ref) => ref.watch(calendarSelectionProvider).selectedDate,
 );
 
-/// 필터 적용 전 전체 캘린더 일정 프로바이더 (일정 검색 엔진에서 전체 과거/미래 일정 검색에 사용)
-final allUnfilteredCalendarEventsProvider = Provider<List<CalendarEvent>>((ref) {
+/// 단일 표준 일정 원본 프로바이더 (`UnifiedScheduleItem`)
+///
+/// PlanItem, 여행(Travel), 사이 계획(Inter-Trip), 취미(Hobby), 기본 목업 일정을
+/// 단일 `UnifiedScheduleItem` 리스트로 정규화한다.
+/// 캘린더 뷰와 D-Day 위젯은 이 프로바이더에서 직접 필요한 데이터를 파생(Projection)한다.
+final allUnifiedSchedulesProvider = Provider<List<UnifiedScheduleItem>>((ref) {
   final planItems = ref.watch(planListProvider);
   final categories = ref.watch(categoryListProvider);
   final travelTrips = ref.watch(travelTripListProvider);
-  final interPlans = ref.watch(interTripPlanListProvider);
   final hobbyList = ref.watch(hobbyListProvider);
   final hobbySchedules = ref.watch(hobbyScheduleListProvider);
 
   String resolveCategoryColor(String categoryKey, String fallbackHex) {
     final matches = categories.where(
-      (c) => c.categoryKey == categoryKey || c.id == categoryKey,
+      (c) => !c.isDeleted && (c.categoryKey == categoryKey || c.id == categoryKey),
     );
     return matches.isNotEmpty ? matches.first.colorHex : fallbackHex;
   }
 
   bool resolveCategoryFillBg(String categoryKey) {
     final matches = categories.where(
-      (c) => c.categoryKey == categoryKey || c.id == categoryKey,
+      (c) => !c.isDeleted && (c.categoryKey == categoryKey || c.id == categoryKey),
     );
     return matches.isNotEmpty ? matches.first.fillCalendarLabelBg : false;
   }
@@ -152,117 +156,87 @@ final allUnfilteredCalendarEventsProvider = Provider<List<CalendarEvent>>((ref) 
     return '$trimmed ';
   }
 
-  final dynamicEvents = planItems.map((item) {
+  final dynamicSchedules = planItems.map((item) {
     final colorHex = resolveCategoryColor(
       item.categoryKey,
       getCategoryColorHex(item.categoryKey),
     );
     final fillBg = resolveCategoryFillBg(item.categoryKey);
-
-    return CalendarEvent(
-      id: item.id,
-      date: item.date,
-      endDate: item.endDate,
-      title: item.title,
-      time: item.deadlineTime != null && !item.isAllDay
-          ? '${item.deadlineTime!.hour.toString().padLeft(2, '0')}:${item.deadlineTime!.minute.toString().padLeft(2, '0')}'
-          : null,
-      source: item.calendarSync.google
-          ? 'google'
-          : (item.calendarSync.naver ? 'naver' : 'personal'),
-      colorHex: colorHex,
-      categoryKey: item.categoryKey,
-      isPublic: false,
+    return UnifiedScheduleItem.fromPlanItem(
+      item,
+      labelColorHex: colorHex,
       fillLabelBackground: fillBg,
-      planItemId: item.id,
     );
   }).toList();
 
   final travelColorHex = resolveCategoryColor('travel', '#0284C7');
   final travelFillBg = resolveCategoryFillBg('travel');
-  final travelEvents = <CalendarEvent>[];
+  final travelSchedules = <UnifiedScheduleItem>[];
+  // 메인 전역 캘린더에는 여행 전체 기간(여행명 D-Day) 1건만 연동하고,
+  // Day별 세부 일정 및 사이 계획은 여행 탭 내부에서만 조회되도록 차단한다.
   for (final trip in travelTrips) {
     final s = _dateOnly(trip.startDate);
     final e = _dateOnly(trip.endDate);
     final hasCustomTravelCat =
-        categories.any((c) => c.categoryKey == 'travel');
+        categories.any((c) => !c.isDeleted && c.categoryKey == 'travel');
     final tripColor = hasCustomTravelCat ? travelColorHex : trip.themeColorHex;
-    final prefix = safeInlineEmoji(trip.emoji);
-    travelEvents.add(CalendarEvent(
+    travelSchedules.add(UnifiedScheduleItem(
       id: 'cal-trip-${trip.id}',
-      date: s,
-      endDate: e,
-      title: '$prefix${trip.destination}',
-      time: null,
-      source: 'personal',
-      colorHex: tripColor,
+      categoryId: null,
+      title: trip.destination,
+      startDate: s,
+      endDate: e.isBefore(s) ? s : e,
+      isAllDay: true,
+      labelColorHex: tripColor,
+      ddayType: 'countdown',
       categoryKey: 'travel',
-      isPublic: false,
+      source: 'personal',
       fillLabelBackground: travelFillBg || e.isAfter(s),
-    ));
-  }
-
-  for (final plan in interPlans) {
-    travelEvents.add(CalendarEvent(
-      id: 'cal-inter-${plan.id}',
-      date: plan.date,
-      title: '📍 ${plan.title}',
-      time: plan.time,
-      source: 'personal',
-      colorHex: travelColorHex,
-      categoryKey: 'travel',
-      isPublic: false,
-      fillLabelBackground: travelFillBg,
     ));
   }
 
   final hobbyColorHex = resolveCategoryColor('hobby', '#354235');
   final hobbyFillBg = resolveCategoryFillBg('hobby');
-  final hobbyEvents = <CalendarEvent>[];
+  final hobbyUnified = <UnifiedScheduleItem>[];
   for (final sched in hobbySchedules) {
     final matching = hobbyList.where((h) => h.id == sched.hobbyId);
     final hobby = matching.isNotEmpty ? matching.first : null;
     final prefix = safeInlineEmoji(hobby?.icon ?? '🎨');
-    final timeStr = sched.hasTime
-        ? '${sched.date.hour.toString().padLeft(2, '0')}:${sched.date.minute.toString().padLeft(2, '0')}'
-        : null;
-
-    hobbyEvents.add(CalendarEvent(
+    hobbyUnified.add(UnifiedScheduleItem(
       id: 'cal-hobby-${sched.id}',
-      date: sched.date,
+      categoryId: null,
       title: '$prefix${sched.title}',
-      time: timeStr,
-      source: 'personal',
-      colorHex: hobbyColorHex,
+      startDate: sched.date,
+      endDate: sched.date,
+      isAllDay: !sched.hasTime,
+      labelColorHex: hobbyColorHex,
+      ddayType: 'countdown',
       categoryKey: 'hobby',
-      isPublic: false,
+      source: 'personal',
       fillLabelBackground: hobbyFillBg,
     ));
   }
 
-  final syncedMockEvents = mockCalendarEvents.map((ev) {
+  final syncedMockSchedules = mockCalendarEvents.map((ev) {
     final resolvedHex = resolveCategoryColor(ev.categoryKey, ev.colorHex);
     final fillBg = resolveCategoryFillBg(ev.categoryKey);
-    return CalendarEvent(
-      id: ev.id,
-      date: ev.date,
-      endDate: ev.endDate,
-      title: ev.title,
-      time: ev.time,
-      source: ev.source,
-      colorHex: resolvedHex,
-      categoryKey: ev.categoryKey,
-      isPublic: ev.isPublic,
+    return UnifiedScheduleItem.fromCalendarEvent(ev).copyWith(
+      labelColorHex: resolvedHex,
       fillLabelBackground: fillBg,
     );
   }).toList();
 
-  return [...syncedMockEvents, ...dynamicEvents, ...travelEvents, ...hobbyEvents];
+  return [
+    ...syncedMockSchedules,
+    ...dynamicSchedules,
+    ...travelSchedules,
+    ...hobbyUnified,
+  ];
 });
 
-/// PlanList, MockCalendarEvents, 여행(Travel) 및 사이 계획(Inter-Trip Plans)을 결합한 필터 적용 일정 프로바이더
-final allCalendarEventsProvider = Provider<List<CalendarEvent>>((ref) {
-  final all = ref.watch(allUnfilteredCalendarEventsProvider);
+/// 카테고리 필터가 적용된 단일 표준 일정 프로바이더 (`UnifiedScheduleItem`)
+final filteredUnifiedSchedulesProvider = Provider<List<UnifiedScheduleItem>>((ref) {
+  final all = ref.watch(allUnifiedSchedulesProvider);
   final legacyFilter = ref.watch(calendarCategoryFilterProvider);
   final selectedCategories = ref.watch(calendarSelectedCategoriesProvider);
 
@@ -275,15 +249,39 @@ final allCalendarEventsProvider = Provider<List<CalendarEvent>>((ref) {
   return all;
 });
 
-/// 주어진 날짜의 CalendarEvent 목록 (다일 연속 일정의 시작~종료 범위 포함).
-final eventsForDateProvider =
-    Provider.family<List<CalendarEvent>, DateTime>((ref, date) {
+/// 특정 날짜에 해당하는 단일 표준 일정 프로바이더 (`UnifiedScheduleItem`)
+final unifiedSchedulesForDateProvider =
+    Provider.family<List<UnifiedScheduleItem>, DateTime>((ref, date) {
   final target = _dateOnly(date);
-  final allEvents = ref.watch(allCalendarEventsProvider);
-  return allEvents.where((e) {
+  final all = ref.watch(filteredUnifiedSchedulesProvider);
+  return all.where((e) {
     final start = e.startDateOnly;
-    final end = e.effectiveEndDate;
+    final end = e.endDateOnly;
     return !target.isBefore(start) && !target.isAfter(end);
   }).toList();
 });
 
+/// 필터 적용 전 전체 캘린더 일정 프로바이더 (`UnifiedScheduleItem` -> `CalendarEvent` 파생)
+final allUnfilteredCalendarEventsProvider = Provider<List<CalendarEvent>>((ref) {
+  return ref
+      .watch(allUnifiedSchedulesProvider)
+      .map((item) => item.toCalendarEvent())
+      .toList();
+});
+
+/// 필터 적용 캘린더 일정 프로바이더 (`UnifiedScheduleItem` -> `CalendarEvent` 파생)
+final allCalendarEventsProvider = Provider<List<CalendarEvent>>((ref) {
+  return ref
+      .watch(filteredUnifiedSchedulesProvider)
+      .map((item) => item.toCalendarEvent())
+      .toList();
+});
+
+/// 주어진 날짜의 CalendarEvent 목록 (`unifiedSchedulesForDateProvider`에서 직접 파생)
+final eventsForDateProvider =
+    Provider.family<List<CalendarEvent>, DateTime>((ref, date) {
+  return ref
+      .watch(unifiedSchedulesForDateProvider(date))
+      .map((item) => item.toCalendarEvent())
+      .toList();
+});

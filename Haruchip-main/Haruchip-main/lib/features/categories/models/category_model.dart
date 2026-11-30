@@ -260,6 +260,8 @@ class CategoryModel {
     this.metadata,
     this.isDashboardHidden = false,
     this.hiddenAt,
+    this.isDeleted = false,
+    this.deletedAt,
   })  : icon = icon ?? emoji ?? '📌',
         background = background ??
             BackgroundConfig(
@@ -280,6 +282,8 @@ class CategoryModel {
   final Map<String, dynamic>? metadata;
   final bool isDashboardHidden;
   final DateTime? hiddenAt;
+  final bool isDeleted;
+  final DateTime? deletedAt;
 
   /// 기존 호환용 게터
   String get emoji => icon;
@@ -318,6 +322,9 @@ class CategoryModel {
     Map<String, dynamic>? metadata,
     bool? isDashboardHidden,
     DateTime? hiddenAt,
+    bool? isDeleted,
+    DateTime? deletedAt,
+    bool clearDeletedAt = false,
   }) {
     return CategoryModel(
       id: id ?? this.id,
@@ -339,6 +346,8 @@ class CategoryModel {
       metadata: metadata ?? this.metadata,
       isDashboardHidden: isDashboardHidden ?? this.isDashboardHidden,
       hiddenAt: hiddenAt ?? this.hiddenAt,
+      isDeleted: isDeleted ?? this.isDeleted,
+      deletedAt: clearDeletedAt ? null : (deletedAt ?? this.deletedAt),
     );
   }
 
@@ -353,6 +362,8 @@ class CategoryModel {
         if (metadata != null) 'metadata': metadata,
         'isDashboardHidden': isDashboardHidden,
         if (hiddenAt != null) 'hiddenAt': hiddenAt!.toIso8601String(),
+        'isDeleted': isDeleted,
+        if (deletedAt != null) 'deletedAt': deletedAt!.toIso8601String(),
       };
 
   factory CategoryModel.fromJson(Map<String, dynamic> json) {
@@ -387,6 +398,10 @@ class CategoryModel {
       isDashboardHidden: json['isDashboardHidden'] as bool? ?? false,
       hiddenAt: json['hiddenAt'] != null
           ? DateTime.parse(json['hiddenAt'] as String)
+          : null,
+      isDeleted: json['isDeleted'] as bool? ?? false,
+      deletedAt: json['deletedAt'] != null
+          ? DateTime.tryParse(json['deletedAt'].toString())
           : null,
     );
   }

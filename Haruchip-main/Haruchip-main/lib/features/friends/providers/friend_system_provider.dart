@@ -6,46 +6,48 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/security/input_sanitizer.dart';
 import '../../../services/storage/local_store.dart';
+import '../../../services/storage/user_session.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../categories/providers/category_provider.dart';
+import '../../onboarding/providers/legal_consent_provider.dart';
 import '../models/battle_tag_user.dart';
 
 const String _kFriendSystemStoreKey = 'haruchip.friends.system.v1';
 
 /// 오프라인/테스트 환경에서도 `닉네임#TAG` 검색 및 접두사 자동완성을 검증할 수 있는 기본 디렉토리
-const List<BattleTagUser> kDiscoverableSampleUsers = [
-  BattleTagUser(
-    uid: 'user_soyoung_7f2k',
+const List<AppUser> kDiscoverableSampleUsers = [
+  AppUser(
+    id: 'user_soyoung_7f2k',
     nickname: '소영',
     tag: '7F2K',
     avatarIcon: 'simple_rabbit',
   ),
-  BattleTagUser(
-    uid: 'user_yong_9a4m',
+  AppUser(
+    id: 'user_yong_9a4m',
     nickname: '용이',
     tag: '9A4M',
     avatarIcon: 'simple_bear',
   ),
-  BattleTagUser(
-    uid: 'user_minji_3c8p',
+  AppUser(
+    id: 'user_minji_3c8p',
     nickname: '민지',
     tag: '3C8P',
     avatarIcon: 'simple_cat',
   ),
-  BattleTagUser(
-    uid: 'user_harubyeol_abcd',
+  AppUser(
+    id: 'user_harubyeol_abcd',
     nickname: '하루별',
     tag: 'ABCD',
     avatarIcon: 'simple_chick',
   ),
-  BattleTagUser(
-    uid: 'user_harumaru_1234',
+  AppUser(
+    id: 'user_harumaru_1234',
     nickname: '하루마루',
     tag: '1234',
     avatarIcon: 'simple_puppy',
   ),
-  BattleTagUser(
-    uid: 'user_haruko_5678',
+  AppUser(
+    id: 'user_haruko_5678',
     nickname: '하루코',
     tag: '5678',
     avatarIcon: 'simple_hamster',
@@ -53,6 +55,8 @@ const List<BattleTagUser> kDiscoverableSampleUsers = [
 ];
 
 /// 배틀태그(`닉네임#TAG`) 친구 관리 & 커플·군대·결혼 1:1 실시간 파트너 동기화 Notifier
+///
+/// 모든 친구/요청/차단/별명 상태는 단일 `List<FriendRelationship>` 리스트를 통해 관리한다.
 class FriendSystemNotifier extends Notifier<FriendSystemState> {
   final Map<String, StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>>
       _partnerSubs = {};
@@ -61,6 +65,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
   FriendSystemState build() {
     final store = ref.watch(localStoreProvider);
     final authUser = ref.watch(currentUserProvider);
+    final sessionUser = ref.watch(userSessionProvider).currentUser;
 
     ref.onDispose(() {
       for (final sub in _partnerSubs.values) {
@@ -88,17 +93,26 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
       } catch (_) {}
     }
 
-    final uid = authUser?.uid ?? 'local_user_self';
+    final uid = sessionUser?.id ?? authUser?.uid ?? 'local_user_self';
+    final email = sessionUser?.email ?? authUser?.email ?? '';
+    final provider = sessionUser?.provider ??
+        ((authUser?.providerData.isNotEmpty ?? false)
+            ? authUser!.providerData.first.providerId
+            : 'local');
     final nickname = (authUser?.displayName != null &&
             authUser!.displayName!.trim().isNotEmpty)
         ? authUser.displayName!.trim()
-        : '하루칩 여행자';
+        : (sessionUser?.nickname ?? '하루칩 여행자');
 
-    final initialProfile = BattleTagUser(
-      uid: uid,
+    final initialProfile = AppUser(
+      id: uid,
+      email: email,
+      provider: provider,
       nickname: nickname,
       tag: generateBattleTag(),
+      profileImageUrl: sessionUser?.profileImageUrl ?? authUser?.photoURL,
       avatarIcon: 'simple_chick',
+      createdAt: authUser?.metadata.creationTime ?? DateTime.now(),
     );
     Future.microtask(() => _syncMyProfileToFirestore(initialProfile));
 
@@ -127,8 +141,8 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
       nickname: nextNick,
       tag: nextTag,
       avatarIcon: avatarIcon ?? state.myProfile.avatarIcon,
-      photoUrl: photoUrl,
-      clearPhotoUrl: clearPhotoUrl,
+      profileImageUrl: photoUrl,
+      clearProfileImageUrl: clearPhotoUrl,
     );
     state = state.copyWith(myProfile: updated);
     _syncMyProfileToFirestore(updated);
@@ -136,7 +150,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
   }
 
   /// 닉네임 유효성(2~10자 + 금칙어/예약어 차단) + 글로벌 `fullHandle` 유니크 중복 검증 및 자동 난수 재생성
-  Future<({bool ok, String? error, BattleTagUser? profile, bool tagRegenerated})>
+  Future<({bool ok, String? error, AppUser? profile, bool tagRegenerated})>
       updateMyProfileValidated({
     required String nickname,
     String? tag,
@@ -176,8 +190,8 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
       nickname: trimmedNick,
       tag: candidateTag,
       avatarIcon: avatarIcon ?? state.myProfile.avatarIcon,
-      photoUrl: photoUrl,
-      clearPhotoUrl: clearPhotoUrl,
+      profileImageUrl: photoUrl,
+      clearProfileImageUrl: clearPhotoUrl,
     );
 
     // Riverpod 상태 즉시 강제 갱신 + Firestore users/{uid} 반영
@@ -196,7 +210,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     final lower = fullHandle.toLowerCase();
     // 1) 로컬 디렉토리 중복 검사
     for (final u in kDiscoverableSampleUsers) {
-      if (u.uid != state.myProfile.uid &&
+      if (u.id != state.myProfile.id &&
           u.fullHandle.toLowerCase() == lower) {
         return true;
       }
@@ -209,7 +223,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
           .limit(2)
           .get();
       for (final doc in snap.docs) {
-        if (doc.id != state.myProfile.uid) {
+        if (doc.id != state.myProfile.id) {
           return true;
         }
       }
@@ -221,19 +235,45 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
 
   /// 친구별 로컬 별명(별칭) 설정 (빈 값 전달 시 별명 해제)
   void setFriendAlias(String uid, String? rawAlias) {
-    final next = Map<String, String>.from(state.friendAliases);
     final cleaned =
         rawAlias != null ? HaruInputSanitizer.sanitizeText(rawAlias) : '';
-    if (cleaned.isEmpty) {
-      next.remove(uid);
-    } else {
-      next[uid] = cleaned;
+    final idx = state.relationships.indexWhere((r) => r.targetUser.id == uid);
+    if (idx >= 0) {
+      final updated = List<FriendRelationship>.from(state.relationships);
+      final existing = updated[idx];
+      updated[idx] = cleaned.isEmpty
+          ? existing.copyWith(clearAlias: true)
+          : existing.copyWith(alias: cleaned);
+      state = state.copyWith(relationships: updated);
+      return;
     }
-    state = state.copyWith(friendAliases: next);
+
+    if (cleaned.isEmpty) return;
+    // 관계 목록에 아직 없는 멤버라도 별칭 저장을 지원
+    final sampleMatch =
+        kDiscoverableSampleUsers.where((u) => u.id == uid).firstOrNull;
+    final target = sampleMatch ??
+        AppUser(
+          id: uid,
+          nickname: uid,
+          tag: generateBattleTag(),
+        );
+    state = state.copyWith(
+      relationships: [
+        ...state.relationships,
+        FriendRelationship(
+          id: 'rel_$uid',
+          targetUser: target,
+          status: FriendStatus.accepted,
+          alias: cleaned,
+          createdAt: DateTime.now(),
+        ),
+      ],
+    );
   }
 
   /// 친구 검색 실시간 자동완성 추천 (최소 2글자 이상, 접두사·태그 포함 일치 상위 4명)
-  Future<List<BattleTagUser>> suggestUsersByPrefix(
+  Future<List<AppUser>> suggestUsersByPrefix(
     String rawQuery, {
     int limit = 4,
   }) async {
@@ -246,12 +286,12 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     final nickPrefix = hasHash ? queryLower.split('#').first : queryLower;
     final tagPrefix = hasHash ? queryLower.split('#').last : '';
 
-    final pool = <String, BattleTagUser>{};
+    final pool = <String, AppUser>{};
 
     // 1) 로컬 디렉토리 + 현재 친구 목록 수집
     for (final u in [...kDiscoverableSampleUsers, ...state.friends]) {
-      if (u.uid == state.myProfile.uid || state.isBlocked(u.uid)) continue;
-      pool[u.uid] = u;
+      if (u.id == state.myProfile.id || state.isBlocked(u.id)) continue;
+      pool[u.id] = u;
     }
 
     // 2) Firestore `users` 접두사 쿼리 (온라인 환경)
@@ -263,13 +303,13 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
           .limit(12)
           .get();
       for (final doc in snap.docs) {
-        if (doc.id == state.myProfile.uid || state.isBlocked(doc.id)) continue;
-        final user = BattleTagUser.fromJson({...doc.data(), 'uid': doc.id});
-        pool[user.uid] = user;
+        if (doc.id == state.myProfile.id || state.isBlocked(doc.id)) continue;
+        final user = AppUser.fromJson({...doc.data(), 'id': doc.id});
+        pool[user.id] = user;
       }
     } catch (_) {}
 
-    bool matches(BattleTagUser u) {
+    bool matches(AppUser u) {
       final nLower = u.nickname.toLowerCase();
       final tLower = u.tag.toLowerCase();
       final hLower = u.fullHandle.toLowerCase();
@@ -292,7 +332,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
   }
 
   /// `닉네임#태그` 정확 일치 검색 (공백 자동 정규화 + 인젝션 차단 + Firestore `users` 조회 + 로컬 디렉토리 폴백)
-  Future<BattleTagUser?> searchByFullHandle(String rawQuery) async {
+  Future<AppUser?> searchByFullHandle(String rawQuery) async {
     final normalizedHandle = HaruInputSanitizer.normalizeBattleTag(rawQuery);
     if (normalizedHandle.isEmpty || !normalizedHandle.contains('#')) {
       return null;
@@ -309,11 +349,11 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
           .get();
       if (snap.docs.isNotEmpty) {
         final data = snap.docs.first.data();
-        final found = BattleTagUser.fromJson({
+        final found = AppUser.fromJson({
           ...data,
-          'uid': snap.docs.first.id,
+          'id': snap.docs.first.id,
         });
-        if (!state.isBlocked(found.uid)) return found;
+        if (!state.isBlocked(found.id)) return found;
       }
     } catch (_) {
       // 오프라인/테스트 환경 폴백
@@ -322,98 +362,120 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     // 2) 로컬 검색 가능 디렉토리 폴백
     for (final candidate in kDiscoverableSampleUsers) {
       if (candidate.fullHandle.toLowerCase() == normalizedHandle.toLowerCase() &&
-          !state.isBlocked(candidate.uid)) {
+          !state.isBlocked(candidate.id)) {
         return candidate;
       }
     }
     return null;
   }
 
-  /// 친구 요청 전송
-  Future<void> sendFriendRequest(BattleTagUser target) async {
-    if (target.uid == state.myProfile.uid) return;
-    if (state.isFriend(target.uid) || state.isBlocked(target.uid)) return;
+  /// 친구 요청 전송 (`FriendStatus.pending`)
+  Future<void> sendFriendRequest(AppUser target) async {
+    if (target.id == state.myProfile.id) return;
+    if (state.isFriend(target.id) || state.isBlocked(target.id)) return;
 
-    state = state.copyWith(
-      sentRequestUids: {...state.sentRequestUids, target.uid},
-    );
+    final existingIdx =
+        state.relationships.indexWhere((r) => r.targetUser.id == target.id);
+    if (existingIdx < 0) {
+      state = state.copyWith(
+        relationships: [
+          ...state.relationships,
+          FriendRelationship(
+            id: 'req_out_${target.id}',
+            targetUser: target,
+            status: FriendStatus.pending,
+            createdAt: DateTime.now(),
+          ),
+        ],
+      );
+    }
 
     try {
       await FirebaseFirestore.instance
           .collection('users')
-          .doc(target.uid)
+          .doc(target.id)
           .collection('friend_requests')
-          .doc(state.myProfile.uid)
+          .doc(state.myProfile.id)
           .set({
-        'id': state.myProfile.uid,
+        'id': state.myProfile.id,
         'fromUser': state.myProfile.toJson(),
         'createdAt': DateTime.now().toIso8601String(),
       });
     } catch (_) {}
   }
 
-  /// 받은 친구 요청 추가 (실시간 수신 또는 테스트용)
+  /// 받은 친구 요청 추가 (`FriendStatus.incoming`)
   void receiveFriendRequest(FriendRequestItem request) {
-    if (state.isBlocked(request.fromUser.uid) ||
-        state.isFriend(request.fromUser.uid)) {
+    if (state.isBlocked(request.fromUser.id) ||
+        state.isFriend(request.fromUser.id)) {
       return;
     }
-    if (state.incomingRequests.any((r) => r.id == request.id)) return;
+    if (state.relationships.any(
+      (r) =>
+          r.status == FriendStatus.incoming &&
+          (r.id == request.id || r.targetUser.id == request.fromUser.id),
+    )) {
+      return;
+    }
+    // 기존에 내가 보낸 요청(pending)이 있더라도 받은 요청으로 전환하여 수락 가능하게 유지
+    final filtered = state.relationships
+        .where((r) => r.targetUser.id != request.fromUser.id)
+        .toList();
     state = state.copyWith(
-      incomingRequests: [...state.incomingRequests, request],
+      relationships: [...filtered, request.toRelationship()],
     );
   }
 
-  /// 친구 요청 수락
+  /// 친구 요청 수락 (`FriendStatus.incoming` -> `FriendStatus.accepted`)
   void acceptFriendRequest(String requestId) {
-    final idx = state.incomingRequests.indexWhere((r) => r.id == requestId);
-    if (idx < 0) return;
-    final req = state.incomingRequests[idx];
-    final nextRequests =
-        state.incomingRequests.where((r) => r.id != requestId).toList();
-    final nextFriends = state.isFriend(req.fromUser.uid)
-        ? state.friends
-        : [...state.friends, req.fromUser];
-    state = state.copyWith(
-      incomingRequests: nextRequests,
-      friends: nextFriends,
+    final idx = state.relationships.indexWhere(
+      (r) => r.status == FriendStatus.incoming && r.id == requestId,
     );
+    if (idx < 0) return;
+    final updated = List<FriendRelationship>.from(state.relationships);
+    updated[idx] = updated[idx].copyWith(status: FriendStatus.accepted);
+    state = state.copyWith(relationships: updated);
   }
 
   /// 친구 요청 거절
   void rejectFriendRequest(String requestId) {
     state = state.copyWith(
-      incomingRequests:
-          state.incomingRequests.where((r) => r.id != requestId).toList(),
+      relationships: state.relationships
+          .where((r) => !(r.status == FriendStatus.incoming && r.id == requestId))
+          .toList(),
     );
   }
 
   /// 친구 삭제 (연결된 카테고리 파트너 링크도 함께 해제)
   void removeFriend(String uid) {
-    final nextFriends = state.friends.where((f) => f.uid != uid).toList();
+    final nextRelationships = state.relationships
+        .where((r) => !(r.targetUser.id == uid && r.status == FriendStatus.accepted))
+        .toList();
     final nextLinks = Map<String, CategoryPartnerLink>.from(state.partnerLinks)
-      ..removeWhere((_, link) => link.partner.uid == uid);
+      ..removeWhere((_, link) => link.partner.id == uid);
     state = state.copyWith(
-      friends: nextFriends,
+      relationships: nextRelationships,
       partnerLinks: nextLinks,
     );
   }
 
-  /// 유저 차단 (친구/요청 목록에서 제거 후 차단 목록으로 이동)
-  void blockUser(BattleTagUser user) {
-    final nextFriends = state.friends.where((f) => f.uid != user.uid).toList();
-    final nextRequests = state.incomingRequests
-        .where((r) => r.fromUser.uid != user.uid)
+  /// 유저 차단 (기존 관계 제거 후 `FriendStatus.blocked`로 일원화)
+  void blockUser(AppUser user) {
+    final remaining = state.relationships
+        .where((r) => r.targetUser.id != user.id)
         .toList();
-    final nextBlocked = state.isBlocked(user.uid)
-        ? state.blockedUsers
-        : [...state.blockedUsers, user];
     final nextLinks = Map<String, CategoryPartnerLink>.from(state.partnerLinks)
-      ..removeWhere((_, link) => link.partner.uid == user.uid);
+      ..removeWhere((_, link) => link.partner.id == user.id);
     state = state.copyWith(
-      friends: nextFriends,
-      incomingRequests: nextRequests,
-      blockedUsers: nextBlocked,
+      relationships: [
+        ...remaining,
+        FriendRelationship(
+          id: 'block_${user.id}',
+          targetUser: user,
+          status: FriendStatus.blocked,
+          createdAt: DateTime.now(),
+        ),
+      ],
       partnerLinks: nextLinks,
     );
   }
@@ -421,16 +483,18 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
   /// 차단 해제
   void unblockUser(String uid) {
     state = state.copyWith(
-      blockedUsers: state.blockedUsers.where((b) => b.uid != uid).toList(),
+      relationships: state.relationships
+          .where((r) => !(r.targetUser.id == uid && r.status == FriendStatus.blocked))
+          .toList(),
     );
   }
 
   /// 커플·군대·결혼 카테고리 1:1 파트너 연결 & 양측 `partnerUid` 상호 등록 + 실시간 동기화
   Future<void> connectCategoryPartner({
     required String categoryKey,
-    required BattleTagUser partner,
+    required AppUser partner,
   }) async {
-    final uids = [state.myProfile.uid, partner.uid]..sort();
+    final uids = [state.myProfile.id, partner.id]..sort();
     final roomId = '${categoryKey}_${uids.join('_')}';
     final link = CategoryPartnerLink(
       categoryKey: categoryKey,
@@ -446,7 +510,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     // 로컬 카테고리 문서에 `partnerUid` 저장
     _updateCategoryPartnerMetadata(
       categoryKey: categoryKey,
-      partnerUid: partner.uid,
+      partnerUid: partner.id,
       partnerRoomId: roomId,
     );
 
@@ -458,7 +522,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
           .set({
         'categoryKey': categoryKey,
         'memberUids': uids,
-        'partnerUid': partner.uid,
+        'partnerUid': partner.id,
         'updatedAt': DateTime.now().toIso8601String(),
       }, SetOptions(merge: true));
     } catch (_) {}
@@ -512,7 +576,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
                   'isInitialized': true,
                   'partnerUid': partnerUid,
                   'partnerRoomId': partnerRoomId,
-                  'coEditors': [state.myProfile.uid, partnerUid],
+                  'coEditors': [state.myProfile.id, partnerUid],
                 },
               ),
             );
@@ -528,7 +592,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
         } else {
           meta['partnerUid'] = partnerUid;
           meta['partnerRoomId'] = partnerRoomId;
-          meta['coEditors'] = [state.myProfile.uid, partnerUid];
+          meta['coEditors'] = [state.myProfile.id, partnerUid];
         }
         ref
             .read(categoryListProvider.notifier)
@@ -550,17 +614,17 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
           .doc(link.roomId)
           .set({
         'sharedMetadata': sharedMetadata,
-        'updatedBy': state.myProfile.uid,
+        'updatedBy': state.myProfile.id,
         'updatedAt': DateTime.now().toIso8601String(),
       }, SetOptions(merge: true));
     } catch (_) {}
   }
 
-  Future<void> _syncMyProfileToFirestore(BattleTagUser profile) async {
+  Future<void> _syncMyProfileToFirestore(AppUser profile) async {
     try {
       await FirebaseFirestore.instance
           .collection('users')
-          .doc(profile.uid)
+          .doc(profile.id)
           .set(profile.toJson(), SetOptions(merge: true));
     } catch (_) {}
   }
@@ -599,6 +663,46 @@ final friendSystemProvider =
     NotifierProvider<FriendSystemNotifier, FriendSystemState>(
   FriendSystemNotifier.new,
 );
+
+/// 앱 전역 단일 표준 사용자 프로바이더 (`AppUser`)
+///
+/// `firebase_auth.User`, `UserSession`, `FriendSystemState.myProfile`,
+/// `LegalConsentState` 4곳에 분산되어 있던 사용자 정보를 단일 `AppUser`로 통합 제공한다.
+final currentAppUserProvider = Provider<AppUser>((ref) {
+  final friendProfile = ref.watch(friendSystemProvider).myProfile;
+  final sessionUser = ref.watch(userSessionProvider).currentUser;
+  final authUser = ref.watch(currentUserProvider);
+  final legalConsent = ref.watch(legalConsentProvider);
+
+  final resolvedId = sessionUser?.id ??
+      authUser?.uid ??
+      (friendProfile.id.isNotEmpty ? friendProfile.id : 'local_user_self');
+
+  final resolvedEmail = (authUser?.email?.isNotEmpty ?? false)
+      ? authUser!.email!
+      : (sessionUser?.email.isNotEmpty ?? false)
+          ? sessionUser!.email
+          : friendProfile.email;
+
+  final resolvedProvider = (authUser?.providerData.isNotEmpty ?? false)
+      ? authUser!.providerData.first.providerId
+      : (sessionUser?.provider.isNotEmpty ?? false)
+          ? sessionUser!.provider
+          : friendProfile.provider;
+
+  return friendProfile.copyWith(
+    id: resolvedId,
+    email: resolvedEmail,
+    provider: resolvedProvider,
+    profileImageUrl:
+        friendProfile.profileImageUrl ?? sessionUser?.profileImageUrl ?? authUser?.photoURL,
+    marketingAgreedAt:
+        legalConsent.marketingAgreedAt ?? friendProfile.marketingAgreedAt,
+    createdAt: authUser?.metadata.creationTime ??
+        sessionUser?.createdAt ??
+        friendProfile.createdAt,
+  );
+});
 
 /// Firestore `users/{uid}` 실시간 문서 구독 스트림 (오프라인/테스트 환경에서는 안전 폴백)
 Stream<DocumentSnapshot<Map<String, dynamic>>>? watchUserProfileDocument(

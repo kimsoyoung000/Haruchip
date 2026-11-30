@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../../models/group/group_room.dart';
+
+export '../../../models/group/group_room.dart';
+
 const Object _unset = Object();
 
 /// 50종 파스텔톤 프리셋 컬러 팔레트 (중복 방지 1인 1컬러 시스템)
@@ -16,81 +20,8 @@ const List<String> kPreset50PastelColors = [
   '#9288F8', '#FFB4B4', '#FFDEB4', '#FFF9CA', '#B5F1CC',
 ];
 
-/// 모임 멤버 모델 (방장 / 부방장 / 일반 멤버 + 모임 전용 프로필 & 사진 구분)
-@immutable
-class RoomMember {
-  const RoomMember({
-    required this.uid,
-    required this.name,
-    required this.icon,
-    this.colorHex = '#DFE7FD',
-    this.isHost = false,
-    this.isCoHost = false,
-    this.usesCustomProfile = false,
-    this.customPhotoUrl,
-  });
-
-  final String uid;
-  final String name;
-  final String icon;
-  final String colorHex;
-  final bool isHost;
-  final bool isCoHost;
-  final bool usesCustomProfile;
-  final String? customPhotoUrl;
-
-  bool get canManageRoom => isHost || isCoHost;
-
-  RoomMember copyWith({
-    String? uid,
-    String? name,
-    String? icon,
-    String? colorHex,
-    bool? isHost,
-    bool? isCoHost,
-    bool? usesCustomProfile,
-    String? customPhotoUrl,
-    bool clearCustomPhotoUrl = false,
-  }) {
-    return RoomMember(
-      uid: uid ?? this.uid,
-      name: name ?? this.name,
-      icon: icon ?? this.icon,
-      colorHex: colorHex ?? this.colorHex,
-      isHost: isHost ?? this.isHost,
-      isCoHost: isCoHost ?? this.isCoHost,
-      usesCustomProfile: usesCustomProfile ?? this.usesCustomProfile,
-      customPhotoUrl: clearCustomPhotoUrl
-          ? null
-          : (customPhotoUrl ?? this.customPhotoUrl),
-    );
-  }
-
-  Map<String, dynamic> toJson() => {
-        'uid': uid,
-        'name': name,
-        'icon': icon,
-        'colorHex': colorHex,
-        'isHost': isHost,
-        'isCoHost': isCoHost,
-        'usesCustomProfile': usesCustomProfile,
-        if (customPhotoUrl != null && customPhotoUrl!.isNotEmpty)
-          'customPhotoUrl': customPhotoUrl,
-      };
-
-  factory RoomMember.fromJson(Map<String, dynamic> json) {
-    return RoomMember(
-      uid: json['uid'] as String? ?? '',
-      name: json['name'] as String? ?? '',
-      icon: json['icon'] as String? ?? '👤',
-      colorHex: json['colorHex'] as String? ?? '#DFE7FD',
-      isHost: json['isHost'] as bool? ?? false,
-      isCoHost: json['isCoHost'] as bool? ?? false,
-      usesCustomProfile: json['usesCustomProfile'] as bool? ?? false,
-      customPhotoUrl: json['customPhotoUrl'] as String?,
-    );
-  }
-}
+/// 하위 호환 Type Alias (`RoomMember` -> 단일 표준 `GroupMember`)
+typedef RoomMember = GroupMember;
 
 /// 친구로부터 받은 모임 초대 모델 (텍스트 코드 입력 없는 100% 초대 수락 방식)
 @immutable
@@ -821,6 +752,22 @@ class ScheduleRoom {
 
   final bool isDeleted;
   final DateTime? deletedAt;
+
+  /// 모임 생성자 ID (방장 기준 파생)
+  String get creatorId =>
+      members.where((m) => m.role == GroupRole.host).map((m) => m.userId).firstOrNull ??
+      '';
+
+  /// 단일 표준 `GroupRoom` 모델로 파생(Projection)
+  GroupRoom toGroupRoom({DateTime? createdAt}) => GroupRoom(
+        id: id,
+        title: name,
+        categoryTag: categoryTag,
+        groupCommonColorHex: sharedEventColorHex,
+        creatorId: creatorId,
+        createdAt: createdAt ?? DateTime.now(),
+        members: members,
+      );
 
   ScheduleRoom copyWith({
     String? id,

@@ -783,11 +783,12 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final currentUser = ref.watch(currentUserProvider);
-    final userEmail = currentUser?.email ?? 'haruchip_user@gmail.com';
-    final providerId = (currentUser?.providerData.isNotEmpty ?? false)
-        ? currentUser!.providerData.first.providerId
-        : null;
+    final appUser = ref.watch(currentAppUserProvider);
+    final userEmail = appUser.email.isNotEmpty
+        ? appUser.email
+        : 'haruchip_user@gmail.com';
+    final providerId =
+        appUser.provider == 'local' ? null : appUser.provider;
     final providerBadgeLabel = _resolveProviderLabel(providerId);
 
     final trashItems = ref.watch(trashBinProvider);
@@ -841,19 +842,16 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
                             alignment: Alignment.center,
                             child: StreamBuilder<
                                 DocumentSnapshot<Map<String, dynamic>>>(
-                              stream: watchUserProfileDocument(
-                                ref.watch(friendSystemProvider).myProfile.uid,
-                              ),
+                              stream: watchUserProfileDocument(appUser.id),
                               builder: (context, snapshot) {
-                                final localProfile =
-                                    ref.watch(friendSystemProvider).myProfile;
                                 final remoteData = snapshot.data?.data();
                                 final photoUrl =
-                                    (remoteData?['photoUrl'] as String?) ??
-                                        localProfile.photoUrl;
+                                    (remoteData?['profileImageUrl'] as String?) ??
+                                        (remoteData?['photoUrl'] as String?) ??
+                                        appUser.profileImageUrl;
                                 final iconKey =
                                     (remoteData?['avatarIcon'] as String?) ??
-                                        localProfile.avatarIcon;
+                                        appUser.avatarIcon;
                                 if (photoUrl != null && photoUrl.isNotEmpty) {
                                   return ClipOval(
                                     child: buildUserImage(
@@ -895,18 +893,14 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
                     Expanded(
                       child: StreamBuilder<
                           DocumentSnapshot<Map<String, dynamic>>>(
-                        stream: watchUserProfileDocument(
-                          ref.watch(friendSystemProvider).myProfile.uid,
-                        ),
+                        stream: watchUserProfileDocument(appUser.id),
                         builder: (context, snapshot) {
-                          final localProfile =
-                              ref.watch(friendSystemProvider).myProfile;
                           final remoteData = snapshot.data?.data();
                           final liveNickname =
                               (remoteData?['nickname'] as String?) ??
-                                  localProfile.nickname;
+                                  appUser.nickname;
                           final liveTag = (remoteData?['tag'] as String?) ??
-                              localProfile.tag;
+                              appUser.tag;
                           return Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [

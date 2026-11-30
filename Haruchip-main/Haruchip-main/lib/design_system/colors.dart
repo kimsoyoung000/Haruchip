@@ -104,6 +104,16 @@ class AppColors {
   static const Color weddingText = Color(0xFF742A2A);
   static const Color weddingPrimary = Color(0xFFE53E3E);
 
+  // [시험 / 자격증]: 소프트 블루 / 페일 인디고 파스텔 & 접수용 파스텔 오렌지
+  static const Color examBg = Color(0xFFEEF2FF);
+  static const Color examBorder = Color(0xFFE0E7FF);
+  static const Color examText = Color(0xFF3730A3);
+  static const Color examAccent = Color(0xFF6366F1);
+  static const Color examRegBg = Color(0xFFFFF7ED);
+  static const Color examRegBorder = Color(0xFFFFEDD5);
+  static const Color examRegText = Color(0xFFC2410C);
+  static const Color examRegAccent = Color(0xFFEA580C);
+
   /// D-day/캘린더 등록 시 색상은 무료 프리셋 7개로 고정한다(CLAUDE.md §6).
   /// 프리셋 밖 커스텀 컬러피커는 프리미엄 유료 기능이라 이번 범위(카테고리
   /// 커스텀 1~4단계)에서는 만들지 않는다 — 카테고리 생성 폼은 이 7개

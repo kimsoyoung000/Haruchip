@@ -189,38 +189,41 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
         top: false,
         child: Column(
           children: [
-            // 상단 핸들 바 & 타이틀
+            // 상단 핸들 바 & 타이틀 (14dp 규격)
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 16, 8),
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
               child: Column(
                 children: [
                   Center(
                     child: Container(
-                      width: 40,
-                      height: 4,
+                      width: 36,
+                      height: 3.5,
                       decoration: BoxDecoration(
                         color: Colors.grey[300],
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Expanded(
                         child: Text(
-                          isEditing ? '🎂 친구 생일 수정' : '🎂 새 친구 생일 추가',
+                          isEditing ? '친구 생일 수정' : '새 친구 생일 추가',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTypography.heading2.copyWith(
                             color: AppColors.protoHeading,
+                            fontSize: 16,
                           ),
                         ),
                       ),
                       IconButton(
                         onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Icons.close_rounded, color: AppColors.protoSubtitle),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                        icon: const Icon(Icons.close_rounded, size: 20, color: AppColors.protoSubtitle),
                       ),
                     ],
                   ),
@@ -229,10 +232,10 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
             ),
             const Divider(height: 1, color: Color(0xFFF1F5F9)),
 
-            // 스크롤 본문
+            // 스크롤 본문 (14dp 패딩)
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -477,9 +480,9 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
               ),
             ),
 
-            // 하단 버튼 바
+            // 하단 버튼 바 (파스텔 로즈/소프트 핑크 #F472B6 통일)
             Container(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
               decoration: const BoxDecoration(
                 color: Colors.white,
                 border: Border(top: BorderSide(color: Color(0xFFF1F5F9))),
@@ -492,7 +495,7 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
                         widget.onDelete?.call();
                         Navigator.of(context).pop();
                       },
-                      icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
+                      icon: const Icon(Icons.delete_outline_rounded, color: AppColors.danger),
                       tooltip: '삭제하기',
                     ),
                     const SizedBox(width: 8),
@@ -501,17 +504,17 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
                     child: ElevatedButton(
                       onPressed: _save,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFDB2777),
+                        backgroundColor: const Color(0xFFF472B6),
                         foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 15),
+                        padding: const EdgeInsets.symmetric(vertical: 13),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(14),
                         ),
                         elevation: 0,
                       ),
                       child: Text(
                         isEditing ? '수정 완료' : '친구 등록하기',
-                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                        style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
                       ),
                     ),
                   ),

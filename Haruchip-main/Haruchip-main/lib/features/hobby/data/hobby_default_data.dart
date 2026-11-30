@@ -1,23 +1,72 @@
 import '../models/hobby_item.dart';
 
-/// 기본 취미 아이콘 프리셋
+/// 카테고리별 취미 아이콘 옵션
+class HobbyIconOption {
+  const HobbyIconOption({
+    required this.icon,
+    required this.label,
+    required this.group,
+  });
+
+  final String icon;
+  final String label;
+  final String group;
+}
+
+/// 확장된 취미 아이콘 전체 목록 (운동/레저 · 음악/악기 · 공예/창작 · 힐링/라이프)
+const List<HobbyIconOption> kHobbyIconOptions = [
+  // 운동/레저
+  HobbyIconOption(icon: '🏃', label: '러닝', group: '운동/레저'),
+  HobbyIconOption(icon: '🏋️', label: '헬스/웨이트', group: '운동/레저'),
+  HobbyIconOption(icon: '🧘', label: '요가/필라테스', group: '운동/레저'),
+  HobbyIconOption(icon: '⛳', label: '골프', group: '운동/레저'),
+  HobbyIconOption(icon: '🧗', label: '클라이밍', group: '운동/레저'),
+  HobbyIconOption(icon: '🏊', label: '수영', group: '운동/레저'),
+  HobbyIconOption(icon: '⛰️', label: '등산', group: '운동/레저'),
+  HobbyIconOption(icon: '🎣', label: '낚시', group: '운동/레저'),
+  HobbyIconOption(icon: '🎳', label: '볼링', group: '운동/레저'),
+  HobbyIconOption(icon: '🚴', label: '자전거', group: '운동/레저'),
+
+  // 음악/악기
+  HobbyIconOption(icon: '🎤', label: '노래방', group: '음악/악기'),
+  HobbyIconOption(icon: '🎸', label: '기타', group: '음악/악기'),
+  HobbyIconOption(icon: '🎹', label: '피아노', group: '음악/악기'),
+  HobbyIconOption(icon: '🥁', label: '드럼', group: '음악/악기'),
+  HobbyIconOption(icon: '🎻', label: '바이올린', group: '음악/악기'),
+  HobbyIconOption(icon: '🎷', label: '플룻/색소폰', group: '음악/악기'),
+  HobbyIconOption(icon: '🎧', label: 'LP/음악감상', group: '음악/악기'),
+
+  // 공예/창작
+  HobbyIconOption(icon: '🧶', label: '뜨개질/실뜨기', group: '공예/창작'),
+  HobbyIconOption(icon: '📿', label: '비즈공예', group: '공예/창작'),
+  HobbyIconOption(icon: '🏺', label: '도자기', group: '공예/창작'),
+  HobbyIconOption(icon: '🎨', label: '그림/드로잉', group: '공예/창작'),
+  HobbyIconOption(icon: '🧁', label: '베이킹', group: '공예/창작'),
+  HobbyIconOption(icon: '👜', label: '가죽공예', group: '공예/창작'),
+  HobbyIconOption(icon: '📷', label: '사진촬영', group: '공예/창작'),
+
+  // 힐링/라이프
+  HobbyIconOption(icon: '📚', label: '독서/책', group: '힐링/라이프'),
+  HobbyIconOption(icon: '🎬', label: '영화감상', group: '힐링/라이프'),
+  HobbyIconOption(icon: '☕', label: '핸드드립 커피', group: '힐링/라이프'),
+  HobbyIconOption(icon: '🍵', label: '차(Tea)', group: '힐링/라이프'),
+  HobbyIconOption(icon: '🪴', label: '식물/가드닝', group: '힐링/라이프'),
+  HobbyIconOption(icon: '✍️', label: '글쓰기', group: '힐링/라이프'),
+];
+
+const List<String> kHobbyIconGroupNames = [
+  '운동/레저',
+  '음악/악기',
+  '공예/창작',
+  '힐링/라이프',
+];
+
+/// 하위 호환용 기본 취미 아이콘 문자열 리스트
 const List<String> kHobbyIconPresets = [
-  '🎸', // 기타/악기
-  '🏃', // 러닝/조깅
-  '☕', // 커피/카페
-  '🎨', // 드로잉/미술
-  '📚', // 독서/북클럽
-  '🧗', // 클라이밍
-  '🍳', // 베이킹/요리
-  '📷', // 필름카메라/사진
-  '🎹', // 피아노/건반
-  '🌱', // 식물/가드닝
-  '🏊', // 수영
-  '🚴', // 자전거/라이딩
-  '🧘', // 요가/필라테스
-  '🧶', // 뜨개질/공예
-  '🎬', // 영화/연극 관람
-  '🏸', // 배드민턴/테니스
+  '🏃', '🏋️', '🧘', '⛳', '🧗', '🏊', '⛰️', '🎣', '🎳', '🚴',
+  '🎤', '🎸', '🎹', '🥁', '🎻', '🎷', '🎧',
+  '🧶', '📿', '🏺', '🎨', '🧁', '👜', '📷',
+  '📚', '🎬', '☕', '🍵', '🪴', '✍️',
 ];
 
 /// 초기 기본 취미 데이터 (시작일 기준 N일째 계산 지원)
@@ -28,7 +77,7 @@ List<HobbyItem> getInitialHobbies() {
       name: '기타 연습',
       icon: '🎸',
       startDate: DateTime(2026, 6, 14),
-      colorHex: '#354235',
+      colorHex: '#059669',
       memo: '매일 코드 30분씩 연습하기',
       createdAt: DateTime(2026, 6, 14),
     ),
@@ -37,7 +86,7 @@ List<HobbyItem> getInitialHobbies() {
       name: '주말 러닝',
       icon: '🏃',
       startDate: DateTime(2026, 8, 1),
-      colorHex: '#2E4C38',
+      colorHex: '#059669',
       memo: '가볍게 5km부터 천천히 페이스 올리기',
       createdAt: DateTime(2026, 8, 1),
     ),
@@ -46,7 +95,7 @@ List<HobbyItem> getInitialHobbies() {
       name: '핸드드립 커피',
       icon: '☕',
       startDate: DateTime(2026, 9, 20),
-      colorHex: '#4A3B32',
+      colorHex: '#059669',
       memo: '다양한 원두 산지 노트 기록',
       createdAt: DateTime(2026, 9, 20),
     ),
@@ -59,7 +108,6 @@ List<HobbyScheduleItem> getInitialHobbySchedules() {
   final today = DateTime(now.year, now.month, now.day);
 
   return [
-    // 기타 연습 일정
     HobbyScheduleItem(
       id: 'sched-guitar-1',
       hobbyId: 'hobby-guitar',
@@ -82,8 +130,6 @@ List<HobbyScheduleItem> getInitialHobbySchedules() {
       isCompleted: false,
       createdAt: now,
     ),
-
-    // 주말 러닝 일정
     HobbyScheduleItem(
       id: 'sched-running-1',
       hobbyId: 'hobby-running',
@@ -95,8 +141,6 @@ List<HobbyScheduleItem> getInitialHobbySchedules() {
       isCompleted: false,
       createdAt: now,
     ),
-
-    // 핸드드립 커피 일정
     HobbyScheduleItem(
       id: 'sched-coffee-1',
       hobbyId: 'hobby-coffee',

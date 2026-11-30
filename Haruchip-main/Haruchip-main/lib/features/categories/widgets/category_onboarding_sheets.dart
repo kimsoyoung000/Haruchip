@@ -3057,21 +3057,21 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       const Expanded(
                         child: Row(
                           children: [
-                            Text('🐾', style: TextStyle(fontSize: 18)),
+                            Text('🐾', style: TextStyle(fontSize: 17)),
                             SizedBox(width: 6),
                             Flexible(
                               child: Text(
                                 '반려동물 패밀리 프로필 설정',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.bold, color: AppColors.protoHeading),
+                                style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold, color: AppColors.protoHeading),
                               ),
                             ),
                           ],
@@ -3089,13 +3089,13 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                 const Divider(height: 1),
                 Flexible(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                 for (int i = 0; i < _pets.length; i++) ...[
                   _buildPetCard(i),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 12),
                 ],
                 OutlinedButton.icon(
                   onPressed: () {
@@ -3112,12 +3112,13 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                       _selectedCategoryByPetId[newP.id] = '강아지';
                     });
                   },
-                  icon: const Icon(Icons.add, color: Color(0xFFD97706)),
-                  label: const Text('+ 반려동물 추가 등록', style: TextStyle(color: Color(0xFFD97706), fontWeight: FontWeight.bold)),
+                  icon: const Icon(Icons.add_rounded, size: 17, color: Color(0xFF78350F)),
+                  label: const Text('반려동물 추가 등록', style: TextStyle(color: Color(0xFF78350F), fontSize: 13, fontWeight: FontWeight.w700)),
                   style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: Color(0xFFD97706), width: 1.5),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    backgroundColor: const Color(0xFFFEF3C7),
+                    side: const BorderSide(color: Color(0xFFFCD34D), width: 1),
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                 ),
                       ],
@@ -3125,16 +3126,17 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFD97706),
-                      foregroundColor: Colors.white,
-                      minimumSize: const Size(double.infinity, 46),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      backgroundColor: const Color(0xFFFDE68A),
+                      foregroundColor: const Color(0xFF78350F),
+                      elevation: 0,
+                      minimumSize: const Size(double.infinity, 44),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
                     ),
                     onPressed: _save,
-                    child: const Text('설정 완료', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                    child: const Text('설정 완료', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800)),
                   ),
                 ),
               ],
@@ -3318,36 +3320,27 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                     },
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 200),
-                      margin: const EdgeInsets.only(right: 8),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      margin: const EdgeInsets.only(right: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6.5),
                       decoration: BoxDecoration(
-                        color: selectedCatName == cat.categoryName ? const Color(0xFFD97706) : Colors.white,
-                        borderRadius: BorderRadius.circular(14),
+                        color: selectedCatName == cat.categoryName ? const Color(0xFFFDE68A) : Colors.white,
+                        borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: selectedCatName == cat.categoryName ? const Color(0xFFD97706) : const Color(0xFFE5E7EB),
-                          width: 1.5,
+                          color: selectedCatName == cat.categoryName ? const Color(0xFFF59E0B) : const Color(0xFFE5E7EB),
+                          width: 1.2,
                         ),
-                        boxShadow: selectedCatName == cat.categoryName
-                            ? [
-                                BoxShadow(
-                                  color: const Color(0xFFD97706).withValues(alpha: 0.25),
-                                  blurRadius: 6,
-                                  offset: const Offset(0, 2),
-                                )
-                              ]
-                            : null,
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(cat.icon, style: const TextStyle(fontSize: 16)),
-                          const SizedBox(width: 5),
+                          Text(cat.icon, style: const TextStyle(fontSize: 15)),
+                          const SizedBox(width: 4),
                           Text(
                             cat.categoryName,
                             style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
-                              color: selectedCatName == cat.categoryName ? Colors.white : AppColors.protoHeading,
+                              fontSize: 12,
+                              fontWeight: selectedCatName == cat.categoryName ? FontWeight.w800 : FontWeight.w600,
+                              color: selectedCatName == cat.categoryName ? const Color(0xFF78350F) : AppColors.protoHeading,
                             ),
                           ),
                         ],
