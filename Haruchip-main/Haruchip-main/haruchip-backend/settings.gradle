@@ -1,0 +1,5 @@
+plugins {
+    // Java 21 툴체인이 로컬에 없으면 자동으로 내려받는다 (팀원 PC마다 JDK 버전이 달라도 동일하게 빌드).
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '0.8.0'
+}
+rootProject.name = 'haruchip-backend'

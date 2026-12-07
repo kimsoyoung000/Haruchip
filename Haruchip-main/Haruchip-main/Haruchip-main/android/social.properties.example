@@ -1,0 +1,7 @@
+# 소셜 로그인 키 — 이 파일을 social.properties 로 복사해서 값을 채운다 (social.properties 는 커밋 금지)
+# 카카오 디벨로퍼스 > 내 애플리케이션 > 앱 키 > 네이티브 앱 키
+KAKAO_NATIVE_APP_KEY=
+# 네이버 개발자센터 > 애플리케이션 > Client ID / Client Secret / 서비스명
+NAVER_CLIENT_ID=
+NAVER_CLIENT_SECRET=
+NAVER_CLIENT_NAME=하루칩

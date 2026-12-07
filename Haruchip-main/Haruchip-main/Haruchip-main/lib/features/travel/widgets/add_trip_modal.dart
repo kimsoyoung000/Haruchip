@@ -1,0 +1,443 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../design_system/colors.dart';
+import '../../../design_system/typography.dart';
+import '../../friends/providers/friend_system_provider.dart';
+import '../../shared/widgets/common_date_time_picker.dart';
+import '../models/trip_item.dart';
+import '../providers/travel_provider.dart';
+
+const Color _kSkyBg = Color(0xFFE0F2FE);
+const Color _kSkyText = Color(0xFF0369A1);
+const Color _kSkyBorder = Color(0xFFBAE6FD);
+
+/// 새 여행 추가 / 여행 정보 수정 모달 (심플 3필드: 여행 명칭 · 여행 기간 · 동행 친구)
+class AddTripModal extends ConsumerStatefulWidget {
+  const AddTripModal({
+    super.key,
+    this.initialTrip,
+  });
+
+  final TripItem? initialTrip;
+
+  static Future<void> show(BuildContext context, {TripItem? initialTrip}) {
+    return showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => AddTripModal(initialTrip: initialTrip),
+    );
+  }
+
+  @override
+  ConsumerState<AddTripModal> createState() => _AddTripModalState();
+}
+
+class _AddTripModalState extends ConsumerState<AddTripModal> {
+  late final TextEditingController _destinationController;
+  late DateTime _startDate;
+  late DateTime _endDate;
+  late Set<String> _selectedFriendIds;
+  late List<String> _preservedOrphanNames;
+
+  @override
+  void initState() {
+    super.initState();
+    final trip = widget.initialTrip;
+    final now = DateTime.now();
+
+    _destinationController =
+        TextEditingController(text: trip?.destination ?? '');
+    _startDate = trip?.startDate ?? now.add(const Duration(days: 7));
+    _endDate = trip?.endDate ?? now.add(const Duration(days: 9));
+    _selectedFriendIds = Set<String>.from(trip?.companionUserIds ?? const []);
+    _preservedOrphanNames = List<String>.from(trip?.companionNames ?? const []);
+  }
+
+  @override
+  void dispose() {
+    _destinationController.dispose();
+    super.dispose();
+  }
+
+  List<_SelectableCompanion> _loadAvailableFriends() {
+    final friendState = ref.watch(friendSystemProvider);
+    if (friendState.friends.isNotEmpty) {
+      return friendState.friends
+          .map(
+            (f) => _SelectableCompanion(
+              uid: f.uid,
+              nickname: f.nickname,
+            ),
+          )
+          .toList();
+    }
+    return kDiscoverableSampleUsers
+        .map(
+          (u) => _SelectableCompanion(
+            uid: u.uid,
+            nickname: u.nickname,
+          ),
+        )
+        .toList();
+  }
+
+  Future<void> _pickDateRange() async {
+    final picked = await showCommonDateRangePickerModal(
+      context,
+      initialStartDate: _startDate,
+      initialEndDate: _endDate,
+      isAllDay: true,
+      showAllDayToggle: false,
+      accentColor: _kSkyText,
+      title: '여행 기간 설정',
+    );
+
+    if (picked != null) {
+      setState(() {
+        _startDate = picked.start;
+        _endDate = picked.end;
+      });
+    }
+  }
+
+  void _saveTrip(List<_SelectableCompanion> availableFriends) {
+    final dest = _destinationController.text.trim();
+    if (dest.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('여행 명칭을 입력해 주세요.')),
+      );
+      return;
+    }
+
+    final activeByUid = {
+      for (final f in availableFriends) f.uid: f.nickname,
+    };
+
+    // 현재 선택된 친구 닉네임 + 이미 친구 목록에서 삭제되었더라도 기존에 보존되어 있던 닉네임 유지
+    final selectedNames = <String>[
+      for (final uid in _selectedFriendIds)
+        if (activeByUid[uid] != null) activeByUid[uid]!,
+    ];
+
+    final knownNicknames = activeByUid.values.toSet();
+    final orphanPreserved = _preservedOrphanNames
+        .where((name) => !knownNicknames.contains(name))
+        .toList();
+
+    final finalCompanionNames = <String>{
+      ...selectedNames,
+      ...orphanPreserved,
+    }.toList();
+
+    if (widget.initialTrip != null) {
+      final updated = widget.initialTrip!.copyWith(
+        destination: dest,
+        startDate: _startDate,
+        endDate: _endDate,
+        companionUserIds: _selectedFriendIds.toList(),
+        companionNames: finalCompanionNames,
+      );
+      ref.read(travelTripListProvider.notifier).updateTrip(updated);
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('[$dest] 여행 정보가 수정되었습니다.')),
+      );
+    } else {
+      final newTrip = TripItem(
+        id: 'trip-${DateTime.now().millisecondsSinceEpoch}',
+        destination: dest,
+        startDate: _startDate,
+        endDate: _endDate,
+        themeColorHex: '#0369A1',
+        companionUserIds: _selectedFriendIds.toList(),
+        companionNames: finalCompanionNames,
+      );
+      ref.read(travelTripListProvider.notifier).addTrip(newTrip);
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('[$dest] 여행이 등록되었습니다.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final availableFriends = _loadAvailableFriends();
+    final durationDays = _endDate.difference(_startDate).inDays + 1;
+    final nights = durationDays > 1 ? durationDays - 1 : 0;
+    final startStr =
+        '${_startDate.year}.${_startDate.month.toString().padLeft(2, '0')}.${_startDate.day.toString().padLeft(2, '0')}';
+    final endStr =
+        '${_endDate.year}.${_endDate.month.toString().padLeft(2, '0')}.${_endDate.day.toString().padLeft(2, '0')}';
+
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      padding: EdgeInsets.fromLTRB(
+        14,
+        14,
+        14,
+        MediaQuery.of(context).viewInsets.bottom + 20,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE5E7EB),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  widget.initialTrip != null ? '여행 정보 수정' : '새 여행 등록',
+                  style: AppTypography.heading2.copyWith(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.protoHeading,
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close_rounded, size: 20),
+                  onPressed: () => Navigator.of(context).pop(),
+                  padding: EdgeInsets.zero,
+                  constraints:
+                      const BoxConstraints(minWidth: 32, minHeight: 32),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+
+            // 1. 여행 명칭
+            const Text(
+              '여행 명칭',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF4B5563),
+              ),
+            ),
+            const SizedBox(height: 6),
+            TextField(
+              key: const Key('add_trip_destination_input'),
+              controller: _destinationController,
+              decoration: InputDecoration(
+                hintText: '예: 제주도 힐링 여행, 경주 1박 2일',
+                hintStyle:
+                    const TextStyle(fontSize: 13, color: Color(0xFF9CA3AF)),
+                filled: true,
+                fillColor: AppColors.protoBackground,
+                isDense: true,
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: _kSkyText, width: 1.4),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // 2. 여행 기간 (시작일 ~ 종료일)
+            const Text(
+              '여행 기간',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF4B5563),
+              ),
+            ),
+            const SizedBox(height: 6),
+            InkWell(
+              key: const Key('add_trip_date_range_button'),
+              onTap: _pickDateRange,
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                decoration: BoxDecoration(
+                  color: AppColors.protoBackground,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFE5E7EB)),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.calendar_today_rounded,
+                          size: 16,
+                          color: _kSkyText,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '$startStr ~ $endStr',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.protoHeading,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _kSkyBg,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        nights > 0 ? '$nights박 $durationDays일' : '당일치기',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: _kSkyText,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // 3. 동행 친구 선택
+            const Text(
+              '동행 친구 선택 (선택)',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF4B5563),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final friend in availableFriends)
+                  GestureDetector(
+                    onTap: () {
+                      setState(() {
+                        if (_selectedFriendIds.contains(friend.uid)) {
+                          _selectedFriendIds.remove(friend.uid);
+                        } else {
+                          _selectedFriendIds.add(friend.uid);
+                        }
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _selectedFriendIds.contains(friend.uid)
+                            ? _kSkyBg
+                            : AppColors.protoBackground,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: _selectedFriendIds.contains(friend.uid)
+                              ? _kSkyText
+                              : const Color(0xFFE5E7EB),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            _selectedFriendIds.contains(friend.uid)
+                                ? Icons.check_circle_rounded
+                                : Icons.person_outline_rounded,
+                            size: 14,
+                            color: _selectedFriendIds.contains(friend.uid)
+                                ? _kSkyText
+                                : const Color(0xFF6B7280),
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            friend.nickname,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: _selectedFriendIds.contains(friend.uid)
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: _selectedFriendIds.contains(friend.uid)
+                                  ? _kSkyText
+                                  : AppColors.protoHeading,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 18),
+
+            // 저장 버튼
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                key: const Key('add_trip_submit_button'),
+                onPressed: () => _saveTrip(availableFriends),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _kSkyBg,
+                  foregroundColor: _kSkyText,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: const BorderSide(color: _kSkyBorder),
+                  ),
+                ),
+                child: Text(
+                  widget.initialTrip != null ? '여행 정보 수정' : '여행 등록하기',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SelectableCompanion {
+  const _SelectableCompanion({
+    required this.uid,
+    required this.nickname,
+  });
+
+  final String uid;
+  final String nickname;
+}

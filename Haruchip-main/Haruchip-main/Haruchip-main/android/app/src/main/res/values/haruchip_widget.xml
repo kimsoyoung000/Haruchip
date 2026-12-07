@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 하루칩 홈 화면 위젯 문구·스타일 (soyung.md §26) -->
+<resources>
+    <string name="haruchip_widget_dday_label">하루칩 D-Day</string>
+    <string name="haruchip_widget_dday_desc">대표 D-Day 1개와 내가 고른 아이콘·사진</string>
+    <string name="haruchip_widget_list_label">하루칩 다가오는 D-Day</string>
+    <string name="haruchip_widget_list_desc">다가오는 D-Day 최대 4개</string>
+    <string name="haruchip_widget_list_title">다가오는 D-Day</string>
+    <string name="haruchip_widget_empty">등록된 D-Day가 없어요</string>
+    <string name="haruchip_widget_icon_desc">위젯 아이콘</string>
+    <string name="haruchip_widget_photo_desc">위젯 배경 사진</string>
+
+    <style name="HaruchipWidgetRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
+    </style>
+
+    <style name="HaruchipWidgetRowTitle">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">#2B2320</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+
+    <style name="HaruchipWidgetRowDday">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginStart">8dp</item>
+        <item name="android:textColor">#FF7A59</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+</resources>

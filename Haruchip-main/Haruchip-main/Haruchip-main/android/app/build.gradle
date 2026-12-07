@@ -1,0 +1,61 @@
+plugins {
+    id "com.android.application"
+    id "kotlin-android"
+    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    id "dev.flutter.flutter-gradle-plugin"
+}
+
+// 소셜 로그인 키 — android/social.properties(커밋 금지) 또는 환경변수에서 읽는다 (CLAUDE.md §3)
+// 예시: android/social.properties.example
+def socialProps = new Properties()
+def socialFile = rootProject.file("social.properties")
+if (socialFile.exists()) {
+    socialFile.withInputStream { socialProps.load(it) }
+}
+def social = { String key, String fallback = "" ->
+    socialProps.getProperty(key) ?: System.getenv(key) ?: fallback
+}
+
+android {
+    namespace = "com.haruchip.app"
+    compileSdk = flutter.compileSdkVersion
+    ndkVersion = flutter.ndkVersion
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1_8
+    }
+
+    kotlinOptions {
+        jvmTarget = JavaVersion.VERSION_1_8
+    }
+
+    defaultConfig {
+        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
+        applicationId = "com.haruchip.app"
+        // You can update the following values to match your application needs.
+        // For more information, see: https://flutter.dev/to/review-gradle-config.
+        minSdk = flutter.minSdkVersion
+        targetSdk = flutter.targetSdkVersion
+        versionCode = flutter.versionCode
+        versionName = flutter.versionName
+        manifestPlaceholders += [
+            kakaoNativeAppKey: social("KAKAO_NATIVE_APP_KEY"),
+            naverClientId    : social("NAVER_CLIENT_ID"),
+            naverClientSecret: social("NAVER_CLIENT_SECRET"),
+            naverClientName  : social("NAVER_CLIENT_NAME", "하루칩"),
+        ]
+    }
+
+    buildTypes {
+        release {
+            // TODO: Add your own signing config for the release build.
+            // Signing with the debug keys for now, so `flutter run --release` works.
+            signingConfig = signingConfigs.debug
+        }
+    }
+}
+
+flutter {
+    source = "../.."
+}

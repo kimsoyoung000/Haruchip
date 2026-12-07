@@ -1,0 +1,69 @@
+# 하루칩 백엔드 공통 설정 — 시크릿은 전부 환경변수로 주입 (CLAUDE.md §3). 값 자체를 이 파일에 쓰지 말 것.
+spring:
+  application:
+    name: haruchip-backend
+  profiles:
+    default: local
+  datasource:
+    url: ${DB_URL:jdbc:mariadb://localhost:3306/haruchip?useUnicode=true&characterEncoding=utf8mb4}
+    username: ${DB_USERNAME:haruchip}
+    password: ${DB_PASSWORD:}
+    driver-class-name: org.mariadb.jdbc.Driver
+    hikari:
+      maximum-pool-size: 10
+  flyway:
+    enabled: false
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+        default_batch_fetch_size: 100
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
+  jackson:
+    time-zone: UTC
+    serialization:
+      write-dates-as-timestamps: false
+
+server:
+  port: ${PORT:8080}
+  error:
+    include-message: never
+    include-stacktrace: never
+
+haruchip:
+  jwt:
+    # Base64 인코딩된 32바이트 이상 난수. 생성: openssl rand -base64 48
+    secret: ${JWT_SECRET}
+    issuer: haruchip
+    access-token-ttl: 30m
+    refresh-token-ttl: 14d
+  oauth:
+    google:
+      # 쉼표 구분. Android=웹(serverClientId) 클라이언트 ID, iOS=iOS 클라이언트 ID
+      client-ids: ${GOOGLE_CLIENT_IDS:}
+    kakao:
+      app-id: ${KAKAO_APP_ID:}
+    naver:
+      # 네이버 애플리케이션 Client ID — 토큰이 하루칩 앱에서 발급됐는지 검증할 때 비교 (비면 네이버 로그인 거부)
+      client-id: ${NAVER_CLIENT_ID:}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:}
+  # 시도 횟수 제한 (보안 리뷰 H-2·M-2·M-4) — 기본값은 RateLimitProperties 참고
+  rate-limit:
+    enabled: true
+    login-per-ip: 20
+    login-failures-per-email: 5
+    signup-per-ip: 20
+    uploads-per-day: 50
+    upload-bytes-total-mb: 500
+    max-json-body-kb: 1024
+  storage:
+    dir: ${HARUCHIP_STORAGE_DIR:./uploads}
+    public-base-url: ${HARUCHIP_PUBLIC_BASE_URL:}

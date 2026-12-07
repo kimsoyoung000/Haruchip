@@ -1,0 +1,25 @@
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+.idea/
+*.iml
+out/
+.vscode/
+.DS_Store
+# 시크릿 — 절대 커밋 금지 (CLAUDE.md §3)
+.env
+src/main/resources/application-secret.yml
+
+# 업로드된 사용자 이미지 (개인정보)
+uploads/
+
+# 운영/리허설 비밀값 및 백업
+.env.*
+!.env.example
+!*.example
+backups/
+
+__pycache__/
+
+# IDE 컴파일 산출물
+bin/
