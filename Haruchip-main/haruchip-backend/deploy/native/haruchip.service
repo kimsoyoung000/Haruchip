@@ -1,0 +1,25 @@
+[Unit]
+Description=HaruChip Spring Boot API
+After=network-online.target mariadb.service
+Wants=network-online.target
+Requires=mariadb.service
+
+[Service]
+Type=simple
+User=haruchip
+Group=haruchip
+WorkingDirectory=/opt/haruchip
+EnvironmentFile=/etc/haruchip/haruchip.env
+ExecStart=/usr/bin/java -Duser.timezone=UTC -jar /opt/haruchip/haruchip.jar
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/haruchip
+
+[Install]
+WantedBy=multi-user.target

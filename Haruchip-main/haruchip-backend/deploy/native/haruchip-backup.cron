@@ -1,0 +1,4 @@
+# /etc/cron.d/haruchip-backup (Ubuntu 시스템 시간 Asia/Seoul 설정 후 사용)
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+0 4 * * * root /usr/local/sbin/haruchip-backup >> /var/log/haruchip-backup.log 2>&1

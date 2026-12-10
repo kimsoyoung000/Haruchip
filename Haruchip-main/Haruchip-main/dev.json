@@ -1,8 +1,0 @@
-{
-  "HARUCHIP_API_BASE_URL": "http://10.0.2.2:8080",
-  "KAKAO_NATIVE_APP_KEY": "8a202d377a0ed553b60c7b55c0a5f19b",
-  "KAKAO_JAVASCRIPT_APP_KEY": "3f32f1a6b4a33ed45c68fde323ccf05a",
-  "GOOGLE_SERVER_CLIENT_ID": "932846129523-thk0m57ug48ff3hbn5necvd78eqqpbu9.apps.googleusercontent.com",
-  "GOOGLE_IOS_CLIENT_ID": "932846129523-ltb00kpjgot5s78a9n43iar45mt50ove.apps.googleusercontent.com",
-  "GOOGLE_ANDROID_CLIENT_ID": "932846129523-611us7h41cmmao0h07ma9kei2el46e2q.apps.googleusercontent.com"
-}

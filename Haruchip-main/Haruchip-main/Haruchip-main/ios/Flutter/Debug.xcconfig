@@ -1,4 +1,0 @@
-#include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"
-#include "Generated.xcconfig"
-// 소셜 로그인 키 (커밋 금지 파일, 예시: Secrets.xcconfig.example)
-#include? "Secrets.xcconfig"

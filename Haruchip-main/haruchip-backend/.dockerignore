@@ -1,0 +1,13 @@
+**/.env
+**/.env.*
+**/application-secrets.properties
+**/*.p8
+**/haruchip.env
+**/backup.cnf
+**/uploads
+**/backups
+build
+.gradle
+.git
+bin
+docs

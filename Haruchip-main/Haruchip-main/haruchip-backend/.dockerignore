@@ -1,9 +1,0 @@
-**/.env
-**/.env.*
-**/uploads
-**/backups
-build
-.gradle
-.git
-bin
-docs

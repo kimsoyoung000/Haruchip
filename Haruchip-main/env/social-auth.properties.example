@@ -1,0 +1,13 @@
+# 구글·카카오·네이버의 발급값을 관리하는 유일한 원본. 실제 파일은 Git 제외.
+# dart run tool/sync_social_config.dart 로 각 SDK와 서버 설정을 생성한다.
+HARUCHIP_API_BASE_URL=
+GOOGLE_SERVER_CLIENT_ID=
+GOOGLE_IOS_CLIENT_ID=
+GOOGLE_ANDROID_CLIENT_ID=
+KAKAO_NATIVE_APP_KEY=
+KAKAO_JAVASCRIPT_APP_KEY=
+KAKAO_APP_ID=
+NAVER_CLIENT_ID=
+NAVER_CLIENT_SECRET=
+NAVER_CLIENT_NAME=Haruchip
+NAVER_URL_SCHEME=haruchipnaverlogin

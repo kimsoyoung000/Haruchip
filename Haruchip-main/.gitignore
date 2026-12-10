@@ -1,0 +1,79 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# 시크릿 관리 (CLAUDE.md §3) — 절대 평문 커밋 금지.
+# 2026-12-01 Firebase 제거 — 소셜 로그인 키(카카오/네이버)는 아래 로컬 파일로만 관리한다.
+android/social.properties
+env/social-auth.properties
+ios/Flutter/Secrets.xcconfig
+env/dev.json
+env/prod.json
+functions/.env
+**/*serviceAccountKey.json
+**/*service-account*.json
+
+# (2026-12-09) 비밀 파일이 다른 위치로 커밋된 사고 방지 — 어느 폴더든 .env / dev.json 금지 (soyung.md §27)
+.env
+**/.env
+/dev.json
+
+# (Merged from outer .gitignore) 인증 비밀값 보호
+**/.env.*
+!**/.env.example
+!**/.env.*.example
+**/application-secrets.properties
+**/application-secret.yml
+**/dev.json
+**/prod.json
+**/social.properties
+**/social-auth.properties
+**/haruchip.env
+**/backup.cnf
+**/Secrets.xcconfig
+**/*.p8
+**/*.jks
+**/*.keystore
+**/key.properties

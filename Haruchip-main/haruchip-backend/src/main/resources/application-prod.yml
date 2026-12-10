@@ -1,0 +1,20 @@
+# 운영 — 스키마 변경은 docs/schema.sql(또는 이후 Flyway)로만. 엔티티와 다르면 기동 실패(validate).
+spring:
+  flyway:
+    enabled: true
+    url: ${DB_URL}
+    user: ${FLYWAY_USER}
+    password: ${FLYWAY_PASSWORD}
+    baseline-on-migrate: false
+    clean-disabled: true
+    validate-on-migrate: true
+  jpa:
+    database-platform: com.haruchip.global.config.HaruchipMariaDbDialect
+    hibernate:
+      ddl-auto: validate
+
+server:
+  # 네이티브 운영은 Nginx만 접근. Docker에서만 컨테이너 내부 0.0.0.0을 명시한다.
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  # 리버스 프록시(Nginx/ALB) 뒤에서만: 신뢰 프록시(사설망 대역)가 넣은 X-Forwarded-For 만 실제 IP 로 반영 (보안 리뷰 L-1)
+  forward-headers-strategy: native

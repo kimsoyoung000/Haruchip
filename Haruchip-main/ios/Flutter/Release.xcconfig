@@ -1,0 +1,5 @@
+#include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"
+#include "Generated.xcconfig"
+GOOGLE_IOS_REVERSED_CLIENT_ID = com.googleusercontent.apps.932846129523-k3t7n73798jvfkftrhdf5gn3cqho1k31
+// 소셜 로그인 키 (커밋 금지 파일, 예시: Secrets.xcconfig.example)
+#include? "Secrets.xcconfig"

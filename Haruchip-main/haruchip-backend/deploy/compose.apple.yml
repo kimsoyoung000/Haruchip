@@ -1,0 +1,12 @@
+# Apple 콘솔 설정 및 .p8 발급이 끝난 뒤에만 base compose와 함께 사용한다.
+services:
+  backend:
+    environment:
+      APPLE_PRIVATE_KEY_PATH: /run/secrets/haruchip-apple.p8
+    volumes:
+      - type: bind
+        source: ${APPLE_KEY_FILE:?Apple private key host path required}
+        target: /run/secrets/haruchip-apple.p8
+        read_only: true
+        bind:
+          create_host_path: false
