@@ -99,5 +99,10 @@
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
         </intent>
+        <!-- 정산 "토스로 송금하기" — 토스 앱 열기 -->
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="supertoss"/>
+        </intent>
     </queries>
 </manifest>

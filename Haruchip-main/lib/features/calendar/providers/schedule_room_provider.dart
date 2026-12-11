@@ -430,6 +430,51 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
     return true;
   }
 
+  /// 내가 송금 받을 정보 등록/수정 (계좌 3칸은 모두 채우거나 모두 비운다, 전부 비우면 삭제).
+  /// 서버 규칙상 본인 것만 바꿀 수 있다. 화면은 즉시 반영하고 서버 실패 시 오류를 알린다.
+  void updateMyPayout({
+    required String roomId,
+    required String uid,
+    String? bankName,
+    String? accountNumber,
+    String? accountHolder,
+    String? kakaoPayLink,
+  }) {
+    state = [
+      for (final room in state)
+        if (room.id == roomId)
+          room.copyWith(
+            members: [
+              for (final m in room.members)
+                if (m.uid == uid)
+                  m.copyWith(
+                    clearPayout: true,
+                    payoutBankName: bankName,
+                    payoutAccountNumber: accountNumber,
+                    payoutAccountHolder: accountHolder,
+                    payoutKakaoPayLink: kakaoPayLink,
+                  )
+                else
+                  m,
+            ],
+          )
+        else
+          room,
+    ];
+    final s = _sync;
+    if (s != null && s.user.uid == uid) {
+      _push(
+        () => s.remote.updateMyPayout(
+          roomId: roomId,
+          bankName: bankName,
+          accountNumber: accountNumber,
+          accountHolder: accountHolder,
+          kakaoPayLink: kakaoPayLink,
+        ),
+      );
+    }
+  }
+
   /// 전역 기본 프로필(닉네임·아바타·사진) 변경 시 `usesCustomProfile == false`인 모든 모임 멤버 즉시 동기화
   void syncGlobalProfileToRooms({
     required String uid,

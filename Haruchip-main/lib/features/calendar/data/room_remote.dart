@@ -16,6 +16,7 @@ import '../models/schedule_room.dart';
 /// PUT    /api/rooms/{id}/availability/me         내 가능 날짜
 /// PUT    /api/rooms/{id}/confirmed-date          날짜 확정 (방장/부방장)
 /// PATCH  /api/rooms/{id}/members/me              방 안 내 프로필
+/// PUT    /api/rooms/{id}/members/me/payout       내가 송금 받을 정보 (계좌 / 카카오페이 링크)
 /// PATCH  /api/rooms/{id}                         공통 색상 (방장/부방장)
 /// POST   /api/rooms/{id}/comments                확정 댓글
 /// POST   /api/rooms/{id}/events  / DELETE …/{eid} 공유 캘린더 일정
@@ -81,6 +82,15 @@ abstract class RoomRemote {
     String? name,
     String? icon,
     String? colorHex,
+  });
+
+  /// 내가 송금 받을 정보. 전부 null 이면 서버에서 지운다.
+  Future<void> updateMyPayout({
+    required String roomId,
+    String? bankName,
+    String? accountNumber,
+    String? accountHolder,
+    String? kakaoPayLink,
   });
 
   Future<void> setSharedEventColor({required String roomId, required String colorHex});
@@ -219,6 +229,23 @@ class ApiRoomRemote implements RoomRemote {
       if (name != null) 'name': name,
       if (icon != null) 'icon': icon,
       if (colorHex != null) 'colorHex': colorHex,
+    });
+    _changed();
+  }
+
+  @override
+  Future<void> updateMyPayout({
+    required String roomId,
+    String? bankName,
+    String? accountNumber,
+    String? accountHolder,
+    String? kakaoPayLink,
+  }) async {
+    await _api.put<void>('/api/rooms/$roomId/members/me/payout', data: {
+      if (bankName != null) 'bankName': bankName,
+      if (accountNumber != null) 'accountNumber': accountNumber,
+      if (accountHolder != null) 'accountHolder': accountHolder,
+      if (kakaoPayLink != null) 'kakaoPayLink': kakaoPayLink,
     });
     _changed();
   }

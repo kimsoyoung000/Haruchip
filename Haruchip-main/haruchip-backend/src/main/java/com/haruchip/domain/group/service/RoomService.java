@@ -11,6 +11,8 @@ import com.haruchip.domain.group.dto.RoomDtos.JoinRoomRequest;
 import com.haruchip.domain.group.dto.RoomDtos.JoinRoomResponse;
 import com.haruchip.domain.group.dto.RoomDtos.MemberProfile;
 import com.haruchip.domain.group.dto.RoomDtos.MemberResponse;
+import com.haruchip.domain.group.dto.RoomDtos.PayoutRequest;
+import com.haruchip.domain.group.dto.RoomDtos.PayoutResponse;
 import com.haruchip.domain.group.dto.RoomDtos.RoomResponse;
 import com.haruchip.domain.group.dto.RoomDtos.UpdateMemberRequest;
 import com.haruchip.domain.group.entity.GroupMember;
@@ -233,6 +235,38 @@ public class RoomService {
         return toMember(m, room);
     }
 
+    /**
+     * 내가 송금 받을 정보 — 본인 것만 바꿀 수 있다(토큰 기준). 계좌 3칸은 모두 채우거나 모두 비운다.
+     * 하루칩은 돈을 직접 다루지 않는다: 같은 방 멤버에게 표시·복사·송금 앱 열기에만 쓴다.
+     */
+    @Transactional
+    public MemberResponse updateMyPayout(Long meId, String roomId, PayoutRequest req) {
+        GroupRoom room = memberRoom(meId, roomId);
+        GroupMember m = room.findMember(meId).orElseThrow();
+        String bank = blankToNull(req.bankName());
+        String account = blankToNull(req.accountNumber());
+        String holder = blankToNull(req.accountHolder());
+        String kakao = blankToNull(req.kakaoPayLink());
+        int filled = (bank == null ? 0 : 1) + (account == null ? 0 : 1) + (holder == null ? 0 : 1);
+        if (filled != 0 && filled != 3) throw new BusinessException(ErrorCode.INVALID_INPUT);
+
+        Map<String, Object> payout = new LinkedHashMap<>();
+        if (filled == 3) {
+            payout.put("bankName", bank);
+            payout.put("accountNumber", account);
+            payout.put("accountHolder", holder);
+        }
+        if (kakao != null) payout.put("kakaoPayLink", kakao);
+        m.updatePayout(payout.isEmpty() ? null : payout);
+        return toMember(m, room);
+    }
+
+    private static String blankToNull(String v) {
+        if (v == null) return null;
+        String t = v.strip();
+        return t.isEmpty() ? null : t;
+    }
+
     @Transactional
     public CommentResponse addComment(Long meId, String roomId, CommentRequest req) {
         GroupRoom room = memberRoom(meId, roomId);
@@ -369,7 +403,18 @@ public class RoomService {
 
     private MemberResponse toMember(GroupMember m, GroupRoom room) {
         return new MemberResponse(m.getUser().getPublicId(), m.getNickname(), m.getIcon(), m.getColorHex(),
-                m.getRole() == GroupRole.HOST, m.getRole() == GroupRole.SUB_HOST, m.getRole().name().toLowerCase(Locale.ROOT));
+                m.getRole() == GroupRole.HOST, m.getRole() == GroupRole.SUB_HOST, m.getRole().name().toLowerCase(Locale.ROOT),
+                toPayout(m.getPayout()));
+    }
+
+    private static PayoutResponse toPayout(Map<String, Object> p) {
+        if (p == null || p.isEmpty()) return null;
+        return new PayoutResponse(str(p.get("bankName")), str(p.get("accountNumber")),
+                str(p.get("accountHolder")), str(p.get("kakaoPayLink")));
+    }
+
+    private static String str(Object v) {
+        return v instanceof String s && !s.isBlank() ? s : null;
     }
 
     private CommentResponse toComment(RoomComment c) {

@@ -91,6 +91,26 @@ public final class RoomDtos {
     ) {
     }
 
+    /**
+     * PUT /api/rooms/{id}/members/me/payout — 내가 송금 받을 정보.
+     * 하루칩은 돈을 다루지 않는다: 표시·복사·토스/카카오페이 앱 열기에만 쓴다.
+     * 계좌 3칸은 모두 채우거나 모두 비워야 하고, 전부 비우면 등록 정보를 지운다.
+     */
+    public record PayoutRequest(
+            @Size(max = 20) String bankName,
+            @Pattern(regexp = "^[0-9-]{6,30}$") String accountNumber,
+            @Size(max = 20) String accountHolder,
+            @Pattern(regexp = KAKAOPAY_LINK) String kakaoPayLink
+    ) {
+    }
+
+    /** 카카오페이 송금코드 링크 — 이 형식만 허용 (임의 URL 을 앱이 열지 않도록) */
+    public static final String KAKAOPAY_LINK = "^https://qr\\.kakaopay\\.com/[A-Za-z0-9]{1,64}$";
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record PayoutResponse(String bankName, String accountNumber, String accountHolder, String kakaoPayLink) {
+    }
+
     /** PUT /api/rooms/{id}/members/{uid}/role — "SUB_HOST" 또는 "MEMBER" */
     public record RoleRequest(@NotBlank @Pattern(regexp = "^(SUB_HOST|MEMBER)$") String role) {
     }
@@ -110,7 +130,8 @@ public final class RoomDtos {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record MemberResponse(String uid, String name, String icon, String colorHex,
                                  @JsonProperty("isHost") boolean isHost,
-                                 @JsonProperty("isCoHost") boolean isCoHost, String role) {
+                                 @JsonProperty("isCoHost") boolean isCoHost, String role,
+                                 @JsonInclude(JsonInclude.Include.NON_NULL) PayoutResponse payout) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

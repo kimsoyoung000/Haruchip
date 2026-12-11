@@ -46,6 +46,7 @@ class GroupMember {
     this.payoutBankName,
     this.payoutAccountNumber,
     this.payoutAccountHolder,
+    this.payoutKakaoPayLink,
   })  : userId = userId ?? uid ?? '',
         nickname = nickname ?? name ?? '',
         profileImageUrl = profileImageUrl ?? customPhotoUrl,
@@ -81,6 +82,9 @@ class GroupMember {
   final String? payoutAccountNumber;
   final String? payoutAccountHolder;
 
+  /// 카카오페이 송금코드 링크 (`https://qr.kakaopay.com/...`). 미등록이면 null.
+  final String? payoutKakaoPayLink;
+
   /// 하위 호환용 게터 (`RoomMember` 인터페이스 유지)
   String get uid => userId;
   String get name => nickname;
@@ -106,6 +110,11 @@ class GroupMember {
     bool? isCoHost,
     String? icon,
     bool? usesCustomProfile,
+    String? payoutBankName,
+    String? payoutAccountNumber,
+    String? payoutAccountHolder,
+    String? payoutKakaoPayLink,
+    bool clearPayout = false,
   }) {
     final shouldClearImage = clearProfileImageUrl || clearCustomPhotoUrl;
     GroupRole resolvedRole = role ?? this.role;
@@ -127,9 +136,13 @@ class GroupMember {
       role: resolvedRole,
       icon: icon ?? this.icon,
       usesCustomProfile: usesCustomProfile ?? this.usesCustomProfile,
-      payoutBankName: payoutBankName,
-      payoutAccountNumber: payoutAccountNumber,
-      payoutAccountHolder: payoutAccountHolder,
+      payoutBankName: clearPayout ? payoutBankName : (payoutBankName ?? this.payoutBankName),
+      payoutAccountNumber:
+          clearPayout ? payoutAccountNumber : (payoutAccountNumber ?? this.payoutAccountNumber),
+      payoutAccountHolder:
+          clearPayout ? payoutAccountHolder : (payoutAccountHolder ?? this.payoutAccountHolder),
+      payoutKakaoPayLink:
+          clearPayout ? payoutKakaoPayLink : (payoutKakaoPayLink ?? this.payoutKakaoPayLink),
     );
   }
 
@@ -149,6 +162,16 @@ class GroupMember {
         'isCoHost': isCoHost,
         'icon': icon,
         'usesCustomProfile': usesCustomProfile,
+        if (payoutBankName != null ||
+            payoutAccountNumber != null ||
+            payoutAccountHolder != null ||
+            payoutKakaoPayLink != null)
+          'payout': {
+            if (payoutBankName != null) 'bankName': payoutBankName,
+            if (payoutAccountNumber != null) 'accountNumber': payoutAccountNumber,
+            if (payoutAccountHolder != null) 'accountHolder': payoutAccountHolder,
+            if (payoutKakaoPayLink != null) 'kakaoPayLink': payoutKakaoPayLink,
+          },
       };
 
   factory GroupMember.fromJson(Map<String, dynamic> json) {
@@ -181,6 +204,7 @@ class GroupMember {
       payoutBankName: payoutText('bankName'),
       payoutAccountNumber: payoutText('accountNumber'),
       payoutAccountHolder: payoutText('accountHolder'),
+      payoutKakaoPayLink: payoutText('kakaoPayLink'),
     );
   }
 }

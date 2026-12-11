@@ -18,6 +18,8 @@ class AppColors {
   // 카카오: 컨테이너 #FEE500 + 심볼/텍스트 85% 검정 / 네이버: #03C75A + 흰색 / 구글: 흰 배경 + 회색 테두리
   static const Color kakaoContainer = Color(0xFFFEE500);
   static const Color kakaoLabel = Color(0xD9000000);
+  // 토스 브랜드 블루 (정산 "토스로 송금하기" 버튼)
+  static const Color tossBlue = Color(0xFF0064FF);
   static const Color naverGreen = Color(0xFF03C75A);
   static const Color naverLabel = Color(0xFFFFFFFF);
   static const Color googleContainer = Color(0xFFFFFFFF);

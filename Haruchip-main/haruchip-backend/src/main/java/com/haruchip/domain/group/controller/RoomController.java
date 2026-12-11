@@ -9,6 +9,7 @@ import com.haruchip.domain.group.dto.RoomDtos.EventRequest;
 import com.haruchip.domain.group.dto.RoomDtos.EventResponse;
 import com.haruchip.domain.group.dto.RoomDtos.InviteCodeResponse;
 import com.haruchip.domain.group.dto.RoomDtos.JoinRoomRequest;
+import com.haruchip.domain.group.dto.RoomDtos.PayoutRequest;
 import com.haruchip.domain.group.dto.RoomDtos.JoinRoomResponse;
 import com.haruchip.domain.group.dto.RoomDtos.MemberResponse;
 import com.haruchip.domain.group.dto.RoomDtos.RoleRequest;
@@ -136,6 +137,13 @@ public class RoomController {
     public MemberResponse updateMe(@AuthenticationPrincipal AuthUser me, @PathVariable String roomId,
                                    @Valid @RequestBody UpdateMemberRequest req) {
         return roomService.updateMyMember(me.id(), roomId, req);
+    }
+
+    /** 내가 송금 받을 정보 (계좌 / 카카오페이 송금코드 링크) — 같은 방 멤버에게만 보인다 */
+    @PutMapping("/{roomId}/members/me/payout")
+    public MemberResponse updateMyPayout(@AuthenticationPrincipal AuthUser me, @PathVariable String roomId,
+                                         @Valid @RequestBody PayoutRequest req) {
+        return roomService.updateMyPayout(me.id(), roomId, req);
     }
 
     @PostMapping("/{roomId}/comments")

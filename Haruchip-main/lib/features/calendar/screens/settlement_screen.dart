@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../logic/receipt_ocr_parser.dart';
+import '../logic/remittance_links.dart';
 import '../logic/settlement_calculator.dart';
 import '../models/schedule_room.dart';
 import '../providers/schedule_room_provider.dart';
@@ -25,6 +26,103 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
   Color _hexToColor(String hex) {
     final clean = hex.replaceAll('#', '');
     return Color(int.parse('FF$clean', radix: 16));
+  }
+
+  /// 내가 송금 받을 정보(계좌 / 카카오페이 송금코드 링크) 등록 — 같은 방 멤버에게만 보인다.
+  void _showPayoutSheet(ScheduleRoom room, RoomMember me) {
+    final bankCtrl = TextEditingController(text: me.payoutBankName ?? '');
+    final accountCtrl = TextEditingController(text: me.payoutAccountNumber ?? '');
+    final holderCtrl = TextEditingController(text: me.payoutAccountHolder ?? '');
+    final kakaoCtrl = TextEditingController(text: me.payoutKakaoPayLink ?? '');
+    String? error;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (modalCtx, setModalState) => Padding(
+          padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(modalCtx).viewInsets.bottom + 20),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text('내 송금 받을 정보', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    ),
+                    IconButton(onPressed: () => Navigator.of(ctx).pop(), icon: const Icon(Icons.close_rounded)),
+                  ],
+                ),
+                const Text(
+                  '이 모임방 멤버에게만 보여요. 등록하면 멤버들이 토스·카카오페이로 바로 보낼 수 있어요.',
+                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                ),
+                const SizedBox(height: 16),
+                TextField(controller: bankCtrl, decoration: const InputDecoration(labelText: '은행 (예: 토스뱅크, 국민)')),
+                TextField(
+                  controller: accountCtrl,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9-]'))],
+                  decoration: const InputDecoration(labelText: '계좌번호'),
+                ),
+                TextField(controller: holderCtrl, decoration: const InputDecoration(labelText: '예금주')),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: kakaoCtrl,
+                  keyboardType: TextInputType.url,
+                  decoration: const InputDecoration(
+                    labelText: '카카오페이 송금코드 링크 (선택)',
+                    hintText: 'https://qr.kakaopay.com/…',
+                    helperText: '카카오페이 앱 → 송금 → 송금코드 → 링크 복사',
+                  ),
+                ),
+                if (error != null) ...[
+                  const SizedBox(height: 10),
+                  Text(error!, style: const TextStyle(color: Color(0xFFDC2626), fontSize: 12)),
+                ],
+                const SizedBox(height: 16),
+                ElevatedButton(
+                  onPressed: () {
+                    final msg = validatePayoutInput(
+                      bankName: bankCtrl.text,
+                      accountNumber: accountCtrl.text,
+                      accountHolder: holderCtrl.text,
+                      kakaoPayLink: kakaoCtrl.text,
+                    );
+                    if (msg != null) {
+                      setModalState(() => error = msg);
+                      return;
+                    }
+                    String? v(TextEditingController c) => c.text.trim().isEmpty ? null : c.text.trim();
+                    ref.read(scheduleRoomsProvider.notifier).updateMyPayout(
+                          roomId: room.id,
+                          uid: me.uid,
+                          bankName: v(bankCtrl),
+                          accountNumber: v(accountCtrl),
+                          accountHolder: v(holderCtrl),
+                          kakaoPayLink: v(kakaoCtrl),
+                        );
+                    Navigator.of(ctx).pop();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('송금 받을 정보를 저장했어요.')),
+                    );
+                  },
+                  child: const Text('저장'),
+                ),
+                TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('닫기')),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ).whenComplete(() {
+      bankCtrl.dispose();
+      accountCtrl.dispose();
+      holderCtrl.dispose();
+      kakaoCtrl.dispose();
+    });
   }
 
   void _showAddRoundDialog(ScheduleRoom room, {SettlementRound? existing}) {
@@ -663,6 +761,27 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
               ),
 
               const SizedBox(height: 24),
+
+              // 내가 송금 받을 정보 (계좌 / 카카오페이 송금코드)
+              Builder(builder: (_) {
+                final myUid = ref.watch(currentUserProfileProvider).uid;
+                final me = room.members.where((m) => m.uid == myUid).firstOrNull;
+                if (me == null) return const SizedBox.shrink();
+                final hasAccount = (me.payoutAccountNumber ?? '').isNotEmpty;
+                final hasKakao = isValidKakaoPayLink(me.payoutKakaoPayLink);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: OutlinedButton.icon(
+                    onPressed: () => _showPayoutSheet(room, me),
+                    icon: const Icon(Icons.account_balance_wallet_outlined, size: 18),
+                    label: Text(
+                      hasAccount || hasKakao
+                          ? '내 송금 받을 정보 수정 (${[if (hasAccount) '계좌', if (hasKakao) '카카오페이'].join(' · ')})'
+                          : '내 송금 받을 정보 등록',
+                    ),
+                  ),
+                );
+              }),
 
               // Minimum Transactions & Remittance Cards
               const Text(

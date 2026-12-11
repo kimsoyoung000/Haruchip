@@ -1,38 +1,114 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../../design_system/colors.dart';
+import '../logic/remittance_links.dart';
 import '../models/schedule_room.dart';
 
-/// 송금 방법 UI. 이 단계에서는 실제 간편송금 API/딥링크를 실행하지 않는다.
+/// 송금하기 화면 — 받는 분의 계좌/카카오페이 송금코드로 토스·카카오페이 앱을 연다.
+///
+/// 하루칩은 돈을 직접 다루지 않는다. 앱을 열거나 링크를 눌러도 송금 완료로 처리하지 않으며,
+/// 사용자가 각 앱에서 받는 분·금액을 확인하고 직접 보낸다(CLAUDE.md §7-6).
 class SettlementTransferScreen extends StatelessWidget {
   const SettlementTransferScreen({
     super.key,
     required this.recipient,
     required this.amount,
-    this.provider,
   });
 
   final RoomMember recipient;
   final int amount;
-  final String? provider;
+
+  String get _bank => recipient.payoutBankName?.trim() ?? '';
+  String get _account => recipient.payoutAccountNumber?.trim() ?? '';
+  String get _holder => recipient.payoutAccountHolder?.trim() ?? '';
+  bool get _hasAccount => _bank.isNotEmpty && _account.isNotEmpty && _holder.isNotEmpty;
+
+  void _toast(BuildContext context, String msg) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  Future<bool> _open(Uri uri) async {
+    try {
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _copy(BuildContext context, String text, String msg) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (context.mounted) _toast(context, msg);
+  }
+
+  Future<void> _sendWithToss(BuildContext context) async {
+    final uri = buildTossTransferUri(bankName: _bank, accountNumber: _account, amount: amount);
+    if (uri == null) {
+      _toast(context, '받는 분이 계좌를 등록하지 않아 토스로 바로 보낼 수 없어요.');
+      return;
+    }
+    if (await _open(uri)) return;
+    // 토스 앱이 없거나 열리지 않으면 계좌번호를 복사해 직접 붙여넣게 한다.
+    if (context.mounted) {
+      await _copy(context, '$_bank $_account', '토스 앱을 열지 못했어요. 계좌번호를 복사했어요.');
+    }
+  }
+
+  Future<void> _sendWithKakaoPay(BuildContext context) async {
+    final uri = buildKakaoPayUri(recipient.payoutKakaoPayLink);
+    if (uri == null) {
+      if (_hasAccount) {
+        await _copy(
+          context,
+          '$_bank $_account',
+          '카카오페이 송금코드가 없어 계좌번호를 복사했어요. 카카오페이 계좌송금에 붙여넣어 주세요.',
+        );
+      } else {
+        _toast(context, '받는 분이 카카오페이 송금코드를 등록하지 않았어요.');
+      }
+      return;
+    }
+    // 카카오페이 송금코드 링크에는 금액을 넣을 수 없어 금액을 먼저 복사해 둔다.
+    // 복사에 실패해도 송금 앱 열기는 막지 않는다.
+    try {
+      await Clipboard.setData(ClipboardData(text: '$amount'));
+    } catch (_) {}
+    final opened = await _open(uri);
+    if (!context.mounted) return;
+    _toast(
+      context,
+      opened ? '금액 $amount원을 복사했어요. 카카오페이에서 붙여넣어 주세요.' : '카카오페이를 열지 못했어요.',
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final bank = recipient.payoutBankName?.trim() ?? '';
-    final account = recipient.payoutAccountNumber?.trim() ?? '';
-    final holder = recipient.payoutAccountHolder?.trim() ?? '';
-    final hasAccount = bank.isNotEmpty && account.isNotEmpty && holder.isNotEmpty;
+    final theme = Theme.of(context);
+    final hasKakao = isValidKakaoPayLink(recipient.payoutKakaoPayLink);
     return Scaffold(
-      appBar: AppBar(title: Text(provider == null ? '송금하기' : '$provider 송금')),
+      appBar: AppBar(title: const Text('송금하기')),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            Text('받는 분: ${recipient.name}', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 12),
-            Text('$amount원', style: Theme.of(context).textTheme.headlineMedium),
-            const SizedBox(height: 24),
-            const Text('등록된 송금 계좌', style: TextStyle(fontWeight: FontWeight.bold)),
+            Text('받는 분: ${recipient.name}', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Text('$amount원', style: theme.textTheme.headlineMedium),
+                IconButton(
+                  tooltip: '금액 복사',
+                  icon: const Icon(Icons.copy_rounded, size: 18),
+                  onPressed: () => _copy(context, '$amount', '금액을 복사했어요.'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            const Text('받는 분 송금 정보', style: TextStyle(fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
             Card(
               child: Padding(
@@ -40,47 +116,50 @@ class SettlementTransferScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (hasAccount) ...[
-                      Text(bank),
-                      SelectableText(account),
-                      Text('예금주: $holder'),
+                    if (_hasAccount) ...[
+                      Text(_bank),
+                      SelectableText(_account),
+                      Text('예금주: $_holder'),
                       TextButton(
-                        onPressed: () async {
-                          await Clipboard.setData(ClipboardData(text: account));
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('계좌번호를 복사했어요.')));
-                          }
-                        },
+                        onPressed: () => _copy(context, '$_bank $_account', '계좌번호를 복사했어요.'),
                         child: const Text('계좌번호 복사'),
                       ),
-                    ] else ...[
-                      const Text('은행명: 미등록'),
-                      const Text('계좌번호: 미등록'),
-                      const Text('예금주: 미등록'),
+                    ] else
+                      const Text('등록된 계좌가 없어요.'),
+                    Text(hasKakao ? '카카오페이 송금코드: 등록됨' : '카카오페이 송금코드: 미등록'),
+                    if (!_hasAccount && !hasKakao) ...[
                       const SizedBox(height: 8),
-                      const Text('등록된 계좌 정보가 없습니다.'),
-                      const Text('받는 분이 송금 계좌를 등록하면 여기에 표시돼요.'),
+                      const Text('받는 분이 정산 화면의 "내 송금 받을 정보"를 등록하면 바로 보낼 수 있어요.'),
                     ],
                   ],
                 ),
               ),
             ),
             const SizedBox(height: 20),
-            if (provider == null) ...[
-              for (final method in ['토스', '카카오'])
-                OutlinedButton(
-                  onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                    builder: (_) => SettlementTransferScreen(recipient: recipient, amount: amount, provider: method),
-                  )),
-                  child: Text('$method로 송금하기'),
-                ),
-              const Text('송금 수단 연결 준비 중입니다. 실제 송금은 각 앱에서 직접 확인해 주세요.'),
-            ] else ...[
-              Text('$provider 송금 연결 준비 중', style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 8),
-              const Text('현재는 송금 안내 화면입니다. 돈이 이체되거나 송금 완료로 처리되지 않습니다.'),
-              if (hasAccount) const Text('계좌를 복사한 다음 해당 앱에서 예금주와 금액을 확인해 주세요.'),
-            ],
+            FilledButton(
+              onPressed: _hasAccount ? () => _sendWithToss(context) : null,
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.tossBlue,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+              ),
+              child: const Text('토스로 송금하기'),
+            ),
+            const SizedBox(height: 10),
+            FilledButton(
+              onPressed: (hasKakao || _hasAccount) ? () => _sendWithKakaoPay(context) : null,
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.kakaoContainer,
+                foregroundColor: AppColors.kakaoLabel,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+              ),
+              child: const Text('카카오페이로 송금하기'),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              '토스·카카오페이 앱에서 받는 분과 금액을 꼭 확인한 뒤 보내 주세요. '
+              '하루칩은 돈을 직접 보내지 않으며, 앱을 연 것만으로 송금 완료 처리되지 않아요.',
+              style: theme.textTheme.bodySmall,
+            ),
           ],
         ),
       ),

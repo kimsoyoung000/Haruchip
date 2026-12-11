@@ -140,4 +140,49 @@ class RoomIntegrationTest extends ApiTestSupport {
         mvc.perform(json(patch("/api/rooms/" + id + "/members/me"), host, Map.of("name", "새이름", "colorHex", "#FFDDEE")))
                 .andExpect(jsonPath("$.name").value("새이름"));
     }
+
+    @Test
+    @DisplayName("송금 정보: 본인 계좌·카카오페이 링크 등록 → 같은 방 멤버에게 보이고, 전부 비우면 삭제")
+    void payoutVisibleToMembers() throws Exception {
+        Account host = signup("받는사람");
+        Account guest = signup("보내는사람");
+        JsonNode room = createRoom(host);
+        String id = room.get("id").asText();
+        join(guest, room.get("inviteCode").asText(), "joined");
+
+        mvc.perform(json(put("/api/rooms/" + id + "/members/me/payout"), host, Map.of(
+                        "bankName", " 토스뱅크 ", "accountNumber", "1000-1234-5678", "accountHolder", "받는사람",
+                        "kakaoPayLink", "https://qr.kakaopay.com/Ej8abc123")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.payout.bankName").value("토스뱅크"));
+
+        mvc.perform(json(get("/api/rooms/" + id), guest, null))
+                .andExpect(jsonPath("$.members[?(@.uid=='" + host.id() + "')].payout.accountNumber").value("1000-1234-5678"))
+                .andExpect(jsonPath("$.members[?(@.uid=='" + host.id() + "')].payout.kakaoPayLink").value("https://qr.kakaopay.com/Ej8abc123"))
+                .andExpect(jsonPath("$.members[?(@.uid=='" + guest.id() + "')].payout").doesNotExist());
+
+        mvc.perform(json(put("/api/rooms/" + id + "/members/me/payout"), host, Map.of()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.payout").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("송금 정보 검증: 계좌 일부만·이상한 계좌번호·카카오페이 외 링크는 400, 비멤버는 404")
+    void payoutValidation() throws Exception {
+        Account host = signup("방장");
+        Account outsider = signup("외부인");
+        String id = createRoom(host).get("id").asText();
+        String url = "/api/rooms/" + id + "/members/me/payout";
+
+        mvc.perform(json(put(url), host, Map.of("bankName", "국민", "accountNumber", "123456789")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(json(put(url), host, Map.of("bankName", "국민", "accountNumber", "12a-456", "accountHolder", "방장")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(json(put(url), host, Map.of("kakaoPayLink", "https://evil.example.com/qr.kakaopay.com/x")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(json(put(url), host, Map.of("kakaoPayLink", "http://qr.kakaopay.com/abc")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(json(put(url), outsider, Map.of("kakaoPayLink", "https://qr.kakaopay.com/abc")))
+                .andExpect(status().isNotFound());
+    }
 }
