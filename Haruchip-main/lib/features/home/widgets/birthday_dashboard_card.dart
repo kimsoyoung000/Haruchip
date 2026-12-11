@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../../categories/models/category.dart';
 import '../../categories/providers/category_provider.dart';
@@ -54,29 +53,37 @@ class BirthdayDashboardCard extends ConsumerWidget {
     }
 
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: BoxDecoration(
-        color: AppColors.protoCardBg,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.protoCardSelectedBg, width: 2),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE5E8EB), width: 1),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x05000000),
+            blurRadius: 6,
+            offset: Offset(0, 2),
+          ),
+        ],
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Container(
-                width: 32,
-                height: 32,
+                width: 28,
+                height: 28,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.emotionalAccentMuted,
-                  borderRadius: BorderRadius.circular(12),
+                decoration: const BoxDecoration(
+                  color: Color(0xFFFCE7F3),
+                  shape: BoxShape.circle,
                 ),
                 child: const Text('🎂', style: TextStyle(fontSize: 14)),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 9),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -84,15 +91,17 @@ class BirthdayDashboardCard extends ConsumerWidget {
                     Text(
                       '소중한 사람 생일',
                       style: AppTypography.cardLabel.copyWith(
-                        color: AppColors.protoHeading,
+                        color: const Color(0xFF191F28),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     Text(
                       '매년 자동 반복 D-Day',
                       style: AppTypography.caption.copyWith(
-                        fontSize: 11,
-                        color: AppColors.emotionalAccent,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 11.5,
+                        color: const Color(0xFF8B95A1),
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ],
@@ -107,13 +116,13 @@ class BirthdayDashboardCard extends ConsumerWidget {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.emotionalAccentMuted,
+                    color: const Color(0xFFFCE7F3),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
                     '+ 추가',
                     style: AppTypography.caption.copyWith(
-                      color: AppColors.emotionalAccent,
+                      color: const Color(0xFFDB2777),
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -122,59 +131,62 @@ class BirthdayDashboardCard extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 10),
+          const Divider(height: 1, thickness: 1, color: Color(0xFFF2F4F6)),
           if (items.isEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(
-                '아직 등록된 항목이 없어요',
-                style: AppTypography.caption.copyWith(
-                  color: AppColors.protoSubtitle,
+              padding: const EdgeInsets.only(top: 16, bottom: 4),
+              child: Center(
+                child: Text(
+                  '아직 등록된 항목이 없어요',
+                  style: AppTypography.caption.copyWith(
+                    fontSize: 13,
+                    color: const Color(0xFF8B95A1),
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
             )
-          else
-            for (final item in items)
-              Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.emotionalAccentMuted.withValues(alpha: 0.4),
-                  borderRadius: BorderRadius.circular(12),
+          else ...[
+            for (int i = 0; i < items.length; i++) ...[
+              Padding(
+                padding: EdgeInsets.only(
+                  top: 9,
+                  bottom: i == items.length - 1 ? 2 : 9,
                 ),
                 child: Row(
                   children: [
                     Expanded(
                       child: Text(
-                        '${categoryFor(item)?.emoji ?? '🎂'} ${item.title} (${_formatYmd(item.date)})',
+                        '${categoryFor(items[i])?.emoji ?? '🎂'} ${items[i].title} (${_formatYmd(items[i].date)})',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: AppTypography.caption.copyWith(
-                          color: AppColors.protoCardText,
+                          fontSize: 13.5,
+                          color: const Color(0xFF191F28),
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.emotionalAccentMuted,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        dDayLabel(item.date),
-                        style: AppTypography.caption.copyWith(
-                          color: AppColors.emotionalAccent,
-                          fontWeight: FontWeight.w700,
-                        ),
+                    const SizedBox(width: 12),
+                    Text(
+                      dDayLabel(items[i].date),
+                      style: AppTypography.caption.copyWith(
+                        fontSize: 13.5,
+                        color: const Color(0xFFDB2777),
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                   ],
                 ),
               ),
+              if (i < items.length - 1)
+                const Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: Color(0xFFF2F4F6),
+                ),
+            ],
+          ],
         ],
       ),
     );

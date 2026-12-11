@@ -5,12 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:haruchip/core/icons/haruchip_icon_registry.dart';
+import 'package:haruchip/core/models/widget_config_model.dart';
+import 'package:haruchip/core/services/home_widget_sync_service.dart';
 import 'package:haruchip/features/plan/models/plan_item.dart';
 import 'package:haruchip/features/plan/providers/plan_provider.dart';
 import 'package:haruchip/features/widgets/logic/home_widget_data.dart';
 import 'package:haruchip/features/widgets/providers/home_widget_provider.dart';
 import 'package:haruchip/features/widgets/screens/home_widget_settings_screen.dart';
-import 'package:haruchip/features/widgets/services/home_widget_sync_service.dart';
 import 'package:haruchip/services/storage/local_store.dart';
 import 'package:haruchip/services/storage/user_session.dart';
 
@@ -186,6 +187,170 @@ void main() {
       await tester.tap(find.text('기본'));
       await tester.pumpAndSettle();
       expect(container.read(homeWidgetSettingsProvider).iconKey, isNull);
+    });
+
+    testWidgets('무료 테마 적용·미리보기 탭 전환·유료 테마 클라이언트 잠금해제 차단이 정상 동작한다',
+        (tester) async {
+      final base = InMemoryLocalStore();
+      final container = ProviderContainer(overrides: [
+        baseLocalStoreProvider.overrideWithValue(base),
+        planListProvider.overrideWith(() => _FixedPlans([
+              _plan('a', '기말고사', DateTime.now().add(const Duration(days: 5))),
+              _plan('b', '제주도 여행', DateTime.now().add(const Duration(days: 20))),
+            ])),
+      ]);
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: HomeWidgetSettingsScreen()),
+      ));
+      await tester.pumpAndSettle();
+
+      // 투명 유리 무료 테마 적용 (스크롤 후 화면 중앙으로 노출)
+      final glassThemeFinder = find.byKey(const Key('widget-theme-haruchip_glass'));
+      await tester.scrollUntilVisible(
+        glassThemeFinder,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(glassThemeFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(glassThemeFinder);
+      await tester.pumpAndSettle();
+      expect(
+        container.read(homeWidgetSettingsProvider).themeConfig.themeId,
+        'haruchip_glass',
+      );
+      expect(
+        container.read(homeWidgetSettingsProvider).themeConfig.backgroundColorHex,
+        '#4DFFFFFF',
+      );
+
+      // 상단 미리보기 탭 영역으로 스크롤 복귀 후 4x2 다가오는 일정 미리보기 탭 전환
+      final listTabFinder = find.text('일정 4x2');
+      await tester.scrollUntilVisible(
+        listTabFinder,
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(listTabFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(listTabFinder);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('widget-list-preview')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('widget-list-preview')),
+          matching: find.text('기말고사'),
+        ),
+        findsOneWidget,
+      );
+
+      // 잠금화면 미니 미리보기 탭 전환
+      await tester.tap(find.text('잠금화면'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('widget-lockscreen-preview')), findsOneWidget);
+
+      // 유료 테마는 로컬 저장소 검증 시 클라이언트에서 임의 잠금 해제되지 않음
+      const repo = LocalWidgetThemeRepository();
+      final verifyResult = await repo.verifyAndUnlockPurchase(
+        const WidgetThemePurchaseVerificationRequest(
+          themeId: 'premium_polaroid_film',
+          platform: 'ios',
+          storeProductId: 'com.haruchip.widget.theme.polaroid_film',
+          receiptOrPurchaseToken: 'fake-client-token',
+        ),
+      );
+      expect(verifyResult.verified, isFalse);
+    });
+  });
+
+  group('WidgetThemeConfig & syncAll 통합 페이로드', () {
+    test('WidgetThemeConfig JSON 왕복 직렬화 및 잘못된 값 방어', () {
+      const cfg = WidgetThemeConfig(
+        widgetType: WidgetTypes.pinnedDday,
+        pinnedItemId: 'couple:together',
+        pinnedCategoryId: 'cat-couple',
+        themeId: 'haruchip_warm_cream',
+        isPremiumTheme: false,
+        backgroundType: WidgetBackgroundTypes.solid,
+        backgroundColorHex: '#FBF9F5',
+        textColorHex: '#292524',
+        accentColorHex: '#92400E',
+        fontStyleKey: 'serif',
+        showDate: false,
+      );
+      final restored = WidgetThemeConfig.fromJsonString(cfg.toJsonString());
+      expect(restored, cfg);
+      expect(WidgetThemeConfig.fromJsonString('invalid-json'), WidgetThemeConfig.defaultConfig);
+    });
+
+    test('syncAll은 pinned_dday_payload·upcoming_list_payload·all_ddays_payload를 모두 동기화한다',
+        () async {
+      final bridge = _FakeBridge();
+      final service = HomeWidgetSyncService(
+        bridge: bridge,
+        resolvePhoto: (key) async =>
+            key == 'file:/sandbox/widget_bg.jpg' ? File('/sandbox/widget_bg.jpg') : null,
+      );
+
+      final allDdays = [
+        const WidgetDdayItem(
+          id: 'couple:together',
+          categoryId: 'cat-couple',
+          categoryKey: 'couple',
+          categoryName: '커플',
+          title: '우리 함께한 지',
+          targetDateIso: '2023-03-20',
+          ddayText: '1352일',
+          isCountUp: true,
+          accentColorHex: '#B52B50',
+        ),
+        const WidgetDdayItem(
+          id: 'trip:1',
+          categoryId: 'cat-travel',
+          categoryKey: 'travel',
+          categoryName: '여행',
+          title: '부산 여행',
+          targetDateIso: '2026-12-20',
+          ddayText: 'D-18',
+          isCountUp: false,
+          accentColorHex: '#0F766E',
+        ),
+      ];
+
+      final payload = buildHomeWidgetSyncPayload(
+        allDdays: allDdays,
+        plans: [_plan('p1', '기말고사', DateTime(2026, 12, 10))],
+        settings: const HomeWidgetSettings(
+          planId: 'couple:together',
+          photoKey: 'file:/sandbox/widget_bg.jpg',
+        ),
+        now: now,
+      );
+
+      await service.syncAll(payload);
+
+      final pinnedDecoded =
+          jsonDecode(bridge.saved[HomeWidgetKeys.pinnedDdayPayload]!) as Map<String, dynamic>;
+      expect((pinnedDecoded['item'] as Map)['title'], '우리 함께한 지');
+      expect((pinnedDecoded['item'] as Map)['ddayText'], '1352일');
+      expect((pinnedDecoded['theme'] as Map)['backgroundType'], 'photo');
+
+      final upcomingDecoded =
+          jsonDecode(bridge.saved[HomeWidgetKeys.upcomingListPayload]!) as Map<String, dynamic>;
+      expect((upcomingDecoded['items'] as List).length, 1);
+      expect(((upcomingDecoded['items'] as List).first as Map)['title'], '부산 여행');
+
+      final allDecoded =
+          jsonDecode(bridge.saved[HomeWidgetKeys.allDdaysPayload]!) as List<dynamic>;
+      expect(allDecoded.length, 2);
+      expect(bridge.updates, 1);
+
+      // 동일 페이로드는 중복 전송하지 않음
+      await service.syncAll(payload);
+      expect(bridge.updates, 1);
     });
   });
 }

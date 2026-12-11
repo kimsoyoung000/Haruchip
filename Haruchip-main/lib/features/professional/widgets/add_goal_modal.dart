@@ -420,46 +420,7 @@ class _AddGoalModalState extends State<_AddGoalModal> {
                     ),
                     const SizedBox(height: 18),
 
-                    // 5. 형광펜 하이라이트 우선순위
-                    Text(
-                      '형광펜 하이라이트 (우선순위)',
-                      style: AppTypography.caption.copyWith(
-                        color: AppColors.protoSubtitle,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: HighlighterColor.values.map((h) {
-                        final isSelected = _highlighter == h;
-                        return Padding(
-                          padding: const EdgeInsets.only(right: 12),
-                          child: GestureDetector(
-                            onTap: () => setState(() => _highlighter = h),
-                            child: Container(
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: h == HighlighterColor.none ? const Color(0xFFF1F5F9) : h.color,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: isSelected ? const Color(0xFF0F172A) : const Color(0xFFCBD5E1),
-                                  width: isSelected ? 2.5 : 1,
-                                ),
-                              ),
-                              child: isSelected
-                                  ? const Icon(Icons.check, size: 18, color: Color(0xFF0F172A))
-                                  : (h == HighlighterColor.none
-                                      ? const Icon(Icons.block, size: 16, color: Colors.grey)
-                                      : null),
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 18),
-
-                    // 6. 캘린더 & 모임 연동 설정
+                    // 5. 캘린더 & 모임 연동 설정
                     EventSyncOptionsSection(
                       showInCalendar: _showInCalendar,
                       onShowInCalendarChanged: (val) => setState(() => _showInCalendar = val),

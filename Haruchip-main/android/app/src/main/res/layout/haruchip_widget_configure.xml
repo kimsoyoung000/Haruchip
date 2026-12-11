@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 고정 D-Day 위젯 설정 화면 (AppWidgetConfigureActivity) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#F7F8FA"
+    android:orientation="vertical"
+    android:paddingStart="20dp"
+    android:paddingTop="44dp"
+    android:paddingEnd="20dp"
+    android:paddingBottom="24dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/haruchip_widget_configure_title"
+        android:textColor="#191F28"
+        android:textSize="22sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="@string/haruchip_widget_configure_subtitle"
+        android:textColor="#6B7684"
+        android:textSize="13sp" />
+
+    <!-- 카드 스타일 2종 선택 (순백 화이트 / 투명 유리) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/style_option_white"
+            android:layout_width="0dp"
+            android:layout_height="42dp"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:background="@drawable/haruchip_widget_bg"
+            android:gravity="center"
+            android:text="@string/haruchip_widget_style_white"
+            android:textColor="#191F28"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/style_option_glass"
+            android:layout_width="0dp"
+            android:layout_height="42dp"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_widget_glass"
+            android:gravity="center"
+            android:text="@string/haruchip_widget_style_glass"
+            android:textColor="#4E5968"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/configure_empty"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:background="@drawable/haruchip_widget_bg"
+        android:gravity="center"
+        android:padding="20dp"
+        android:text="@string/haruchip_widget_configure_empty"
+        android:textColor="#8B95A1"
+        android:textSize="13sp"
+        android:visibility="gone" />
+
+    <ListView
+        android:id="@+id/configure_list"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="16dp"
+        android:layout_weight="1"
+        android:divider="#F2F4F6"
+        android:dividerHeight="10dp"
+        android:scrollbars="none" />
+</LinearLayout>

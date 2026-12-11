@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../design_system/colors.dart';
+import '../../friends/providers/friend_system_provider.dart';
 import '../../shared/widgets/haru_calendar_picker.dart';
+import '../../shared/widgets/inline_friend_invite_sheet.dart';
 import '../models/couple_relationship.dart';
 import '../providers/couple_provider.dart';
 
@@ -161,6 +163,137 @@ Future<bool> showCoupleRelationshipSetupSheet(
                                     ),
                                   ],
                                 ),
+                              ),
+                              const SizedBox(height: 14),
+
+                              // 섹션 0: 함께하는 연인 인라인 친구 검색·초대
+                              Consumer(
+                                builder: (consumerCtx, cRef, _) {
+                                  final link = cRef.watch(
+                                    friendSystemProvider
+                                        .select((s) => s.partnerFor('couple')),
+                                  );
+                                  return Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 10,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.cleanCanvasBg,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.person_add_alt_1_rounded,
+                                          size: 18,
+                                          color: AppColors.protoHeading,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              const Text(
+                                                '함께하는 연인 연결',
+                                                style: TextStyle(
+                                                  fontSize: 12.5,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: AppColors.protoHeading,
+                                                ),
+                                              ),
+                                              Text(
+                                                link != null
+                                                    ? '${link.partner.fullHandle} 연결됨'
+                                                    : '내 친구 선택 또는 닉네임#태그로 바로 초대',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontSize: 11,
+                                                  color: AppColors.protoSubtitle,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        ElevatedButton(
+                                          key: const Key(
+                                            'couple_setup_invite_partner_btn',
+                                          ),
+                                          onPressed: () async {
+                                            final picked =
+                                                await showInlineFriendInviteSheet(
+                                              consumerCtx,
+                                              title: '커플 파트너 초대',
+                                              subtitle:
+                                                  '내 친구에서 선택하거나 닉네임#태그로 검색해 바로 추가·초대하세요.',
+                                              allowMultiSelect: false,
+                                              singleActionLabel: '연결',
+                                            );
+                                            if (picked == null ||
+                                                picked.isEmpty) {
+                                              return;
+                                            }
+                                            final partner = picked.first;
+                                            await cRef
+                                                .read(friendSystemProvider
+                                                    .notifier)
+                                                .connectCategoryPartner(
+                                                  categoryKey: 'couple',
+                                                  partner: partner,
+                                                );
+                                            cRef
+                                                .read(coupleProvider.notifier)
+                                                .updatePartner(
+                                                  partnerName: partner.nickname,
+                                                  partnerIcon:
+                                                      partner.avatarIcon,
+                                                );
+                                            if (consumerCtx.mounted) {
+                                              ScaffoldMessenger.of(consumerCtx)
+                                                  .showSnackBar(
+                                                SnackBar(
+                                                  content: Text(
+                                                    '${partner.nickname}님과 커플 동기화가 연결되었습니다.',
+                                                  ),
+                                                  behavior:
+                                                      SnackBarBehavior.floating,
+                                                ),
+                                              );
+                                            }
+                                          },
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor:
+                                                AppColors.chipYellowBg,
+                                            foregroundColor:
+                                                AppColors.chipYellowText,
+                                            elevation: 0,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 6,
+                                            ),
+                                            minimumSize: Size.zero,
+                                            tapTargetSize: MaterialTapTargetSize
+                                                .shrinkWrap,
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                            ),
+                                          ),
+                                          child: Text(
+                                            link != null ? '변경' : '친구 초대',
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
                               ),
                               const SizedBox(height: 14),
 

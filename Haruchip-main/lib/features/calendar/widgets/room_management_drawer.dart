@@ -9,6 +9,7 @@ import '../../../core/utils/safe_image_widget.dart';
 import '../../../design_system/colors.dart';
 import '../../friends/models/battle_tag_user.dart';
 import '../../friends/providers/friend_system_provider.dart';
+import '../../shared/widgets/inline_friend_invite_sheet.dart';
 import '../models/schedule_room.dart';
 import '../providers/schedule_room_provider.dart';
 
@@ -41,142 +42,20 @@ class RoomManagementDrawer extends ConsumerWidget {
     WidgetRef ref,
   ) async {
     final existingUids = room.members.map((m) => m.uid).toSet();
-    final friends = ref
-        .read(friendSystemProvider)
-        .friends
-        .where((f) => !existingUids.contains(f.uid))
-        .toList();
-    final selectedUids = <String>{};
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setSheetState) => Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-          ),
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 22),
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE5E7EB),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  '모임에 친구 초대하기',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.protoHeading,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                if (friends.isEmpty)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 22,
-                      horizontal: 14,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.cleanCanvasBg,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: const Text(
-                      '초대할 수 있는 친구가 없습니다.\n[설정 > 내 친구]에서 닉네임#태그로 친구를 먼저 추가해 주세요.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: Color(0xFF6B7280),
-                        height: 1.5,
-                      ),
-                    ),
-                  )
-                else ...[
-                  for (final f in friends)
-                    CheckboxListTile(
-                      value: selectedUids.contains(f.uid),
-                      activeColor: AppColors.chipYellowText,
-                      contentPadding: EdgeInsets.zero,
-                      dense: true,
-                      secondary: HaruChipIconViewer(
-                        iconKey: f.avatarIcon,
-                        size: 26,
-                        circular: true,
-                      ),
-                      title: Text(
-                        f.fullHandle,
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      onChanged: (checked) {
-                        setSheetState(() {
-                          if (checked == true) {
-                            selectedUids.add(f.uid);
-                          } else {
-                            selectedUids.remove(f.uid);
-                          }
-                        });
-                      },
-                    ),
-                  const SizedBox(height: 12),
-                  ElevatedButton(
-                    onPressed: selectedUids.isEmpty
-                        ? null
-                        : () {
-                            final picked = friends
-                                .where((f) => selectedUids.contains(f.uid))
-                                .toList();
-                            ref
-                                .read(scheduleRoomsProvider.notifier)
-                                .inviteFriendsToRoom(room.id, picked);
-                            Navigator.pop(ctx);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  '친구 ${picked.length}명을 모임에 초대했습니다.',
-                                ),
-                                behavior: SnackBarBehavior.floating,
-                              ),
-                            );
-                          },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.chipYellowBg,
-                      foregroundColor: AppColors.chipYellowText,
-                      elevation: 0,
-                      minimumSize: const Size(double.infinity, 44),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: Text(
-                      '선택한 친구 초대 (${selectedUids.length}명)',
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
+    final picked = await showInlineFriendInviteSheet(
+      context,
+      title: '모임에 친구 초대하기',
+      subtitle: '내 친구를 여러 명 선택하거나 닉네임#태그로 새 친구를 추가해 바로 초대하세요.',
+      allowMultiSelect: true,
+      excludedUids: existingUids,
+      multiSubmitLabelPrefix: '선택한 친구 초대',
+    );
+    if (picked == null || picked.isEmpty || !context.mounted) return;
+    ref.read(scheduleRoomsProvider.notifier).inviteFriendsToRoom(room.id, picked);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('친구 ${picked.length}명을 모임에 초대했습니다.'),
+        behavior: SnackBarBehavior.floating,
       ),
     );
   }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
@@ -43,7 +44,11 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   SocialProvider? _loading;
 
-  bool get _isAnyLoading => _loading != null;
+  // TODO(TEMP_DEV_LOGIN): 출시 전 삭제 — 시작
+  bool _devBypassLoading = false;
+  // TODO(TEMP_DEV_LOGIN): 출시 전 삭제 — 끝
+
+  bool get _isAnyLoading => _loading != null || _devBypassLoading;
 
   void _goToNextStep() {
     if (!AuthService.instance.isLoggedIn) return;
@@ -135,6 +140,46 @@ class _LoginScreenState extends State<LoginScreen> {
       if (mounted) setState(() => _loading = null);
     }
   }
+
+  // TODO(TEMP_DEV_LOGIN): 출시 전 삭제 — 시작
+  /// 백엔드/OAuth 연동 전 UI·내부 화면 테스트용 임시 로컬 우회 진입 (`kDebugMode` 전용).
+  Future<void> _signInForDevTesting() async {
+    if (!kDebugMode || _isAnyLoading) return;
+    setState(() => _devBypassLoading = true);
+    try {
+      ProviderContainer? container;
+      try {
+        container = ProviderScope.containerOf(context, listen: false);
+      } catch (_) {}
+
+      final result = await AuthService.instance.signInForDevTesting(
+        localStore: container?.read(baseLocalStoreProvider),
+      );
+      if (container != null) {
+        await container
+            .read(userSessionProvider.notifier)
+            .onAuthChanged(AuthIdentity.fromAppUser(result.user));
+        if (!mounted || AuthService.instance.currentUser?.id != result.user.id) {
+          return;
+        }
+        // 온보딩 완료(선택된 카테고리 존재) 상태면 바로 메인 대시보드로, 아니면 온보딩으로 이동
+        if (container.read(categoryListProvider).isNotEmpty) {
+          Navigator.of(context).pushAndRemoveUntil(
+            MaterialPageRoute(builder: (_) => const MainShellScreen()),
+            (route) => false,
+          );
+          return;
+        }
+      }
+      if (!mounted) return;
+      _goToNextStep();
+    } catch (e) {
+      _showError('테스트용 시작 처리에 실패했습니다: $e');
+    } finally {
+      if (mounted) setState(() => _devBypassLoading = false);
+    }
+  }
+  // TODO(TEMP_DEV_LOGIN): 출시 전 삭제 — 끝
 
   void _showError(String message) {
     if (!mounted) return;
@@ -245,6 +290,35 @@ class _LoginScreenState extends State<LoginScreen> {
                   fontSize: 12,
                 ),
               ),
+              // TODO(TEMP_DEV_LOGIN): 출시 전 삭제 — 시작
+              if (kDebugMode) ...[
+                const SizedBox(height: 24),
+                Center(
+                  child: TextButton(
+                    key: const Key('login_dev_bypass'),
+                    onPressed: _isAnyLoading ? null : _signInForDevTesting,
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.protoSubtitle,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      textStyle: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    child: Text(
+                      _devBypassLoading
+                          ? '[DEV] 테스트 세션 준비 중...'
+                          : '[DEV] 테스트용 바로 시작 (나중에 삭제)',
+                    ),
+                  ),
+                ),
+              ],
+              // TODO(TEMP_DEV_LOGIN): 출시 전 삭제 — 끝
             ],
           ),
         ),

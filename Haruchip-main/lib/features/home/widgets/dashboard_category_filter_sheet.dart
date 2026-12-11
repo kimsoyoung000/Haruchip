@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/icons/haruchip_icon_viewer.dart';
-import '../../categories/models/category.dart';
 import '../../categories/providers/category_provider.dart';
 import '../providers/dashboard_filter_provider.dart';
 
@@ -136,12 +135,9 @@ class _DashboardCategoryFilterSheet extends ConsumerWidget {
                     ),
                     itemBuilder: (context, index) {
                       final cat = visibleCategories[index];
-                      final color = colorFromHex(cat.colorHex);
                       final isChecked = isAllActive ||
                           selectedKeys.contains(cat.categoryKey);
-                      final checkColor = color.computeLuminance() > 0.65
-                          ? const Color(0xFF1F2937)
-                          : Colors.white;
+                      const checkFillColor = Color(0xFF1E293B);
 
                       return InkWell(
                         onTap: () => toggleKey(cat.categoryKey),
@@ -156,18 +152,23 @@ class _DashboardCategoryFilterSheet extends ConsumerWidget {
                                 height: 22,
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
-                                  color: isChecked ? color : Colors.transparent,
+                                  color: isChecked
+                                      ? checkFillColor
+                                      : Colors.transparent,
                                   border: Border.all(
                                     color: isChecked
-                                        ? color
+                                        ? checkFillColor
                                         : const Color(0xFFD1D5DB),
-                                    width: 1.8,
+                                    width: 1.6,
                                   ),
                                 ),
                                 alignment: Alignment.center,
                                 child: isChecked
-                                    ? Icon(Icons.check_rounded,
-                                        size: 14, color: checkColor)
+                                    ? const Icon(
+                                        Icons.check_rounded,
+                                        size: 14,
+                                        color: Colors.white,
+                                      )
                                     : null,
                               ),
                               const SizedBox(width: 12),

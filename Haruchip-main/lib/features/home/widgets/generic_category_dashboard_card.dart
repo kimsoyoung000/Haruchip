@@ -2,11 +2,11 @@ import '../../../services/api/protected_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/icons/haruchip_icon_viewer.dart';
-import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../../categories/models/category.dart';
 import '../../plan/models/plan_item.dart';
 import '../../plan/providers/plan_provider.dart';
+import 'category_summary_dashboard_card.dart';
 import 'package:haruchip/features/shared/widgets/add_event_bottom_sheet.dart';
 
 /// 대시보드 "범용 카테고리" 카드 — CLAUDE.md §8(대시보드 카테고리 카드).
@@ -37,14 +37,25 @@ class GenericCategoryDashboardCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette =
+        CategoryThemePalette.fromSeedColor(colorFromHex(category.colorHex));
+
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: BoxDecoration(
-        color: AppColors.protoCardBg,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.protoCardSelectedBg, width: 2),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE5E8EB), width: 1),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x05000000),
+            blurRadius: 6,
+            offset: Offset(0, 2),
+          ),
+        ],
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // 배경 사진(§6 사진 업로드, §5 감성형 자유도) — 설정된 인스턴스만
@@ -52,7 +63,7 @@ class GenericCategoryDashboardCard extends StatelessWidget {
           // 만들 UI가 없어 항상 null이라 자연히 노출되지 않는다.
           if (category.backgroundImageUrl != null) ...[
             ClipRRect(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(14),
               child: Image(
                 image: protectedNetworkImage(category.backgroundImageUrl!),
                 height: 80,
@@ -65,24 +76,27 @@ class GenericCategoryDashboardCard extends StatelessWidget {
           Row(
             children: [
               Container(
-                width: 32,
-                height: 32,
+                width: 28,
+                height: 28,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: AppColors.surfaceMuted,
-                  borderRadius: BorderRadius.circular(12),
+                  color: palette.chipBg,
+                  shape: BoxShape.circle,
                 ),
                 child: HaruChipIconViewer(
                   iconKey: category.emoji,
-                  size: 18,
+                  size: 16,
+                  circular: true,
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 9),
               Expanded(
                 child: Text(
                   category.name,
                   style: AppTypography.cardLabel.copyWith(
-                    color: AppColors.protoHeading,
+                    color: const Color(0xFF191F28),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -97,67 +111,70 @@ class GenericCategoryDashboardCard extends StatelessWidget {
                   padding: EdgeInsets.all(2),
                   child: Icon(
                     Icons.add_circle_outline,
-                    size: 20,
-                    color: AppColors.protoStepLabel,
+                    size: 19,
+                    color: Color(0xFFB0B8C1),
                   ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 10),
+          const Divider(height: 1, thickness: 1, color: Color(0xFFF2F4F6)),
           if (items.isEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Text(
-                '아직 등록된 항목이 없어요',
-                style: AppTypography.caption.copyWith(
-                  color: AppColors.protoSubtitle,
+              padding: const EdgeInsets.only(top: 16, bottom: 4),
+              child: Center(
+                child: Text(
+                  '아직 등록된 항목이 없어요',
+                  style: AppTypography.caption.copyWith(
+                    fontSize: 13,
+                    color: const Color(0xFF8B95A1),
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
             )
-          else
-            for (final item in items)
-              Container(
-                margin: const EdgeInsets.only(bottom: 6),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceMuted,
-                  borderRadius: BorderRadius.circular(12),
+          else ...[
+            for (int i = 0; i < items.length; i++) ...[
+              Padding(
+                padding: EdgeInsets.only(
+                  top: 9,
+                  bottom: i == items.length - 1 ? 2 : 9,
                 ),
                 child: Row(
                   children: [
                     Expanded(
                       child: Text(
-                        item.title,
+                        items[i].title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: AppTypography.caption.copyWith(
-                          color: AppColors.protoCardText,
+                          fontSize: 13.5,
+                          color: const Color(0xFF191F28),
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.protoCardSelectedBg,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        displayLabel(item),
-                        style: AppTypography.caption.copyWith(
-                          color: AppColors.protoStepLabel,
-                          fontWeight: FontWeight.w700,
-                        ),
+                    const SizedBox(width: 12),
+                    Text(
+                      displayLabel(items[i]),
+                      style: AppTypography.caption.copyWith(
+                        fontSize: 13.5,
+                        color: palette.primary,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                   ],
                 ),
               ),
+              if (i < items.length - 1)
+                const Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: Color(0xFFF2F4F6),
+                ),
+            ],
+          ],
         ],
       ),
     );

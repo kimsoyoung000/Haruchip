@@ -7,10 +7,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/icons/haruchip_icon_viewer.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
+import '../../friends/providers/friend_system_provider.dart';
 import '../../plan/models/plan_item.dart';
 import '../../plan/providers/plan_provider.dart' show planItemsByCategoryProvider;
 import '../../shared/widgets/add_event_bottom_sheet.dart';
 import '../../shared/widgets/haru_calendar_picker.dart';
+import '../../shared/widgets/inline_friend_invite_sheet.dart';
 import '../models/military_rank.dart';
 import '../models/military_service.dart';
 import '../providers/military_provider.dart';
@@ -1897,11 +1899,46 @@ class _MilitaryGomshinShareModalSheetState
     );
   }
 
+  Future<void> _handleInviteFromFriends() async {
+    if (!mounted) return;
+    _unfocusAll();
+    final picked = await showInlineFriendInviteSheet(
+      context,
+      title: '곰신 · 군인 파트너 초대',
+      subtitle: '내 친구를 선택하거나 닉네임#태그로 검색해 바로 추가 후 초대하세요.',
+      allowMultiSelect: false,
+      singleActionLabel: '초대',
+    );
+    if (picked == null || picked.isEmpty || !mounted) return;
+    final partner = picked.first;
+    final messenger = ScaffoldMessenger.of(context);
+    await ref.read(friendSystemProvider.notifier).connectCategoryPartner(
+          categoryKey: 'military',
+          partner: partner,
+        );
+    await ref
+        .read(militaryServiceProvider.notifier)
+        .connectPartnerRoom(partner.fullHandle);
+    if (!mounted) return;
+    Navigator.of(context).pop();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('${partner.nickname}님과 곰신 · 군인 실시간 동기화가 연결되었습니다.'),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final service = ref.watch(militaryServiceProvider);
-    final isConnected = service.connectedPartnerCode != null &&
-        service.connectedPartnerCode!.isNotEmpty;
+    final linkedPartner = ref.watch(
+      friendSystemProvider.select((s) => s.partnerFor('military')),
+    );
+    final connectedDisplay =
+        linkedPartner?.partner.fullHandle ?? service.connectedPartnerCode;
+    final isConnected =
+        connectedDisplay != null && connectedDisplay.isNotEmpty;
 
     return PopScope(
       onPopInvokedWithResult: (didPop, _) {
@@ -1947,6 +1984,35 @@ class _MilitaryGomshinShareModalSheetState
                 const Text(
                   '초대 코드를 연결하면 복무율, 진급일, 휴가 일정이 양방향으로 실시간 동기화됩니다.',
                   style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                ),
+                const SizedBox(height: 14),
+
+                // 내 친구에서 바로 검색 · 추가 후 초대 (단일 선택)
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    key: const Key('military_inline_friend_invite_btn'),
+                    onPressed: _handleInviteFromFriends,
+                    icon: const Icon(Icons.person_search_rounded, size: 18),
+                    label: Text(
+                      isConnected
+                          ? '다른 친구로 파트너 변경하기'
+                          : '내 친구에서 검색 · 바로 초대하기',
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.chipYellowBg,
+                      foregroundColor: AppColors.chipYellowText,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 14),
 
@@ -2037,7 +2103,7 @@ class _MilitaryGomshinShareModalSheetState
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            '실시간 연동 중 (${service.connectedPartnerCode})',
+                            '실시간 연동 중 ($connectedDisplay)',
                             style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
@@ -2047,6 +2113,9 @@ class _MilitaryGomshinShareModalSheetState
                         ),
                         TextButton(
                           onPressed: () {
+                            ref
+                                .read(friendSystemProvider.notifier)
+                                .disconnectCategoryPartner('military');
                             ref
                                 .read(militaryServiceProvider.notifier)
                                 .disconnectPartnerRoom();

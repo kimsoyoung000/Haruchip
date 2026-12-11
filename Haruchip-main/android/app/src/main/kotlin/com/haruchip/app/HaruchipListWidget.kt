@@ -3,18 +3,63 @@ package com.haruchip.app
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
-import es.antonborri.home_widget.HomeWidgetLaunchIntent
+import es.antonborri.home_widget.HomeWidgetPlugin
 import es.antonborri.home_widget.HomeWidgetProvider
 import org.json.JSONArray
+import org.json.JSONObject
 
-/** 홈 화면 4x2 — 다가오는 D-Day 최대 4개 + 사용자가 고른 아이콘 (soyung.md §26) */
+/**
+ * 위젯 ②: 다가오는 일정 요약 리스트 위젯 (4x2 3줄 / 4x4 확장 최대 6줄).
+ *
+ * 단순 2종 카드 스타일:
+ * 1) 순백색 화이트 카드 (기본): @drawable/haruchip_widget_bg (#FFFFFF)
+ * 2) 투명 유리(실리콘) 카드: @drawable/bg_widget_glass (#4DFFFFFF + 1dp #80FFFFFF)
+ */
 class HaruchipListWidget : HomeWidgetProvider() {
 
-    private val rowIds = intArrayOf(R.id.widget_row0, R.id.widget_row1, R.id.widget_row2, R.id.widget_row3)
-    private val titleIds = intArrayOf(R.id.widget_row0_title, R.id.widget_row1_title, R.id.widget_row2_title, R.id.widget_row3_title)
-    private val ddayIds = intArrayOf(R.id.widget_row0_dday, R.id.widget_row1_dday, R.id.widget_row2_dday, R.id.widget_row3_dday)
+    private val rowIds = intArrayOf(
+        R.id.widget_row0,
+        R.id.widget_row1,
+        R.id.widget_row2,
+        R.id.widget_row3,
+        R.id.widget_row4,
+        R.id.widget_row5,
+    )
+    private val dotIds = intArrayOf(
+        R.id.widget_row0_dot,
+        R.id.widget_row1_dot,
+        R.id.widget_row2_dot,
+        R.id.widget_row3_dot,
+        R.id.widget_row4_dot,
+        R.id.widget_row5_dot,
+    )
+    private val titleIds = intArrayOf(
+        R.id.widget_row0_title,
+        R.id.widget_row1_title,
+        R.id.widget_row2_title,
+        R.id.widget_row3_title,
+        R.id.widget_row4_title,
+        R.id.widget_row5_title,
+    )
+    private val dateIds = intArrayOf(
+        R.id.widget_row0_date,
+        R.id.widget_row1_date,
+        R.id.widget_row2_date,
+        R.id.widget_row3_date,
+        R.id.widget_row4_date,
+        R.id.widget_row5_date,
+    )
+    private val ddayIds = intArrayOf(
+        R.id.widget_row0_dday,
+        R.id.widget_row1_dday,
+        R.id.widget_row2_dday,
+        R.id.widget_row3_dday,
+        R.id.widget_row4_dday,
+        R.id.widget_row5_dday,
+    )
 
     override fun onUpdate(
         context: Context,
@@ -22,48 +67,185 @@ class HaruchipListWidget : HomeWidgetProvider() {
         appWidgetIds: IntArray,
         widgetData: SharedPreferences,
     ) {
-        val entries = parse(widgetData.getString(HaruchipWidgetKeys.LIST, null))
-        val icon = HaruchipWidgetSupport.decodeSampled(widgetData.getString(HaruchipWidgetKeys.ICON_PATH, null), 128)
-
         for (id in appWidgetIds) {
-            val views = RemoteViews(context.packageName, R.layout.haruchip_widget_list).apply {
-                setOnClickPendingIntent(
-                    R.id.widget_root,
-                    HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java),
-                )
-                if (icon != null) {
-                    setImageViewBitmap(R.id.widget_icon, icon)
-                } else {
-                    setImageViewResource(R.id.widget_icon, R.mipmap.ic_launcher)
-                }
-                setViewVisibility(R.id.widget_empty, if (entries.isEmpty()) View.VISIBLE else View.GONE)
-                for (i in rowIds.indices) {
-                    val e = entries.getOrNull(i)
-                    if (e == null) {
-                        setViewVisibility(rowIds[i], View.GONE)
-                    } else {
-                        setViewVisibility(rowIds[i], View.VISIBLE)
-                        setTextViewText(titleIds[i], e.first)
-                        setTextViewText(ddayIds[i], HaruchipWidgetSupport.ddayLabel(e.second))
-                    }
-                }
-            }
-            appWidgetManager.updateAppWidget(id, views)
+            renderWidget(context, appWidgetManager, id, widgetData)
         }
     }
 
-    /** [{"t":제목,"d":"yyyy-MM-dd"}, ...] — 깨진 값은 빈 목록 */
-    private fun parse(raw: String?): List<Pair<String, String>> {
-        if (raw.isNullOrBlank()) return emptyList()
-        return try {
-            val arr = JSONArray(raw)
-            (0 until minOf(arr.length(), 4)).mapNotNull { i ->
-                val o = arr.optJSONObject(i) ?: return@mapNotNull null
-                val t = o.optString("t", "")
-                val d = o.optString("d", "")
-                if (d.isBlank()) null else Pair(t, d)
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle,
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        try {
+            val prefs = HomeWidgetPlugin.getData(context)
+            renderWidget(context, appWidgetManager, appWidgetId, prefs)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun renderWidget(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        widgetData: SharedPreferences,
+    ) {
+        try {
+            val options = try {
+                appWidgetManager.getAppWidgetOptions(appWidgetId)
+            } catch (_: Throwable) {
+                Bundle.EMPTY
             }
-        } catch (e: Exception) {
+            val minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
+            val maxVisibleRows = when {
+                minHeightDp >= 240 -> 6
+                minHeightDp >= 180 -> 4
+                else -> 3
+            }
+
+            val payloadObj = HaruchipWidgetSupport.parseJsonObjectSafe(
+                widgetData.getString(HaruchipWidgetKeys.UPCOMING_LIST_PAYLOAD, null),
+            )
+            val themeObj = payloadObj?.optJSONObject("theme")
+                ?: HaruchipWidgetSupport.parseJsonObjectSafe(
+                    widgetData.getString(HaruchipWidgetKeys.WIDGET_THEME_CONFIG, null),
+                )
+            val theme = HaruchipWidgetSupport.parseTheme(themeObj)
+            val entries = parseUpcomingItems(
+                payloadObj,
+                widgetData.getString(HaruchipWidgetKeys.LIST, null),
+            )
+            val icon = HaruchipWidgetSupport.decodeSampled(
+                widgetData.getString(HaruchipWidgetKeys.ICON_PATH, null),
+                128,
+            )
+
+            val bgDrawableRes = HaruchipWidgetSupport.resolveBackgroundDrawable(theme.isGlass)
+            val textColor = 0xFF191F28.toInt()
+            val mutedColor = if (theme.isGlass) 0xFF333D4B.toInt() else 0xFF6B7684.toInt()
+            val defaultAccent = 0xFF1E293B.toInt()
+            val dividerColor = if (theme.isGlass) 0x66FFFFFF.toInt() else 0xFFE5E8EB.toInt()
+
+            val views = RemoteViews(context.packageName, R.layout.haruchip_widget_list).apply {
+                try {
+                    setInt(R.id.widget_root, "setBackgroundResource", bgDrawableRes)
+                } catch (_: Throwable) {
+                }
+
+                HaruchipWidgetSupport.createLaunchPendingIntent(context)?.let { pending ->
+                    try {
+                        setOnClickPendingIntent(R.id.widget_root, pending)
+                    } catch (_: Throwable) {
+                    }
+                }
+
+                try {
+                    if (icon != null) {
+                        setImageViewBitmap(R.id.widget_icon, icon)
+                    } else {
+                        setImageViewResource(R.id.widget_icon, R.mipmap.ic_launcher)
+                    }
+                } catch (_: Throwable) {
+                    setImageViewResource(R.id.widget_icon, R.mipmap.ic_launcher)
+                }
+
+                setTextViewText(R.id.widget_today_header, HaruchipWidgetSupport.todayKoreanHeader())
+                setTextColor(R.id.widget_today_header, textColor)
+                setTextColor(R.id.widget_brand_tag, mutedColor)
+                try {
+                    setInt(R.id.widget_divider, "setBackgroundColor", dividerColor)
+                } catch (_: Throwable) {
+                }
+
+                setTextColor(R.id.widget_empty, mutedColor)
+                setViewVisibility(R.id.widget_empty, if (entries.isEmpty()) View.VISIBLE else View.GONE)
+
+                for (i in rowIds.indices) {
+                    val item = if (i < maxVisibleRows) entries.getOrNull(i) else null
+                    if (item == null) {
+                        setViewVisibility(rowIds[i], View.GONE)
+                    } else {
+                        setViewVisibility(rowIds[i], View.VISIBLE)
+                        val itemAccent = HaruchipWidgetSupport.parseColorSafe(
+                            item.accentColorHex,
+                            defaultAccent,
+                        )
+                        val dotBmp = HaruchipWidgetSupport.createDotBitmap(itemAccent)
+                        if (dotBmp != null) {
+                            setImageViewBitmap(dotIds[i], dotBmp)
+                        } else {
+                            setImageViewResource(dotIds[i], R.drawable.haruchip_widget_dot)
+                        }
+                        setTextViewText(titleIds[i], item.title)
+                        setTextColor(titleIds[i], textColor)
+                        if (theme.showDate && item.targetDateIso.isNotBlank()) {
+                            setTextViewText(
+                                dateIds[i],
+                                HaruchipWidgetSupport.formatShortMonthDay(item.targetDateIso),
+                            )
+                            setTextColor(dateIds[i], mutedColor)
+                            setViewVisibility(dateIds[i], View.VISIBLE)
+                        } else {
+                            setViewVisibility(dateIds[i], View.GONE)
+                        }
+                        setTextViewText(
+                            ddayIds[i],
+                            HaruchipWidgetSupport.ddayLabel(
+                                isoDate = item.targetDateIso,
+                                isCountUp = item.isCountUp,
+                                fallbackText = item.ddayText,
+                            ),
+                        )
+                        setTextColor(ddayIds[i], itemAccent)
+                    }
+                }
+            }
+            appWidgetManager.updateAppWidget(appWidgetId, views)
+        } catch (_: Throwable) {
+            try {
+                val fallback = RemoteViews(context.packageName, R.layout.haruchip_widget_list)
+                appWidgetManager.updateAppWidget(appWidgetId, fallback)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    private fun parseUpcomingItems(
+        payloadObj: JSONObject?,
+        legacyListRaw: String?,
+    ): List<HaruchipWidgetDdayItem> {
+        return try {
+            val arr = payloadObj?.optJSONArray("items")
+            if (arr != null) {
+                return (0 until minOf(arr.length(), 6)).mapNotNull { i ->
+                    HaruchipWidgetSupport.parseItem(arr.optJSONObject(i))
+                }
+            }
+            if (legacyListRaw.isNullOrBlank()) return emptyList()
+            val legacy = JSONArray(legacyListRaw)
+            (0 until minOf(legacy.length(), 6)).mapNotNull { i ->
+                val o = legacy.optJSONObject(i) ?: return@mapNotNull null
+                val title = o.optString("t", "")
+                val date = o.optString("d", "")
+                if (date.isBlank()) {
+                    null
+                } else {
+                    HaruchipWidgetDdayItem(
+                        id = "legacy-$i",
+                        categoryId = "plan",
+                        categoryKey = "plan",
+                        categoryName = "일정",
+                        title = if (title.isBlank()) "이름 없는 일정" else title,
+                        targetDateIso = date,
+                        ddayText = HaruchipWidgetSupport.ddayLabel(date),
+                        isCountUp = false,
+                        accentColorHex = "#1E293B",
+                    )
+                }
+            }
+        } catch (_: Throwable) {
             emptyList()
         }
     }

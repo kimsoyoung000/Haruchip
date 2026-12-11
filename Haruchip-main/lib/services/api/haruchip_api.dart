@@ -36,8 +36,9 @@ class HaruchipApi {
   }) : dio = dio ??
             Dio(BaseOptions(
               baseUrl: baseUrl ?? resolveApiBaseUrl(),
-              connectTimeout: const Duration(seconds: 8),
-              receiveTimeout: const Duration(seconds: 15),
+              connectTimeout: const Duration(seconds: 5),
+              sendTimeout: const Duration(seconds: 8),
+              receiveTimeout: const Duration(seconds: 10),
               contentType: Headers.jsonContentType,
               responseType: ResponseType.json,
             )) {
@@ -45,7 +46,12 @@ class HaruchipApi {
           onRequest: (options, handler) async {
             final epoch = options.extra.putIfAbsent('sessionEpoch', () => _sessionEpoch);
             if (options.extra['skipAuth'] != true) {
-              final access = await tokens.readAccess();
+              String? access;
+              try {
+                access = await tokens.readAccess();
+              } catch (_) {
+                access = null;
+              }
               if (epoch != _sessionEpoch) {
                 return handler.reject(DioException(requestOptions: options, type: DioExceptionType.cancel));
               }
@@ -159,8 +165,20 @@ class HaruchipApi {
 
   // ── 편의 메서드: 실패 시 ApiException 으로 변환 ──
 
-  Future<T?> get<T>(String path, {Map<String, dynamic>? query}) =>
-      _wrap(() => dio.get<T>(path, queryParameters: query));
+  Future<T?> get<T>(
+    String path, {
+    Map<String, dynamic>? query,
+    Duration? timeout,
+    CancelToken? cancelToken,
+  }) =>
+      _wrap(() => dio.get<T>(
+            path,
+            queryParameters: query,
+            cancelToken: cancelToken,
+            options: timeout != null
+                ? Options(sendTimeout: timeout, receiveTimeout: timeout)
+                : null,
+          ));
 
   Future<T?> post<T>(String path, {Object? data, bool auth = true}) =>
       _wrap(() => dio.post<T>(path, data: data, options: Options(extra: {'skipAuth': !auth})));

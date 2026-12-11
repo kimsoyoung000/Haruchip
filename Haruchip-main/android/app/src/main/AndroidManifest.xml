@@ -52,10 +52,18 @@
         <meta-data android:name="com.naver.sdk.clientId" android:value="${naverClientId}" />
         <meta-data android:name="com.naver.sdk.clientSecret" android:value="${naverClientSecret}" />
         <meta-data android:name="com.naver.sdk.clientName" android:value="${naverClientName}" />
-        <!-- 하루칩 홈 화면 위젯 (soyung.md §26). exported=false: 시스템 위젯 호스트만 브로드캐스트를 보낸다 -->
+        <!-- 하루칩 홈 화면 위젯 (고정 D-Day + 다가오는 일정 리스트 + 위젯별 D-Day 선택 설정 화면) -->
+        <activity
+            android:name=".HaruchipDdayConfigureActivity"
+            android:exported="true"
+            android:theme="@style/NormalTheme">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
         <receiver
             android:name=".HaruchipDdayWidget"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/haruchip_widget_dday_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -66,7 +74,7 @@
         </receiver>
         <receiver
             android:name=".HaruchipListWidget"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/haruchip_widget_list_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

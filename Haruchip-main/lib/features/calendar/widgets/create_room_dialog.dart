@@ -6,7 +6,9 @@ import '../../../core/icons/haruchip_icon_viewer.dart';
 import '../../../core/security/input_sanitizer.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
+import '../../friends/models/battle_tag_user.dart';
 import '../../friends/providers/friend_system_provider.dart';
+import '../../shared/widgets/inline_friend_invite_sheet.dart';
 import '../models/schedule_room.dart';
 import '../providers/schedule_room_provider.dart';
 
@@ -36,6 +38,7 @@ class _CreateRoomDialogState extends ConsumerState<_CreateRoomDialog> {
   String _selectedCategory = '동창/동문';
   bool _isCustomCategory = false;
   bool _useCustomRoomProfile = false; // false: 기본 하루칩 프로필, true: 이 모임 전용 프로필
+  List<BattleTagUser> _invitedFriends = const [];
 
   static const List<String> _categories = [
     '동창/동문',
@@ -107,6 +110,11 @@ class _CreateRoomDialogState extends ConsumerState<_CreateRoomDialog> {
             categoryTag: resolvedCategory,
             hostMember: host,
           );
+      if (_invitedFriends.isNotEmpty) {
+        ref
+            .read(scheduleRoomsProvider.notifier)
+            .inviteFriendsToRoom(newRoom.id, _invitedFriends);
+      }
       if (!mounted) return;
       Navigator.of(context).pop(newRoom);
     } catch (e) {
@@ -416,6 +424,89 @@ class _CreateRoomDialogState extends ConsumerState<_CreateRoomDialog> {
                 );
               }).toList(),
             ),
+            const SizedBox(height: 16),
+
+            // 4. 함께할 친구 인라인 다중 초대 (선택)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  '함께할 친구 초대 (선택)',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF334155),
+                  ),
+                ),
+                TextButton.icon(
+                  key: const Key('create_room_invite_friends_btn'),
+                  onPressed: () async {
+                    final picked = await showInlineFriendInviteSheet(
+                      context,
+                      title: '모임에 초대할 친구 선택',
+                      subtitle: '여러 명을 한 번에 선택하거나 닉네임#태그로 새 친구를 추가하세요.',
+                      allowMultiSelect: true,
+                      initialSelected: _invitedFriends,
+                      multiSubmitLabelPrefix: '초대 목록에 담기',
+                    );
+                    if (picked != null && mounted) {
+                      setState(() => _invitedFriends = picked);
+                    }
+                  },
+                  icon: const Icon(Icons.person_add_alt_1_rounded, size: 15),
+                  label: Text(
+                    _invitedFriends.isEmpty
+                        ? '친구 검색 · 추가'
+                        : '편집 (${_invitedFriends.length}명)',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.chipYellowText,
+                    backgroundColor: AppColors.chipYellowBg,
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (_invitedFriends.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final f in _invitedFriends)
+                    InputChip(
+                      label: Text(
+                        f.fullHandle,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.chipYellowText,
+                        ),
+                      ),
+                      backgroundColor: AppColors.chipYellowBg,
+                      deleteIconColor: AppColors.chipYellowText,
+                      side: const BorderSide(color: AppColors.chipGoldOutline),
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      onDeleted: () => setState(() {
+                        _invitedFriends = _invitedFriends
+                            .where((u) => u.uid != f.uid)
+                            .toList(growable: false);
+                      }),
+                    ),
+                ],
+              ),
+            ],
             const SizedBox(height: 20),
 
             // 생성 버튼 (하루칩 시그니처 웜 파스텔 옐로우 #FFE699 + 다크 브라운 #3A2E1A)

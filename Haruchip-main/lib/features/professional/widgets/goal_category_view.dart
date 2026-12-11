@@ -25,11 +25,17 @@ class GoalCategoryView extends StatefulWidget {
 class _GoalCategoryViewState extends State<GoalCategoryView> {
   int _selectedFilterIndex = 0; // 0=전체, 1=올해 목표, 2=매달 목표, 3=버킷리스트
   int _selectedMonth = DateTime.now().month;
+  bool _isSelectionMode = false;
+  final Set<String> _selectedIds = {};
 
   final List<String> _filters = ['전체', '올해 목표', '매달 목표', '버킷리스트'];
 
+  List<GoalItem> _getVisibleGoals() {
+    return widget.goals.where((g) => !g.isArchived).toList();
+  }
+
   List<GoalItem> _getFilteredGoals() {
-    final activeGoals = widget.goals;
+    final activeGoals = _getVisibleGoals();
     List<GoalItem> list;
 
     switch (_selectedFilterIndex) {
@@ -72,6 +78,7 @@ class _GoalCategoryViewState extends State<GoalCategoryView> {
       isCompleted: newCompleted,
       status: newCompleted ? GoalStatus.completed : GoalStatus.inProgress,
       completedAt: newCompleted ? DateTime.now() : null,
+      clearCompletedAt: !newCompleted,
     );
     final newList = widget.goals.map((g) => g.id == goal.id ? updated : g).toList();
     widget.onGoalsChanged(newList);
@@ -88,9 +95,69 @@ class _GoalCategoryViewState extends State<GoalCategoryView> {
       status: nextStatus,
       isCompleted: isCompleted,
       completedAt: isCompleted ? DateTime.now() : null,
+      clearCompletedAt: !isCompleted,
     );
     final newList = widget.goals.map((g) => g.id == goal.id ? updated : g).toList();
     widget.onGoalsChanged(newList);
+  }
+
+  void _toggleSelectionMode() {
+    setState(() {
+      _isSelectionMode = !_isSelectionMode;
+      _selectedIds.clear();
+    });
+  }
+
+  void _toggleSelectItem(String id) {
+    setState(() {
+      if (_selectedIds.contains(id)) {
+        _selectedIds.remove(id);
+      } else {
+        _selectedIds.add(id);
+      }
+    });
+  }
+
+  void _bulkArchiveSelected() {
+    if (_selectedIds.isEmpty) return;
+    final count = _selectedIds.length;
+    final newList = widget.goals
+        .map((g) => _selectedIds.contains(g.id) ? g.copyWith(isArchived: true) : g)
+        .toList();
+    widget.onGoalsChanged(newList);
+    setState(() {
+      _isSelectionMode = false;
+      _selectedIds.clear();
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$count개 목표를 목표 보관함으로 숨겼습니다.')),
+    );
+  }
+
+  void _bulkDeleteSelected() {
+    if (_selectedIds.isEmpty) return;
+    final count = _selectedIds.length;
+    final newList =
+        widget.goals.where((g) => !_selectedIds.contains(g.id)).toList();
+    widget.onGoalsChanged(newList);
+    setState(() {
+      _isSelectionMode = false;
+      _selectedIds.clear();
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('$count개 목표가 휴지통으로 이동되었습니다. (설정 > 휴지통에서 30일 이내 복원 가능)'),
+      ),
+    );
+  }
+
+  String _formatCompletedDate(GoalItem goal) {
+    final dt = goal.completedAt ?? goal.deadline;
+    if (dt == null) return '완료';
+    final y = dt.year;
+    final m = dt.month.toString().padLeft(2, '0');
+    final d = dt.day.toString().padLeft(2, '0');
+    return '$y.$m.$d';
   }
 
   Future<void> _editGoal(GoalItem goal) async {
@@ -111,59 +178,88 @@ class _GoalCategoryViewState extends State<GoalCategoryView> {
 
   @override
   Widget build(BuildContext context) {
+    final visibleGoals = _getVisibleGoals();
     final filteredGoals = _getFilteredGoals();
-    final completedCount = widget.goals.where((g) => g.isCompleted).length;
-    final totalCount = widget.goals.length;
+    final completedCount = visibleGoals.where((g) => g.isCompleted).length;
+    final totalCount = visibleGoals.length;
+    final allFilteredSelected = filteredGoals.isNotEmpty &&
+        filteredGoals.every((g) => _selectedIds.contains(g.id));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // 1. 달성률 헤더 요약 (미니멀 프로페셔널 룩)
+        // 1. 달성률 헤더 요약 + 일괄 선택 토글
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(16),
-          
-boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8, offset: const Offset(0, 2))],
-),
+            border: Border.all(color: const Color(0xFFE5E8EB)),
+          ),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
+              const Text('🎯', style: TextStyle(fontSize: 16)),
+              const SizedBox(width: 8),
               Expanded(
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('🎯', style: TextStyle(fontSize: 16)),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        '전체 목표 달성률',
-                        style: AppTypography.caption.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.protoHeading,
-                        ),
+                    Text(
+                      '전체 목표 달성률',
+                      style: AppTypography.caption.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.protoHeading,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      '$completedCount / $totalCount 달성 (${totalCount > 0 ? ((completedCount / totalCount) * 100).toInt() : 0}%)',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF475569),
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Text(
-                '$completedCount / $totalCount 달성 (${totalCount > 0 ? ((completedCount / totalCount) * 100).toInt() : 0}%)',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF16A34A),
+              if (visibleGoals.isNotEmpty)
+                InkWell(
+                  key: const Key('goal_selection_mode_btn'),
+                  onTap: _toggleSelectionMode,
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _isSelectionMode
+                          ? const Color(0xFF1E293B)
+                          : const Color(0xFFF3F4F6),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      _isSelectionMode ? '취소' : '선택',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: _isSelectionMode
+                            ? Colors.white
+                            : const Color(0xFF334155),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
             ],
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
 
         // 2. 상단 미니멀 탭 필터: [전체] | [올해 목표] | [매달 목표] | [버킷리스트]
         Container(
           height: 38,
+          padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
             color: const Color(0xFFF1F5F9),
             borderRadius: BorderRadius.circular(12),
@@ -177,23 +273,18 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                   child: Container(
                     decoration: BoxDecoration(
                       color: isSelected ? Colors.white : Colors.transparent,
-                      borderRadius: BorderRadius.circular(10),
-                      boxShadow: isSelected
-                          ? [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.04),
-                                blurRadius: 3,
-                              ),
-                            ]
-                          : null,
+                      borderRadius: BorderRadius.circular(9),
                     ),
                     alignment: Alignment.center,
                     child: Text(
                       _filters[index],
                       style: TextStyle(
                         fontSize: 12,
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                        color: isSelected ? const Color(0xFF0F172A) : const Color(0xFF64748B),
+                        fontWeight:
+                            isSelected ? FontWeight.w700 : FontWeight.w500,
+                        color: isSelected
+                            ? const Color(0xFF191F28)
+                            : const Color(0xFF64748B),
                       ),
                     ),
                   ),
@@ -218,13 +309,16 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                     label: Text('$month월', style: const TextStyle(fontSize: 11)),
                     selected: isSelected,
                     onSelected: (val) => setState(() => _selectedMonth = month),
-                    selectedColor: const Color(0xFF0F172A),
+                    selectedColor: const Color(0xFF1E293B),
                     labelStyle: TextStyle(
                       color: isSelected ? Colors.white : const Color(0xFF475569),
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                      fontWeight:
+                          isSelected ? FontWeight.bold : FontWeight.normal,
                     ),
                     backgroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                     showCheckmark: false,
                     visualDensity: VisualDensity.compact,
                   ),
@@ -233,34 +327,96 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
             ),
           ),
         ],
-        const SizedBox(height: 14),
 
-        // 3. 노션 스타일 아이템 리스트
+        if (_isSelectionMode && filteredGoals.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              InkWell(
+                onTap: () {
+                  setState(() {
+                    if (allFilteredSelected) {
+                      for (final g in filteredGoals) {
+                        _selectedIds.remove(g.id);
+                      }
+                    } else {
+                      for (final g in filteredGoals) {
+                        _selectedIds.add(g.id);
+                      }
+                    }
+                  });
+                },
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        allFilteredSelected
+                            ? Icons.check_box_rounded
+                            : Icons.check_box_outline_blank_rounded,
+                        size: 18,
+                        color: const Color(0xFF1E293B),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        allFilteredSelected ? '전체 해제' : '전체 선택',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF334155),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const Spacer(),
+              Text(
+                '${_selectedIds.length}개 선택됨',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF1E293B),
+                ),
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 12),
+
+        // 3. 담백한 순백색 목표 리스트 (형광펜 제거 · 완료 스타일 단정화)
         if (filteredGoals.isEmpty)
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
+            padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(16),
-            
-boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8, offset: const Offset(0, 2))],
-),
+              border: Border.all(color: const Color(0xFFE5E8EB)),
+            ),
             child: Column(
               children: [
-                const Icon(Icons.flag_outlined, size: 36, color: Colors.grey),
+                const Icon(Icons.flag_outlined, size: 34, color: Colors.grey),
                 const SizedBox(height: 10),
-                const Text('등록된 목표가 없습니다', style: TextStyle(color: Colors.grey, fontSize: 13)),
+                const Text(
+                  '등록된 목표가 없습니다',
+                  style: TextStyle(color: Colors.grey, fontSize: 13),
+                ),
                 const SizedBox(height: 14),
                 OutlinedButton.icon(
                   onPressed: widget.onOpenAddModal,
                   icon: const Icon(Icons.add, size: 16),
                   label: const Text('새 목표 등록하기'),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF0F172A),
-                    side: const BorderSide(color: Color(0xFFCBD5E1)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    foregroundColor: const Color(0xFF1E293B),
+                    side: const BorderSide(color: Color(0xFFE5E8EB)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                 ),
               ],
@@ -277,88 +433,193 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
               return _buildGoalRow(goal);
             },
           ),
+
+        // 4. 일괄 선택 하단 액션 바 (숨김/보관 · 삭제)
+        if (_isSelectionMode) ...[
+          const SizedBox(height: 14),
+          _buildBulkActionBar(
+            selectedCount: _selectedIds.length,
+            archiveButtonKey: const Key('goal_bulk_archive_btn'),
+            deleteButtonKey: const Key('goal_bulk_delete_btn'),
+            onArchive: _bulkArchiveSelected,
+            onDelete: _bulkDeleteSelected,
+          ),
+        ],
       ],
     );
   }
 
+  Widget _buildBulkActionBar({
+    required int selectedCount,
+    required Key archiveButtonKey,
+    required Key deleteButtonKey,
+    required VoidCallback onArchive,
+    required VoidCallback onDelete,
+  }) {
+    final enabled = selectedCount > 0;
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE5E8EB)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              key: archiveButtonKey,
+              onPressed: enabled ? onArchive : null,
+              icon: const Icon(Icons.visibility_off_outlined, size: 16),
+              label: Text(
+                enabled ? '숨김 (보관) $selectedCount' : '숨김 (보관)',
+                style:
+                    const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFF1E293B),
+                side: const BorderSide(color: Color(0xFFE5E8EB)),
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: ElevatedButton.icon(
+              key: deleteButtonKey,
+              onPressed: enabled ? onDelete : null,
+              icon: const Icon(Icons.delete_outline_rounded, size: 16),
+              label: Text(
+                enabled ? '삭제 $selectedCount' : '삭제',
+                style:
+                    const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFDC2626),
+                foregroundColor: Colors.white,
+                disabledBackgroundColor: const Color(0xFFF1F5F9),
+                disabledForegroundColor: const Color(0xFF94A3B8),
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildGoalRow(GoalItem goal) {
+    final isSelected = _selectedIds.contains(goal.id);
+
     return InkWell(
-      onTap: () => _editGoal(goal),
+      onTap: _isSelectionMode
+          ? () => _toggleSelectItem(goal.id)
+          : () => _editGoal(goal),
       borderRadius: BorderRadius.circular(14),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: _isSelectionMode && isSelected
+              ? const Color(0xFFF2F5F9)
+              : Colors.white,
           borderRadius: BorderRadius.circular(14),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.02),
-              blurRadius: 4,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          border: Border.all(
+            color: _isSelectionMode && isSelected
+                ? const Color(0xFF1E293B)
+                : const Color(0xFFE5E8EB),
+            width: _isSelectionMode && isSelected ? 1.4 : 1,
+          ),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            // 1. 체크박스
-            GestureDetector(
-              onTap: () => _toggleGoal(goal),
-              child: Container(
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(
-                  color: goal.isCompleted ? const Color(0xFF16A34A) : Colors.transparent,
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(
-                    color: goal.isCompleted ? const Color(0xFF16A34A) : const Color(0xFF94A3B8),
-                    width: 1.8,
-                  ),
-                ),
-                child: goal.isCompleted
-                    ? const Icon(Icons.check, size: 16, color: Colors.white)
-                    : null,
+            if (_isSelectionMode) ...[
+              Icon(
+                isSelected
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_unchecked_rounded,
+                size: 20,
+                color: isSelected
+                    ? const Color(0xFF1E293B)
+                    : const Color(0xFFCBD5E1),
               ),
-            ),
-            const SizedBox(width: 12),
+              const SizedBox(width: 10),
+            ] else ...[
+              // 1. 담백한 완료 체크박스
+              GestureDetector(
+                onTap: () => _toggleGoal(goal),
+                child: Container(
+                  width: 21,
+                  height: 21,
+                  decoration: BoxDecoration(
+                    color: goal.isCompleted
+                        ? const Color(0xFF64748B)
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(
+                      color: goal.isCompleted
+                          ? const Color(0xFF64748B)
+                          : const Color(0xFFCBD5E1),
+                      width: 1.6,
+                    ),
+                  ),
+                  child: goal.isCompleted
+                      ? const Icon(Icons.check_rounded,
+                          size: 14, color: Colors.white)
+                      : null,
+                ),
+              ),
+              const SizedBox(width: 12),
+            ],
 
-            // 2. 제목 (형광펜 하이라이트 배경 지원)
+            // 2. 순백 바탕 위 깔끔한 제목 (형광펜 배경 제거)
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    padding: goal.highlighter != HighlighterColor.none
-                        ? const EdgeInsets.symmetric(horizontal: 4, vertical: 1)
-                        : EdgeInsets.zero,
-                    decoration: BoxDecoration(
-                      color: goal.highlighter.color,
-                      borderRadius: BorderRadius.circular(4),
+                  Text(
+                    goal.title,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight:
+                          goal.isCompleted ? FontWeight.w500 : FontWeight.w600,
+                      color: goal.isCompleted
+                          ? const Color(0xFF94A3B8)
+                          : const Color(0xFF191F28),
+                      decoration: goal.isCompleted
+                          ? TextDecoration.lineThrough
+                          : TextDecoration.none,
+                      decorationColor: const Color(0xFF94A3B8),
                     ),
-                    child: Text(
-                      goal.title,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: goal.isCompleted ? const Color(0xFF94A3B8) : const Color(0xFF0F172A),
-                        decoration: goal.isCompleted ? TextDecoration.lineThrough : null,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  if (goal.showInCalendar) ...[
+                  if (!goal.isCompleted && goal.showInCalendar) ...[
                     const SizedBox(height: 3),
                     const Row(
                       children: [
-                        Icon(Icons.calendar_today, size: 10, color: Color(0xFF64748B)),
+                        Icon(
+                          Icons.calendar_today,
+                          size: 10,
+                          color: Color(0xFF8B95A1),
+                        ),
                         SizedBox(width: 3),
                         Flexible(
                           child: Text(
                             '캘린더 연동됨',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 10, color: Color(0xFF64748B)),
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              color: Color(0xFF8B95A1),
+                            ),
                           ),
                         ),
                       ],
@@ -367,48 +628,55 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                 ],
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 10),
 
-            // 3. 3단계 상태 태그 (Select)
-            GestureDetector(
-              onTap: () => _cycleStatus(goal),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: goal.status.tagBgColor,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: goal.status.tagColor.withValues(alpha: 0.3)),
+            // 3. 완료 항목은 중복 배지 없이 날짜 1개만 담백하게 표시
+            if (goal.isCompleted)
+              Text(
+                _formatCompletedDate(goal),
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w500,
+                  color: Color(0xFF94A3B8),
                 ),
-                child: Text(
-                  goal.status.labelKo,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color: goal.status.tagColor,
+              )
+            else ...[
+              // 진행 전/중 상태 태그 (미완료 항목만)
+              GestureDetector(
+                onTap: _isSelectionMode ? null : () => _cycleStatus(goal),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7.5,
+                    vertical: 3.5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF3F4F6),
+                    borderRadius: BorderRadius.circular(7),
+                  ),
+                  child: Text(
+                    goal.status.labelKo,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: goal.status == GoalStatus.inProgress
+                          ? const Color(0xFF2563EB)
+                          : const Color(0xFF64748B),
+                    ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(width: 6),
-
-            // 4. D-Day / 기한 없음 뱃지
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF1F5F9),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
+              const SizedBox(width: 8),
+              Text(
                 goal.dDayLabel,
                 style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  color: goal.isCompleted
-                      ? const Color(0xFF16A34A)
-                      : (goal.deadline == null ? const Color(0xFF64748B) : const Color(0xFF0F172A)),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: goal.deadline == null
+                      ? const Color(0xFF94A3B8)
+                      : const Color(0xFF191F28),
                 ),
               ),
-            ),
+            ],
           ],
         ),
       ),

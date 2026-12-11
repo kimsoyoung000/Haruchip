@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../design_system/colors.dart';
-import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
 import '../../categories/logic/exam_title_formatter.dart';
 import '../../plan/models/plan_item.dart';
@@ -73,13 +71,21 @@ class ExamDashboardCard extends StatelessWidget {
     final displayItems = _prepareTopUpcoming();
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: BoxDecoration(
-        color: AppColors.cleanWhiteBg,
+        color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        boxShadow: AppLayoutTokens.luxuryCardShadow,
+        border: Border.all(color: const Color(0xFFE5E8EB), width: 1),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x05000000),
+            blurRadius: 6,
+            offset: Offset(0, 2),
+          ),
+        ],
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
@@ -88,26 +94,26 @@ class ExamDashboardCard extends StatelessWidget {
                 width: 28,
                 height: 28,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.examBg,
-                  borderRadius: BorderRadius.circular(9),
+                decoration: const BoxDecoration(
+                  color: Color(0xFFDBEAFE),
+                  shape: BoxShape.circle,
                 ),
                 child: const Icon(
                   Icons.school_outlined,
                   size: 16,
-                  color: AppColors.examText,
+                  color: Color(0xFF2563EB),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 9),
               Expanded(
                 child: Text(
                   '시험 / 자격증 디데이',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTypography.cardLabel.copyWith(
-                    color: AppColors.protoHeading,
+                    color: const Color(0xFF191F28),
                     fontSize: 14,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -120,14 +126,14 @@ class ExamDashboardCard extends StatelessWidget {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.examBg,
+                    color: const Color(0xFFDBEAFE),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: const Text(
                     '+ 추가',
                     style: TextStyle(
                       fontSize: 11,
-                      color: AppColors.examText,
+                      color: Color(0xFF2563EB),
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -135,70 +141,65 @@ class ExamDashboardCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
+          const Divider(height: 1, thickness: 1, color: Color(0xFFF2F4F6)),
           if (displayItems.isEmpty)
             const Padding(
-              padding: EdgeInsets.symmetric(vertical: 6),
-              child: Text(
-                '아직 등록된 시험 일정이 없어요',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: AppColors.protoSubtitle,
+              padding: EdgeInsets.only(top: 16, bottom: 4),
+              child: Center(
+                child: Text(
+                  '아직 등록된 시험 일정이 없어요',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Color(0xFF8B95A1),
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
             )
-          else
-            for (final entry in displayItems)
-              Container(
-                margin: const EdgeInsets.only(bottom: 6),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 7.5,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.cleanCanvasBg,
-                  borderRadius: BorderRadius.circular(10),
+          else ...[
+            for (int i = 0; i < displayItems.length; i++) ...[
+              Padding(
+                padding: EdgeInsets.only(
+                  top: 9,
+                  bottom: i == displayItems.length - 1 ? 2 : 9,
                 ),
                 child: Row(
                   children: [
                     Expanded(
                       child: Text(
-                        entry.cleanTitle,
+                        displayItems[i].cleanTitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 12.5,
-                          color: AppColors.protoHeading,
+                          fontSize: 13.5,
+                          color: Color(0xFF191F28),
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7.5,
-                        vertical: 2.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: entry.daysLeft < 0
-                            ? AppColors.surfaceMuted
-                            : const Color(0xFFE0E7FF),
-                        borderRadius: BorderRadius.circular(7),
-                      ),
-                      child: Text(
-                        dDayLabel(entry.item.date),
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: entry.daysLeft < 0
-                              ? AppColors.protoSubtitle
-                              : const Color(0xFF4338CA),
-                          fontWeight: FontWeight.w800,
-                        ),
+                    const SizedBox(width: 12),
+                    Text(
+                      dDayLabel(displayItems[i].item.date),
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        color: displayItems[i].daysLeft < 0
+                            ? const Color(0xFF8B95A1)
+                            : const Color(0xFF2563EB),
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                   ],
                 ),
               ),
+              if (i < displayItems.length - 1)
+                const Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: Color(0xFFF2F4F6),
+                ),
+            ],
+          ],
         ],
       ),
     );

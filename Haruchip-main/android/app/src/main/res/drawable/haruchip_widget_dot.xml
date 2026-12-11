@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 리스트 위젯 카테고리 포인트 컬러 도트 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="#1E293B" />
+    <size android:width="8dp" android:height="8dp" />
+</shape>

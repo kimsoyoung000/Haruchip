@@ -7,9 +7,9 @@ import '../../shared/widgets/common_date_time_picker.dart';
 import '../models/hobby_item.dart';
 import '../providers/hobby_provider.dart';
 
-const Color _kSageBg = Color(0xFFECFDF5);
-const Color _kSageAccent = Color(0xFF059669);
-const Color _kSageBorder = Color(0xFFA7F3D0);
+const Color _kSageBg = Color(0xFFEBF3F0);
+const Color _kSageAccent = Color(0xFF5E8B7E);
+const Color _kSageBorder = Color(0xFFD0E1DA);
 
 /// 취미 세부 일정 추가 및 수정 모달 (직접 입력 지원 + 파스텔 세이지)
 class AddHobbyScheduleModal extends ConsumerStatefulWidget {

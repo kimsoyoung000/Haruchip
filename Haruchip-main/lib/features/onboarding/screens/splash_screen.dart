@@ -41,6 +41,7 @@ class _SplashScreenState extends State<SplashScreen>
   late final Animation<double> _fadeAnimation;
   late final Animation<double> _scaleAnimation;
   Timer? _navigationTimer;
+  bool _navigated = false;
 
   @override
   void initState() {
@@ -98,19 +99,28 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Future<void> _proceedToNext() async {
+    if (_navigated) return;
+    _navigated = true;
     if (widget.onNext != null) {
       widget.onNext!();
       return;
     }
-    // 로그인 세션이 있으면 서버에 저장된 내 데이터를 다 불러온 뒤에 홈을 그린다.
-    try {
-      await ProviderScope.containerOf(context, listen: false)
-          .read(userSessionProvider.notifier)
-          .waitUntilReady();
-    } catch (_) {}
+    // runApp 이후 병렬로 시작된 초기 세션 복원이 아직 진행 중이면 짧게만 대기한다.
+    if (widget.isLoggedIn == null) {
+      await AuthService.instance.waitForRestore(timeout: const Duration(seconds: 2));
+    }
     if (!mounted) return;
-    final loggedIn = widget.isLoggedIn ??
-        AuthService.instance.isLoggedIn;
+    final loggedIn = widget.isLoggedIn ?? AuthService.instance.isLoggedIn;
+
+    // 로그인 세션이 복원된 경우에만 서버 데이터 로드를 짧게 대기하고, 오프라인/지연 시 즉시 진입한다.
+    if (loggedIn) {
+      try {
+        await ProviderScope.containerOf(context, listen: false)
+            .read(userSessionProvider.notifier)
+            .waitUntilReady(timeout: const Duration(seconds: 2));
+      } catch (_) {}
+      if (!mounted) return;
+    }
 
     final Widget targetScreen = loggedIn
         ? const MainShellScreen()

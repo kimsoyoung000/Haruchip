@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 2x2. updatePeriodMillis 1시간 — 앱을 열지 않아도 자정이 지나면 D-Day 숫자가 바뀐다 -->
+<!-- 고정 D-Day 위젯 (2x2 기본, 4x2 확장 가능). 위젯 추가/재설정 시 HaruchipDdayConfigureActivity 실행 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="com.haruchip.app.HaruchipDdayConfigureActivity"
     android:description="@string/haruchip_widget_dday_desc"
     android:initialLayout="@layout/haruchip_widget_dday"
     android:minWidth="110dp"
@@ -12,4 +13,5 @@
     android:targetCellWidth="2"
     android:targetCellHeight="2"
     android:updatePeriodMillis="3600000"
-    android:widgetCategory="home_screen" />
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable" />

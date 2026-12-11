@@ -3,9 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../design_system/colors.dart';
-import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
+import '../../friends/models/battle_tag_user.dart';
 import '../../friends/providers/friend_system_provider.dart';
+import '../../shared/widgets/inline_friend_invite_sheet.dart';
 import '../models/trip_item.dart';
 import '../providers/travel_provider.dart';
 import 'add_day_schedule_modal.dart';
@@ -16,6 +17,19 @@ const Color _kSkyBg = Color(0xFFE0F2FE);
 const Color _kSkySoftBg = Color(0xFFF0F9FF);
 const Color _kSkyText = Color(0xFF0369A1);
 const Color _kSkyBorder = Color(0xFFBAE6FD);
+const Color _kCardBg = Color(0xFFFFFFFF);
+const Color _kCardBorder = Color(0xFFE5E8EB);
+const Color _kDivider = Color(0xFFF2F4F6);
+const Color _kTitleText = Color(0xFF191F28);
+const Color _kMutedText = Color(0xFF6B7280);
+const Color _kMutedIcon = Color(0xFFB0B8C1);
+const List<BoxShadow> _kSubtleCardShadow = [
+  BoxShadow(
+    color: Color(0x05000000),
+    blurRadius: 6,
+    offset: Offset(0, 2),
+  ),
+];
 
 String _formatWon(int amount) {
   final str = amount.toString();
@@ -31,9 +45,10 @@ String _formatWon(int amount) {
   return buffer.toString();
 }
 
-/// 하루칩 파스텔 스카이블루 여행 카테고리 메인 뷰
+/// 하루칩 화이트 미니멀 여행 카테고리 메인 뷰
 ///
-/// - 일자별 일정(Day 1, Day 2...) 최상단 아코디언 + 동선 순번 칩 + 드래그 순서 변경 + 중간 추가
+/// - 순백색(#FFFFFF) + 1px 보더(#E5E8EB) 기반의 깔끔한 일자별(Day 1, Day 2...) 타임라인 아코디언
+/// - 여행(Trip) 단위 공통 인라인 친구 검색·초대 시트 연결 및 선택 친구 칩 표시/해제
 /// - 독립 여행 가계부 (결제자 / 금액 / 항목 + 총 지출 & 1/N 정산)
 /// - 1줄 접기/열기 심플 짐 싸기 + 직접 추가 + 이전 여행 짐 복사
 /// - 종료 여행 자동 보관함([지난 여행 보관함]) & 동행 친구 이름 영구 보존
@@ -161,20 +176,21 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
 
   Widget _buildEmptyActiveState() {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 14),
+      padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
       decoration: BoxDecoration(
-        color: AppColors.cleanWhiteBg,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: AppLayoutTokens.luxuryCardShadow,
+        color: _kCardBg,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _kCardBorder, width: 1),
+        boxShadow: _kSubtleCardShadow,
       ),
       child: Column(
         children: [
           Container(
             width: 44,
             height: 44,
-            decoration: BoxDecoration(
-              color: _kSkyBg,
-              borderRadius: BorderRadius.circular(14),
+            decoration: const BoxDecoration(
+              color: _kSkySoftBg,
+              shape: BoxShape.circle,
             ),
             child: const Icon(
               Icons.flight_takeoff_rounded,
@@ -182,19 +198,19 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
               size: 22,
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           const Text(
             '예정된 여행이 없어요',
             style: TextStyle(
-              fontSize: 14,
+              fontSize: 14.5,
               fontWeight: FontWeight.w700,
-              color: AppColors.protoHeading,
+              color: _kTitleText,
             ),
           ),
           const SizedBox(height: 4),
           const Text(
             '우측 상단 + 버튼으로 새 여행을 등록해보세요',
-            style: TextStyle(fontSize: 12, color: Color(0xFF8E8E93)),
+            style: TextStyle(fontSize: 12.5, color: _kMutedText),
           ),
         ],
       ),
@@ -286,11 +302,12 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
       children: [
         // 1. 상단 심플 여행 헤더 카드 (여행명 + 기간 + D-Day + 동행 친구 + 메뉴)
         Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
           decoration: BoxDecoration(
-            color: AppColors.cleanWhiteBg,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: AppLayoutTokens.luxuryCardShadow,
+            color: _kCardBg,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: _kCardBorder, width: 1),
+            boxShadow: _kSubtleCardShadow,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -307,17 +324,18 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTypography.heading2.copyWith(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.protoHeading,
+                            fontSize: 17.5,
+                            fontWeight: FontWeight.w700,
+                            color: _kTitleText,
+                            letterSpacing: -0.3,
                           ),
                         ),
                         const SizedBox(height: 3),
                         Text(
                           '${trip.shortDateRangeText} · $durationLabel',
                           style: const TextStyle(
-                            fontSize: 12,
-                            color: Color(0xFF6B7280),
+                            fontSize: 12.5,
+                            color: _kMutedText,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
@@ -346,8 +364,8 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                   _buildModernTripPopupMenu(context, trip),
                 ],
               ),
-              const SizedBox(height: 10),
-              // 동행 친구 칩 영역 (보존된 이름 + 동행 추가)
+              const SizedBox(height: 12),
+              // 동행 친구 칩 영역 (선택된 친구 표시/해제 + 공통 인라인 친구 검색·초대)
               Wrap(
                 spacing: 6,
                 runSpacing: 6,
@@ -355,10 +373,7 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                 children: [
                   for (final name in displayCompanions)
                     Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 9,
-                        vertical: 4,
-                      ),
+                      padding: const EdgeInsets.fromLTRB(9, 4, 6, 4),
                       decoration: BoxDecoration(
                         color: _kSkySoftBg,
                         borderRadius: BorderRadius.circular(999),
@@ -376,9 +391,27 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                           Text(
                             name,
                             style: const TextStyle(
-                              fontSize: 11,
+                              fontSize: 11.5,
                               fontWeight: FontWeight.w700,
                               color: _kSkyText,
+                            ),
+                          ),
+                          const SizedBox(width: 3),
+                          InkWell(
+                            key: Key('trip_remove_companion_${trip.id}_$name'),
+                            onTap: () => _removeCompanionFromTrip(
+                              trip,
+                              name,
+                              availableFriends,
+                            ),
+                            borderRadius: BorderRadius.circular(999),
+                            child: const Padding(
+                              padding: EdgeInsets.all(1),
+                              child: Icon(
+                                Icons.close_rounded,
+                                size: 13,
+                                color: _kSkyText,
+                              ),
                             ),
                           ),
                         ],
@@ -386,7 +419,7 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                     ),
                   InkWell(
                     key: Key('trip_add_companion_chip_${trip.id}'),
-                    onTap: () => _showCompanionPickerModal(
+                    onTap: () => _openInlineCompanionInviteSheet(
                       context,
                       trip,
                       availableFriends,
@@ -394,13 +427,13 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                     borderRadius: BorderRadius.circular(999),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 9,
-                        vertical: 4,
+                        horizontal: 10,
+                        vertical: 4.5,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.protoBackground,
+                        color: _kCardBg,
                         borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: const Color(0xFFE5E7EB)),
+                        border: Border.all(color: _kCardBorder),
                       ),
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
@@ -408,15 +441,15 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                           Icon(
                             Icons.person_add_alt_1_rounded,
                             size: 13,
-                            color: Color(0xFF4B5563),
+                            color: _kMutedText,
                           ),
                           SizedBox(width: 4),
                           Text(
                             '동행 친구 추가',
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: 11.5,
                               fontWeight: FontWeight.w600,
-                              color: Color(0xFF4B5563),
+                              color: _kTitleText,
                             ),
                           ),
                         ],
@@ -425,13 +458,13 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
 
               // 내부 2탭 스위치: [일자별 일정] | [여행 가계부]
               Container(
                 padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(
-                  color: AppColors.protoBackground,
+                  color: const Color(0xFFF3F4F6),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
@@ -454,7 +487,7 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
             ],
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
 
         // 2. 메인 탭 컨텐츠 (일자별 일정 우선 배치 / 여행 가계부)
         if (_activeSubTabIndex == 0)
@@ -462,7 +495,7 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
         else
           _buildTripBudgetSection(context, trip, displayCompanions),
 
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
 
         // 3. 심플 1줄 접기/열기 짐 싸기 체크리스트
         _buildCompactPackingCard(context, trip, allTrips),
@@ -485,16 +518,16 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
           padding: const EdgeInsets.symmetric(vertical: 8),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: isSelected ? AppColors.cleanWhiteBg : Colors.transparent,
+            color: isSelected ? _kCardBg : Colors.transparent,
             borderRadius: BorderRadius.circular(9),
-            boxShadow: isSelected ? AppLayoutTokens.luxuryCardShadow : null,
+            boxShadow: isSelected ? _kSubtleCardShadow : null,
           ),
           child: Text(
             label,
             style: TextStyle(
               fontSize: 12.5,
-              fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-              color: isSelected ? _kSkyText : const Color(0xFF6B7280),
+              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+              color: isSelected ? _kTitleText : _kMutedText,
             ),
           ),
         ),
@@ -599,7 +632,7 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
     );
   }
 
-  /// 일자별(Day 1, Day 2...) 접기/열기 아코디언 + 동선 순번 칩 + 드래그 순서 변경 + 중간 추가
+  /// 일자별(Day 1, Day 2...) 접기/열기 타임라인 아코디언 + 드래그 순서 변경
   Widget _buildDayAccordionSection(BuildContext context, TripItem trip) {
     final expandedDays = _expandedDaysFor(trip.id);
     final totalDays = trip.durationInDays;
@@ -623,7 +656,7 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
               });
             },
           ),
-          if (day < totalDays) const SizedBox(height: 8),
+          if (day < totalDays) const SizedBox(height: 10),
         ],
       ],
     );
@@ -644,26 +677,27 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
 
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.cleanWhiteBg,
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: AppLayoutTokens.luxuryCardShadow,
+        color: _kCardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _kCardBorder, width: 1),
+        boxShadow: _kSubtleCardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Day 헤더 (탭하여 접기/열기)
+          // Day 헤더 (탭하여 접기/열기 + 우측 + 일정 버튼으로 추가 통일)
           InkWell(
             key: Key('day_accordion_header_$dayNumber'),
             onTap: onToggle,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(16),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
               child: Row(
                 children: [
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
+                      horizontal: 9,
+                      vertical: 3.5,
                     ),
                     decoration: BoxDecoration(
                       color: _kSkyBg,
@@ -678,21 +712,21 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 9),
                   Text(
                     dateLabel,
                     style: const TextStyle(
-                      fontSize: 12,
+                      fontSize: 12.5,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFF6B7280),
+                      color: _kTitleText,
                     ),
                   ),
                   const SizedBox(width: 6),
                   Text(
                     '일정 ${dayItems.length}개',
                     style: const TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFF9CA3AF),
+                      fontSize: 11.5,
+                      color: _kMutedText,
                     ),
                   ),
                   const Spacer(),
@@ -706,8 +740,8 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                     borderRadius: BorderRadius.circular(999),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
+                        horizontal: 10,
+                        vertical: 4.5,
                       ),
                       decoration: BoxDecoration(
                         color: _kSkySoftBg,
@@ -717,12 +751,12 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.add_rounded, size: 13, color: _kSkyText),
+                          Icon(Icons.add_rounded, size: 13.5, color: _kSkyText),
                           SizedBox(width: 2),
                           Text(
                             '일정',
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: 11.5,
                               fontWeight: FontWeight.w700,
                               color: _kSkyText,
                             ),
@@ -737,7 +771,7 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                         ? Icons.keyboard_arrow_up_rounded
                         : Icons.keyboard_arrow_down_rounded,
                     size: 20,
-                    color: const Color(0xFF6B7280),
+                    color: _kMutedIcon,
                   ),
                 ],
               ),
@@ -745,58 +779,59 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
           ),
 
           if (isExpanded) ...[
-            const Divider(height: 1, color: Color(0xFFF1F5F9)),
+            const Divider(height: 1, thickness: 1, color: _kDivider),
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
               child: dayItems.isEmpty
                   ? _buildEmptyDayPlaceholder(context, trip, dayNumber)
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // 동선 순번 칩 프리뷰 (① → ② → ③)
-                        _buildRouteSequencePreview(dayItems),
-                        const SizedBox(height: 10),
-
-                        // 드래그 앤 드롭 순서 변경 + 중간 추가(+) 지원 리스트
-                        ReorderableListView.builder(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          buildDefaultDragHandles: false,
-                          itemCount: dayItems.length,
-                          // ignore: deprecated_member_use
-                          onReorder: (oldIndex, newIndex) {
-                            ref
-                                .read(travelTripListProvider.notifier)
-                                .reorderDaySchedules(
-                                  trip.id,
-                                  dayNumber,
-                                  oldIndex,
-                                  newIndex,
-                                );
-                          },
-                          itemBuilder: (ctx, index) {
-                            final item = dayItems[index];
-                            return Column(
-                              key: ValueKey('day_sched_${item.id}'),
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                _buildScheduleRowCard(
-                                  context,
-                                  trip: trip,
-                                  item: item,
-                                  index: index,
-                                ),
-                                _buildInlineInsertBar(
-                                  context,
-                                  trip: trip,
-                                  dayNumber: dayNumber,
-                                  insertIndex: index + 1,
-                                ),
-                              ],
+                  : ReorderableListView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      buildDefaultDragHandles: false,
+                      proxyDecorator: (child, index, animation) {
+                        return Material(
+                          color: _kCardBg,
+                          elevation: 3,
+                          shadowColor: const Color(0x1A000000),
+                          borderRadius: BorderRadius.circular(12),
+                          child: child,
+                        );
+                      },
+                      itemCount: dayItems.length,
+                      // ignore: deprecated_member_use
+                      onReorder: (oldIndex, newIndex) {
+                        ref
+                            .read(travelTripListProvider.notifier)
+                            .reorderDaySchedules(
+                              trip.id,
+                              dayNumber,
+                              oldIndex,
+                              newIndex,
                             );
-                          },
-                        ),
-                      ],
+                      },
+                      itemBuilder: (ctx, index) {
+                        final item = dayItems[index];
+                        final isLast = index == dayItems.length - 1;
+                        return Column(
+                          key: ValueKey('day_sched_${item.id}'),
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _buildScheduleRowCard(
+                              context,
+                              trip: trip,
+                              item: item,
+                              index: index,
+                            ),
+                            if (!isLast)
+                              const Divider(
+                                height: 1,
+                                thickness: 1,
+                                color: _kDivider,
+                              ),
+                          ],
+                        );
+                      },
                     ),
             ),
           ],
@@ -817,83 +852,21 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
         dayNumber: dayNumber,
       ),
       borderRadius: BorderRadius.circular(10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: AppColors.protoBackground,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: const Row(
-          mainAxisSize: MainAxisSize.min,
+      child: const Padding(
+        padding: EdgeInsets.symmetric(vertical: 14),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(Icons.add_circle_outline_rounded, size: 15, color: _kSkyText),
             SizedBox(width: 6),
             Text(
               '이 날의 첫 일정을 추가해보세요',
               style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF6B7280),
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: _kMutedText,
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// 지도 외부 유료 API 없이 동선 순번(① → ② → ③)을 한눈에 보여주는 라인 칩 프리뷰
-  Widget _buildRouteSequencePreview(List<DayScheduleItem> dayItems) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: _kSkySoftBg,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: _kSkyBorder),
-      ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            for (int i = 0; i < dayItems.length; i++) ...[
-              Container(
-                width: 18,
-                height: 18,
-                alignment: Alignment.center,
-                decoration: const BoxDecoration(
-                  color: _kSkyText,
-                  shape: BoxShape.circle,
-                ),
-                child: Text(
-                  '${i + 1}',
-                  style: const TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 5),
-              Text(
-                dayItems[i].title,
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.protoHeading,
-                ),
-              ),
-              if (i < dayItems.length - 1) ...[
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 6),
-                  child: Icon(
-                    Icons.arrow_forward_rounded,
-                    size: 13,
-                    color: _kSkyText,
-                  ),
-                ),
-              ],
-            ],
           ],
         ),
       ),
@@ -913,35 +886,30 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
         item.location!.trim(),
     ];
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-      decoration: BoxDecoration(
-        color: AppColors.protoBackground,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFEDF2F7)),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 11),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          // 동선 순번 뱃지
+          // 타임라인 순번 뱃지
           Container(
-            width: 22,
-            height: 22,
+            width: 24,
+            height: 24,
             alignment: Alignment.center,
             decoration: const BoxDecoration(
-              color: _kSkyBg,
+              color: _kSkySoftBg,
               shape: BoxShape.circle,
             ),
             child: Text(
               '${index + 1}',
               style: const TextStyle(
-                fontSize: 11,
+                fontSize: 11.5,
                 fontWeight: FontWeight.w800,
                 color: _kSkyText,
               ),
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
           Expanded(
             child: InkWell(
               onTap: () => AddDayScheduleModal.show(
@@ -950,65 +918,72 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                 dayNumber: item.dayNumber,
                 initialItem: item,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    item.title,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.protoHeading,
-                    ),
-                  ),
-                  if (subtitleParts.isNotEmpty) ...[
-                    const SizedBox(height: 2),
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      subtitleParts.join(' · '),
+                      item.title,
                       style: const TextStyle(
-                        fontSize: 11.5,
-                        color: Color(0xFF6B7280),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: _kTitleText,
+                        letterSpacing: -0.2,
                       ),
                     ),
-                  ],
-                  if (transportSummary != null) ...[
-                    const SizedBox(height: 4),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
+                    if (subtitleParts.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        subtitleParts.join(' · '),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: _kMutedText,
+                        ),
                       ),
-                      decoration: BoxDecoration(
-                        color: _kSkyBg,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            item.transportType == ScheduleTransportType.flight
-                                ? Icons.flight_rounded
-                                : Icons.train_rounded,
-                            size: 12,
-                            color: _kSkyText,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            transportSummary,
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
+                    ],
+                    if (transportSummary != null) ...[
+                      const SizedBox(height: 5),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7.5,
+                          vertical: 2.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _kSkySoftBg,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: _kSkyBorder),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              item.transportType == ScheduleTransportType.flight
+                                  ? Icons.flight_rounded
+                                  : Icons.train_rounded,
+                              size: 12,
                               color: _kSkyText,
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 4),
+                            Text(
+                              transportSummary,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: _kSkyText,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
+          const SizedBox(width: 4),
           IconButton(
             onPressed: () => ref
                 .read(travelTripListProvider.notifier)
@@ -1016,10 +991,10 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
             icon: const Icon(
               Icons.close_rounded,
               size: 16,
-              color: Color(0xFF9CA3AF),
+              color: _kMutedIcon,
             ),
             padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
             tooltip: '일정 삭제',
           ),
           ReorderableDragStartListener(
@@ -1029,57 +1004,11 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
               child: Icon(
                 Icons.drag_indicator_rounded,
                 size: 18,
-                color: Color(0xFF9CA3AF),
+                color: _kMutedIcon,
               ),
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  /// 일정과 일정 사이에 새 일정을 바로 삽입할 수 있는 미니 '+' 버튼 바
-  Widget _buildInlineInsertBar(
-    BuildContext context, {
-    required TripItem trip,
-    required int dayNumber,
-    required int insertIndex,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Center(
-        child: InkWell(
-          key: Key('insert_schedule_day_${dayNumber}_at_$insertIndex'),
-          onTap: () => AddDayScheduleModal.show(
-            context,
-            trip: trip,
-            dayNumber: dayNumber,
-            insertAtDayIndex: insertIndex,
-          ),
-          borderRadius: BorderRadius.circular(999),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-            decoration: BoxDecoration(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.add_rounded, size: 13, color: Color(0xFF94A3B8)),
-                SizedBox(width: 2),
-                Text(
-                  '중간 추가',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF94A3B8),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -1100,11 +1029,12 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
         : (total / participants.length).round();
 
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
       decoration: BoxDecoration(
-        color: AppColors.cleanWhiteBg,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: AppLayoutTokens.luxuryCardShadow,
+        color: _kCardBg,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _kCardBorder, width: 1),
+        boxShadow: _kSubtleCardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1328,77 +1258,73 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
           else
             Column(
               children: [
-                for (final exp in trip.expenses)
+                const Divider(height: 1, thickness: 1, color: _kDivider),
+                for (int i = 0; i < trip.expenses.length; i++) ...[
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.protoBackground,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: _kSkyBg,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              exp.payerName,
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: _kSkyText,
-                              ),
-                            ),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              exp.description,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.protoHeading,
-                              ),
-                            ),
+                          decoration: BoxDecoration(
+                            color: _kSkySoftBg,
+                            borderRadius: BorderRadius.circular(6),
                           ),
-                          Text(
-                            _formatWon(exp.amount),
+                          child: Text(
+                            trip.expenses[i].payerName,
                             style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.protoHeading,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: _kSkyText,
                             ),
                           ),
-                          const SizedBox(width: 4),
-                          InkWell(
-                            onTap: () => ref
-                                .read(travelTripListProvider.notifier)
-                                .deleteExpense(trip.id, exp.id),
-                            child: const Padding(
-                              padding: EdgeInsets.all(2),
-                              child: Icon(
-                                Icons.close_rounded,
-                                size: 15,
-                                color: Color(0xFF9CA3AF),
-                              ),
+                        ),
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Text(
+                            trip.expenses[i].description,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: _kTitleText,
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          _formatWon(trip.expenses[i].amount),
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                            color: _kTitleText,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        InkWell(
+                          onTap: () => ref
+                              .read(travelTripListProvider.notifier)
+                              .deleteExpense(trip.id, trip.expenses[i].id),
+                          borderRadius: BorderRadius.circular(999),
+                          child: const Padding(
+                            padding: EdgeInsets.all(2),
+                            child: Icon(
+                              Icons.close_rounded,
+                              size: 15,
+                              color: _kMutedIcon,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
+                  if (i < trip.expenses.length - 1)
+                    const Divider(height: 1, thickness: 1, color: _kDivider),
+                ],
               ],
             ),
         ],
@@ -1441,9 +1367,10 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
 
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.cleanWhiteBg,
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: AppLayoutTokens.luxuryCardShadow,
+        color: _kCardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _kCardBorder, width: 1),
+        boxShadow: _kSubtleCardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1452,9 +1379,9 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
             key: const Key('travel_packing_toggle_header'),
             onTap: () =>
                 setState(() => _isPackingExpanded = !_isPackingExpanded),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(16),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
               child: Row(
                 children: [
                   const Icon(
@@ -1728,9 +1655,10 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
   ) {
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.cleanWhiteBg,
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: AppLayoutTokens.luxuryCardShadow,
+        color: _kCardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _kCardBorder, width: 1),
+        boxShadow: _kSubtleCardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1739,23 +1667,23 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
             key: const Key('travel_archive_toggle_header'),
             onTap: () =>
                 setState(() => _isArchiveExpanded = !_isArchiveExpanded),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(16),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
               child: Row(
                 children: [
                   const Icon(
                     Icons.inventory_2_outlined,
                     size: 16,
-                    color: Color(0xFF6B7280),
+                    color: _kMutedText,
                   ),
-                  const SizedBox(width: 7),
+                  const SizedBox(width: 8),
                   Text(
                     '지난 여행 보관함 (${archivedTrips.length})',
                     style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF4B5563),
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: _kTitleText,
                     ),
                   ),
                   const Spacer(),
@@ -1764,31 +1692,25 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                         ? Icons.keyboard_arrow_up_rounded
                         : Icons.keyboard_arrow_down_rounded,
                     size: 20,
-                    color: const Color(0xFF6B7280),
+                    color: _kMutedIcon,
                   ),
                 ],
               ),
             ),
           ),
           if (_isArchiveExpanded) ...[
-            const Divider(height: 1, color: Color(0xFFF1F5F9)),
+            const Divider(height: 1, thickness: 1, color: _kDivider),
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
               child: Column(
                 children: [
-                  for (final trip in archivedTrips) ...[
+                  for (int i = 0; i < archivedTrips.length; i++) ...[
                     InkWell(
-                      onTap: () => TripDetailSheet.show(context, trip.id),
+                      onTap: () =>
+                          TripDetailSheet.show(context, archivedTrips[i].id),
                       borderRadius: BorderRadius.circular(10),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 9,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.protoBackground,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
                         child: Row(
                           children: [
                             Expanded(
@@ -1796,38 +1718,70 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    trip.destination,
+                                    archivedTrips[i].destination,
                                     style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.protoHeading,
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: _kTitleText,
                                     ),
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
                                     _buildArchivedSubtitle(
-                                      trip,
+                                      archivedTrips[i],
                                       availableFriends,
                                     ),
                                     style: const TextStyle(
-                                      fontSize: 11.5,
-                                      color: Color(0xFF6B7280),
+                                      fontSize: 12,
+                                      color: _kMutedText,
                                     ),
                                   ),
                                 ],
                               ),
                             ),
+                            IconButton(
+                              icon: const Icon(
+                                Icons.edit_outlined,
+                                size: 16,
+                                color: _kMutedIcon,
+                              ),
+                              tooltip: '여행 수정',
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 28,
+                                minHeight: 28,
+                              ),
+                              onPressed: () => AddTripModal.show(
+                                context,
+                                initialTrip: archivedTrips[i],
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(
+                                Icons.delete_outline_rounded,
+                                size: 16,
+                                color: _kMutedIcon,
+                              ),
+                              tooltip: '여행 삭제',
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(
+                                minWidth: 28,
+                                minHeight: 28,
+                              ),
+                              onPressed: () =>
+                                  _confirmDeleteTrip(context, archivedTrips[i]),
+                            ),
                             const Icon(
                               Icons.chevron_right_rounded,
                               size: 18,
-                              color: Color(0xFF9CA3AF),
+                              color: _kMutedIcon,
                             ),
                           ],
                         ),
                       ),
                     ),
-                    if (trip.id != archivedTrips.last.id)
-                      const SizedBox(height: 6),
+                    if (i < archivedTrips.length - 1)
+                      const Divider(height: 1, thickness: 1, color: _kDivider),
                   ],
                 ],
               ),
@@ -1849,160 +1803,97 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
     return '${trip.dateRangeText} · 동행 ${companions.join(', ')}';
   }
 
-  void _showCompanionPickerModal(
+  /// 여행 칩의 × 버튼으로 특정 동행 친구만 간편 해제
+  void _removeCompanionFromTrip(
+    TripItem trip,
+    String targetName,
+    List<_CompanionCandidate> availableFriends,
+  ) {
+    final uidsToRemove = availableFriends
+        .where((f) => f.nickname.trim() == targetName.trim())
+        .map((f) => f.uid)
+        .toSet();
+
+    final nextIds = trip.companionUserIds
+        .where((uid) => !uidsToRemove.contains(uid))
+        .toList();
+    final nextNames = trip.companionNames
+        .where((n) => n.trim() != targetName.trim())
+        .toList();
+
+    ref.read(travelTripListProvider.notifier).setCompanions(
+          trip.id,
+          nextIds,
+          companionNames: nextNames,
+        );
+  }
+
+  /// 커플·군대·웨딩·모임과 동일한 공통 인라인 친구 검색·추가 시트(다중 선택 모드) 호출
+  Future<void> _openInlineCompanionInviteSheet(
     BuildContext context,
     TripItem trip,
     List<_CompanionCandidate> availableFriends,
-  ) {
-    final selectedIds = Set<String>.from(trip.companionUserIds);
-    final knownNicknames = availableFriends.map((f) => f.nickname).toSet();
+  ) async {
+    final friendState = ref.read(friendSystemProvider);
+    final knownUsersByUid = <String, BattleTagUser>{
+      for (final u in kDiscoverableSampleUsers) u.uid: u,
+      for (final f in friendState.friends) f.uid: f,
+    };
+
+    // 현재 여행에 이미 등록된 동행 친구를 시트 초기 선택 상태로 매핑
+    final initialSelected = <BattleTagUser>[];
+    final activeInitialNicknames = <String>{};
+    for (int i = 0; i < trip.companionUserIds.length; i++) {
+      final uid = trip.companionUserIds[i];
+      final existing = knownUsersByUid[uid];
+      if (existing != null) {
+        initialSelected.add(existing);
+        activeInitialNicknames.add(existing.nickname.trim());
+      } else {
+        final fallbackName =
+            i < trip.companionNames.length ? trip.companionNames[i] : '동행 친구';
+        initialSelected.add(
+          BattleTagUser(
+            uid: uid,
+            nickname: fallbackName,
+            tag: '0000',
+          ),
+        );
+        activeInitialNicknames.add(fallbackName.trim());
+      }
+    }
+
+    // 친구 목록에서 이미 삭제된 뒤 텍스트만 영구 보존 중인 동행자 이름 분리 보존
+    final knownNicknames = {
+      ...availableFriends.map((f) => f.nickname.trim()),
+      ...activeInitialNicknames,
+    };
     final preservedOrphans = trip.companionNames
-        .where((name) => !knownNicknames.contains(name))
+        .where((name) => !knownNicknames.contains(name.trim()))
         .toList();
 
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => StatefulBuilder(
-        builder: (modalCtx, setModalState) {
-          return Container(
-            padding: const EdgeInsets.fromLTRB(14, 14, 14, 20),
-            decoration: const BoxDecoration(
-              color: AppColors.cleanWhiteBg,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE5E7EB),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const Text(
-                  '동행 친구 선택',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.protoHeading,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  '선택된 친구 이름은 친구가 삭제되어도 여행 기록에 안전하게 보존됩니다.',
-                  style: TextStyle(fontSize: 11.5, color: Color(0xFF6B7280)),
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final friend in availableFriends)
-                      InkWell(
-                        onTap: () {
-                          setModalState(() {
-                            if (selectedIds.contains(friend.uid)) {
-                              selectedIds.remove(friend.uid);
-                            } else {
-                              selectedIds.add(friend.uid);
-                            }
-                          });
-                        },
-                        borderRadius: BorderRadius.circular(999),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          decoration: BoxDecoration(
-                            color: selectedIds.contains(friend.uid)
-                                ? _kSkyBg
-                                : AppColors.protoBackground,
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(
-                              color: selectedIds.contains(friend.uid)
-                                  ? _kSkyText
-                                  : const Color(0xFFE5E7EB),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                selectedIds.contains(friend.uid)
-                                    ? Icons.check_circle_rounded
-                                    : Icons.person_outline_rounded,
-                                size: 15,
-                                color: selectedIds.contains(friend.uid)
-                                    ? _kSkyText
-                                    : const Color(0xFF6B7280),
-                              ),
-                              const SizedBox(width: 5),
-                              Text(
-                                friend.nickname,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: selectedIds.contains(friend.uid)
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  color: selectedIds.contains(friend.uid)
-                                      ? _kSkyText
-                                      : AppColors.protoHeading,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                ElevatedButton(
-                  key: const Key('companion_picker_save_button'),
-                  onPressed: () {
-                    final byUid = {
-                      for (final f in availableFriends) f.uid: f.nickname,
-                    };
-                    final names = <String>[
-                      for (final uid in selectedIds)
-                        if (byUid[uid] != null) byUid[uid]!,
-                      ...preservedOrphans,
-                    ];
-                    ref.read(travelTripListProvider.notifier).setCompanions(
-                          trip.id,
-                          selectedIds.toList(),
-                          companionNames: names,
-                        );
-                    Navigator.of(ctx).pop();
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _kSkyBg,
-                    foregroundColor: _kSkyText,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: const BorderSide(color: _kSkyBorder),
-                    ),
-                  ),
-                  child: const Text(
-                    '선택 완료',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
+    final selectedUsers = await showInlineFriendInviteSheet(
+      context,
+      title: '${trip.destination} 동행 친구 초대',
+      subtitle: '내 친구를 선택하거나 닉네임#태그로 검색해 바로 친구 추가 후 동행 초대할 수 있어요.',
+      allowMultiSelect: true,
+      initialSelected: initialSelected,
+      multiSubmitLabelPrefix: '동행 친구 저장',
     );
+    if (!mounted || selectedUsers == null) return;
+
+    final nextIds = selectedUsers.map((u) => u.uid).toList();
+    final nextNames = <String>{
+      for (final u in selectedUsers)
+        if (u.nickname.trim().isNotEmpty) u.nickname.trim(),
+      ...preservedOrphans,
+    }.toList();
+
+    ref.read(travelTripListProvider.notifier).setCompanions(
+          trip.id,
+          nextIds,
+          companionNames: nextNames,
+        );
   }
 }
 

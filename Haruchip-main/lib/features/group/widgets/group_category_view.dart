@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/icons/haruchip_icon_viewer.dart';
+import '../../../design_system/colors.dart';
+import '../../shared/widgets/inline_friend_invite_sheet.dart';
 import '../models/group_category_item.dart';
 import '../providers/group_category_provider.dart';
 import 'add_group_modal.dart';
@@ -322,9 +324,107 @@ class _GroupCategoryViewState extends ConsumerState<GroupCategoryView> {
                   ),
                 ),
               ),
+              const SizedBox(width: 6),
+              // 인라인 친구 다중 초대 버튼
+              InkWell(
+                key: const Key('group_category_inline_invite_btn'),
+                onTap: () => _openInlineInviteSheet(context, group),
+                borderRadius: BorderRadius.circular(9),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4.5),
+                  decoration: BoxDecoration(
+                    color: AppColors.chipYellowBg,
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(color: AppColors.chipGoldOutline),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.person_add_alt_1_rounded,
+                        size: 13,
+                        color: AppColors.chipYellowText,
+                      ),
+                      SizedBox(width: 4),
+                      Text(
+                        '친구 초대',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.chipYellowText,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
+          if (group.invitedMemberHandles.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 5,
+              runSpacing: 5,
+              children: [
+                for (final handle in group.invitedMemberHandles)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.cleanWhiteBg,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFFFE2D9)),
+                    ),
+                    child: Text(
+                      handle,
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.protoHeading,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
         ],
+      ),
+    );
+  }
+
+  Future<void> _openInlineInviteSheet(
+    BuildContext context,
+    GroupCategoryItem group,
+  ) async {
+    final picked = await showInlineFriendInviteSheet(
+      context,
+      title: '${group.name} 친구 초대',
+      subtitle: '내 친구를 여러 명 선택하거나 닉네임#태그로 새 친구를 추가해 바로 초대하세요.',
+      allowMultiSelect: true,
+      multiSubmitLabelPrefix: '선택한 친구 초대',
+    );
+    if (picked == null || picked.isEmpty || !context.mounted) return;
+
+    final merged = <String>{
+      ...group.invitedMemberHandles,
+      ...picked.map((u) => u.fullHandle),
+    }.toList(growable: false);
+    final nextMemberCount =
+        merged.length + 1 > group.memberCount ? merged.length + 1 : group.memberCount;
+
+    ref.read(groupListProvider.notifier).updateGroup(
+          group.copyWith(
+            invitedMemberHandles: merged,
+            memberCount: nextMemberCount,
+          ),
+        );
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('친구 ${picked.length}명을 ${group.name}에 초대했습니다.'),
+        behavior: SnackBarBehavior.floating,
       ),
     );
   }

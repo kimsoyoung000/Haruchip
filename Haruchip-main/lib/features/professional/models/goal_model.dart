@@ -100,6 +100,7 @@ class GoalItem {
     this.highlighter = HighlighterColor.none,
     this.showInCalendar = false,
     this.memo,
+    this.isArchived = false,
   });
 
   final String id;
@@ -114,6 +115,7 @@ class GoalItem {
   final HighlighterColor highlighter;
   final bool showInCalendar;
   final String? memo;
+  final bool isArchived;
 
   /// D-Day 계산 및 라벨
   String get dDayLabel {
@@ -141,9 +143,11 @@ class GoalItem {
     GoalStatus? status,
     bool? isCompleted,
     DateTime? completedAt,
+    bool clearCompletedAt = false,
     HighlighterColor? highlighter,
     bool? showInCalendar,
     String? memo,
+    bool? isArchived,
   }) {
     return GoalItem(
       id: id ?? this.id,
@@ -154,10 +158,12 @@ class GoalItem {
       deadline: clearDeadline ? null : (deadline ?? this.deadline),
       status: status ?? this.status,
       isCompleted: isCompleted ?? this.isCompleted,
-      completedAt: completedAt ?? this.completedAt,
+      completedAt:
+          clearCompletedAt ? null : (completedAt ?? this.completedAt),
       highlighter: highlighter ?? this.highlighter,
       showInCalendar: showInCalendar ?? this.showInCalendar,
       memo: memo ?? this.memo,
+      isArchived: isArchived ?? this.isArchived,
     );
   }
 
@@ -174,6 +180,7 @@ class GoalItem {
         'highlighter': highlighter.toJson(),
         'showInCalendar': showInCalendar,
         'memo': memo,
+        'isArchived': isArchived,
       };
 
   factory GoalItem.fromJson(Map<String, dynamic> json) {
@@ -190,6 +197,7 @@ class GoalItem {
       highlighter: HighlighterColor.fromJson(json['highlighter'] as String? ?? 'none'),
       showInCalendar: json['showInCalendar'] as bool? ?? false,
       memo: json['memo'] as String?,
+      isArchived: json['isArchived'] as bool? ?? false,
     );
   }
 }

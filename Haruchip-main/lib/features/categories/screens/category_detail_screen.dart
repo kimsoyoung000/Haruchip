@@ -917,6 +917,10 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     final planNotifier = ref.read(planListProvider.notifier);
     final allPlanItems = ref.read(planListProvider);
     for (final g in goals) {
+      if (g.isArchived) {
+        planNotifier.removeItem(g.id);
+        continue;
+      }
       final mirror = goalMirror(g, _category.id);
       if (mirror != null) {
         final existing = allPlanItems.where((p) => p.id == g.id).toList();
@@ -984,6 +988,10 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     final planNotifier = ref.read(planListProvider.notifier);
     final allPlanItems = ref.read(planListProvider);
     for (final a in appointments) {
+      if (a.isArchived) {
+        planNotifier.removeItem(a.id);
+        continue;
+      }
       final existing = allPlanItems.where((p) => p.id == a.id).toList();
       if (existing.isNotEmpty) {
         planNotifier.updateItem(
@@ -1057,14 +1065,22 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     }
   }
 
-  // 4. Archive modal
+  // 4. 카테고리별 맞춤형 보관함 모달 (목표 보관함 / 일정·약속 보관함 / 루틴 보관함)
   void _openProfessionalArchiveModal() {
+    final key = _category.categoryKey;
     showProfessionalArchiveModal(
       context,
-      goals: _getGoals(),
-      appointments: _getAppointments(),
-      onGoalsChanged: (updated) => _saveGoals(updated),
-      onAppointmentsChanged: (updated) => _saveAppointments(updated),
+      categoryKey: key,
+      goals: key == 'goal' ? _getGoals() : const [],
+      appointments:
+          (key == 'plan' || key == 'appointment') ? _getAppointments() : const [],
+      routines: key == 'routine' ? _getRoutines() : const [],
+      onGoalsChanged: key == 'goal' ? (updated) => _saveGoals(updated) : null,
+      onAppointmentsChanged: (key == 'plan' || key == 'appointment')
+          ? (updated) => _saveAppointments(updated)
+          : null,
+      onRoutinesChanged:
+          key == 'routine' ? (updated) => _saveRoutines(updated) : null,
     );
   }
 

@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:haruchip/features/calendar/providers/calendar_provider.dart';
 import 'package:haruchip/features/categories/models/category_model.dart';
 import 'package:haruchip/features/categories/screens/category_detail_screen.dart';
+import 'package:haruchip/features/friends/providers/friend_system_provider.dart';
 import 'package:haruchip/features/home/widgets/category_summary_dashboard_card.dart';
+import 'package:haruchip/features/shared/widgets/inline_friend_invite_sheet.dart';
 import 'package:haruchip/features/travel/models/inter_trip_plan.dart';
 import 'package:haruchip/features/travel/models/trip_item.dart';
 import 'package:haruchip/features/travel/providers/travel_provider.dart';
@@ -193,7 +195,7 @@ void main() {
   });
 
   group('TravelCategoryView Widget Tests', () {
-    testWidgets('renders 3-tier compact travel cards without inter-trip plans', (tester) async {
+    testWidgets('renders clean white minimal travel view without route box or inline insert bars', (tester) async {
       await tester.pumpWidget(
         const ProviderScope(
           child: MaterialApp(
@@ -207,26 +209,25 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 상단 요약 카드 & 헤더 확인
-      expect(find.text('새 여행'), findsOneWidget);
-      expect(find.textContaining('다음 여행 ·'), findsOneWidget);
-      expect(find.text('내 여행 일정'), findsOneWidget);
+      // 선택된 활성 여행 헤더 & 탭 확인
+      expect(find.text('제주도 힐링 여행'), findsWidgets);
+      expect(find.text('일자별 일정'), findsOneWidget);
+      expect(find.text('여행 가계부'), findsOneWidget);
 
-      // 여행 카드들 렌더링 확인 (제주도, 오사카, 삿포로)
-      expect(find.text('제주도 힐링 여행'), findsOneWidget);
-      expect(find.text('오사카 & 교토 단풍 투어'), findsOneWidget);
-      expect(find.text('삿포로 & 오타루 눈꽃 축제'), findsOneWidget);
+      // 동행 친구 추가 & 심플 짐 싸기 확인
+      expect(find.text('동행 친구 추가'), findsOneWidget);
+      expect(find.textContaining('짐 싸기'), findsOneWidget);
 
-      // 3단 구조 확인 (동행 친구 추가, 예약 & 티켓, 준비물 체크리스트)
-      expect(find.text('동행 친구 추가'), findsWidgets);
-      expect(find.text('준비물 체크리스트'), findsWidgets);
+      // 중복 동선 요약 박스(→) 및 + 중간 추가 바 제거 확인
+      expect(find.byIcon(Icons.arrow_forward_rounded), findsNothing);
+      expect(find.text('중간 추가'), findsNothing);
 
       // 복잡한 '사이 계획' 제거 확인
       expect(find.textContaining('사이 준비'), findsNothing);
       expect(find.text('사이 계획 추가'), findsNothing);
     });
 
-    testWidgets('tapping 새 여행 opens AddTripModal', (tester) async {
+    testWidgets('tapping edit menu opens AddTripModal', (tester) async {
       await tester.pumpWidget(
         const ProviderScope(
           child: MaterialApp(
@@ -240,19 +241,30 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('새 여행'));
+      await tester.tap(find.byKey(const Key('trip_popup_menu_trip-jeju')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('여행 정보 수정'));
       await tester.pumpAndSettle();
 
       expect(find.byType(AddTripModal), findsOneWidget);
-      expect(find.text('새 여행 등록'), findsOneWidget);
-      expect(find.text('여행지 명칭'), findsOneWidget);
-      expect(find.text('여행 기간 (출발일 ~ 도착일)'), findsOneWidget);
+      expect(find.text('여행 명칭'), findsOneWidget);
+      expect(find.text('여행 기간'), findsOneWidget);
+      expect(find.text('친구 검색 · 추가'), findsOneWidget);
     });
 
-    testWidgets('tapping 동행 친구 추가 opens companion picker and saves companionUserIds', (tester) async {
+    testWidgets('tapping 동행 친구 추가 opens InlineFriendInviteSheet, searches & adds companion, and removes via chip', (tester) async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      // 아직 내 친구가 아닌 유저를 검색 -> [친구 추가 후 초대] -> 여행 동행 저장 -> 칩 × 해제까지 전 과정 검증
+      final targetUser = kDiscoverableSampleUsers.firstWhere(
+        (u) => u.uid != 'user_soyoung',
+      );
+
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
             home: Scaffold(
               body: SingleChildScrollView(
                 child: TravelCategoryView(),
@@ -263,54 +275,70 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('동행 친구 추가').first);
+      await tester.tap(find.byKey(const Key('trip_add_companion_chip_trip-jeju')));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('동행 친구 선택'), findsOneWidget);
-      await tester.tap(find.text('소영'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('동행 친구 저장'));
+      // 공통 인라인 친구 검색·초대 시트가 열리는지 확인
+      expect(find.byType(InlineFriendInviteSheet), findsOneWidget);
+      final searchInput = find.byKey(const Key('inline_friend_invite_search_input'));
+      expect(searchInput, findsOneWidget);
+
+      await tester.enterText(searchInput, targetUser.nickname);
+      await tester.pump(const Duration(milliseconds: 350));
       await tester.pumpAndSettle();
 
-      expect(find.text('소영'), findsOneWidget);
+      await tester.tap(
+        find.byKey(Key('inline_friend_add_and_invite_${targetUser.uid}')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('inline_friend_invite_confirm_btn')));
+      await tester.pumpAndSettle();
+
+      expect(
+        container
+            .read(travelTripListProvider)
+            .firstWhere((t) => t.id == 'trip-jeju')
+            .companionUserIds,
+        contains(targetUser.uid),
+      );
+      expect(find.text(targetUser.nickname), findsWidgets);
+
+      // 선택된 친구 칩의 × 버튼으로 해제 확인
+      await tester.tap(
+        find.byKey(Key('trip_remove_companion_trip-jeju_${targetUser.nickname}')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        container
+            .read(travelTripListProvider)
+            .firstWhere((t) => t.id == 'trip-jeju')
+            .companionUserIds,
+        isNot(contains(targetUser.uid)),
+      );
     });
 
-    testWidgets('tapping a trip card opens TripDetailSheet with packing & schedule tabs', (tester) async {
+    testWidgets('TripDetailSheet renders itinerary, packing & budget tabs cleanly', (tester) async {
       await tester.pumpWidget(
         const ProviderScope(
           child: MaterialApp(
             home: Scaffold(
-              body: SingleChildScrollView(
-                child: TravelCategoryView(),
-              ),
+              body: TripDetailSheet(tripId: 'trip-jeju'),
             ),
           ),
         ),
       );
       await tester.pumpAndSettle();
 
-      // 제주도 여행 카드 탭
-      await tester.tap(find.text('제주도 힐링 여행'));
-      await tester.pumpAndSettle();
-
-      // 세부 플래너 바텀시트 확인
       expect(find.byType(TripDetailSheet), findsOneWidget);
-      expect(find.textContaining('가방 싸기'), findsWidgets);
-      expect(find.textContaining('일자별 일정'), findsOneWidget);
-      expect(find.text('필수 템플릿 불러오기'), findsOneWidget);
-      expect(find.text('이전 여행 짐 복사'), findsOneWidget);
-
-      // 일자별 일정 탭으로 전환
-      await tester.tap(find.textContaining('일자별 일정'));
-      await tester.pumpAndSettle();
-
+      expect(find.text('일자별 일정'), findsOneWidget);
+      expect(find.text('짐 싸기'), findsOneWidget);
+      expect(find.text('가계부'), findsOneWidget);
       expect(find.text('Day 1'), findsWidgets);
-      expect(find.text('일정 추가'), findsOneWidget);
     });
   });
 
   group('Calendar & Dashboard Integration Tests for Travel', () {
-    testWidgets('allCalendarEventsProvider contains continuous date bands for registered trips and inter-trip plans', (tester) async {
+    testWidgets('allCalendarEventsProvider contains continuous date span for registered trips', (tester) async {
       final container = ProviderContainer();
       addTearDown(container.dispose);
 
@@ -318,16 +346,19 @@ void main() {
       final travelEvents = events.where((e) => e.categoryKey == 'travel').toList();
 
       expect(travelEvents, isNotEmpty);
-      // 여행 기간 연속 띠 확인
       final jejuEvents = travelEvents.where((e) => e.title.contains('제주도')).toList();
-      expect(jejuEvents.length, greaterThanOrEqualTo(3)); // 3일 연속 표시
-
-      // 사이 계획 마일스톤 확인
-      final interEvent = travelEvents.where((e) => e.title.contains('라피트')).toList();
-      expect(interEvent, isNotEmpty);
+      expect(jejuEvents.length, equals(1));
+      expect(jejuEvents.first.endDate, isNotNull);
+      expect(
+        jejuEvents.first.endDate!.difference(jejuEvents.first.date).inDays,
+        greaterThanOrEqualTo(2),
+      );
     });
 
-    testWidgets('CategorySummaryDashboardCard displays Next Trip info when category is travel', (tester) async {
+    testWidgets('CategorySummaryDashboardCard syncs active trips and newly added trips', (tester) async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
       final travelCategory = CategoryModel(
         id: 'cat-travel',
         categoryKey: 'travel',
@@ -338,13 +369,15 @@ void main() {
       );
 
       await tester.pumpWidget(
-        ProviderScope(
+        UncontrolledProviderScope(
+          container: container,
           child: MaterialApp(
             home: Scaffold(
               body: CategorySummaryDashboardCard(
                 category: travelCategory,
                 countUpItems: const [],
                 countDownItems: const [],
+                isWideList: true,
               ),
             ),
           ),
@@ -353,8 +386,25 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('여행'), findsOneWidget);
-      expect(find.textContaining('다음 여행:'), findsOneWidget);
-      expect(find.textContaining('짐 싸기'), findsOneWidget);
+      expect(find.text('제주도 힐링 여행'), findsOneWidget);
+      expect(find.text('D-5'), findsOneWidget);
+      // 지난 여행(경주 여행)은 대시보드에 노출되지 않음
+      expect(find.text('경주 여행'), findsNothing);
+
+      // 새 여행 등록 시 즉시 대시보드 카드에 최상단 임박순으로 반영
+      final now = DateTime.now();
+      container.read(travelTripListProvider.notifier).addTrip(
+            TripItem(
+              id: 'trip-busan-urgent',
+              destination: '부산 당일치기',
+              startDate: now.add(const Duration(days: 2)),
+              endDate: now.add(const Duration(days: 2)),
+            ),
+          );
+      await tester.pumpAndSettle();
+
+      expect(find.text('부산 당일치기'), findsOneWidget);
+      expect(find.text('D-2'), findsOneWidget);
     });
 
     testWidgets('CategoryDetailScreen renders TravelCategoryView when categoryKey is travel', (tester) async {
@@ -377,7 +427,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(TravelCategoryView), findsOneWidget);
-      expect(find.text('새 여행'), findsOneWidget);
+      expect(find.text('일자별 일정'), findsOneWidget);
     });
   });
 }

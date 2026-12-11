@@ -1,7 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:developer' as developer;
+
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../models/user/app_user.dart';
 import '../api/haruchip_api.dart';
+import '../storage/local_store.dart';
 import 'apple_auth_service.dart';
 import 'google_auth_service.dart';
 import 'kakao_auth_service.dart';
@@ -48,7 +54,59 @@ class AuthService {
   HaruchipApi? _api;
   Future<void> Function(String uid)? _onAccountDeleted;
   AppUser? _current;
+  Future<void>? _pendingRestore;
   final StreamController<AppUser?> _changes = StreamController<AppUser?>.broadcast();
+
+  // TODO(TEMP_DEV_LOGIN): 출시 전 삭제 — 시작
+  static const String tempDevUserStoreKey = 'haruchip.temp_dev_user.v1';
+  static const String tempDevProvider = 'dev_local';
+  LocalStore? _devLocalStore;
+
+  void attachDevLocalStore(LocalStore store) {
+    if (!kDebugMode) return;
+    _devLocalStore = store;
+  }
+
+  /// kDebugMode에서 저장된 임시 로컬 테스트 유저가 있으면 복원한다 (서버 호출 없음).
+  bool _restoreTempDevSession() {
+    if (!kDebugMode) return false;
+    final raw = _devLocalStore?.readString(tempDevUserStoreKey);
+    if (raw == null || raw.isEmpty) return false;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        final user = AppUser.fromJson(decoded);
+        if (user.id.isNotEmpty && user.provider == tempDevProvider) {
+          _set(user);
+          return true;
+        }
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  /// kDebugMode 전용: 서버 API 호출 없이 더미 유저 세션을 로컬에 저장하고 즉시 로그인 상태로 전환한다.
+  Future<AuthResult> signInForDevTesting({LocalStore? localStore}) async {
+    if (!kDebugMode) {
+      throw StateError('임시 테스트 로그인은 디버그 모드에서만 사용할 수 있습니다.');
+    }
+    final store = localStore ?? _devLocalStore;
+    if (store != null) _devLocalStore = store;
+
+    final user = AppUser(
+      id: 'dev_test_user',
+      email: 'test@haruchip.local',
+      provider: tempDevProvider,
+      nickname: '소영테스트',
+      tag: 'TEST',
+      avatarIcon: 'simple_chick',
+      createdAt: DateTime(2026, 12, 1),
+    );
+    await store?.writeString(tempDevUserStoreKey, jsonEncode(user.toJson()));
+    _set(user);
+    return AuthResult(user: user, isNewUser: false);
+  }
+  // TODO(TEMP_DEV_LOGIN): 출시 전 삭제 — 끝
 
   /// main() 에서 API 클라이언트를 연결한다. 테스트에선 연결하지 않아 항상 비로그인.
   void configure(HaruchipApi api, {Future<void> Function(String uid)? onAccountDeleted, void Function()? onSessionExpired}) {
@@ -79,20 +137,67 @@ class AuthService {
     _changes.add(user);
   }
 
+  /// 진행 중인 초기 세션 복원이 있으면 최대 [timeout]까지만 기다린다.
+  Future<void> waitForRestore({Duration timeout = const Duration(seconds: 2)}) async {
+    final pending = _pendingRestore;
+    if (pending == null) return;
+    try {
+      await pending.timeout(timeout, onTimeout: () {});
+    } catch (_) {}
+  }
+
   /// 앱 시작 시: 저장된 토큰이 있으면 내 정보를 불러와 로그인 상태 복원.
-  /// 토큰이 무효(401/403)면 지우고 비로그인. 네트워크 오류면 토큰은 남겨두고 일단 비로그인으로 시작.
-  Future<void> restoreSession() async {
+  /// 토큰이 무효(401/403)면 지우고 비로그인. 서버 미응답·타임아웃·예외 시에도 절대 크래시하지 않고 비로그인으로 시작.
+  Future<void> restoreSession({Duration timeout = const Duration(seconds: 2)}) {
+    final running = _pendingRestore;
+    if (running != null) return running;
+    final future = _restoreSessionInternal(timeout);
+    _pendingRestore = future;
+    return future.whenComplete(() {
+      if (identical(_pendingRestore, future)) _pendingRestore = null;
+    });
+  }
+
+  Future<void> _restoreSessionInternal(Duration timeout) async {
     final api = _api;
     if (api == null) return;
-    if (await api.tokens.readAccess() == null) {
+    String? access;
+    try {
+      access = await api.tokens.readAccess().timeout(timeout, onTimeout: () => null);
+    } catch (e) {
+      developer.log('restoreSession token read failed: $e', name: 'Haruchip.Auth');
       _set(null);
       return;
     }
+    if (access == null || access.isEmpty) {
+      // TODO(TEMP_DEV_LOGIN): 출시 전 삭제 — 시작
+      if (_restoreTempDevSession()) return;
+      // TODO(TEMP_DEV_LOGIN): 출시 전 삭제 — 끝
+      _set(null);
+      return;
+    }
+    final cancelToken = CancelToken();
     try {
-      final me = await api.get<Map<String, dynamic>>('/api/users/me');
-      _set(AppUser.fromJson(me!));
+      final me = await api
+          .get<Map<String, dynamic>>(
+            '/api/users/me',
+            timeout: timeout,
+            cancelToken: cancelToken,
+          )
+          .timeout(timeout, onTimeout: () {
+        if (!cancelToken.isCancelled) cancelToken.cancel('restoreSession timeout');
+        return null;
+      });
+      if (me == null) {
+        _set(null);
+        return;
+      }
+      _set(AppUser.fromJson(me));
     } on ApiException catch (e) {
       if (e.status == 401 || e.status == 403) await api.tokens.clear();
+      _set(null);
+    } catch (e) {
+      developer.log('restoreSession failed: $e', name: 'Haruchip.Auth');
       _set(null);
     }
   }
@@ -178,6 +283,11 @@ class AuthService {
       }
       await api.clearSession();
     }
+    // TODO(TEMP_DEV_LOGIN): 출시 전 삭제 — 시작
+    if (kDebugMode) {
+      await _devLocalStore?.remove(tempDevUserStoreKey);
+    }
+    // TODO(TEMP_DEV_LOGIN): 출시 전 삭제 — 끝
     _set(null);
     await _signOutProvider(provider);
   }

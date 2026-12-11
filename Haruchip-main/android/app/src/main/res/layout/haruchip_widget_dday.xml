@@ -1,52 +1,62 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 하루칩 2x2 D-Day 위젯 (HaruchipDdayWidget). 코너 20dp, 파스텔 배경 (CLAUDE.md 디자인 규칙) -->
+<!-- 하루칩 고정 D-Day 위젯 (RemoteViews 100% 호환: FrameLayout, LinearLayout, ImageView, TextView만 사용) -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/haruchip_widget_bg"
-    android:clipToOutline="true">
-
-    <ImageView
-        android:id="@+id/widget_photo"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:scaleType="centerCrop"
-        android:contentDescription="@string/haruchip_widget_photo_desc"
-        android:visibility="gone" />
-
-    <View
-        android:id="@+id/widget_scrim"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@drawable/haruchip_widget_scrim"
-        android:visibility="gone" />
+    android:background="@drawable/haruchip_widget_bg">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:padding="14dp">
+        android:padding="15dp">
 
-        <ImageView
-            android:id="@+id/widget_icon"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
-            android:scaleType="fitCenter"
-            android:contentDescription="@string/haruchip_widget_icon_desc" />
+        <!-- 상단: 아이콘 + 카테고리명 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <View
+            <ImageView
+                android:id="@+id/widget_icon"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:contentDescription="@string/haruchip_widget_icon_desc"
+                android:scaleType="fitCenter"
+                android:src="@mipmap/ic_launcher" />
+
+            <TextView
+                android:id="@+id/widget_category"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="하루칩"
+                android:textColor="#6B7684"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- RemoteViews 안전 여백 (View 태그 대신 LinearLayout 사용) -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1" />
+            android:layout_weight="1"
+            android:orientation="vertical" />
 
+        <!-- 하단: 제목 + 선명한 D-Day 숫자 + 목표 날짜 -->
         <TextView
             android:id="@+id/widget_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="#2B2320"
+            android:text="@string/haruchip_widget_dday_empty"
+            android:textColor="#191F28"
             android:textSize="13sp"
             android:textStyle="bold" />
 
@@ -54,9 +64,23 @@
             android:id="@+id/widget_dday"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="#FF7A59"
-            android:textSize="30sp"
+            android:text=""
+            android:textColor="#1E293B"
+            android:textSize="28sp"
             android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_date"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text=""
+            android:textColor="#6B7684"
+            android:textSize="11sp" />
     </LinearLayout>
 </FrameLayout>

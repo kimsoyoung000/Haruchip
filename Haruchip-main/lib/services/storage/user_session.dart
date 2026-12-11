@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:developer' as developer;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/user/app_user.dart';
@@ -132,6 +133,13 @@ class UserSessionNotifier extends Notifier<UserSession> {
       state = UserSession(uid: user.uid, currentUser: user.toAppUser());
       return;
     }
+    // TODO(TEMP_DEV_LOGIN): 출시 전 삭제 — 시작
+    if (kDebugMode && user.provider == 'dev_local') {
+      state = UserSession(uid: user.uid, currentUser: user.toAppUser());
+      _complete();
+      return;
+    }
+    // TODO(TEMP_DEV_LOGIN): 출시 전 삭제 — 끝
     _ready = Completer<void>();
     var hydrated = true;
     try {

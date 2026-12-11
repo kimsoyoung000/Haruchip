@@ -1,20 +1,20 @@
+import 'dart:async';
+import 'dart:developer' as developer;
 import 'dart:io' show Platform;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/services/home_widget_sync_service.dart';
 import 'core/theme/app_font_settings_provider.dart';
 import 'design_system/colors.dart';
 import 'features/calendar/data/room_remote.dart';
 import 'features/onboarding/screens/splash_screen.dart';
 import 'features/onboarding/screens/login_screen.dart';
-import 'features/widgets/logic/home_widget_data.dart';
 import 'features/widgets/providers/home_widget_provider.dart';
-import 'features/widgets/services/home_widget_sync_service.dart';
-import 'models/user/app_user.dart';
 import 'services/api/haruchip_api.dart';
 import 'services/api/token_store.dart';
 import 'services/auth/auth_service.dart';
@@ -68,8 +68,15 @@ class HaruAppScrollBehavior extends MaterialScrollBehavior {
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // 카테고리/일정/휴지통 로컬 저장소 — Notifier.build()가 동기로 읽을 수
-  // 있도록 runApp 전에 미리 로드한다.
-  final prefs = await SharedPreferences.getInstance();
+  // 있도록 runApp 전에 미리 로드하되, 지연/오류 시 메모리 저장소로 폴백해 부팅을 막지 않는다.
+  SharedPreferences? prefs;
+  try {
+    prefs = await SharedPreferences.getInstance().timeout(const Duration(seconds: 2));
+  } catch (e) {
+    developer.log('SharedPreferences init failed, using in-memory fallback: $e', name: 'Haruchip.Boot');
+  }
+  final LocalStore baseStore =
+      prefs != null ? SharedPrefsLocalStore(prefs) : InMemoryLocalStore();
 
   final api = HaruchipApi(tokens: SecureTokenStore());
   AuthService.instance.configure(api, onSessionExpired: () {
@@ -81,6 +88,7 @@ void main() async {
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }, onAccountDeleted: (uid) async {
+    if (prefs == null) return;
     // 다른 계정의 기기 캐시는 유지하고 탈퇴한 계정의 로컬 데이터만 제거한다.
     final keys = prefs.getKeys().where((key) => key.startsWith('u.$uid.')).toList();
     for (final key in keys) {
@@ -92,19 +100,18 @@ void main() async {
     ExternalCalendarPushService.instance.configureGoogle(
       auth: const SdkGoogleCalendarAuth(),
       api: GoogleCalendarApi(),
-      eventIds: GoogleEventIdStore(SharedPrefsLocalStore(prefs)),
+      eventIds: GoogleEventIdStore(baseStore),
     );
   }
-  try {
-    await KakaoAuthService.instance.init();
-  } catch (_) {
-    // 카카오 키 오류여도 앱은 뜬다 — 카카오 버튼에서 안내
+  // TODO(TEMP_DEV_LOGIN): 출시 전 삭제 — 시작
+  if (kDebugMode) {
+    AuthService.instance.attachDevLocalStore(baseStore);
   }
-  await AuthService.instance.restoreSession().timeout(const Duration(seconds: 5), onTimeout: () {});
+  // TODO(TEMP_DEV_LOGIN): 출시 전 삭제 — 끝
 
   final container = ProviderContainer(
     overrides: [
-      baseLocalStoreProvider.overrideWithValue(SharedPrefsLocalStore(prefs)),
+      baseLocalStoreProvider.overrideWithValue(baseStore),
       // 카테고리·일정·휴지통은 항목별 API(`/api/users/me/{categories,schedules,trash}`),
       // 나머지 설정은 `/api/users/me/app-data` 덩어리 저장 (soyung.md §25)
       userDataRemoteProvider.overrideWithValue(ItemSyncUserDataRemote(
@@ -132,19 +139,33 @@ void main() async {
         AuthService.instance.authStateChanges
             .map((u) => u == null ? null : AuthIdentity.fromAppUser(u)),
       );
+
+  // 네트워크·SDK 초기화가 첫 프레임(runApp)을 블로킹하지 않도록 즉시 앱을 띄우고,
+  // 스플래시 애니메이션(1.9초)과 병렬로 세션 복원 및 카카오 SDK 초기화를 진행한다.
   runApp(UncontrolledProviderScope(container: container, child: const HaruChipApp()));
-  _startHomeWidgetSync(container);
+  unawaited(AuthService.instance.restoreSession(timeout: const Duration(seconds: 2)));
+  unawaited(_initKakaoSafely());
+  WidgetsBinding.instance.addPostFrameCallback((_) => _startHomeWidgetSync(container));
 }
 
-/// 일정·위젯 설정이 바뀔 때마다 Android 홈 화면 위젯을 갱신한다 (soyung.md §26).
-/// iOS(WidgetKit)는 아직 없어서 Android 에서만 동작한다. 갱신은 한 번에 하나씩 순서대로.
+Future<void> _initKakaoSafely() async {
+  try {
+    await KakaoAuthService.instance.init().timeout(const Duration(seconds: 2));
+  } catch (e) {
+    // 카카오 키 오류·타임아웃이어도 앱은 정상 부팅 — 카카오 버튼에서 안내
+    developer.log('Kakao SDK init skipped: $e', name: 'Haruchip.Boot');
+  }
+}
+
+/// 일정·카테고리·사진·위젯 설정이 바뀔 때마다 Android/iOS 네이티브 홈·잠금화면 위젯을
+/// 안전하게 동기화한다. 갱신은 한 번에 하나씩 순서대로 진행하며, 실패 시 앱 동작에 영향이 없다.
 void _startHomeWidgetSync(ProviderContainer container) {
-  if (kIsWeb || !Platform.isAndroid) return;
+  if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return;
   final service = HomeWidgetSyncService();
   var chain = Future<void>.value();
-  container.listen<HomeWidgetSnapshot>(
-    homeWidgetSnapshotProvider,
-    (_, next) => chain = chain.then((_) => service.push(next)),
+  container.listen<HomeWidgetSyncPayload>(
+    homeWidgetSyncPayloadProvider,
+    (_, next) => chain = chain.then((_) => service.syncAll(next)),
     fireImmediately: true,
   );
 }
@@ -200,13 +221,7 @@ class AuthGate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<AppUser?>(
-      stream: AuthService.instance.authStateChanges,
-      initialData: AuthService.instance.currentUser,
-      builder: (context, snapshot) {
-        final isLoggedIn = snapshot.data != null;
-        return SplashScreen(isLoggedIn: isLoggedIn);
-      },
-    );
+    // SplashScreen이 1.9초 애니메이션 뒤 진행 중인 세션 복원 결과를 확인해 라우팅한다.
+    return const SplashScreen();
   }
 }

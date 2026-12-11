@@ -14,6 +14,7 @@ class GroupCategoryItem {
     this.memo,
     required this.createdAt,
     this.memberCount = 1,
+    this.invitedMemberHandles = const [],
   });
 
   final String id;
@@ -26,6 +27,7 @@ class GroupCategoryItem {
   final String? memo;
   final DateTime createdAt;
   final int memberCount;
+  final List<String> invitedMemberHandles;
 
   /// 모임 결성일 기준 경과 일수 (결성일을 1일째로 계산)
   int daysSinceFoundation([DateTime? now]) {
@@ -61,6 +63,7 @@ class GroupCategoryItem {
     String? memo,
     DateTime? createdAt,
     int? memberCount,
+    List<String>? invitedMemberHandles,
   }) {
     return GroupCategoryItem(
       id: id ?? this.id,
@@ -73,6 +76,7 @@ class GroupCategoryItem {
       memo: memo ?? this.memo,
       createdAt: createdAt ?? this.createdAt,
       memberCount: memberCount ?? this.memberCount,
+      invitedMemberHandles: invitedMemberHandles ?? this.invitedMemberHandles,
     );
   }
 
@@ -88,6 +92,7 @@ class GroupCategoryItem {
       'memo': memo,
       'createdAt': createdAt.toIso8601String(),
       'memberCount': memberCount,
+      'invitedMemberHandles': invitedMemberHandles,
     };
   }
 
@@ -103,6 +108,9 @@ class GroupCategoryItem {
       memo: json['memo'] as String?,
       createdAt: DateTime.parse(json['createdAt'] as String),
       memberCount: (json['memberCount'] as int?) ?? 1,
+      invitedMemberHandles: (json['invitedMemberHandles'] as List<dynamic>? ?? const [])
+          .map((e) => e.toString())
+          .toList(growable: false),
     );
   }
 }

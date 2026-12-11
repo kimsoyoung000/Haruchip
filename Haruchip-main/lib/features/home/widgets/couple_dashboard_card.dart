@@ -37,124 +37,143 @@ class CoupleDashboardCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(24),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: AppColors.coupleBg,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: AppColors.coupleBorder, width: 2),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE5E8EB), width: 1),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x05000000),
+            blurRadius: 6,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 32,
-                  height: 32,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: AppColors.protoCoupleBgMuted,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Text('❤️', style: TextStyle(fontSize: 14)),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '우리 사랑한 지',
-                        style: AppTypography.cardLabel.copyWith(
-                          color: AppColors.protoHeading,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 28,
+                      height: 28,
+                      alignment: Alignment.center,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFFFF0F3),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Text('❤️', style: TextStyle(fontSize: 14)),
+                    ),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '우리 사랑한 지',
+                            style: AppTypography.cardLabel.copyWith(
+                              color: const Color(0xFF191F28),
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            '커플 디데이 & 방',
+                            style: AppTypography.caption.copyWith(
+                              fontSize: 11.5,
+                              color: const Color(0xFF8B95A1),
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFF0F3),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        'D+$totalDays',
+                        style: AppTypography.caption.copyWith(
+                          color: const Color(0xFFB52B50),
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
-                      Text(
-                        '커플 디데이 & 방',
-                        style: AppTypography.caption.copyWith(
-                          fontSize: 11,
-                          color: AppColors.protoCoupleText,
-                          fontWeight: FontWeight.w600,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                const Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: Color(0xFFF2F4F6),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 10, bottom: 2),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          nextAnniversary == null
+                              ? '다가오는 기념일이 아직 없어요'
+                              : '✨ 다가오는 기념일: ${nextAnniversary!.label} '
+                                  '(D-${nextAnniversary!.dDay})',
+                          style: AppTypography.caption.copyWith(
+                            fontSize: 13,
+                            color: nextAnniversary == null
+                                ? const Color(0xFF8B95A1)
+                                : const Color(0xFF191F28),
+                            fontWeight: nextAnniversary == null
+                                ? FontWeight.w500
+                                : FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      InkWell(
+                        onTap: onSyncCalendar,
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF2F4F6),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            '캘린더 연동',
+                            style: AppTypography.caption.copyWith(
+                              fontSize: 11,
+                              color: AppColors.protoHeading,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.protoCoupleBgMuted,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    'D+$totalDays',
-                    style: AppTypography.caption.copyWith(
-                      color: AppColors.protoCoupleText,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
               ],
             ),
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: AppColors.protoCardBg.withValues(alpha: 0.8),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: AppColors.protoCoupleBg,
-                  width: 1,
-                ),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      nextAnniversary == null
-                          ? '다가오는 기념일이 아직 없어요'
-                          : '✨ 다가오는 기념일: ${nextAnniversary!.label} '
-                              '(D-${nextAnniversary!.dDay})',
-                      style: AppTypography.caption.copyWith(
-                        color: AppColors.protoCardText,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  InkWell(
-                    onTap: onSyncCalendar,
-                    borderRadius: BorderRadius.circular(8),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.protoCardSelectedBg,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        '캘린더 연동',
-                        style: AppTypography.caption.copyWith(
-                          fontSize: 11,
-                          color: AppColors.protoStepLabel,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

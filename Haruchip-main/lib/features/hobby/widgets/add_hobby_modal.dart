@@ -8,10 +8,10 @@ import '../data/hobby_default_data.dart';
 import '../models/hobby_item.dart';
 import '../providers/hobby_provider.dart';
 
-const Color _kSageBg = Color(0xFFECFDF5);
-const Color _kSageSoft = Color(0xFFF0FDF4);
-const Color _kSageAccent = Color(0xFF059669);
-const Color _kSageBorder = Color(0xFFA7F3D0);
+const Color _kSageBg = Color(0xFFEBF3F0);
+const Color _kSageSoft = Color(0xFFF5F9F7);
+const Color _kSageAccent = Color(0xFF5E8B7E);
+const Color _kSageBorder = Color(0xFFD0E1DA);
 
 /// 새 취미 등록 및 기존 취미 수정 모달 바텀시트 (파스텔 세이지 & 확장 아이콘)
 class AddHobbyModal extends ConsumerStatefulWidget {
@@ -100,7 +100,7 @@ class _AddHobbyModalState extends ConsumerState<AddHobbyModal> {
       icon: _selectedIcon,
       startDate: _selectedStartDate,
       memo: _memoController.text.trim().isEmpty ? null : _memoController.text.trim(),
-      colorHex: '#059669',
+      colorHex: '#5E8B7E',
       createdAt: widget.initialHobby?.createdAt ?? DateTime.now(),
     );
 

@@ -18,10 +18,10 @@ import '../providers/dashboard_filter_provider.dart';
 import '../widgets/category_summary_dashboard_card.dart';
 import '../widgets/dashboard_category_filter_sheet.dart';
 
-/// 메인 셸의 1번째 탭 "칩 데이(메인 대시보드)" — 규격 단일화 & 높이 고정 요약 허브
+/// 메인 셸의 1번째 탭 "칩 데이(메인 대시보드)" — 화이트 미니멀 요약 허브
 ///
 /// - 상단 가로 카테고리 칩 바 / 뷰 모드 토글 / 순서 편집 버튼 제거 (모두 필터 모달 및 프로필 & 설정 탭으로 이관)
-/// - 모든 카테고리 카드의 세로 높이를 [CategorySummaryDashboardCard.kFixedCardHeight]로 완전 통일
+/// - 은은한 오프화이트 배경(#F7F8FA) 위 순백색(#FFFFFF) 1px 보더 카드로 시각 피로도 최소화
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
 
@@ -310,14 +310,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final isBoxGrid = viewMode == 'box' || viewMode == 'grid';
 
     return Scaffold(
-      backgroundColor: AppColors.protoBackground,
+      backgroundColor: const Color(0xFFF7F8FA),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: AppLayoutTokens.dashboardScreenPadding,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 모든 카테고리 카드: 높이 완전 고정 & 럭셔리 화이트 컴팩트 여백
+              // 화이트 미니멀 카테고리 요약 카드 (그리드 모드 고정 높이 / 리스트 모드 콘텐츠 맞춤 높이)
               if (isBoxGrid) ...[
                 GridView.builder(
                   shrinkWrap: true,

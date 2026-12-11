@@ -4,7 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/icons/haruchip_icon_picker.dart';
 import '../../../core/icons/haruchip_icon_registry.dart';
 import '../../../core/icons/haruchip_icon_viewer.dart';
+import '../../../design_system/colors.dart';
+import '../../friends/models/battle_tag_user.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
+import '../../shared/widgets/inline_friend_invite_sheet.dart';
 import '../models/group_category_item.dart';
 import '../providers/group_category_provider.dart';
 
@@ -34,6 +37,8 @@ class _AddGroupModalState extends ConsumerState<AddGroupModal> {
   String _selectedIcon = 'simple_beer';
   late DateTime _foundationDate;
   int _memberCount = 5;
+  List<String> _invitedMemberHandles = const [];
+  List<BattleTagUser> _selectedFriends = const [];
 
   final List<String> _availableIcons = HaruChipIconRegistry.groupQuickPresetKeys;
 
@@ -56,6 +61,7 @@ class _AddGroupModalState extends ConsumerState<AddGroupModal> {
       _selectedIcon = g.icon;
       _foundationDate = g.foundationDate;
       _memberCount = g.memberCount;
+      _invitedMemberHandles = List<String>.from(g.invitedMemberHandles);
     } else {
       _foundationDate = DateTime.now().subtract(const Duration(days: 100));
       _regularInfoController.text = _regularPresets.first;
@@ -91,6 +97,7 @@ class _AddGroupModalState extends ConsumerState<AddGroupModal> {
         regularScheduleInfo: regularInfo,
         memo: _memoController.text.trim().isEmpty ? null : _memoController.text.trim(),
         memberCount: _memberCount,
+        invitedMemberHandles: _invitedMemberHandles,
       );
       ref.read(groupListProvider.notifier).updateGroup(updated);
     } else {
@@ -104,6 +111,7 @@ class _AddGroupModalState extends ConsumerState<AddGroupModal> {
         memo: _memoController.text.trim().isEmpty ? null : _memoController.text.trim(),
         createdAt: DateTime.now(),
         memberCount: _memberCount,
+        invitedMemberHandles: _invitedMemberHandles,
       );
       ref.read(groupListProvider.notifier).addGroup(newGroup);
       ref.read(selectedGroupIdProvider.notifier).state = newGroup.id;
@@ -410,6 +418,109 @@ class _AddGroupModalState extends ConsumerState<AddGroupModal> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 18),
+
+                // 5-1. 함께할 친구 인라인 다중 초대
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      '모임 친구 초대 (다중 선택)',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF6B7280),
+                      ),
+                    ),
+                    TextButton.icon(
+                      key: const Key('add_group_inline_invite_btn'),
+                      onPressed: () async {
+                        final picked = await showInlineFriendInviteSheet(
+                          context,
+                          title: '모임 멤버 초대하기',
+                          subtitle:
+                              '내 친구를 여러 명 선택하거나 닉네임#태그로 새 친구를 추가해 초대하세요.',
+                          allowMultiSelect: true,
+                          initialSelected: _selectedFriends,
+                          multiSubmitLabelPrefix: '모임 멤버로 추가',
+                        );
+                        if (picked == null || !mounted) return;
+                        setState(() {
+                          _selectedFriends = picked;
+                          final merged = <String>{
+                            ..._invitedMemberHandles,
+                            ...picked.map((u) => u.fullHandle),
+                          };
+                          _invitedMemberHandles = merged.toList(growable: false);
+                          if (_invitedMemberHandles.length + 1 > _memberCount) {
+                            _memberCount = _invitedMemberHandles.length + 1;
+                          }
+                        });
+                      },
+                      icon: const Icon(Icons.person_add_alt_1_rounded, size: 15),
+                      label: Text(
+                        _invitedMemberHandles.isEmpty
+                            ? '친구 검색 · 초대'
+                            : '친구 추가 (${_invitedMemberHandles.length}명)',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.chipYellowText,
+                        backgroundColor: AppColors.chipYellowBg,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (_invitedMemberHandles.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final handle in _invitedMemberHandles)
+                        InputChip(
+                          label: Text(
+                            handle,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.chipYellowText,
+                            ),
+                          ),
+                          backgroundColor: AppColors.chipYellowBg,
+                          deleteIconColor: AppColors.chipYellowText,
+                          side: const BorderSide(
+                            color: AppColors.chipGoldOutline,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          onDeleted: () {
+                            setState(() {
+                              _invitedMemberHandles = _invitedMemberHandles
+                                  .where((h) => h != handle)
+                                  .toList(growable: false);
+                              _selectedFriends = _selectedFriends
+                                  .where((u) => u.fullHandle != handle)
+                                  .toList(growable: false);
+                            });
+                          },
+                        ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 18),
 
                 const Text(

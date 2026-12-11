@@ -70,6 +70,13 @@ class CoupleNotifier extends Notifier<CoupleRelationship> {
     state = state.copyWith(startDate: startDate, reunions: reunions);
   }
 
+  void updatePartner({required String partnerName, String? partnerIcon}) {
+    state = state.copyWith(
+      partnerName: partnerName,
+      partnerIcon: partnerIcon ?? state.partnerIcon,
+    );
+  }
+
   DateTime _lastEventDate() {
     if (state.reunions.isEmpty) return state.startDate;
     final last = state.reunions.last;

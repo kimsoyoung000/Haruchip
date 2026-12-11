@@ -64,7 +64,7 @@ String getCategoryColorHex(String categoryKey) {
     'baby' => '#FDE047', // 소프트 옐로우 (Soft Warm Yellow)
     'pet' => '#FB923C', // 파스텔 피치/오렌지 (Pastel Peach)
     'wedding' => '#FDA4AF', // 로맨틱 로즈/샴페인 (Romantic Rose Champagne)
-    'hobby' => '#6EE7B7', // 파스텔 세이지/민트 (Pastel Sage/Mint)
+    'hobby' => '#5E8B7E', // 차분한 톤다운 세이지 그린 (Muted Sage Green)
     'travel' => '#38BDF8', // 파스텔 스카이 블루 (Pastel Sky Blue)
     'plan' => '#60A5FA', // 파스텔 블루 (Pastel Blue)
     _ => '#60A5FA',

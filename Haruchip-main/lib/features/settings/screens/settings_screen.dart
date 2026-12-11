@@ -15,6 +15,7 @@ import '../../onboarding/screens/splash_screen.dart';
 import '../../plan/models/plan_item.dart';
 import '../../plan/providers/plan_provider.dart';
 import '../../trash/providers/trash_provider.dart';
+import '../../widgets/screens/home_widget_settings_screen.dart';
 import '../../widgets/screens/widget_simulator_screen.dart';
 import '../../onboarding/screens/app_permission_screen.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
@@ -513,6 +514,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               onTap: () {
                 Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const TrashBinScreen()),
+                );
+              },
+            ),
+            const SizedBox(height: 8),
+            _buildQuickNavCard(
+              title: '홈·잠금화면 위젯 꾸미기 & 설정',
+              subtitle: '고정 D-Day 선택, 테마·갤러리 사진 배경 실시간 미리보기',
+              icon: Icons.dashboard_customize_outlined,
+              iconColor: const Color(0xFF1E293B),
+              badgeText: '꾸미기',
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const HomeWidgetSettingsScreen()),
                 );
               },
             ),

@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
+import '../../friends/models/battle_tag_user.dart';
 import '../../friends/providers/friend_system_provider.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
+import '../../shared/widgets/inline_friend_invite_sheet.dart';
 import '../models/trip_item.dart';
 import '../providers/travel_provider.dart';
 
@@ -39,6 +41,7 @@ class _AddTripModalState extends ConsumerState<AddTripModal> {
   late DateTime _startDate;
   late DateTime _endDate;
   late Set<String> _selectedFriendIds;
+  late Map<String, String> _selectedNamesByUid;
   late List<String> _preservedOrphanNames;
 
   @override
@@ -52,6 +55,15 @@ class _AddTripModalState extends ConsumerState<AddTripModal> {
     _startDate = trip?.startDate ?? now.add(const Duration(days: 7));
     _endDate = trip?.endDate ?? now.add(const Duration(days: 9));
     _selectedFriendIds = Set<String>.from(trip?.companionUserIds ?? const []);
+    _selectedNamesByUid = {};
+    if (trip != null) {
+      for (int i = 0; i < trip.companionUserIds.length; i++) {
+        if (i < trip.companionNames.length) {
+          _selectedNamesByUid[trip.companionUserIds[i]] =
+              trip.companionNames[i];
+        }
+      }
+    }
     _preservedOrphanNames = List<String>.from(trip?.companionNames ?? const []);
   }
 
@@ -102,6 +114,46 @@ class _AddTripModalState extends ConsumerState<AddTripModal> {
     }
   }
 
+  Future<void> _openFriendInviteSheet(
+    List<_SelectableCompanion> availableFriends,
+  ) async {
+    final friendState = ref.read(friendSystemProvider);
+    final knownByUid = <String, BattleTagUser>{
+      for (final u in kDiscoverableSampleUsers) u.uid: u,
+      for (final f in friendState.friends) f.uid: f,
+    };
+
+    final initialSelected = <BattleTagUser>[];
+    for (final uid in _selectedFriendIds) {
+      final known = knownByUid[uid];
+      if (known != null) {
+        initialSelected.add(known);
+      } else {
+        final fallback = _selectedNamesByUid[uid] ?? '동행 친구';
+        initialSelected.add(
+          BattleTagUser(uid: uid, nickname: fallback, tag: '0000'),
+        );
+      }
+    }
+
+    final result = await showInlineFriendInviteSheet(
+      context,
+      title: '동행 친구 초대',
+      subtitle: '내 친구를 선택하거나 닉네임#태그로 검색해 바로 친구 추가 후 초대할 수 있어요.',
+      allowMultiSelect: true,
+      initialSelected: initialSelected,
+      multiSubmitLabelPrefix: '동행 친구 선택',
+    );
+    if (!mounted || result == null) return;
+
+    setState(() {
+      _selectedFriendIds = result.map((u) => u.uid).toSet();
+      _selectedNamesByUid = {
+        for (final u in result) u.uid: u.nickname,
+      };
+    });
+  }
+
   void _saveTrip(List<_SelectableCompanion> availableFriends) {
     final dest = _destinationController.text.trim();
     if (dest.isEmpty) {
@@ -113,6 +165,7 @@ class _AddTripModalState extends ConsumerState<AddTripModal> {
 
     final activeByUid = {
       for (final f in availableFriends) f.uid: f.nickname,
+      ..._selectedNamesByUid,
     };
 
     // 현재 선택된 친구 닉네임 + 이미 친구 목록에서 삭제되었더라도 기존에 보존되어 있던 닉네임 유지
@@ -326,7 +379,7 @@ class _AddTripModalState extends ConsumerState<AddTripModal> {
             ),
             const SizedBox(height: 14),
 
-            // 3. 동행 친구 선택
+            // 3. 동행 친구 선택 (공통 인라인 친구 검색·초대 시트 연결 + 선택 칩 해제)
             const Text(
               '동행 친구 선택 (선택)',
               style: TextStyle(
@@ -339,63 +392,96 @@ class _AddTripModalState extends ConsumerState<AddTripModal> {
             Wrap(
               spacing: 8,
               runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                for (final friend in availableFriends)
-                  GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        if (_selectedFriendIds.contains(friend.uid)) {
-                          _selectedFriendIds.remove(friend.uid);
-                        } else {
-                          _selectedFriendIds.add(friend.uid);
-                        }
-                      });
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 11,
-                        vertical: 7,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _selectedFriendIds.contains(friend.uid)
-                            ? _kSkyBg
-                            : AppColors.protoBackground,
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: _selectedFriendIds.contains(friend.uid)
-                              ? _kSkyText
-                              : const Color(0xFFE5E7EB),
+                for (final uid in _selectedFriendIds)
+                  Builder(
+                    builder: (context) {
+                      final matched = availableFriends
+                          .where((f) => f.uid == uid)
+                          .toList();
+                      final label = matched.isNotEmpty
+                          ? matched.first.nickname
+                          : (_selectedNamesByUid[uid] ?? '동행 친구');
+                      return Container(
+                        padding: const EdgeInsets.fromLTRB(11, 6, 8, 6),
+                        decoration: BoxDecoration(
+                          color: _kSkyBg,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: _kSkyBorder),
                         ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            _selectedFriendIds.contains(friend.uid)
-                                ? Icons.check_circle_rounded
-                                : Icons.person_outline_rounded,
-                            size: 14,
-                            color: _selectedFriendIds.contains(friend.uid)
-                                ? _kSkyText
-                                : const Color(0xFF6B7280),
-                          ),
-                          const SizedBox(width: 5),
-                          Text(
-                            friend.nickname,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: _selectedFriendIds.contains(friend.uid)
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                              color: _selectedFriendIds.contains(friend.uid)
-                                  ? _kSkyText
-                                  : AppColors.protoHeading,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.person_rounded,
+                              size: 14,
+                              color: _kSkyText,
                             ),
+                            const SizedBox(width: 5),
+                            Text(
+                              label,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: _kSkyText,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            InkWell(
+                              onTap: () {
+                                setState(() {
+                                  _selectedFriendIds.remove(uid);
+                                  _selectedNamesByUid.remove(uid);
+                                });
+                              },
+                              borderRadius: BorderRadius.circular(999),
+                              child: const Icon(
+                                Icons.close_rounded,
+                                size: 14,
+                                color: _kSkyText,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                InkWell(
+                  key: const Key('add_trip_open_friend_invite_btn'),
+                  onTap: () => _openFriendInviteSheet(availableFriends),
+                  borderRadius: BorderRadius.circular(999),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: const Color(0xFFE5E8EB)),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.person_add_alt_1_rounded,
+                          size: 14,
+                          color: Color(0xFF4B5563),
+                        ),
+                        SizedBox(width: 5),
+                        Text(
+                          '친구 검색 · 추가',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.protoHeading,
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
+                ),
               ],
             ),
             const SizedBox(height: 18),

@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../design_system/colors.dart';
+import '../../friends/providers/friend_system_provider.dart';
+import '../../shared/widgets/inline_friend_invite_sheet.dart';
 
 /// 신랑/신부 2인 공동 관리 연동 상태 Provider
 final weddingCouplePartnerProvider = StateProvider<String?>((ref) => null);
@@ -68,9 +70,40 @@ class _WeddingCoupleShareModalState extends ConsumerState<WeddingCoupleShareModa
     );
   }
 
+  Future<void> _invitePartnerFromFriends() async {
+    final picked = await showInlineFriendInviteSheet(
+      context,
+      title: '신랑 · 신부 파트너 초대',
+      subtitle: '내 친구에서 바로 선택하거나 닉네임#태그로 검색해 추가 후 초대하세요.',
+      allowMultiSelect: false,
+      singleActionLabel: '초대',
+    );
+    if (picked == null || picked.isEmpty || !mounted) return;
+    final partner = picked.first;
+    await ref.read(friendSystemProvider.notifier).connectCategoryPartner(
+          categoryKey: 'wedding',
+          partner: partner,
+        );
+    ref.read(weddingCouplePartnerProvider.notifier).state = partner.fullHandle;
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.pop(context);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('🎉 ${partner.nickname}님과 신랑 · 신부 공동 관리가 연결되었습니다!'),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 3),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final partnerCode = ref.watch(weddingCouplePartnerProvider);
+    final linkedPartner = ref.watch(
+      friendSystemProvider.select((s) => s.partnerFor('wedding')),
+    );
+    final connectedLabel = linkedPartner?.partner.fullHandle ?? partnerCode;
 
     return Container(
       decoration: const BoxDecoration(
@@ -146,33 +179,62 @@ class _WeddingCoupleShareModalState extends ConsumerState<WeddingCoupleShareModa
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
-                color: partnerCode != null ? const Color(0xFFF0FDF4) : const Color(0xFFFFF8F1),
+                color: connectedLabel != null ? const Color(0xFFF0FDF4) : const Color(0xFFFFF8F1),
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                  color: partnerCode != null ? const Color(0xFFBBF7D0) : const Color(0xFFFFEDD5),
+                  color: connectedLabel != null ? const Color(0xFFBBF7D0) : const Color(0xFFFFEDD5),
                 ),
               ),
               child: Row(
                 children: [
                   Icon(
-                    partnerCode != null ? Icons.favorite_rounded : Icons.sync_rounded,
+                    connectedLabel != null ? Icons.favorite_rounded : Icons.sync_rounded,
                     size: 20,
-                    color: partnerCode != null ? const Color(0xFF16A34A) : const Color(0xFFEA580C),
+                    color: connectedLabel != null ? const Color(0xFF16A34A) : const Color(0xFFEA580C),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      partnerCode != null
-                          ? '공동 관리 파트너 ($partnerCode) 연결됨 💕'
-                          : '파트너 연결 대기 중 (상대방 코드를 입력하세요)',
+                      connectedLabel != null
+                          ? '공동 관리 파트너 ($connectedLabel) 연결됨 💕'
+                          : '파트너 연결 대기 중 (친구를 초대하거나 코드를 입력하세요)',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
-                        color: partnerCode != null ? const Color(0xFF15803D) : const Color(0xFFC2410C),
+                        color: connectedLabel != null ? const Color(0xFF15803D) : const Color(0xFFC2410C),
                       ),
                     ),
                   ),
                 ],
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Section 0: 내 친구 선택 · 배틀태그 검색 후 바로 초대 (단일 선택)
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                key: const Key('wedding_inline_friend_invite_btn'),
+                onPressed: _invitePartnerFromFriends,
+                icon: const Icon(Icons.person_search_rounded, size: 18),
+                label: Text(
+                  connectedLabel != null
+                      ? '다른 친구로 파트너 변경하기'
+                      : '내 친구에서 검색 · 바로 초대하기',
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.chipYellowBg,
+                  foregroundColor: AppColors.chipYellowText,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
               ),
             ),
             const SizedBox(height: 20),
