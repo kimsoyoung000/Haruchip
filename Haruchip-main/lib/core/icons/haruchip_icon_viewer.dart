@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../shared/widgets/app_skeleton.dart';
 import '../utils/safe_image_widget.dart';
 import 'haruchip_icon_registry.dart';
 
@@ -70,6 +71,15 @@ class HaruChipIconViewer extends StatelessWidget {
       return FutureBuilder<File?>(
         future: HaruChipIconSandbox.resolveSafeSandboxFile(trimmed),
         builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return circular
+                ? AppSkeletonCircle(size: size)
+                : AppSkeletonBox(
+                    width: size,
+                    height: size,
+                    borderRadius: size * 0.25,
+                  );
+          }
           final file = snapshot.data;
           if (file == null) {
             return _buildFallbackSvg();

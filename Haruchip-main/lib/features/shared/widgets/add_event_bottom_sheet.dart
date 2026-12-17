@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/icons/haruchip_icon_picker.dart';
 import '../../../core/icons/haruchip_icon_viewer.dart';
+import '../../../design_system/app_spacing.dart';
+import '../../../design_system/app_typography.dart';
 import '../../calendar/models/calendar_event.dart';
 import '../../calendar/models/schedule_room.dart';
 import '../../calendar/providers/schedule_room_provider.dart';
@@ -514,41 +516,69 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
               ),
             ),
           ),
-          // Top Navigation Bar
+          // Top Navigation Bar (16dp 외곽 기준선 + 48dp 터치 영역)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm,
+              vertical: AppSpacing.xs,
+            ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 TextButton(
                   onPressed: () => Navigator.pop(context),
-                  child: const Text('취소', style: TextStyle(color: _kLabel, fontSize: 16)),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(
+                      AppSpacing.minTouchTarget,
+                      AppSpacing.minTouchTarget,
+                    ),
+                  ),
+                  child: Text(
+                    '취소',
+                    style: AppTypography.cardTitleMedium.copyWith(color: _kLabel),
+                  ),
                 ),
+                const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Center(
                     child: Text(
                       headerTitle,
-                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: _kLabel),
+                      style: AppTypography.sectionTitle.copyWith(color: _kLabel),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ),
+                const SizedBox(width: AppSpacing.sm),
                 TextButton(
                   onPressed: _handleSave,
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(
+                      AppSpacing.minTouchTarget,
+                      AppSpacing.minTouchTarget,
+                    ),
+                  ),
                   child: Text(
                     widget.existingItem != null ? '완료' : '추가',
-                    style: const TextStyle(color: _kBlue, fontSize: 16, fontWeight: FontWeight.bold),
+                    style: AppTypography.cardTitle.copyWith(
+                      color: _kBlue,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 6),
-          // Form Scroll View
+          const SizedBox(height: AppSpacing.xs),
+          // Form Scroll View (16dp 왼쪽/오른쪽 시작선 통일)
           Expanded(
             child: ListView(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, mediaQuery.viewInsets.bottom + 32),
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                0,
+                AppSpacing.lg,
+                mediaQuery.viewInsets.bottom + AppSpacing.xl,
+              ),
               children: [
                 // 0-1. Pet Target Selector (반려동물 카테고리 선택 시 노출)
                 _buildPetTargetSection(),
@@ -1455,7 +1485,12 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
               child: SafeArea(
                 top: false,
                 child: Padding(
-                  padding: EdgeInsets.fromLTRB(20, 10, 20, bottomInset + 16),
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    AppSpacing.sm,
+                    AppSpacing.lg,
+                    bottomInset + AppSpacing.lg,
+                  ),
                   child: SingleChildScrollView(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,

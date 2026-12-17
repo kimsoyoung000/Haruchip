@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../design_system/app_spacing.dart';
+import '../../../design_system/app_typography.dart';
 import '../../../design_system/colors.dart';
 import '../../shared/widgets/haru_calendar_picker.dart';
 import '../models/wedding_extras_models.dart';
@@ -262,8 +264,12 @@ class WeddingInvitationMeetingSection extends ConsumerWidget {
           onTap: () => _showMeetingEditSheet(context, ref, existing: meeting),
           borderRadius: BorderRadius.circular(10),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm + 1,
+              vertical: AppSpacing.sm - 1,
+            ),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 InkWell(
                   key: Key('wedding_meeting_check_${meeting.id}'),
@@ -287,66 +293,71 @@ class WeddingInvitationMeetingSection extends ConsumerWidget {
                         : null,
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: AppSpacing.sm),
                 Expanded(
-                  child: Row(
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: AppSpacing.xs + 2,
+                    runSpacing: AppSpacing.xs,
                     children: [
-                      Flexible(
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: AppSpacing.xs,
+                        runSpacing: 2,
+                        children: [
+                          Text(
+                            meeting.title,
+                            style: AppTypography.label.copyWith(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: meeting.isCompleted
+                                  ? const Color(0xFF9CA3AF)
+                                  : _deepBrown,
+                              decoration: meeting.isCompleted
+                                  ? TextDecoration.lineThrough
+                                  : null,
+                            ),
+                          ),
+                          Text(
+                            detailMeta,
+                            style: AppTypography.label.copyWith(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: meeting.isCompleted
+                                  ? const Color(0xFFB0B7C3)
+                                  : const Color(0xFF8C7E6A),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: meeting.isCompleted
+                              ? const Color(0xFFECEEF1)
+                              : (hasDate
+                                  ? const Color(0xFFFFF4CC)
+                                  : Colors.white),
+                          borderRadius: BorderRadius.circular(7),
+                        ),
                         child: Text(
-                          meeting.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
+                          badgeText,
+                          style: AppTypography.micro.copyWith(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
                             color: meeting.isCompleted
                                 ? const Color(0xFF9CA3AF)
-                                : _deepBrown,
-                            decoration: meeting.isCompleted
-                                ? TextDecoration.lineThrough
-                                : null,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Flexible(
-                        child: Text(
-                          detailMeta,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: meeting.isCompleted
-                                ? const Color(0xFFB0B7C3)
-                                : const Color(0xFF8C7E6A),
+                                : (hasDate
+                                    ? _deepBrown
+                                    : const Color(0xFF9CA3AF)),
                           ),
                         ),
                       ),
                     ],
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 2.5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: meeting.isCompleted
-                        ? const Color(0xFFECEEF1)
-                        : (hasDate ? const Color(0xFFFFF4CC) : Colors.white),
-                    borderRadius: BorderRadius.circular(7),
-                  ),
-                  child: Text(
-                    badgeText,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w800,
-                      color: meeting.isCompleted
-                          ? const Color(0xFF9CA3AF)
-                          : (hasDate ? _deepBrown : const Color(0xFF9CA3AF)),
-                    ),
                   ),
                 ),
               ],

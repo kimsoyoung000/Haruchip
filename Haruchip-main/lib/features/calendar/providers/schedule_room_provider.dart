@@ -57,6 +57,25 @@ final currentUserProfileProvider = Provider<CurrentUserProfile>((ref) {
   );
 });
 
+/// 원격 모임방 첫 스냅샷을 수신한 사용자 uid (스켈레톤 깜빡임 방지용)
+final _roomsLoadedUidProvider = StateProvider<String?>((ref) => null);
+
+/// 모임방 초기 원격 로딩 여부.
+///
+/// - 로컬/목업 모드([roomRemoteProvider] == null)에서는 즉시 false
+/// - 이미 캐시된 모임 목록이 1개 이상 있으면 스켈레톤을 띄우지 않고 false
+final scheduleRoomsLoadingProvider = Provider<bool>((ref) {
+  final remote = ref.watch(roomRemoteProvider);
+  if (remote == null) return false;
+  final authAsync = ref.watch(roomAuthUserProvider);
+  if (authAsync.isLoading) return true;
+  final user = authAsync.valueOrNull;
+  if (user == null) return false;
+  final rooms = ref.watch(scheduleRoomsProvider);
+  if (rooms.isNotEmpty) return false;
+  return ref.watch(_roomsLoadedUidProvider) != user.uid;
+});
+
 /// 모임(Room) 그룹 목록 및 실시간 상태 관리 Notifier
 class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
   /// 서버 동기화가 켜져 있고(앱) 로그인돼 있으면 내 방들을 주기적으로 불러온다.
@@ -68,9 +87,22 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
     final user = ref.watch(roomAuthUserProvider).valueOrNull;
     if (user == null) return const [];
 
+    var disposed = false;
+    ref.onDispose(() => disposed = true);
+
     final sub = remote.watchMyRooms(user.uid).listen(
-      (remoteRooms) => state = [for (final r in remoteRooms) _keepLocalOnly(r)],
-      onError: (Object e) => _reportError(e),
+      (remoteRooms) {
+        if (!disposed) {
+          ref.read(_roomsLoadedUidProvider.notifier).state = user.uid;
+        }
+        state = [for (final r in remoteRooms) _keepLocalOnly(r)];
+      },
+      onError: (Object e) {
+        if (!disposed) {
+          ref.read(_roomsLoadedUidProvider.notifier).state = user.uid;
+        }
+        _reportError(e);
+      },
     );
     ref.onDispose(sub.cancel);
     return const [];

@@ -141,6 +141,20 @@ class UserSessionNotifier extends Notifier<UserSession> {
     }
     // TODO(TEMP_DEV_LOGIN): 출시 전 삭제 — 끝
     _ready = Completer<void>();
+    final base = ref.read(baseLocalStoreProvider);
+    final remote = ref.read(userDataRemoteProvider);
+    final hadLocalCacheBeforeHydrate = LocalStoreKeys.all.any(
+      (k) => base.readString(UserScopedLocalStore.scopedKey(user.uid, k)) != null,
+    );
+    // 이미 로컬 캐시가 있는 계정은 즉시 화면을 보여주고, 캐시가 비어 있는 최초/원격 로딩 시에만
+    // 스켈레톤 상태를 알린다 (기존 uid는 유지해 localStoreProvider 조기 재생성을 방지).
+    if (remote != null && !hadLocalCacheBeforeHydrate) {
+      state = UserSession(
+        uid: state.uid,
+        currentUser: state.currentUser,
+        ready: false,
+      );
+    }
     var hydrated = true;
     try {
       await _hydrate(user);
@@ -154,13 +168,12 @@ class UserSessionNotifier extends Notifier<UserSession> {
     }
     // 서버에서 못 불러왔는데(오프라인 등) 이 기기에 이 계정의 캐시도 없으면, 빈 상태로
     // 계정 범위에 들어가 서버의 기존 데이터를 덮어쓸 수 있다 → 게스트 범위로 둔다.
-    final base = ref.read(baseLocalStoreProvider);
     final hasCache = LocalStoreKeys.all.any(
       (k) => base.readString(UserScopedLocalStore.scopedKey(user.uid, k)) != null,
     );
     state = (hydrated || hasCache)
-        ? UserSession(uid: user.uid, currentUser: user.toAppUser())
-        : const UserSession();
+        ? UserSession(uid: user.uid, currentUser: user.toAppUser(), ready: true)
+        : const UserSession(ready: true);
     _complete();
   }
 

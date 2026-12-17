@@ -1,6 +1,10 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../../../design_system/app_spacing.dart';
+import '../../../design_system/app_touch_target.dart';
+import '../../../design_system/app_typography.dart';
+
 /// 전사 공통 날짜/시간 인라인 휠 피커 활성 대상
 enum _PickerTarget {
   none,
@@ -1003,7 +1007,12 @@ class _DirectWheelDatePickerSheetState
         color: Colors.white,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.md,
+        AppSpacing.lg,
+        AppSpacing.lg,
+      ),
       child: SafeArea(
         top: false,
         child: Column(
@@ -1020,46 +1029,59 @@ class _DirectWheelDatePickerSheetState
                 ),
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: AppSpacing.sm),
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Text(
-                  widget.title,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF1F2937),
+                Expanded(
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.xs,
+                    children: [
+                      Text(
+                        widget.title,
+                        style: AppTypography.cardTitle.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: const Color(0xFF1F2937),
+                        ),
+                      ),
+                      Text(
+                        '${_selected.year}. ${_selected.month}. ${_selected.day}.',
+                        style: AppTypography.body.copyWith(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: const Color(0xFF6B7280),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                Text(
-                  '${_selected.year}. ${_selected.month}. ${_selected.day}.',
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF6B7280),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.pop(context, _selected),
-                  style: TextButton.styleFrom(
-                    backgroundColor: const Color(0xFFFFE699),
-                    foregroundColor: const Color(0xFF3A2E1A),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    shape: RoundedRectangleBorder(
+                const SizedBox(width: AppSpacing.sm),
+                AppTouchTarget(
+                  onTap: () => Navigator.pop(context, _selected),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md + 2,
+                      vertical: AppSpacing.xs + 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFE699),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                  ),
-                  child: const Text(
-                    '완료',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                    child: Text(
+                      '완료',
+                      style: AppTypography.body.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: const Color(0xFF3A2E1A),
+                      ),
+                    ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: AppSpacing.sm),
             Container(
               padding: const EdgeInsets.symmetric(vertical: 6),
               decoration: BoxDecoration(
@@ -1197,7 +1219,10 @@ Future<DateTime?> showCommonDateTimePickerModal(
           color: Colors.white,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.lg,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1211,19 +1236,36 @@ Future<DateTime?> showCommonDateTimePickerModal(
                 ),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.md),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  title,
-                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF1F2937)),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: AppTypography.sectionTitle.copyWith(
+                      fontSize: 17,
+                      fontWeight: FontWeight.bold,
+                      color: const Color(0xFF1F2937),
+                    ),
+                  ),
                 ),
+                const SizedBox(width: AppSpacing.sm),
                 TextButton(
                   onPressed: () => Navigator.pop(ctx, selected),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(
+                      AppSpacing.minTouchTarget,
+                      AppSpacing.minTouchTarget,
+                    ),
+                  ),
                   child: Text(
                     '완료',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: accentColor),
+                    style: AppTypography.body.copyWith(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      color: accentColor,
+                    ),
                   ),
                 ),
               ],
@@ -1274,7 +1316,10 @@ Future<({DateTime start, DateTime end, bool isAllDay})?> showCommonDateRangePick
           color: Colors.white,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.lg,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1288,19 +1333,36 @@ Future<({DateTime start, DateTime end, bool isAllDay})?> showCommonDateRangePick
                 ),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.md),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  title,
-                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF1F2937)),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: AppTypography.sectionTitle.copyWith(
+                      fontSize: 17,
+                      fontWeight: FontWeight.bold,
+                      color: const Color(0xFF1F2937),
+                    ),
+                  ),
                 ),
+                const SizedBox(width: AppSpacing.sm),
                 TextButton(
                   onPressed: () => Navigator.pop(ctx, true),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(
+                      AppSpacing.minTouchTarget,
+                      AppSpacing.minTouchTarget,
+                    ),
+                  ),
                   child: Text(
                     '완료',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: accentColor),
+                    style: AppTypography.body.copyWith(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      color: accentColor,
+                    ),
                   ),
                 ),
               ],

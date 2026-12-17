@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/icons/haruchip_icon_picker.dart';
 import '../../../core/icons/haruchip_icon_viewer.dart';
 import '../../../core/security/input_sanitizer.dart';
+import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../../friends/models/battle_tag_user.dart';
@@ -426,56 +427,65 @@ class _CreateRoomDialogState extends ConsumerState<_CreateRoomDialog> {
             ),
             const SizedBox(height: 16),
 
-            // 4. 함께할 친구 인라인 다중 초대 (선택)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  '함께할 친구 초대 (선택)',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF334155),
-                  ),
-                ),
-                TextButton.icon(
-                  key: const Key('create_room_invite_friends_btn'),
-                  onPressed: () async {
-                    final picked = await showInlineFriendInviteSheet(
-                      context,
-                      title: '모임에 초대할 친구 선택',
-                      subtitle: '여러 명을 한 번에 선택하거나 닉네임#태그로 새 친구를 추가하세요.',
-                      allowMultiSelect: true,
-                      initialSelected: _invitedFriends,
-                      multiSubmitLabelPrefix: '초대 목록에 담기',
-                    );
-                    if (picked != null && mounted) {
-                      setState(() => _invitedFriends = picked);
-                    }
-                  },
-                  icon: const Icon(Icons.person_add_alt_1_rounded, size: 15),
-                  label: Text(
-                    _invitedFriends.isEmpty
-                        ? '친구 검색 · 추가'
-                        : '편집 (${_invitedFriends.length}명)',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
+            // 4. 함께할 친구 인라인 다중 초대 (선택) — 좁은 다이얼로그·1.3x 배율에서 자연 줄바꿈
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  Text(
+                    '함께할 친구 초대 (선택)',
+                    style: AppTypography.body.copyWith(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF334155),
                     ),
                   ),
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.chipYellowText,
-                    backgroundColor: AppColors.chipYellowBg,
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(9),
+                  TextButton.icon(
+                    key: const Key('create_room_invite_friends_btn'),
+                    onPressed: () async {
+                      final picked = await showInlineFriendInviteSheet(
+                        context,
+                        title: '모임에 초대할 친구 선택',
+                        subtitle:
+                            '여러 명을 한 번에 선택하거나 닉네임#태그로 새 친구를 추가하세요.',
+                        allowMultiSelect: true,
+                        initialSelected: _invitedFriends,
+                        multiSubmitLabelPrefix: '초대 목록에 담기',
+                      );
+                      if (picked != null && mounted) {
+                        setState(() => _invitedFriends = picked);
+                      }
+                    },
+                    icon: const Icon(Icons.person_add_alt_1_rounded, size: 15),
+                    label: Text(
+                      _invitedFriends.isEmpty
+                          ? '친구 검색 · 추가'
+                          : '편집 (${_invitedFriends.length}명)',
+                      style: AppTypography.label.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.chipYellowText,
+                      ),
+                    ),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.chipYellowText,
+                      backgroundColor: AppColors.chipYellowBg,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm + 2,
+                        vertical: AppSpacing.xs + 2,
+                      ),
+                      minimumSize: const Size(0, 34),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(9),
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
             if (_invitedFriends.isNotEmpty) ...[
               const SizedBox(height: 8),

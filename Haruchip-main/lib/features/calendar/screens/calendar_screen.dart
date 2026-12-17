@@ -2,7 +2,12 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../design_system/app_spacing.dart';
+import '../../../design_system/app_touch_target.dart';
+import '../../../design_system/app_typography.dart';
 import '../../../design_system/colors.dart';
+import '../../../services/storage/user_session.dart';
+import '../../../shared/widgets/app_skeleton.dart';
 import 'package:haruchip/features/plan/models/plan_item.dart';
 import 'package:haruchip/features/plan/providers/plan_provider.dart';
 import 'package:haruchip/features/shared/widgets/add_event_bottom_sheet.dart';
@@ -34,6 +39,8 @@ class CalendarScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isSessionReady =
+        ref.watch(userSessionProvider.select((s) => s.ready));
     final viewMode = ref.watch(calendarViewModeProvider);
     final selectedCategories = ref.watch(calendarSelectedCategoriesProvider);
     final focusedMonth = ref.watch(selectedMonthProvider);
@@ -47,11 +54,23 @@ class CalendarScreen extends ConsumerWidget {
     final defaultAddCategoryKey =
         selectedCategories.length == 1 ? selectedCategories.first : 'plan';
 
+    if (!isSessionReady) {
+      return const Scaffold(
+        backgroundColor: Colors.white,
+        body: SafeArea(child: CalendarSkeleton()),
+      );
+    }
+
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.xs,
+            AppSpacing.lg,
+            AppSpacing.xs,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -59,55 +78,49 @@ class CalendarScreen extends ConsumerWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  // 좌측: 감성적인 큰 '월' 숫자 (터치 시 연/월 인라인 휠 피커 호출)
-                  InkWell(
+                  // 좌측: 감성적인 큰 '월' 숫자 (16dp 왼쪽 시작선 정렬 + 48dp 터치 높이 확보)
+                  AppTouchTarget(
                     key: const Key('calendar_year_month_picker_button'),
+                    alignment: Alignment.centerLeft,
+                    tooltip: '연·월 선택',
                     onTap: () => _showYearMonthWheelPicker(
                       context,
                       ref,
                       focusedMonth,
                     ),
-                    borderRadius: BorderRadius.circular(10),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 2,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
-                        children: [
-                          Text(
-                            '${focusedMonth.month}',
-                            style: const TextStyle(
-                              fontSize: 28,
-                              fontWeight: FontWeight.w500,
-                              color: Color(0xFF111827),
-                              height: 1.0,
-                              letterSpacing: -0.5,
-                            ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Text(
+                          '${focusedMonth.month}',
+                          style: const TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w500,
+                            color: Color(0xFF111827),
+                            height: 1.0,
+                            letterSpacing: -0.5,
                           ),
-                          const SizedBox(width: 3),
-                          Text(
-                            '${focusedMonth.year}',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                              color: Color(0xFF9CA3AF),
-                            ),
+                        ),
+                        const SizedBox(width: 3),
+                        Text(
+                          '${focusedMonth.year}',
+                          style: AppTypography.label.copyWith(
+                            fontSize: 11,
+                            color: const Color(0xFF9CA3AF),
                           ),
-                          const SizedBox(width: 2),
-                          const Icon(
-                            Icons.keyboard_arrow_down_rounded,
-                            size: 16,
-                            color: Color(0xFF6B7280),
-                          ),
-                        ],
-                      ),
+                        ),
+                        const SizedBox(width: 2),
+                        const Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          size: 16,
+                          color: Color(0xFF6B7280),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: AppSpacing.sm),
 
                   // 우측 정렬 고정: [월간 | 주간 | 목록] 세그먼트 + [검색 🔍] + [카테고리 필터 📅]
                   Expanded(
@@ -139,27 +152,24 @@ class CalendarScreen extends ConsumerWidget {
                     ),
                   ),
 
-                  const SizedBox(width: 4),
+                  const SizedBox(width: AppSpacing.xs),
 
-                  // 우측 액션 아이콘 모음: [검색 🔍] + [카테고리 필터 📅] (톱니바퀴 제거)
+                  // 우측 액션 아이콘 모음: 보이는 아이콘은 컴팩트, 히트 영역은 48x48dp 확보
                   IconButton(
                     key: const Key('calendar_search_button'),
                     onPressed: () => showCalendarSearchSheet(context),
                     icon: const Icon(
                       Icons.search_rounded,
-                      size: 22,
+                      size: 21,
                       color: Color(0xFF111827),
                     ),
                     padding: EdgeInsets.zero,
-                    constraints:
-                        const BoxConstraints(minWidth: 32, minHeight: 32),
-                    visualDensity: VisualDensity.compact,
-                    style: IconButton.styleFrom(
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    constraints: const BoxConstraints(
+                      minWidth: AppSpacing.minTouchTarget,
+                      minHeight: AppSpacing.minTouchTarget,
                     ),
                     tooltip: '일정 검색',
                   ),
-                  const SizedBox(width: 2),
                   Stack(
                     clipBehavior: Clip.none,
                     children: [
@@ -173,18 +183,16 @@ class CalendarScreen extends ConsumerWidget {
                           color: Color(0xFF111827),
                         ),
                         padding: EdgeInsets.zero,
-                        constraints:
-                            const BoxConstraints(minWidth: 32, minHeight: 32),
-                        visualDensity: VisualDensity.compact,
-                        style: IconButton.styleFrom(
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        constraints: const BoxConstraints(
+                          minWidth: AppSpacing.minTouchTarget,
+                          minHeight: AppSpacing.minTouchTarget,
                         ),
                         tooltip: '카테고리 필터',
                       ),
                       if (hasActiveFilter)
                         Positioned(
-                          top: 5,
-                          right: 5,
+                          top: 11,
+                          right: 11,
                           child: Container(
                             width: 7,
                             height: 7,
@@ -198,7 +206,7 @@ class CalendarScreen extends ConsumerWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: AppSpacing.xs),
 
               // 2. 뷰 모드별 캘린더 본문 (적응형 전체 스크롤: 일정 없을 땐 Zero-Scroll, 많을 땐 전체 페이지 확장)
               Expanded(
@@ -206,9 +214,9 @@ class CalendarScreen extends ConsumerWidget {
                     ? LayoutBuilder(
                         builder: (context, constraints) {
                           final bool ultraCompact = constraints.maxHeight < 250;
-                          // 일정이 없을 때 하단 날짜 헤더 + '+ 새로운 일정' 버튼이 뷰포트 안에 딱 맞아 Zero-Scroll 유지
+                          // 일정이 없을 때 하단 날짜 헤더 + '+ 새로운 일정' 버튼(48dp 터치 영역)이 뷰포트 안에 딱 맞아 Zero-Scroll 유지
                           final double reservedBottomH =
-                              ultraCompact ? 42.0 : 84.0;
+                              ultraCompact ? 42.0 : 96.0;
                           final double calendarHeight =
                               (constraints.maxHeight - reservedBottomH)
                                   .clamp(190.0, 520.0);
@@ -239,35 +247,33 @@ class CalendarScreen extends ConsumerWidget {
                                       onNextMonth: notifier.nextMonth,
                                     ),
                                   ),
-                                  const SizedBox(height: 8),
+                                  const SizedBox(height: AppSpacing.sm),
 
                                   // 하단 선택일 상세 섹션 (고정 스크롤 박스 제거 → 일정 수만큼 자연 확장)
                                   // 달력 왼쪽 아래: 구글 캘린더 연동 토글 (설정과 같은 동작 — §31). 줄을 새로 만들지 않아 Zero-Scroll 유지
                                   Row(
                                     children: [
                                       const GoogleCalendarToggleChip(showLabel: true),
-                                      const SizedBox(width: 8),
+                                      const SizedBox(width: AppSpacing.sm),
                                       Expanded(
                                         child: Text(
                                           '${selectedDate.year}년 ${selectedDate.month}월 ${selectedDate.day}일 (${_weekdayKo(selectedDate)})',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontSize: 15.5,
-                                            fontWeight: FontWeight.w800,
-                                            color: Color(0xFF111827),
-                                            letterSpacing: -0.3,
+                                          style: AppTypography.cardTitle.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                            color: const Color(0xFF111827),
                                           ),
                                         ),
                                       ),
                                     ],
                                   ),
                                   if (!ultraCompact) ...[
-                                    const SizedBox(height: 6),
+                                    const SizedBox(height: AppSpacing.xs + 2),
                                     for (final ev in events)
                                       _buildMinimalEventCard(context, ref, ev),
-                                    const SizedBox(height: 4),
-                                    // '+ 새로운 일정' 미니멀 버튼
+                                    const SizedBox(height: AppSpacing.xs),
+                                    // '+ 새로운 일정' 미니멀 버튼 (48dp 최소 터치 높이 확보)
                                     InkWell(
                                       onTap: () => showAddEventBottomSheet(
                                         context,
@@ -275,39 +281,46 @@ class CalendarScreen extends ConsumerWidget {
                                         initialDate: selectedDate,
                                       ),
                                       borderRadius: BorderRadius.circular(10),
-                                      child: Container(
-                                        width: double.infinity,
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 9,
+                                      child: ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          minHeight: AppSpacing.minTouchTarget,
                                         ),
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xFFF3F4F6),
-                                          borderRadius:
-                                              BorderRadius.circular(10),
-                                        ),
-                                        child: const Row(
-                                          children: [
-                                            Icon(
-                                              Icons.add_rounded,
-                                              size: 16,
-                                              color: Color(0xFF374151),
+                                        child: Align(
+                                          alignment: Alignment.centerLeft,
+                                          child: Container(
+                                            width: double.infinity,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: AppSpacing.md,
+                                              vertical: 10,
                                             ),
-                                            SizedBox(width: 6),
-                                            Text(
-                                              '새로운 일정',
-                                              style: TextStyle(
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w600,
-                                                color: Color(0xFF374151),
-                                              ),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFFF3F4F6),
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
                                             ),
-                                          ],
+                                            child: Row(
+                                              children: [
+                                                const Icon(
+                                                  Icons.add_rounded,
+                                                  size: 16,
+                                                  color: Color(0xFF374151),
+                                                ),
+                                                const SizedBox(width: AppSpacing.xs + 2),
+                                                Text(
+                                                  '새로운 일정',
+                                                  style: AppTypography.body.copyWith(
+                                                    fontWeight: FontWeight.w600,
+                                                    color: const Color(0xFF374151),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
                                         ),
                                       ),
                                     ),
                                     if (events.isNotEmpty)
-                                      const SizedBox(height: 12),
+                                      const SizedBox(height: AppSpacing.md),
                                   ],
                                 ],
                               ),

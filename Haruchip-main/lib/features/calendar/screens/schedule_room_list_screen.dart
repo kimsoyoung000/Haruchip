@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
+import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
+import '../../../shared/widgets/app_skeleton.dart';
 import '../../friends/providers/friend_system_provider.dart';
 import '../data/room_remote.dart';
 import '../models/schedule_room.dart';
@@ -36,7 +39,12 @@ class ScheduleRoomListScreen extends ConsumerWidget {
               color: Colors.white,
               borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
             ),
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.md,
+              AppSpacing.lg,
+              AppSpacing.xl,
+            ),
             child: SafeArea(
               top: false,
               child: Column(
@@ -53,26 +61,30 @@ class ScheduleRoomListScreen extends ConsumerWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: AppSpacing.md),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
                         '받은 모임 초대 (${invites.length})',
-                        style: const TextStyle(
-                          fontSize: 16.5,
-                          fontWeight: FontWeight.w800,
+                        style: AppTypography.cardTitle.copyWith(
+                          fontWeight: FontWeight.w700,
                           color: AppColors.protoHeading,
                         ),
                       ),
                       IconButton(
+                        tooltip: '닫기',
+                        constraints: const BoxConstraints(
+                          minWidth: AppSpacing.minTouchTarget,
+                          minHeight: AppSpacing.minTouchTarget,
+                        ),
                         icon: const Icon(Icons.close_rounded,
                             size: 20, color: Color(0xFF9CA3AF)),
                         onPressed: () => Navigator.pop(ctx),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpacing.sm),
                   if (invites.isEmpty)
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -136,15 +148,21 @@ class ScheduleRoomListScreen extends ConsumerWidget {
                                     .where((i) => i.id != inv.id)
                                     .toList();
                               },
-                              child: const Text(
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(
+                                  AppSpacing.minTouchTarget,
+                                  AppSpacing.minTouchTarget,
+                                ),
+                              ),
+                              child: Text(
                                 '거절',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF9CA3AF),
+                                style: AppTypography.label.copyWith(
+                                  color: const Color(0xFF9CA3AF),
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ),
+                            const SizedBox(width: AppSpacing.sm),
                             ElevatedButton(
                               onPressed: () {
                                 ref
@@ -172,20 +190,22 @@ class ScheduleRoomListScreen extends ConsumerWidget {
                                 foregroundColor: AppColors.chipYellowText,
                                 elevation: 0,
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 6,
+                                  horizontal: AppSpacing.md,
+                                  vertical: AppSpacing.sm,
                                 ),
-                                minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                minimumSize: const Size(
+                                  AppSpacing.minTouchTarget,
+                                  AppSpacing.minTouchTarget,
+                                ),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(9),
                                 ),
                               ),
-                              child: const Text(
+                              child: Text(
                                 '수락',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800,
+                                style: AppTypography.label.copyWith(
+                                  color: AppColors.chipYellowText,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ),
@@ -209,17 +229,18 @@ class ScheduleRoomListScreen extends ConsumerWidget {
       ref.read(roomSyncErrorProvider.notifier).state = null;
     });
     final rooms = ref.watch(scheduleRoomsProvider);
+    final isRoomsLoading = ref.watch(scheduleRoomsLoadingProvider);
     final pendingInvites = ref.watch(pendingRoomInvitationsProvider);
 
     return Scaffold(
       backgroundColor: AppColors.cleanCanvasBg,
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          padding: AppLayoutTokens.listScreenPadding,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 상단 타이틀 (난수 코드 뱃지 영구 제거)
+              // 상단 타이틀 (16dp 왼쪽 기준선 + 20sp 화면 제목 계층)
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
@@ -229,18 +250,16 @@ class ScheduleRoomListScreen extends ConsumerWidget {
                       children: [
                         Text(
                           '칩 모임',
-                          style: AppTypography.heading1.copyWith(
+                          style: AppTypography.screenTitle.copyWith(
                             color: const Color(0xFF0F172A),
-                            fontSize: 19,
-                            fontWeight: FontWeight.w900,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: AppSpacing.xs),
                         Text(
                           '그룹 캘린더 조율 · 공지 · 스마트 N차 정산',
-                          style: AppTypography.bodyMuted.copyWith(
+                          style: AppTypography.label.copyWith(
                             color: const Color(0xFF64748B),
-                            fontSize: 12,
                           ),
                         ),
                       ],
@@ -248,9 +267,9 @@ class ScheduleRoomListScreen extends ConsumerWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.md),
 
-              // 상단 액션: [+ 새 모임 만들기] & [받은 모임 초대] (코드로 참가 영구 삭제)
+              // 상단 액션: [+ 새 모임 만들기] & [받은 모임 초대] (48dp 터치 높이 + 8dp 버튼 간격)
               Row(
                 children: [
                   Expanded(
@@ -265,16 +284,22 @@ class ScheduleRoomListScreen extends ConsumerWidget {
                         }
                       },
                       icon: const Icon(Icons.add_rounded, size: 16),
-                      label: const Text(
+                      label: Text(
                         '새 모임 만들기',
-                        style: TextStyle(
-                            fontSize: 12.5, fontWeight: FontWeight.w800),
+                        style: AppTypography.label.copyWith(
+                          color: AppColors.chipYellowText,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.chipYellowBg,
                         foregroundColor: AppColors.chipYellowText,
                         overlayColor: const Color(0xFFF7D779),
-                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        minimumSize: const Size(0, AppSpacing.minTouchTarget),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                          vertical: AppSpacing.sm,
+                        ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
@@ -282,7 +307,7 @@ class ScheduleRoomListScreen extends ConsumerWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     flex: 5,
                     child: ElevatedButton.icon(
@@ -296,15 +321,19 @@ class ScheduleRoomListScreen extends ConsumerWidget {
                             : '받은 초대 (${pendingInvites.length})',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
+                        style: AppTypography.label.copyWith(
+                          color: AppColors.protoHeading,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.white,
                         foregroundColor: AppColors.protoHeading,
-                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        minimumSize: const Size(0, AppSpacing.minTouchTarget),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                          vertical: AppSpacing.sm,
+                        ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
@@ -314,26 +343,30 @@ class ScheduleRoomListScreen extends ConsumerWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.lg),
 
               // 섹션 헤더
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    '참여 중인 모임 (${rooms.length})',
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF0F172A),
+                    isRoomsLoading && rooms.isEmpty
+                        ? '참여 중인 모임'
+                        : '참여 중인 모임 (${rooms.length})',
+                    style: AppTypography.cardTitle.copyWith(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF0F172A),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpacing.sm),
 
-              // 모임 카드 목록
-              if (rooms.isEmpty)
+              // 모임 카드 목록 (초기 원격 로딩 중 & 캐시 없음 → 스켈레톤 UI)
+              if (isRoomsLoading && rooms.isEmpty)
+                const RoomListSkeleton(itemCount: 3)
+              else if (rooms.isEmpty)
                 Container(
                   width: double.infinity,
                   padding:
@@ -405,7 +438,7 @@ class ScheduleRoomListScreen extends ConsumerWidget {
                       );
                     },
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpacing.md),
                 ],
             ],
           ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../../trash/logic/trash_service.dart';
@@ -227,20 +228,28 @@ class _TrashBinScreenState extends ConsumerState<TrashBinScreen> {
         backgroundColor: Colors.white,
         elevation: 0,
         leading: IconButton(
+          constraints: const BoxConstraints(
+            minWidth: AppSpacing.minTouchTarget,
+            minHeight: AppSpacing.minTouchTarget,
+          ),
           icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: AppColors.protoHeading),
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: Text(
           _isSelectionMode ? '${_selectedIds.length}개 선택됨' : '🗑️ 휴지통',
-          style: AppTypography.cardLabel.copyWith(
-            fontSize: 17,
-            fontWeight: FontWeight.bold,
+          style: AppTypography.sectionTitle.copyWith(
             color: AppColors.protoHeading,
           ),
         ),
         actions: [
           if (allTrash.isNotEmpty) ...[
             TextButton(
+              style: TextButton.styleFrom(
+                minimumSize: const Size(
+                  AppSpacing.minTouchTarget,
+                  AppSpacing.minTouchTarget,
+                ),
+              ),
               onPressed: () {
                 setState(() {
                   _isSelectionMode = !_isSelectionMode;
@@ -251,15 +260,19 @@ class _TrashBinScreenState extends ConsumerState<TrashBinScreen> {
               },
               child: Text(
                 _isSelectionMode ? '선택 취소' : '선택 관리',
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF2563EB),
+                style: AppTypography.label.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: const Color(0xFF2563EB),
                 ),
               ),
             ),
+            const SizedBox(width: AppSpacing.xs),
             IconButton(
               tooltip: '휴지통 비우기',
+              constraints: const BoxConstraints(
+                minWidth: AppSpacing.minTouchTarget,
+                minHeight: AppSpacing.minTouchTarget,
+              ),
               onPressed: _confirmEmptyTrash,
               icon: const Icon(Icons.delete_sweep_rounded, size: 20, color: Color(0xFFDC2626)),
             ),

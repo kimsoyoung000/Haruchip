@@ -3,9 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/icons/haruchip_icon_viewer.dart';
 import '../../../core/utils/safe_image_widget.dart';
+import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
+import '../../../services/storage/user_session.dart';
+import '../../../shared/widgets/app_skeleton.dart';
 import '../../couple/models/couple_relationship.dart';
 import '../../couple/providers/couple_provider.dart';
 import '../../couple/widgets/couple_relationship_setup_sheet.dart';
@@ -320,6 +323,8 @@ class _CoupleCategoryDetailScreenState
 
   @override
   Widget build(BuildContext context) {
+    final isSessionReady =
+        ref.watch(userSessionProvider.select((s) => s.ready));
     final couple = ref.watch(coupleProvider);
     final totalDays = ref.watch(totalDaysTogetherProvider);
     final anniversaries = ref.watch(upcomingAnniversariesProvider);
@@ -384,6 +389,10 @@ class _CoupleCategoryDetailScreenState
         actions: [
           if (_isTitleEditing)
             IconButton(
+              constraints: const BoxConstraints(
+                minWidth: AppSpacing.minTouchTarget,
+                minHeight: AppSpacing.minTouchTarget,
+              ),
               icon: const Icon(Icons.check_rounded,
                   color: AppColors.chipYellowText),
               onPressed: _saveTitle,
@@ -396,8 +405,10 @@ class _CoupleCategoryDetailScreenState
                 categoryKey: _category.categoryKey,
               ),
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(
+                minWidth: AppSpacing.minTouchTarget,
+                minHeight: AppSpacing.minTouchTarget,
+              ),
               icon: const Icon(
                 Icons.add_rounded,
                 size: 22,
@@ -413,8 +424,10 @@ class _CoupleCategoryDetailScreenState
               key: const Key('category_decorate_button'),
               onPressed: _openEditModal,
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(
+                minWidth: AppSpacing.minTouchTarget,
+                minHeight: AppSpacing.minTouchTarget,
+              ),
               icon: const Icon(
                 Icons.palette_outlined,
                 size: 20,
@@ -422,13 +435,15 @@ class _CoupleCategoryDetailScreenState
               ),
               tooltip: '꾸미기',
             ),
-            const SizedBox(width: 4),
+            const SizedBox(width: AppSpacing.xs),
           ],
         ],
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: AppLayoutTokens.detailScreenPadding,
+        child: (!isSessionReady && customItems.isEmpty)
+            ? const DetailPageSkeleton()
+            : SingleChildScrollView(
+                padding: AppLayoutTokens.detailScreenPadding,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

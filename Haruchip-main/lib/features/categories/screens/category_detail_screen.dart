@@ -7,9 +7,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/icons/haruchip_icon_viewer.dart';
+import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
+import '../../../services/storage/user_session.dart';
+import '../../../shared/widgets/app_skeleton.dart';
 import '../../friends/widgets/partner_soft_dropdown_button.dart';
 import '../../military/widgets/military_category_view.dart';
 import '../../plan/models/plan_item.dart';
@@ -1494,6 +1497,8 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
 
   @override
   Widget build(BuildContext context) {
+    final isSessionReady =
+        ref.watch(userSessionProvider.select((s) => s.ready));
     final rawItems = ref.watch(planItemsByCategoryProvider(_category.categoryKey));
 
     final countUpItems = rawItems.where((i) => i.displayMode == DdayDisplayMode.daysCount).toList();
@@ -1526,6 +1531,10 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
       backgroundColor: AppColors.protoBackground,
       appBar: AppBar(
         leading: IconButton(
+          constraints: const BoxConstraints(
+            minWidth: AppSpacing.minTouchTarget,
+            minHeight: AppSpacing.minTouchTarget,
+          ),
           icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: AppColors.protoHeading),
           onPressed: () {
             if (_isReorderingMode) {
@@ -1544,7 +1553,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                 _category.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: AppTypography.heading2.copyWith(color: AppColors.protoHeading),
+                style: AppTypography.sectionTitle.copyWith(color: AppColors.protoHeading),
               );
             }
             return Row(
@@ -1555,13 +1564,13 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                   size: 20,
                   circular: true,
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: AppSpacing.xs + 2),
                 Flexible(
                   child: Text(
                     _category.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTypography.heading2.copyWith(color: AppColors.protoHeading),
+                    style: AppTypography.sectionTitle.copyWith(color: AppColors.protoHeading),
                   ),
                 ),
               ],
@@ -1569,13 +1578,15 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
           },
         ),
         actions: [
-          // 카테고리별 보조 유틸리티 아이콘 (최소화·동일 다크 브라운 톤 통일)
+          // 카테고리별 보조 유틸리티 아이콘 (보이는 아이콘은 컴팩트, 히트 영역은 48x48dp 확보)
           if (_isProfessionalCategory)
             IconButton(
               onPressed: _openProfessionalArchiveModal,
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(
+                minWidth: AppSpacing.minTouchTarget,
+                minHeight: AppSpacing.minTouchTarget,
+              ),
               icon: const Icon(
                 Icons.inventory_2_outlined,
                 size: 20,
@@ -1587,8 +1598,10 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
             IconButton(
               onPressed: _openExamOfficialDbModal,
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(
+                minWidth: AppSpacing.minTouchTarget,
+                minHeight: AppSpacing.minTouchTarget,
+              ),
               icon: const Icon(
                 Icons.menu_book_rounded,
                 size: 20,
@@ -1638,8 +1651,10 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                 }
               },
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(
+                minWidth: AppSpacing.minTouchTarget,
+                minHeight: AppSpacing.minTouchTarget,
+              ),
               icon: const Icon(
                 Icons.add_rounded,
                 size: 22,
@@ -1661,8 +1676,10 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
             key: const Key('category_decorate_button'),
             onPressed: _openEditModal,
             padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(
+              minWidth: AppSpacing.minTouchTarget,
+              minHeight: AppSpacing.minTouchTarget,
+            ),
             icon: const Icon(
               Icons.palette_outlined,
               size: 20,
@@ -1687,8 +1704,10 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                 }
               },
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(
+                minWidth: AppSpacing.minTouchTarget,
+                minHeight: AppSpacing.minTouchTarget,
+              ),
               icon: const Icon(
                 Icons.tune_rounded,
                 size: 20,
@@ -1697,13 +1716,15 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
               tooltip: '섹션 관리',
             ),
 
-          const SizedBox(width: 4),
+          const SizedBox(width: AppSpacing.xs),
         ],
       ),
       body: Stack(
         children: [
           SafeArea(
-            child: _isCustomCategory
+            child: (!isSessionReady && rawItems.isEmpty)
+                ? const DetailPageSkeleton()
+                : _isCustomCategory
                 ? _buildCustomCategoryBody(
                     countUpItems,
                     countDownItems,
@@ -3507,52 +3528,60 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const Text(
-                '다가오는 시험 일정',
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.protoHeading,
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '다가오는 시험 일정',
+                      style: AppTypography.body.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.protoHeading,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.xs + 2),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 1.5),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE0E7FF),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '${upcomingEvents.length}건',
+                        style: AppTypography.micro.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: const Color(0xFF4338CA),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 1.5),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE0E7FF),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  '${upcomingEvents.length}건',
-                  style: const TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF4338CA),
-                  ),
-                ),
-              ),
-              const Spacer(),
-              if (pastEvents.isNotEmpty)
-                InkWell(
-                  onTap: () => setState(() => _showPastTimelineEvents = !_showPastTimelineEvents),
-                  borderRadius: BorderRadius.circular(6),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                    child: Text(
-                      _showPastTimelineEvents
-                          ? '지난 일정 숨기기'
-                          : '지난 일정 보기 (${pastEvents.length})',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.protoSubtitle,
+                if (pastEvents.isNotEmpty)
+                  InkWell(
+                    onTap: () => setState(() => _showPastTimelineEvents = !_showPastTimelineEvents),
+                    borderRadius: BorderRadius.circular(6),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                      child: Text(
+                        _showPastTimelineEvents
+                            ? '지난 일정 숨기기'
+                            : '지난 일정 보기 (${pastEvents.length})',
+                        style: AppTypography.label.copyWith(
+                          fontSize: 11,
+                          color: AppColors.protoSubtitle,
+                        ),
                       ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 8),
           if (visibleUpcoming.isEmpty)

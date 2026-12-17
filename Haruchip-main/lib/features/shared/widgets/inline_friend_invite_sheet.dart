@@ -5,7 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/icons/haruchip_icon_viewer.dart';
 import '../../../core/security/input_sanitizer.dart';
+import '../../../design_system/app_spacing.dart';
+import '../../../design_system/app_typography.dart';
 import '../../../design_system/colors.dart';
+import '../../../shared/widgets/app_skeleton.dart';
 import '../../friends/models/battle_tag_user.dart';
 import '../../friends/providers/friend_system_provider.dart';
 
@@ -273,35 +276,40 @@ class _InlineFriendInviteSheetState
 
                 // 상단 헤더
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 2, 10, 8),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    AppSpacing.xs,
+                    AppSpacing.xs,
+                    AppSpacing.sm,
+                  ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              widget.title,
-                              style: const TextStyle(
-                                fontSize: 16.5,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.protoHeading,
-                              ),
-                            ),
-                            if (widget.subtitle != null &&
-                                widget.subtitle!.isNotEmpty) ...[
-                              const SizedBox(height: 3),
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: AppSpacing.xs),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
                               Text(
-                                widget.subtitle!,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: AppColors.protoSubtitle,
-                                  height: 1.35,
+                                widget.title,
+                                style: AppTypography.cardTitle.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.protoHeading,
                                 ),
                               ),
+                              if (widget.subtitle != null &&
+                                  widget.subtitle!.isNotEmpty) ...[
+                                const SizedBox(height: AppSpacing.xs),
+                                Text(
+                                  widget.subtitle!,
+                                  style: AppTypography.label.copyWith(
+                                    color: AppColors.protoSubtitle,
+                                  ),
+                                ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
                       ),
                       IconButton(
@@ -310,10 +318,10 @@ class _InlineFriendInviteSheetState
                           size: 20,
                           color: AppColors.protoRadioUnselected,
                         ),
-                        padding: EdgeInsets.zero,
+                        tooltip: '닫기',
                         constraints: const BoxConstraints(
-                          minWidth: 32,
-                          minHeight: 32,
+                          minWidth: AppSpacing.minTouchTarget,
+                          minHeight: AppSpacing.minTouchTarget,
                         ),
                         onPressed: () => Navigator.of(context).pop(),
                       ),
@@ -323,7 +331,12 @@ class _InlineFriendInviteSheetState
 
                 // 배틀태그 / 닉네임 인라인 검색창
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 2, 18, 12),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    2,
+                    AppSpacing.lg,
+                    AppSpacing.md,
+                  ),
                   child: TextField(
                     key: const Key('inline_friend_invite_search_input'),
                     controller: _searchController,
@@ -391,7 +404,12 @@ class _InlineFriendInviteSheetState
                 // 스크롤 영역: 상단(내 친구) + 하단(전체 유저 검색 결과)
                 Flexible(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.lg,
+                      AppSpacing.md,
+                      AppSpacing.lg,
+                      AppSpacing.lg,
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -488,10 +506,12 @@ class _InlineFriendInviteSheetState
                                 ),
                             ],
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: AppSpacing.sm),
                           if (discoverableUsers.isNotEmpty)
                             for (final user in discoverableUsers)
                               _buildDiscoverableUserRow(friendState, user)
+                          else if (_isSearchingRemote)
+                            const FriendSearchListSkeleton(itemCount: 3)
                           else if (_hasCompletedRemoteSearch &&
                               !_isSearchingRemote)
                             Container(
@@ -756,7 +776,12 @@ class _InlineFriendInviteSheetState
   Widget _buildMultiSelectFooter(FriendSystemState state) {
     final selectedList = _selectedUsers.values.toList(growable: false);
     return Container(
-      padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.sm,
+        AppSpacing.lg,
+        AppSpacing.lg,
+      ),
       decoration: const BoxDecoration(
         color: AppColors.cleanWhiteBg,
         border: Border(top: BorderSide(color: AppColors.surfaceMuted)),

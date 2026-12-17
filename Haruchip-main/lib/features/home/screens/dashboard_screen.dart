@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/icons/haruchip_icon_viewer.dart';
+import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
+import '../../../services/storage/user_session.dart';
+import '../../../shared/widgets/app_skeleton.dart';
 import '../../categories/models/category_model.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../categories/screens/category_detail_screen.dart';
@@ -67,33 +70,35 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
+        title: Text(
           '카테고리를 삭제할까요?',
-          style: TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w800,
+          style: AppTypography.sectionTitle.copyWith(
+            fontWeight: FontWeight.w700,
             color: AppColors.protoHeading,
           ),
         ),
         content: Text(
           "'${category.name}' 및 하위 일정이 휴지통으로 이동합니다. 30일 동안 보관되며 언제든 복원할 수 있습니다.",
-          style: const TextStyle(
-            fontSize: 13.5,
-            height: 1.45,
+          style: AppTypography.body.copyWith(
             color: AppColors.protoSubtitle,
           ),
         ),
+        actionsOverflowButtonSpacing: AppSpacing.sm,
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text(
+            style: TextButton.styleFrom(
+              minimumSize: const Size(64, AppSpacing.minTouchTarget),
+            ),
+            child: Text(
               '취소',
-              style: TextStyle(
-                color: Color(0xFF6B7280),
+              style: AppTypography.body.copyWith(
+                color: const Color(0xFF6B7280),
                 fontWeight: FontWeight.w600,
               ),
             ),
           ),
+          const SizedBox(width: AppSpacing.sm),
           ElevatedButton(
             key: const Key('confirm_move_category_to_trash_btn'),
             onPressed: () {
@@ -112,13 +117,17 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               backgroundColor: const Color(0xFFDC2626),
               foregroundColor: Colors.white,
               elevation: 0,
+              minimumSize: const Size(88, AppSpacing.minTouchTarget),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),
               ),
             ),
-            child: const Text(
+            child: Text(
               '휴지통으로 이동',
-              style: TextStyle(fontWeight: FontWeight.w700),
+              style: AppTypography.body.copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],
@@ -131,7 +140,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
-        padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.md,
+          AppSpacing.lg,
+          AppSpacing.xl,
+        ),
         decoration: const BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
@@ -296,6 +310,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isSessionReady = ref.watch(userSessionProvider.select((s) => s.ready));
     final viewMode = ref.watch(resolvedDashboardViewModeProvider);
     final totalDays = ref.watch(totalDaysTogetherProvider);
     final visibleCategories = ref.watch(visibleCategoriesProvider);
@@ -312,8 +327,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF7F8FA),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: AppLayoutTokens.dashboardScreenPadding,
+        child: (!isSessionReady && displayedCategories.isEmpty)
+            ? DashboardSkeleton(isGrid: isBoxGrid)
+            : SingleChildScrollView(
+                padding: AppLayoutTokens.dashboardScreenPadding,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

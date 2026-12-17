@@ -1,7 +1,9 @@
 ﻿import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
+import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
 import 'package:haruchip/features/shared/widgets/add_event_bottom_sheet.dart';
 import '../providers/plan_provider.dart';
@@ -47,7 +49,7 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
       backgroundColor: AppColors.protoBackground,
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
+          padding: AppLayoutTokens.listScreenPadding,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -60,12 +62,12 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
                       children: [
                         Text(
                           '계획 D-day',
-                          style: AppTypography.heading1.copyWith(
+                          style: AppTypography.screenTitle.copyWith(
                             color: AppColors.protoHeading,
-                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: AppSpacing.xs),
                         Text(
                           '업무 · 시험 · 계획 · 학업 · 군대를 한 곳에서 관리해요',
                           style: AppTypography.bodyMuted.copyWith(
@@ -75,6 +77,7 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
                       ],
                     ),
                   ),
+                  const SizedBox(width: AppSpacing.sm),
                   ElevatedButton(
                     onPressed: () => showAddEventBottomSheet(
                       context,
@@ -83,9 +86,13 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.protoButtonBg,
                       foregroundColor: AppColors.protoButtonText,
+                      minimumSize: const Size(
+                        AppSpacing.minTouchTarget,
+                        AppSpacing.minTouchTarget,
+                      ),
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
+                        horizontal: AppSpacing.md,
+                        vertical: AppSpacing.sm,
                       ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
@@ -95,12 +102,12 @@ class _PlanScreenState extends ConsumerState<PlanScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: AppSpacing.lg),
               _ViewModeToggle(
                 mode: _mode,
                 onChanged: (m) => setState(() => _mode = m),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.lg),
               if (_mode == _PlanViewMode.list) ...[
                 // "예측 리스트업" 섹션 — 디데이 추가 화면 명세 §3:
                 // repeat.type != none 이거나 isPredicted == true인 항목은

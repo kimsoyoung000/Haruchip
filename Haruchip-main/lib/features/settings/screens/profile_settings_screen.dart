@@ -10,7 +10,9 @@ import '../../../core/icons/haruchip_icon_viewer.dart';
 import '../../../core/security/input_sanitizer.dart';
 import '../../../core/theme/app_font_settings_provider.dart';
 import '../../../core/utils/safe_image_widget.dart';
+import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
+import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../calendar/providers/calendar_display_settings_provider.dart';
@@ -805,21 +807,19 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
       backgroundColor: AppColors.cleanCanvasBg,
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 36),
+          padding: AppLayoutTokens.listScreenPadding,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 상단 화면 타이틀
+              // 상단 화면 타이틀 (16dp 왼쪽 시작선 + 20sp 화면 제목 계층)
               Text(
                 '프로필 & 설정',
-                style: AppTypography.heading1.copyWith(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w900,
+                style: AppTypography.screenTitle.copyWith(
+                  fontWeight: FontWeight.w700,
                   color: AppColors.protoHeading,
-                  letterSpacing: -0.5,
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: AppSpacing.md),
 
               // ===============================================================
               // [구역 1: 최상단] 내 프로필 요약 카드 (고유 유저 코드 영구 제거)

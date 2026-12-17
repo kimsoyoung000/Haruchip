@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/icons/haruchip_icon_viewer.dart';
+import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../../friends/providers/friend_system_provider.dart';
@@ -360,29 +361,35 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
 
               const SizedBox(height: 9),
 
-              // 실시간 정밀 복무율 수치 (소수점 6자리)
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    '실시간 복무율',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF4B5563),
+              // 실시간 정밀 복무율 수치 (소수점 6자리 — 좁은 폭·1.3x 배율 줄바꿈 대응)
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.xs,
+                  children: [
+                    Text(
+                      '실시간 복무율',
+                      style: AppTypography.label.copyWith(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: const Color(0xFF4B5563),
+                      ),
                     ),
-                  ),
-                  Text(
-                    '$exactPercentStr%',
-                    key: const Key('military_live_percent_text'),
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w900,
-                      color: AppColors.chipYellowText,
-                      fontFeatures: [FontFeature.tabularFigures()],
+                    Text(
+                      '$exactPercentStr%',
+                      key: const Key('military_live_percent_text'),
+                      style: AppTypography.cardTitle.copyWith(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.chipYellowText,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               const SizedBox(height: 5),
 
@@ -434,21 +441,27 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
       (label: '다음 휴가일', value: nextLeaveDday, accent: const Color(0xFFD97706)),
     ];
 
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final tileHeight = (58.0 * textScale).clamp(58.0, 76.0);
+
     return GridView.builder(
       key: const Key('military_metrics_section'),
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       itemCount: metrics.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 3,
-        crossAxisSpacing: 6,
-        mainAxisSpacing: 6,
-        childAspectRatio: 1.82,
+        crossAxisSpacing: AppSpacing.xs + 2,
+        mainAxisSpacing: AppSpacing.xs + 2,
+        mainAxisExtent: tileHeight,
       ),
       itemBuilder: (context, index) {
         final m = metrics[index];
         return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.sm,
+            vertical: AppSpacing.xs + 2,
+          ),
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(14),
@@ -468,22 +481,24 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
                 m.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: AppTypography.micro.copyWith(
                   fontSize: 10.5,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF6B7280),
+                  color: const Color(0xFF6B7280),
                 ),
               ),
               const SizedBox(height: 2),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  m.value,
-                  style: TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w900,
-                    color: m.accent,
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    m.value,
+                    style: AppTypography.cardTitle.copyWith(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w900,
+                      color: m.accent,
+                    ),
                   ),
                 ),
               ),
@@ -528,26 +543,32 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                '계급 · 호봉 승급 타임라인',
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.protoHeading,
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              children: [
+                Text(
+                  '계급 · 호봉 승급 타임라인',
+                  style: AppTypography.body.copyWith(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.protoHeading,
+                  ),
                 ),
-              ),
-              Text(
-                '탭하여 날짜 수정',
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF9CA3AF),
+                Text(
+                  '탭하여 날짜 수정',
+                  style: AppTypography.micro.copyWith(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: const Color(0xFF9CA3AF),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 8),
 
@@ -710,42 +731,54 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'D-Day 리스트',
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.protoHeading,
-                ),
-              ),
-              ElevatedButton.icon(
-                key: const Key('military_add_dday_inline_button'),
-                onPressed: () => showAddEventBottomSheet(
-                  context,
-                  categoryKey: 'military',
-                ),
-                icon: const Icon(Icons.add_rounded, size: 14),
-                label: const Text(
-                  'D-Day 추가',
-                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.chipYellowBg,
-                  foregroundColor: AppColors.chipYellowText,
-                  elevation: 0,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(9),
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              children: [
+                Text(
+                  'D-Day 리스트',
+                  style: AppTypography.body.copyWith(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.protoHeading,
                   ),
                 ),
-              ),
-            ],
+                ElevatedButton.icon(
+                  key: const Key('military_add_dday_inline_button'),
+                  onPressed: () => showAddEventBottomSheet(
+                    context,
+                    categoryKey: 'military',
+                  ),
+                  icon: const Icon(Icons.add_rounded, size: 14),
+                  label: Text(
+                    'D-Day 추가',
+                    style: AppTypography.label.copyWith(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.chipYellowText,
+                    ),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.chipYellowBg,
+                    foregroundColor: AppColors.chipYellowText,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm + 1,
+                      vertical: AppSpacing.xs + 1,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 8),
           if (items.isEmpty)
@@ -876,14 +909,19 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                '휴가 · 외박 · 외출 관리',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.protoHeading,
+              const Expanded(
+                child: Text(
+                  '휴가 · 외박 · 외출 관리',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.protoHeading,
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               ElevatedButton.icon(
                 key: const Key('military_add_leave_button'),
                 onPressed: () => showMilitaryLeaveModal(context, ref),

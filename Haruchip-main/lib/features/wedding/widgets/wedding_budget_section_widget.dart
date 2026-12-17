@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../design_system/app_spacing.dart';
+import '../../../design_system/app_touch_target.dart';
+import '../../../design_system/app_typography.dart';
 import '../../../design_system/colors.dart';
 import '../models/wedding_budget_item.dart';
 import '../providers/wedding_budget_provider.dart';
@@ -229,22 +232,25 @@ class _WeddingBudgetSectionWidgetState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // 1. 섹션 컴팩트 헤더 + [예산 추가] 버터 옐로우 버튼
+        // 1. 섹션 컴팩트 헤더 + [예산 추가] 버터 옐로우 버튼 (소형/1.3x 배율 줄바꿈 대응 + 48dp 터치 영역)
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Expanded(
-              child: Row(
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpacing.xs + 2,
+                runSpacing: AppSpacing.xs,
                 children: [
-                  const Text(
+                  Text(
                     '웨딩 예산 · 지출표',
-                    style: TextStyle(
+                    style: AppTypography.cardTitle.copyWith(
                       fontSize: 15.5,
                       fontWeight: FontWeight.w800,
                       color: _deepBrown,
                     ),
                   ),
-                  const SizedBox(width: 6),
                   Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
@@ -254,7 +260,7 @@ class _WeddingBudgetSectionWidgetState
                     ),
                     child: Text(
                       '${items.length}건',
-                      style: const TextStyle(
+                      style: AppTypography.label.copyWith(
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
                         color: _deepBrown,
@@ -264,11 +270,12 @@ class _WeddingBudgetSectionWidgetState
                 ],
               ),
             ),
-            const SizedBox(width: 8),
-            InkWell(
+            const SizedBox(width: AppSpacing.sm),
+            AppTouchTarget(
               key: const Key('wedding_budget_template_add_btn'),
-              onTap: () => WeddingBudgetTemplateModal.show(context),
+              tooltip: '예산 항목 추가',
               borderRadius: BorderRadius.circular(999),
+              onTap: () => WeddingBudgetTemplateModal.show(context),
               child: Container(
                 width: 32,
                 height: 32,
@@ -447,55 +454,65 @@ class _WeddingBudgetSectionWidgetState
                   ),
                 ),
               ),
-              const SizedBox(height: 6),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: const BoxDecoration(
-                          color: _chipGold,
-                          shape: BoxShape.circle,
+              const SizedBox(height: AppSpacing.xs + 2),
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.xs,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: const BoxDecoration(
+                            color: _chipGold,
+                            shape: BoxShape.circle,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '기지불 완료 ${_formatManWon(summary.totalPaid)}',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: _deepBrown,
+                        const SizedBox(width: AppSpacing.xs),
+                        Flexible(
+                          child: Text(
+                            '기지불 완료 ${_formatManWon(summary.totalPaid)}',
+                            style: AppTypography.label.copyWith(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: _deepBrown,
+                            ),
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: const BoxDecoration(
-                          color: _butterYellow,
-                          shape: BoxShape.circle,
+                      ],
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: const BoxDecoration(
+                            color: _butterYellow,
+                            shape: BoxShape.circle,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '남은 잔금 ${_formatManWon(summary.remainingBalance)}',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF8C7E6A),
+                        const SizedBox(width: AppSpacing.xs),
+                        Flexible(
+                          child: Text(
+                            '남은 잔금 ${_formatManWon(summary.remainingBalance)}',
+                            style: AppTypography.label.copyWith(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: const Color(0xFF8C7E6A),
+                            ),
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 9),
 

@@ -4,7 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/icons/haruchip_icon_viewer.dart';
+import '../../../design_system/app_spacing.dart';
+import '../../../design_system/app_typography.dart';
 import '../../../design_system/colors.dart';
+import '../../../shared/widgets/app_skeleton.dart';
 import '../../plan/models/plan_item.dart';
 import '../../plan/providers/plan_provider.dart';
 import '../../shared/widgets/add_event_bottom_sheet.dart';
@@ -117,16 +120,24 @@ class _ScheduleRoomDetailScreenState
               : '기존 확정일(${_shortDateLabel(room.confirmedDate!)})이 이 날짜로 바뀌어요.',
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('취소')),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(64, AppSpacing.minTouchTarget),
+            ),
+            child: const Text('취소'),
+          ),
+          const SizedBox(width: AppSpacing.sm),
           ElevatedButton(
             onPressed: () => Navigator.of(ctx).pop(true),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.chipYellowBg,
               foregroundColor: AppColors.chipYellowText,
               elevation: 0,
+              minimumSize: const Size(80, AppSpacing.minTouchTarget),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
-            child: const Text('확정하기', style: TextStyle(fontWeight: FontWeight.w800)),
+            child: const Text('확정하기', style: TextStyle(fontWeight: FontWeight.w700)),
           ),
         ],
       ),
@@ -192,10 +203,41 @@ class _ScheduleRoomDetailScreenState
       ref.read(roomSyncErrorProvider.notifier).state = null;
     });
     final rooms = ref.watch(scheduleRoomsProvider);
+    final isRoomsLoading = ref.watch(scheduleRoomsLoadingProvider);
+    final hasRoom = rooms.any((r) => r.id == widget.roomId);
     final room = rooms.firstWhere(
       (r) => r.id == widget.roomId,
       orElse: () => mockScheduleRooms.first,
     );
+
+    if (isRoomsLoading && !hasRoom) {
+      return Scaffold(
+        backgroundColor: AppColors.cleanCanvasBg,
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          elevation: 0,
+          leading: IconButton(
+            constraints: const BoxConstraints(
+              minWidth: AppSpacing.minTouchTarget,
+              minHeight: AppSpacing.minTouchTarget,
+            ),
+            icon: const Icon(
+              Icons.arrow_back_ios_new_rounded,
+              size: 20,
+              color: AppColors.protoHeading,
+            ),
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          title: Text(
+            '모임 불러오는 중',
+            style: AppTypography.cardTitle.copyWith(
+              color: const Color(0xFF0F172A),
+            ),
+          ),
+        ),
+        body: const SafeArea(child: RoomDetailSkeleton()),
+      );
+    }
 
     final myProfile = ref.watch(currentUserProfileProvider);
     final myMember = room.members.firstWhere(
@@ -221,6 +263,10 @@ class _ScheduleRoomDetailScreenState
         backgroundColor: Colors.white,
         elevation: 0,
         leading: IconButton(
+          constraints: const BoxConstraints(
+            minWidth: AppSpacing.minTouchTarget,
+            minHeight: AppSpacing.minTouchTarget,
+          ),
           icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: AppColors.protoHeading),
           onPressed: () => Navigator.of(context).pop(),
         ),
@@ -231,14 +277,12 @@ class _ScheduleRoomDetailScreenState
                 room.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF0F172A),
+                style: AppTypography.sectionTitle.copyWith(
+                  color: const Color(0xFF0F172A),
                 ),
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: AppSpacing.xs + 2),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               decoration: BoxDecoration(
@@ -247,9 +291,8 @@ class _ScheduleRoomDetailScreenState
               ),
               child: Text(
                 room.categoryTag,
-                style: const TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
+                style: AppTypography.micro.copyWith(
+                  fontWeight: FontWeight.w700,
                   color: AppColors.chipYellowText,
                 ),
               ),
@@ -257,10 +300,14 @@ class _ScheduleRoomDetailScreenState
           ],
         ),
         actions: [
-          // 햄버거(☰) 및 중복 컬러 아이콘 제거 -> 단일 [프로필/서랍] 통합 버튼
+          // 햄버거(☰) 및 중복 컬러 아이콘 제거 -> 단일 [프로필/서랍] 통합 버튼 (48dp 터치 영역)
           Builder(
             builder: (scaffoldCtx) => IconButton(
               key: const Key('open_room_drawer_button'),
+              constraints: const BoxConstraints(
+                minWidth: AppSpacing.minTouchTarget,
+                minHeight: AppSpacing.minTouchTarget,
+              ),
               icon: const Icon(Icons.person_pin_rounded, color: Color(0xFF0F172A)),
               tooltip: '모임 프로필 및 관리 서랍',
               onPressed: () => Scaffold.of(scaffoldCtx).openEndDrawer(),

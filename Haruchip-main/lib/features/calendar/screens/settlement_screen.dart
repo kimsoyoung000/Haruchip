@@ -3,8 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
+import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
+import '../../../shared/widgets/app_skeleton.dart';
 import '../logic/receipt_ocr_parser.dart';
 import '../logic/remittance_links.dart';
 import '../logic/settlement_calculator.dart';
@@ -41,7 +44,12 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
         builder: (modalCtx, setModalState) => Padding(
-          padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(modalCtx).viewInsets.bottom + 20),
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.lg,
+            AppSpacing.lg,
+            MediaQuery.of(modalCtx).viewInsets.bottom + AppSpacing.xl,
+          ),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -49,17 +57,28 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
               children: [
                 Row(
                   children: [
-                    const Expanded(
-                      child: Text('내 송금 받을 정보', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    Expanded(
+                      child: Text(
+                        '내 송금 받을 정보',
+                        style: AppTypography.sectionTitle,
+                      ),
                     ),
-                    IconButton(onPressed: () => Navigator.of(ctx).pop(), icon: const Icon(Icons.close_rounded)),
+                    IconButton(
+                      tooltip: '닫기',
+                      constraints: const BoxConstraints(
+                        minWidth: AppSpacing.minTouchTarget,
+                        minHeight: AppSpacing.minTouchTarget,
+                      ),
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
                   ],
                 ),
-                const Text(
+                Text(
                   '이 모임방 멤버에게만 보여요. 등록하면 멤버들이 토스·카카오페이로 바로 보낼 수 있어요.',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                  style: AppTypography.label.copyWith(color: const Color(0xFF64748B)),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpacing.lg),
                 TextField(controller: bankCtrl, decoration: const InputDecoration(labelText: '은행 (예: 토스뱅크, 국민)')),
                 TextField(
                   controller: accountCtrl,
@@ -109,9 +128,19 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                       const SnackBar(content: Text('송금 받을 정보를 저장했어요.')),
                     );
                   },
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size(0, AppSpacing.minTouchTarget),
+                  ),
                   child: const Text('저장'),
                 ),
-                TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('닫기')),
+                const SizedBox(height: AppSpacing.sm),
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, AppSpacing.minTouchTarget),
+                  ),
+                  child: const Text('닫기'),
+                ),
               ],
             ),
           ),
@@ -168,15 +197,23 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.lg,
+                      vertical: AppSpacing.sm,
+                    ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
                           existing == null ? '🧾 정산 차수 추가' : '🧾 정산 차수 수정',
-                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                          style: AppTypography.sectionTitle,
                         ),
                         IconButton(
+                          tooltip: '닫기',
+                          constraints: const BoxConstraints(
+                            minWidth: AppSpacing.minTouchTarget,
+                            minHeight: AppSpacing.minTouchTarget,
+                          ),
                           onPressed: () => Navigator.of(modalCtx).pop(),
                           icon: const Icon(Icons.close_rounded, size: 22, color: Colors.grey),
                         ),
@@ -186,7 +223,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                   const Divider(height: 1, color: Color(0xFFF1F5F9)),
                   Expanded(
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(20),
+                      padding: const EdgeInsets.all(AppSpacing.lg),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -476,6 +513,8 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
   @override
   Widget build(BuildContext context) {
     final rooms = ref.watch(scheduleRoomsProvider);
+    final isRoomsLoading = ref.watch(scheduleRoomsLoadingProvider);
+    final hasRoom = rooms.any((r) => r.id == widget.roomId);
     final room = rooms.firstWhere(
       (r) => r.id == widget.roomId,
       orElse: () => ScheduleRoom(
@@ -486,6 +525,24 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
         dates: const {},
       ),
     );
+
+    if (isRoomsLoading && !hasRoom) {
+      return Scaffold(
+        backgroundColor: AppColors.cleanCanvasBg,
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          elevation: 0,
+          foregroundColor: const Color(0xFF0F172A),
+          title: Text(
+            '스마트 정산',
+            style: AppTypography.sectionTitle.copyWith(
+              color: const Color(0xFF0F172A),
+            ),
+          ),
+        ),
+        body: const SafeArea(child: SettlementSkeleton()),
+      );
+    }
 
     final multiResult = calculateMultiRoundSettlement(
       rounds: room.rounds,
@@ -503,22 +560,24 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.cleanCanvasBg,
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
         foregroundColor: const Color(0xFF0F172A),
         title: Text(
           '${room.name} 스마트 정산',
-          style: AppTypography.cardLabel.copyWith(
+          style: AppTypography.sectionTitle.copyWith(
             color: const Color(0xFF0F172A),
-            fontSize: 17,
-            fontWeight: FontWeight.bold,
           ),
         ),
         actions: [
           IconButton(
             tooltip: '차수 추가',
+            constraints: const BoxConstraints(
+              minWidth: AppSpacing.minTouchTarget,
+              minHeight: AppSpacing.minTouchTarget,
+            ),
             icon: const Icon(Icons.add_circle_outline_rounded, size: 22),
             onPressed: () => _showAddRoundDialog(room),
           ),
@@ -526,7 +585,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 32),
+          padding: AppLayoutTokens.detailScreenPadding,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

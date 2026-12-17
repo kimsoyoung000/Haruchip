@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
+import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
 import '../../../services/calendar/external_calendar_push_service.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -140,13 +142,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(64, AppSpacing.minTouchTarget),
+            ),
             child: const Text('취소', style: TextStyle(color: Colors.grey)),
           ),
+          const SizedBox(width: AppSpacing.sm),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFFE11D48),
               foregroundColor: Colors.white,
+              minimumSize: const Size(80, AppSpacing.minTouchTarget),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
             child: const Text('즉시 탈퇴'),
@@ -460,20 +467,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         backgroundColor: Colors.white,
         elevation: 0,
         leading: IconButton(
+          constraints: const BoxConstraints(
+            minWidth: AppSpacing.minTouchTarget,
+            minHeight: AppSpacing.minTouchTarget,
+          ),
           icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: AppColors.protoHeading),
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: Text(
           '환경 설정 및 데이터 관리',
-          style: AppTypography.cardLabel.copyWith(
-            fontSize: 17,
-            fontWeight: FontWeight.bold,
+          style: AppTypography.sectionTitle.copyWith(
             color: AppColors.protoHeading,
           ),
         ),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        padding: AppLayoutTokens.listScreenPadding,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

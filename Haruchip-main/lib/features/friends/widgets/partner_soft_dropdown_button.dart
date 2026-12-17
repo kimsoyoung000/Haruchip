@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/icons/haruchip_icon_viewer.dart';
+import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
 import '../../couple/providers/couple_provider.dart';
 import '../../shared/widgets/inline_friend_invite_sheet.dart';
@@ -414,8 +415,10 @@ class _PartnerSoftDropdownButtonState
         key: Key('partner_share_dropdown_button_${widget.categoryKey}'),
         onPressed: _toggleDropdown,
         padding: EdgeInsets.zero,
-        constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-        visualDensity: VisualDensity.compact,
+        constraints: const BoxConstraints(
+          minWidth: AppSpacing.minTouchTarget,
+          minHeight: AppSpacing.minTouchTarget,
+        ),
         tooltip: '파트너 공유',
         icon: Stack(
           clipBehavior: Clip.none,

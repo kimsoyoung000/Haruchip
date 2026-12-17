@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../../friends/models/battle_tag_user.dart';
@@ -691,45 +692,55 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
             onTap: onToggle,
             borderRadius: BorderRadius.circular(16),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.lg,
+                vertical: AppSpacing.md,
+              ),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 3.5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _kSkyBg,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      'Day $dayNumber',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: _kSkyText,
-                      ),
+                  Expanded(
+                    child: Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.xs,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 3.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _kSkyBg,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            'Day $dayNumber',
+                            style: AppTypography.label.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: _kSkyText,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          dateLabel,
+                          style: AppTypography.label.copyWith(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: _kTitleText,
+                          ),
+                        ),
+                        Text(
+                          '일정 ${dayItems.length}개',
+                          style: AppTypography.label.copyWith(
+                            fontSize: 11.5,
+                            color: _kMutedText,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 9),
-                  Text(
-                    dateLabel,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: _kTitleText,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    '일정 ${dayItems.length}개',
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      color: _kMutedText,
-                    ),
-                  ),
-                  const Spacer(),
+                  const SizedBox(width: AppSpacing.sm),
                   InkWell(
                     key: Key('day_add_schedule_btn_$dayNumber'),
                     onTap: () => AddDayScheduleModal.show(
@@ -748,14 +759,14 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                         borderRadius: BorderRadius.circular(999),
                         border: Border.all(color: _kSkyBorder),
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.add_rounded, size: 13.5, color: _kSkyText),
-                          SizedBox(width: 2),
+                          const Icon(Icons.add_rounded, size: 13.5, color: _kSkyText),
+                          const SizedBox(width: 2),
                           Text(
                             '일정',
-                            style: TextStyle(
+                            style: AppTypography.label.copyWith(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w700,
                               color: _kSkyText,
@@ -765,7 +776,7 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: AppSpacing.xs + 2),
                   Icon(
                     isExpanded
                         ? Icons.keyboard_arrow_up_rounded
@@ -957,21 +968,28 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(
-                              item.transportType == ScheduleTransportType.flight
-                                  ? Icons.flight_rounded
-                                  : Icons.train_rounded,
-                              size: 12,
-                              color: _kSkyText,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              transportSummary,
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
+                            Padding(
+                              padding: const EdgeInsets.only(top: 1.5),
+                              child: Icon(
+                                item.transportType == ScheduleTransportType.flight
+                                    ? Icons.flight_rounded
+                                    : Icons.train_rounded,
+                                size: 12,
                                 color: _kSkyText,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.xs),
+                            Flexible(
+                              child: Text(
+                                transportSummary,
+                                softWrap: true,
+                                style: AppTypography.label.copyWith(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: _kSkyText,
+                                ),
                               ),
                             ),
                           ],
@@ -1381,44 +1399,69 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                 setState(() => _isPackingExpanded = !_isPackingExpanded),
             borderRadius: BorderRadius.circular(16),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.lg,
+                vertical: AppSpacing.md,
+              ),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  const Icon(
-                    Icons.luggage_rounded,
-                    size: 17,
-                    color: _kSkyText,
-                  ),
-                  const SizedBox(width: 7),
-                  Text(
-                    '짐 싸기 (${trip.completedPackingCount}/${trip.totalPackingCount})',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.protoHeading,
-                    ),
-                  ),
-                  const Spacer(),
-                  if (otherTrips.isNotEmpty)
-                    TextButton(
-                      key: const Key('copy_previous_packing_button'),
-                      onPressed: () =>
-                          _showCopyPackingDialog(context, trip, otherTrips),
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        minimumSize: const Size(0, 24),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        foregroundColor: _kSkyText,
-                      ),
-                      child: const Text(
-                        '이전 여행 짐 복사',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
+                  Expanded(
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.xs,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.luggage_rounded,
+                              size: 17,
+                              color: _kSkyText,
+                            ),
+                            const SizedBox(width: AppSpacing.sm - 1),
+                            Flexible(
+                              child: Text(
+                                '짐 싸기 (${trip.completedPackingCount}/${trip.totalPackingCount})',
+                                style: AppTypography.body.copyWith(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.protoHeading,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
+                        if (otherTrips.isNotEmpty)
+                          TextButton(
+                            key: const Key('copy_previous_packing_button'),
+                            onPressed: () => _showCopyPackingDialog(
+                              context,
+                              trip,
+                              otherTrips,
+                            ),
+                            style: TextButton.styleFrom(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 6),
+                              minimumSize: const Size(0, 28),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              foregroundColor: _kSkyText,
+                            ),
+                            child: Text(
+                              '이전 여행 짐 복사',
+                              style: AppTypography.label.copyWith(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: _kSkyText,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                  const SizedBox(width: 4),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
                   Icon(
                     _isPackingExpanded
                         ? Icons.keyboard_arrow_up_rounded

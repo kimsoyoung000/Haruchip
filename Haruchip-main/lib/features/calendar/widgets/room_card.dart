@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/icons/haruchip_icon_viewer.dart';
+import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
+import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
 import '../models/schedule_room.dart';
 
@@ -36,17 +38,11 @@ class RoomCard extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(16),
       child: Container(
-        padding: const EdgeInsets.all(12),
+        padding: AppLayoutTokens.cardInternalPadding,
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.03),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          boxShadow: AppLayoutTokens.luxuryCardShadow,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -87,18 +83,17 @@ class RoomCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 7),
+            const SizedBox(height: AppSpacing.sm),
 
             // Room Title
             Text(
               room.name,
-              style: AppTypography.cardLabel.copyWith(
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
+              style: AppTypography.cardTitle.copyWith(
+                fontWeight: FontWeight.w700,
                 color: const Color(0xFF0F172A),
               ),
             ),
-            const SizedBox(height: 7),
+            const SizedBox(height: AppSpacing.sm),
 
             // Members Avatar Chips
             Wrap(
