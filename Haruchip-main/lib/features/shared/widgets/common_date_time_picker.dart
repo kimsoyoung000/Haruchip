@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../design_system/app_spacing.dart';
 import '../../../design_system/app_touch_target.dart';
 import '../../../design_system/app_typography.dart';
+import '../../calendar/logic/smart_time_shift.dart';
 
 /// 전사 공통 날짜/시간 인라인 휠 피커 활성 대상
 enum _PickerTarget {
@@ -237,6 +238,7 @@ class _CommonDateTimePickerState extends State<CommonDateTimePicker> {
 
     setState(() {
       if (_activeTarget == _PickerTarget.endDate || _activeTarget == _PickerTarget.endTime) {
+        // 사용자가 종료 일시를 직접 수정하면 시작 일시는 건드리지 않고 새 소요 시간 기준으로 갱신한다.
         if (updated.isBefore(_startDate)) {
           _endDate = _startDate;
           _showValidationErrorToast();
@@ -244,9 +246,19 @@ class _CommonDateTimePickerState extends State<CommonDateTimePicker> {
           _endDate = updated;
         }
       } else {
-        _startDate = updated;
-        if (_endDate != null && _endDate!.isBefore(_startDate)) {
-          _endDate = _isAllDay ? _startDate : _startDate.add(const Duration(hours: 1));
+        final previousStart = _startDate;
+        if (_endDate != null) {
+          final result = shiftEndKeepingDuration(
+            previousStart: previousStart,
+            newStart: updated,
+            previousEnd: _endDate!,
+            isAllDay: _isAllDay,
+            allowNextDay: true,
+          );
+          _startDate = result.start;
+          _endDate = result.end;
+        } else {
+          _startDate = updated;
         }
       }
     });
@@ -280,6 +292,7 @@ class _CommonDateTimePickerState extends State<CommonDateTimePicker> {
 
     setState(() {
       if (_activeTarget == _PickerTarget.endDate || _activeTarget == _PickerTarget.endTime) {
+        // 종료 시간을 직접 수정하면 시작 시간을 되돌리지 않고 새 소요 시간을 확정한다.
         if (updated.isBefore(_startDate)) {
           _endDate = _startDate.add(Duration(minutes: widget.minuteInterval));
           _showValidationErrorToast();
@@ -287,9 +300,23 @@ class _CommonDateTimePickerState extends State<CommonDateTimePicker> {
           _endDate = updated;
         }
       } else {
-        _startDate = updated;
-        if (_endDate != null && _endDate!.isBefore(_startDate)) {
-          _endDate = _startDate.add(const Duration(hours: 1));
+        // 시작 시간 변경 시 기존 소요 시간(duration)을 자동 유지해 종료 일시도 함께 시프트한다.
+        final previousStart = _startDate;
+        if (!_isAllDay && _endDate != null) {
+          final result = shiftEndKeepingDuration(
+            previousStart: previousStart,
+            newStart: updated,
+            previousEnd: _endDate!,
+            isAllDay: false,
+            allowNextDay: true,
+          );
+          _startDate = result.start;
+          _endDate = result.end;
+        } else {
+          _startDate = updated;
+          if (_endDate != null && _endDate!.isBefore(_startDate)) {
+            _endDate = _startDate.add(const Duration(hours: 1));
+          }
         }
       }
     });

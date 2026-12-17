@@ -6,11 +6,19 @@ import WidgetKit
 struct HaruchipPinnedEntry: TimelineEntry {
     let date: Date
     let payload: WidgetPinnedPayload
+    let style: WidgetStyleConfig
+    let intentCustomTitle: String?
+}
+
+struct HaruchipCalendarEntry: TimelineEntry {
+    let date: Date
+    let payload: WidgetCalendarPayload
 }
 
 struct HaruchipListEntry: TimelineEntry {
     let date: Date
     let payload: WidgetUpcomingListPayload
+    let style: WidgetStyleConfig
 }
 
 // MARK: - Providers
@@ -26,24 +34,29 @@ struct HaruchipPinnedIntentProvider: AppIntentTimelineProvider {
                     categoryId: "couple",
                     categoryKey: "couple",
                     categoryName: "커플",
-                    title: "우리 함께한 지",
+                    title: "🐻♥🐰 우리 함께한 지",
                     targetDate: "2026-12-31",
-                    ddayText: "100일",
+                    ddayText: "548일",
                     isCountUp: true,
                     accentColorHex: "#B52B50",
                     iconKey: nil,
                     localPhotoPath: nil
                 ),
                 theme: .defaultConfig,
+                customTitle: nil,
                 updatedAt: nil
-            )
+            ),
+            style: .defaultConfig,
+            intentCustomTitle: nil
         )
     }
 
     func snapshot(for configuration: SelectDdayIntent, in context: Context) async -> HaruchipPinnedEntry {
         HaruchipPinnedEntry(
             date: Date(),
-            payload: HaruchipWidgetStore.loadPinnedPayload(preferredItemId: configuration.selectedDday?.id)
+            payload: HaruchipWidgetStore.loadPinnedPayload(preferredItemId: configuration.selectedDday?.id),
+            style: HaruchipWidgetStore.loadStyleConfig(),
+            intentCustomTitle: configuration.customTitle
         )
     }
 
@@ -51,7 +64,61 @@ struct HaruchipPinnedIntentProvider: AppIntentTimelineProvider {
         let now = Date()
         let entry = HaruchipPinnedEntry(
             date: now,
-            payload: HaruchipWidgetStore.loadPinnedPayload(preferredItemId: configuration.selectedDday?.id)
+            payload: HaruchipWidgetStore.loadPinnedPayload(preferredItemId: configuration.selectedDday?.id),
+            style: HaruchipWidgetStore.loadStyleConfig(),
+            intentCustomTitle: configuration.customTitle
+        )
+        return Timeline(entries: [entry], policy: .after(HaruchipDateHelper.nextMidnight(after: now)))
+    }
+}
+
+@available(iOS 17.0, *)
+struct HaruchipCalendarIntentProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> HaruchipCalendarEntry {
+        let now = Date()
+        return HaruchipCalendarEntry(
+            date: now,
+            payload: WidgetCalendarPayload(
+                todayIso: HaruchipDateHelper.isoDate(for: now),
+                todayLabel: HaruchipDateHelper.koreanTodayHeader(for: now),
+                monthLabel: HaruchipDateHelper.koreanMonthHeader(for: now),
+                weekRangeLabel: HaruchipDateHelper.koreanWeekRangeHeader(for: now),
+                myEventsOnly: false,
+                events: [
+                    WidgetCalendarEventItem(
+                        id: "sample-1",
+                        title: "필라테스",
+                        dateIso: HaruchipDateHelper.isoDate(for: now),
+                        endDateIso: nil,
+                        timeLabel: "오후 6:00~7:00",
+                        isAllDay: false,
+                        categoryKey: "hobby",
+                        accentColorHex: "#E11D48",
+                        isPersonal: true
+                    ),
+                ],
+                style: .defaultConfig,
+                updatedAt: nil
+            )
+        )
+    }
+
+    func snapshot(for configuration: CalendarWidgetFilterIntent, in context: Context) async -> HaruchipCalendarEntry {
+        HaruchipCalendarEntry(
+            date: Date(),
+            payload: HaruchipWidgetStore.loadCalendarPayload(
+                myEventsOnlyOverride: configuration.myEventsOnly ? true : nil
+            )
+        )
+    }
+
+    func timeline(for configuration: CalendarWidgetFilterIntent, in context: Context) async -> Timeline<HaruchipCalendarEntry> {
+        let now = Date()
+        let entry = HaruchipCalendarEntry(
+            date: now,
+            payload: HaruchipWidgetStore.loadCalendarPayload(
+                myEventsOnlyOverride: configuration.myEventsOnly ? true : nil
+            )
         )
         return Timeline(entries: [entry], policy: .after(HaruchipDateHelper.nextMidnight(after: now)))
     }
@@ -80,22 +147,33 @@ struct HaruchipListTimelineProvider: TimelineProvider {
                 ],
                 theme: .defaultConfig,
                 updatedAt: nil
-            )
+            ),
+            style: .defaultConfig
         )
     }
 
     func getSnapshot(in context: Context, completion: @escaping (HaruchipListEntry) -> Void) {
-        completion(HaruchipListEntry(date: Date(), payload: HaruchipWidgetStore.loadUpcomingListPayload()))
+        completion(
+            HaruchipListEntry(
+                date: Date(),
+                payload: HaruchipWidgetStore.loadUpcomingListPayload(),
+                style: HaruchipWidgetStore.loadStyleConfig()
+            )
+        )
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<HaruchipListEntry>) -> Void) {
         let now = Date()
-        let entry = HaruchipListEntry(date: now, payload: HaruchipWidgetStore.loadUpcomingListPayload())
+        let entry = HaruchipListEntry(
+            date: now,
+            payload: HaruchipWidgetStore.loadUpcomingListPayload(),
+            style: HaruchipWidgetStore.loadStyleConfig()
+        )
         completion(Timeline(entries: [entry], policy: .after(HaruchipDateHelper.nextMidnight(after: now))))
     }
 }
 
-// MARK: - Widgets
+// MARK: - 6종 공통 라인업 위젯 + 하위 호환 리스트 위젯
 
 @available(iOS 17.0, *)
 struct HaruchipDdayWidget: Widget {
@@ -107,25 +185,92 @@ struct HaruchipDdayWidget: Widget {
             intent: SelectDdayIntent.self,
             provider: HaruchipPinnedIntentProvider()
         ) { entry in
-            HaruchipDdayWidgetView(payload: entry.payload, referenceDate: entry.date)
+            HaruchipDdayWidgetView(
+                payload: entry.payload,
+                style: entry.style,
+                intentCustomTitle: entry.intentCustomTitle,
+                referenceDate: entry.date
+            )
         }
         .configurationDisplayName("하루칩 고정 D-Day")
-        .description("원하는 카테고리 D-Day 1개를 홈 화면에 깔끔하게 고정합니다.")
+        .description("선택한 D-Day 1개와 커스텀 제목(이모지)을 홈 화면에 고정합니다.")
         .supportedFamilies([.systemSmall, .systemMedium])
         .contentMarginsDisabled()
     }
 }
 
-struct HaruchipListWidget: Widget {
-    let kind: String = "HaruchipListWidget"
+@available(iOS 17.0, *)
+struct HaruchipTodayWidget: Widget {
+    let kind: String = "HaruchipTodayWidget"
 
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: HaruchipListTimelineProvider()) { entry in
-            HaruchipListWidgetView(payload: entry.payload, referenceDate: entry.date)
+        AppIntentConfiguration(
+            kind: kind,
+            intent: CalendarWidgetFilterIntent.self,
+            provider: HaruchipCalendarIntentProvider()
+        ) { entry in
+            HaruchipTodayWidgetView(payload: entry.payload, referenceDate: entry.date)
         }
-        .configurationDisplayName("하루칩 다가오는 일정")
-        .description("오늘 날짜와 가장 가까운 일정 3~6개를 한눈에 확인합니다.")
-        .supportedFamilies([.systemMedium, .systemLarge])
+        .configurationDisplayName("하루칩 오늘 일정")
+        .description("오늘 날짜와 오늘 해야 할 일정을 2x2 크기로 깔끔하게 보여줍니다.")
+        .supportedFamilies([.systemSmall])
+        .contentMarginsDisabled()
+    }
+}
+
+@available(iOS 17.0, *)
+struct HaruchipTodayMiniCalWidget: Widget {
+    let kind: String = "HaruchipTodayMiniCalWidget"
+
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(
+            kind: kind,
+            intent: CalendarWidgetFilterIntent.self,
+            provider: HaruchipCalendarIntentProvider()
+        ) { entry in
+            HaruchipTodayMiniCalWidgetView(payload: entry.payload, referenceDate: entry.date)
+        }
+        .configurationDisplayName("하루칩 오늘 일정 + 미니 달력")
+        .description("좌측 오늘 일정과 우측 이번 달 미니 달력을 함께 확인합니다.")
+        .supportedFamilies([.systemMedium])
+        .contentMarginsDisabled()
+    }
+}
+
+@available(iOS 17.0, *)
+struct HaruchipWeekWidget: Widget {
+    let kind: String = "HaruchipWeekWidget"
+
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(
+            kind: kind,
+            intent: CalendarWidgetFilterIntent.self,
+            provider: HaruchipCalendarIntentProvider()
+        ) { entry in
+            HaruchipWeekWidgetView(payload: entry.payload, referenceDate: entry.date)
+        }
+        .configurationDisplayName("하루칩 이번 주 캘린더")
+        .description("이번 주 일정을 요일별 칩으로 한눈에 확인합니다.")
+        .supportedFamilies([.systemMedium])
+        .contentMarginsDisabled()
+    }
+}
+
+@available(iOS 17.0, *)
+struct HaruchipMonthWidget: Widget {
+    let kind: String = "HaruchipMonthWidget"
+
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(
+            kind: kind,
+            intent: CalendarWidgetFilterIntent.self,
+            provider: HaruchipCalendarIntentProvider()
+        ) { entry in
+            HaruchipMonthWidgetView(payload: entry.payload, referenceDate: entry.date)
+        }
+        .configurationDisplayName("하루칩 이번 달 캘린더")
+        .description("한 달 전체 일정 흐름을 대형 달력 위젯으로 확인합니다.")
+        .supportedFamilies([.systemLarge])
         .contentMarginsDisabled()
     }
 }
@@ -140,11 +285,34 @@ struct HaruchipLockScreenWidget: Widget {
             intent: SelectDdayIntent.self,
             provider: HaruchipPinnedIntentProvider()
         ) { entry in
-            HaruchipLockScreenWidgetView(payload: entry.payload, referenceDate: entry.date)
+            HaruchipLockScreenWidgetView(
+                payload: entry.payload,
+                style: entry.style,
+                intentCustomTitle: entry.intentCustomTitle,
+                referenceDate: entry.date
+            )
         }
         .configurationDisplayName("하루칩 잠금화면 D-Day")
-        .description("잠금화면에서 소중한 D-Day를 바로 확인합니다.")
+        .description("잠금화면에서 커스텀 제목(이모지)과 소중한 D-Day를 바로 확인합니다.")
         .supportedFamilies([.accessoryRectangular, .accessoryCircular, .accessoryInline])
+    }
+}
+
+struct HaruchipListWidget: Widget {
+    let kind: String = "HaruchipListWidget"
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: HaruchipListTimelineProvider()) { entry in
+            HaruchipListWidgetView(
+                payload: entry.payload,
+                style: entry.style,
+                referenceDate: entry.date
+            )
+        }
+        .configurationDisplayName("하루칩 다가오는 일정")
+        .description("오늘 날짜와 가장 가까운 D-Day 일정 3~6개를 한눈에 확인합니다.")
+        .supportedFamilies([.systemMedium, .systemLarge])
+        .contentMarginsDisabled()
     }
 }
 
@@ -155,8 +323,12 @@ struct HaruchipWidgetBundle: WidgetBundle {
     var body: some Widget {
         if #available(iOS 17.0, *) {
             HaruchipDdayWidget()
-            HaruchipListWidget()
+            HaruchipTodayWidget()
+            HaruchipTodayMiniCalWidget()
+            HaruchipWeekWidget()
+            HaruchipMonthWidget()
             HaruchipLockScreenWidget()
+            HaruchipListWidget()
         } else {
             HaruchipListWidget()
         }

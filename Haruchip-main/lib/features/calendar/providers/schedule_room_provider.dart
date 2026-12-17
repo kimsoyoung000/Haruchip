@@ -597,6 +597,84 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
     if (s != null) _push(() => s.remote.removeEvent(roomId: roomId, eventId: eventId));
   }
 
+  /// 모임 공유 캘린더 일정 일괄 추가 (다중 날짜 복사 등 — 중복 ID 방지)
+  void addRoomEvents(String roomId, List<RoomSharedEvent> events) {
+    if (events.isEmpty) return;
+    final newIds = events.map((e) => e.id).toSet();
+    state = [
+      for (final room in state)
+        if (room.id == roomId)
+          room.copyWith(
+            events: [
+              ...events.map((e) => e.copyWith(roomId: roomId)),
+              ...room.events.where((e) => !newIds.contains(e.id)),
+            ],
+          )
+        else
+          room,
+    ];
+    final s = _sync;
+    if (s != null) {
+      for (final ev in events) {
+        _push(() => s.remote.addEvent(roomId: roomId, event: ev.copyWith(roomId: roomId)));
+      }
+    }
+  }
+
+  /// 모임 공유 캘린더 일정 날짜 이동 (소요 일수·시간·장소·메모·참여자 유지).
+  ///
+  /// 서버 API에 단건 수정(PATCH) 엔드포인트가 아직 없으므로 기존 스키마·API를 깨뜨리지 않고
+  /// 원격 동기화 시 새 ID로 등록 후 기존 일정을 soft delete 하여 정합성을 유지한다.
+  RoomSharedEvent moveRoomEvent({
+    required String roomId,
+    required RoomSharedEvent original,
+    required DateTime targetDate,
+  }) {
+    final oldStart = DateTime(original.date.year, original.date.month, original.date.day);
+    final newStart = DateTime(targetDate.year, targetDate.month, targetDate.day);
+    final dayDelta = newStart.difference(oldStart);
+    final movedDate = DateTime(
+      newStart.year,
+      newStart.month,
+      newStart.day,
+      original.date.hour,
+      original.date.minute,
+    );
+    final movedEndDate = original.endDate?.add(dayDelta);
+
+    final s = _sync;
+    final movedId = s != null
+        ? 'room-ev-${DateTime.now().microsecondsSinceEpoch}'
+        : original.id;
+    final moved = original.copyWith(
+      id: movedId,
+      roomId: roomId,
+      date: movedDate,
+      endDate: movedEndDate,
+    );
+
+    state = [
+      for (final room in state)
+        if (room.id == roomId)
+          room.copyWith(
+            events: [
+              moved,
+              ...room.events.where((e) => e.id != original.id && e.id != moved.id),
+            ],
+          )
+        else
+          room,
+    ];
+
+    if (s != null) {
+      _push(() async {
+        await s.remote.addEvent(roomId: roomId, event: moved);
+        await s.remote.removeEvent(roomId: roomId, eventId: original.id);
+      });
+    }
+    return moved;
+  }
+
   /// 5. 공지사항 추가 / 핀 고정 / 수정 / 확인 체크 / 댓글 / 삭제
   void addRoomNotice(String roomId, RoomNotice notice) {
     state = [

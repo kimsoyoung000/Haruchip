@@ -3,12 +3,18 @@ package com.haruchip.app
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Typeface
 import android.os.Build
+import android.view.View
+import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
 import org.json.JSONArray
 import org.json.JSONObject
@@ -22,22 +28,30 @@ object HaruchipWidgetKeys {
     const val UPCOMING_LIST_PAYLOAD = "upcoming_list_payload"
     const val ALL_DDAYS_PAYLOAD = "all_ddays_payload"
     const val WIDGET_THEME_CONFIG = "widget_theme_config"
+    const val WIDGET_STYLE_CONFIG = "widget_style_config"
+    const val CALENDAR_EVENTS_PAYLOAD = "calendar_events_payload"
 
     // 하위 호환 단건 키
     const val TITLE = "haruchip_title"
     const val DATE = "haruchip_date"
     const val ICON_PATH = "haruchip_icon_path"
+    const val PHOTO_PATH = "haruchip_photo_path"
     const val LIST = "haruchip_list"
 
-    // 단순 2종 카드 스타일 식별자
+    // 카드 스타일 프리셋 식별자
     const val STYLE_WHITE = "white"
+    const val STYLE_BLACK = "black"
     const val STYLE_GLASS = "glass"
+    const val STYLE_PHOTO = "photo"
 
     fun widgetPinnedItemPrefKey(appWidgetId: Int): String =
         "haruchip_widget_item_id_$appWidgetId"
 
     fun widgetStylePrefKey(appWidgetId: Int): String =
         "haruchip_widget_style_$appWidgetId"
+
+    fun widgetMyEventsOnlyPrefKey(appWidgetId: Int): String =
+        "haruchip_widget_my_only_$appWidgetId"
 }
 
 data class HaruchipWidgetDdayItem(
@@ -52,7 +66,81 @@ data class HaruchipWidgetDdayItem(
     val accentColorHex: String,
 )
 
-/** 단순화된 위젯 테마 설정 (순백 화이트 / 투명 유리 2종만 지원) */
+data class HaruchipWidgetCalendarEvent(
+    val id: String,
+    val title: String,
+    val dateIso: String,
+    val endDateIso: String?,
+    val timeLabel: String?,
+    val isAllDay: Boolean,
+    val categoryKey: String,
+    val accentColorHex: String,
+    val isPersonal: Boolean,
+) {
+    fun occursOnIso(dayIso: String): Boolean {
+        val end = if (!endDateIso.isNullOrBlank()) endDateIso else dateIso
+        return dayIso >= dateIso && dayIso <= end
+    }
+}
+
+/** 통합 위젯 스타일 설정 (화이트 / 블랙 / 투명 글래스 / 사진 배경 + 투명도 + 글자색 + 필터) */
+data class HaruchipWidgetStyle(
+    val themePreset: String = HaruchipWidgetKeys.STYLE_WHITE,
+    val opacity: Float = 0.72f,
+    val textColorMode: String = "auto",
+    val customTextColorHex: String = "#1E293B",
+    val accentColorHex: String = "#1E293B",
+    val backgroundImagePath: String? = null,
+    val showDate: Boolean = true,
+    val myEventsOnly: Boolean = false,
+    val customTitle: String? = null,
+) {
+    val isGlass: Boolean get() = themePreset == HaruchipWidgetKeys.STYLE_GLASS
+    val isBlack: Boolean get() = themePreset == HaruchipWidgetKeys.STYLE_BLACK
+    val isPhoto: Boolean get() = themePreset == HaruchipWidgetKeys.STYLE_PHOTO && !backgroundImagePath.isNullOrBlank()
+
+    fun resolvedTextColor(): Int {
+        return when (textColorMode) {
+            "white" -> 0xFFFFFFFF.toInt()
+            "black" -> 0xFF191F28.toInt()
+            "accent" -> HaruchipWidgetSupport.parseColorSafe(customTextColorHex, 0xFF1E293B.toInt())
+            else -> when {
+                isBlack || isPhoto -> 0xFFFFFFFF.toInt()
+                isGlass && opacity < 0.35f -> 0xFFFFFFFF.toInt()
+                else -> 0xFF191F28.toInt()
+            }
+        }
+    }
+
+    fun resolvedMutedColor(): Int {
+        return when (textColorMode) {
+            "white" -> 0xD9FFFFFF.toInt()
+            "black" -> 0xFF4B5563.toInt()
+            "accent" -> if (isBlack || isPhoto) 0xD9FFFFFF.toInt() else 0xFF6B7684.toInt()
+            else -> when {
+                isBlack -> 0xFF9CA3AF.toInt()
+                isPhoto -> 0xD9FFFFFF.toInt()
+                isGlass -> if (opacity < 0.35f) 0xE6FFFFFF.toInt() else 0xFF333D4B.toInt()
+                else -> 0xFF6B7684.toInt()
+            }
+        }
+    }
+
+    fun resolvedAccentColor(itemAccentHex: String? = null): Int {
+        return when (textColorMode) {
+            "white" -> 0xFFFFFFFF.toInt()
+            "black" -> 0xFF191F28.toInt()
+            "accent" -> HaruchipWidgetSupport.parseColorSafe(customTextColorHex, 0xFF1E293B.toInt())
+            else -> when {
+                isPhoto -> 0xFFFFFFFF.toInt()
+                isBlack -> 0xFF93C5FD.toInt()
+                else -> HaruchipWidgetSupport.parseColorSafe(itemAccentHex ?: accentColorHex, 0xFF1E293B.toInt())
+            }
+        }
+    }
+}
+
+/** 하위 호환 테마 타입 */
 data class HaruchipWidgetTheme(
     val isGlass: Boolean = false,
     val showDate: Boolean = true,
@@ -83,6 +171,138 @@ object HaruchipWidgetSupport {
     fun resolveBackgroundDrawable(isGlass: Boolean): Int =
         if (isGlass) R.drawable.bg_widget_glass else R.drawable.haruchip_widget_bg
 
+    fun resolveBackgroundDrawable(style: HaruchipWidgetStyle): Int = when {
+        style.isBlack || style.isPhoto -> R.drawable.bg_widget_black
+        style.isGlass -> R.drawable.bg_widget_glass
+        else -> R.drawable.haruchip_widget_bg
+    }
+
+    fun loadStyle(
+        widgetData: SharedPreferences,
+        perWidgetStyleOverride: String? = null,
+    ): HaruchipWidgetStyle {
+        val styleObj = parseJsonObjectSafe(
+            widgetData.getString(HaruchipWidgetKeys.WIDGET_STYLE_CONFIG, null),
+        )
+        val themeObj = parseJsonObjectSafe(
+            widgetData.getString(HaruchipWidgetKeys.WIDGET_THEME_CONFIG, null),
+        )
+        val fallbackPhoto = widgetData.getString(HaruchipWidgetKeys.PHOTO_PATH, null)
+
+        val base = try {
+            if (styleObj != null) {
+                HaruchipWidgetStyle(
+                    themePreset = styleObj.optString("themePreset", HaruchipWidgetKeys.STYLE_WHITE)
+                        .trim().lowercase(),
+                    opacity = styleObj.optDouble("opacity", 0.72).toFloat().coerceIn(0.15f, 0.95f),
+                    textColorMode = styleObj.optString("textColorMode", "auto").trim().lowercase(),
+                    customTextColorHex = styleObj.optString("customTextColorHex", "#1E293B"),
+                    accentColorHex = styleObj.optString("accentColorHex", "#1E293B"),
+                    backgroundImagePath = styleObj.optString("backgroundImagePath", "")
+                        .ifBlank { fallbackPhoto },
+                    showDate = styleObj.optBoolean("showDate", true),
+                    myEventsOnly = styleObj.optBoolean("myEventsOnly", false),
+                    customTitle = styleObj.optString("customTitle", "").trim().ifBlank { null },
+                )
+            } else if (themeObj != null) {
+                val bgType = themeObj.optString("backgroundType", "solid").trim().lowercase()
+                val themeId = themeObj.optString("themeId", "").trim().lowercase()
+                val preset = when {
+                    bgType == "photo" && !fallbackPhoto.isNullOrBlank() -> HaruchipWidgetKeys.STYLE_PHOTO
+                    bgType == "glass" || themeId == "haruchip_glass" -> HaruchipWidgetKeys.STYLE_GLASS
+                    themeId == "haruchip_dark_black" -> HaruchipWidgetKeys.STYLE_BLACK
+                    else -> HaruchipWidgetKeys.STYLE_WHITE
+                }
+                HaruchipWidgetStyle(
+                    themePreset = preset,
+                    opacity = themeObj.optDouble("opacity", 0.72).toFloat().coerceIn(0.15f, 0.95f),
+                    textColorMode = themeObj.optString("textColorMode", "auto").trim().lowercase(),
+                    customTextColorHex = themeObj.optString("customTextColorHex", "#1E293B"),
+                    accentColorHex = themeObj.optString("accentColorHex", "#1E293B"),
+                    backgroundImagePath = themeObj.optString("backgroundImagePath", "")
+                        .ifBlank { fallbackPhoto },
+                    showDate = themeObj.optBoolean("showDate", true),
+                    myEventsOnly = themeObj.optBoolean("myEventsOnly", false),
+                    customTitle = themeObj.optString("customTitle", "").trim().ifBlank { null },
+                )
+            } else {
+                HaruchipWidgetStyle()
+            }
+        } catch (_: Throwable) {
+            HaruchipWidgetStyle()
+        }
+
+        return if (!perWidgetStyleOverride.isNullOrBlank()) {
+            base.copy(themePreset = perWidgetStyleOverride.trim().lowercase())
+        } else {
+            base
+        }
+    }
+
+    /**
+     * 4가지 배경 테마(화이트 / 블랙 / 글래스+투명도 / 사진+어둡기 오버레이)를 RemoteViews에 안전하게 적용한다.
+     * 어떤 비트맵/드로어블 예외가 발생해도 기본 드로어블로 폴백해 위젯 크래시를 방지한다.
+     */
+    fun applyStyleBackground(
+        views: RemoteViews,
+        style: HaruchipWidgetStyle,
+        rootId: Int,
+        bgPhotoImageId: Int?,
+        scrimImageId: Int?,
+    ) {
+        try {
+            if (bgPhotoImageId != null) {
+                views.setViewVisibility(bgPhotoImageId, View.GONE)
+            }
+            if (scrimImageId != null) {
+                views.setViewVisibility(scrimImageId, View.GONE)
+            }
+
+            if (style.isPhoto && bgPhotoImageId != null) {
+                val photoBmp = decodeRoundedPhoto(style.backgroundImagePath, 420, 32f)
+                if (photoBmp != null) {
+                    views.setInt(rootId, "setBackgroundResource", R.drawable.bg_widget_black)
+                    views.setImageViewBitmap(bgPhotoImageId, photoBmp)
+                    views.setViewVisibility(bgPhotoImageId, View.VISIBLE)
+                    if (scrimImageId != null) {
+                        val scrimBmp = createRoundedSolidBitmap(
+                            color = Color.argb((style.opacity.coerceIn(0.15f, 0.85f) * 255).toInt(), 0, 0, 0),
+                            borderColor = 0x33FFFFFF,
+                            cornerRadius = 32f,
+                        )
+                        if (scrimBmp != null) {
+                            views.setImageViewBitmap(scrimImageId, scrimBmp)
+                            views.setViewVisibility(scrimImageId, View.VISIBLE)
+                        }
+                    }
+                    return
+                }
+            }
+
+            if (style.isGlass && bgPhotoImageId != null) {
+                val alpha = (style.opacity.coerceIn(0.15f, 0.95f) * 255).toInt()
+                val glassBmp = createRoundedSolidBitmap(
+                    color = Color.argb(alpha, 255, 255, 255),
+                    borderColor = 0xB3FFFFFF.toInt(),
+                    cornerRadius = 32f,
+                )
+                if (glassBmp != null) {
+                    views.setInt(rootId, "setBackgroundColor", Color.TRANSPARENT)
+                    views.setImageViewBitmap(bgPhotoImageId, glassBmp)
+                    views.setViewVisibility(bgPhotoImageId, View.VISIBLE)
+                    return
+                }
+            }
+
+            views.setInt(rootId, "setBackgroundResource", resolveBackgroundDrawable(style))
+        } catch (_: Throwable) {
+            try {
+                views.setInt(rootId, "setBackgroundResource", R.drawable.haruchip_widget_bg)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     fun createLaunchPendingIntent(context: Context): PendingIntent? {
         return try {
             HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java)
@@ -103,22 +323,28 @@ object HaruchipWidgetSupport {
         }
     }
 
+    fun todayIso(now: Calendar = Calendar.getInstance()): String {
+        val y = now.get(Calendar.YEAR)
+        val m = now.get(Calendar.MONTH) + 1
+        val d = now.get(Calendar.DAY_OF_MONTH)
+        return String.format("%04d-%02d-%02d", y, m, d)
+    }
+
+    fun todayWeekdayKo(now: Calendar = Calendar.getInstance()): String {
+        val weekdays = arrayOf("일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일")
+        return weekdays[(now.get(Calendar.DAY_OF_WEEK) - 1).coerceIn(0, 6)]
+    }
+
     fun todayKoreanHeader(now: Calendar = Calendar.getInstance()): String {
         return try {
-            val weekdays = arrayOf("일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일")
             val month = now.get(Calendar.MONTH) + 1
             val day = now.get(Calendar.DAY_OF_MONTH)
-            val dow = weekdays[(now.get(Calendar.DAY_OF_WEEK) - 1).coerceIn(0, 6)]
-            "${month}월 ${day}일 $dow"
+            "${month}월 ${day}일 ${todayWeekdayKo(now)}"
         } catch (_: Throwable) {
-            "다가오는 일정"
+            "오늘 일정"
         }
     }
 
-    /**
-     * "yyyy-MM-dd" → "D-12" / "D-day" / "D+3" (또는 카운트업이면 "N일").
-     * 앱을 열지 않아도 자정이 지나면 위젯이 날짜를 직접 다시 계산한다.
-     */
     fun ddayLabel(
         isoDate: String?,
         isCountUp: Boolean = false,
@@ -212,7 +438,52 @@ object HaruchipWidgetSupport {
         }
     }
 
-    /** 리스트 행 좌측 컬러 도트 비트맵 생성 (실패 시 null 반환 → XML 기본 drawable 폴백) */
+    fun loadCalendarEvents(
+        widgetData: SharedPreferences,
+        appWidgetId: Int,
+        defaultMyEventsOnly: Boolean,
+    ): List<HaruchipWidgetCalendarEvent> {
+        return try {
+            val payloadObj = parseJsonObjectSafe(
+                widgetData.getString(HaruchipWidgetKeys.CALENDAR_EVENTS_PAYLOAD, null),
+            ) ?: return emptyList()
+
+            val myOnlyPrefKey = HaruchipWidgetKeys.widgetMyEventsOnlyPrefKey(appWidgetId)
+            val onlyMine = if (widgetData.contains(myOnlyPrefKey)) {
+                widgetData.getBoolean(myOnlyPrefKey, defaultMyEventsOnly)
+            } else {
+                payloadObj.optBoolean("myEventsOnly", defaultMyEventsOnly)
+            }
+
+            val arr = payloadObj.optJSONArray("events") ?: return emptyList()
+            val list = ArrayList<HaruchipWidgetCalendarEvent>(arr.length())
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val isPersonal = o.optBoolean("isPersonal", true)
+                if (onlyMine && !isPersonal) continue
+                val dateIso = o.optString("dateIso", "").trim()
+                if (dateIso.isBlank()) continue
+                list.add(
+                    HaruchipWidgetCalendarEvent(
+                        id = o.optString("id", "ev-$i"),
+                        title = o.optString("title", "일정").ifBlank { "일정" },
+                        dateIso = dateIso,
+                        endDateIso = o.optString("endDateIso", "").trim().ifBlank { null },
+                        timeLabel = o.optString("timeLabel", "").trim().ifBlank { null },
+                        isAllDay = o.optBoolean("isAllDay", true),
+                        categoryKey = o.optString("categoryKey", "plan"),
+                        accentColorHex = o.optString("accentColorHex", "#1E293B"),
+                        isPersonal = isPersonal,
+                    ),
+                )
+            }
+            list
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    /** 리스트 행 좌측 컬러 도트 비트맵 생성 */
     fun createDotBitmap(color: Int): Bitmap? {
         return try {
             val size = 20
@@ -226,6 +497,357 @@ object HaruchipWidgetSupport {
             bmp
         } catch (_: Throwable) {
             null
+        }
+    }
+
+    /** 둥근 사각형 단색/글래스/딤 배경 비트맵 생성 */
+    fun createRoundedSolidBitmap(
+        color: Int,
+        borderColor: Int,
+        cornerRadius: Float,
+        width: Int = 360,
+        height: Int = 360,
+    ): Bitmap? {
+        return try {
+            val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            val rect = RectF(1.5f, 1.5f, width - 1.5f, height - 1.5f)
+            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+                this.color = color
+            }
+            canvas.drawRoundRect(rect, cornerRadius, cornerRadius, fillPaint)
+            val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 2.5f
+                this.color = borderColor
+            }
+            canvas.drawRoundRect(rect, cornerRadius, cornerRadius, strokePaint)
+            bmp
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /** 미니 달력(오늘 일정 + 미니 달력 4x2 우측용) Canvas 렌더링 비트맵 */
+    fun renderMiniMonthBitmap(
+        now: Calendar,
+        events: List<HaruchipWidgetCalendarEvent>,
+        style: HaruchipWidgetStyle,
+    ): Bitmap? {
+        return try {
+            val w = 360
+            val h = 300
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+
+            val textColor = style.resolvedTextColor()
+            val mutedColor = style.resolvedMutedColor()
+            val accentColor = style.resolvedAccentColor()
+            val year = now.get(Calendar.YEAR)
+            val month = now.get(Calendar.MONTH) + 1
+            val todayDay = now.get(Calendar.DAY_OF_MONTH)
+
+            val firstCal = Calendar.getInstance().apply {
+                clear()
+                set(year, month - 1, 1)
+            }
+            val leading = firstCal.get(Calendar.DAY_OF_WEEK) - 1 // 0=일..6=토
+            val daysInMonth = firstCal.getActualMaximum(Calendar.DAY_OF_MONTH)
+
+            val eventDays = HashSet<Int>()
+            for (d in 1..daysInMonth) {
+                val iso = String.format("%04d-%02d-%02d", year, month, d)
+                if (events.any { it.occursOnIso(iso) }) eventDays.add(d)
+            }
+
+            val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = textColor
+                textSize = 26f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            canvas.drawText("${month}월", 8f, 28f, headerPaint)
+
+            val dow = arrayOf("일", "월", "화", "수", "목", "금", "토")
+            val colW = w / 7f
+            val dowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = 18f
+                textAlign = Paint.Align.CENTER
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            for (c in 0..6) {
+                dowPaint.color = when (c) {
+                    0 -> 0xFFE11D48.toInt()
+                    6 -> 0xFF2563EB.toInt()
+                    else -> mutedColor
+                }
+                canvas.drawText(dow[c], colW * c + colW / 2f, 62f, dowPaint)
+            }
+
+            val cellH = 38f
+            val dayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = 19f
+                textAlign = Paint.Align.CENTER
+            }
+            val circlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.style = Paint.Style.FILL
+            }
+
+            for (row in 0..5) {
+                if (row * 7 - leading >= daysInMonth) break
+                val cy = 96f + row * cellH
+                for (col in 0..6) {
+                    val dayNum = row * 7 + col - leading + 1
+                    if (dayNum < 1 || dayNum > daysInMonth) continue
+                    val cx = colW * col + colW / 2f
+                    val isToday = dayNum == todayDay
+                    val hasEvent = eventDays.contains(dayNum)
+
+                    if (isToday) {
+                        circlePaint.color = textColor
+                        canvas.drawCircle(cx, cy - 6f, 16f, circlePaint)
+                        dayPaint.color = if (style.isBlack || style.isPhoto) 0xFF181A20.toInt() else 0xFFFFFFFF.toInt()
+                        dayPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                    } else {
+                        if (hasEvent) {
+                            circlePaint.color = Color.argb(46, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+                            canvas.drawCircle(cx, cy - 6f, 15f, circlePaint)
+                        }
+                        dayPaint.color = when (col) {
+                            0 -> 0xFFE11D48.toInt()
+                            6 -> 0xFF2563EB.toInt()
+                            else -> textColor
+                        }
+                        dayPaint.typeface = if (hasEvent) {
+                            Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                        } else {
+                            Typeface.DEFAULT
+                        }
+                    }
+                    canvas.drawText(dayNum.toString(), cx, cy, dayPaint)
+                }
+            }
+            bmp
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /** 이번 주 캘린더(4x2) Canvas 렌더링 비트맵 */
+    fun renderWeekStripBitmap(
+        now: Calendar,
+        events: List<HaruchipWidgetCalendarEvent>,
+        style: HaruchipWidgetStyle,
+    ): Bitmap? {
+        return try {
+            val w = 720
+            val h = 230
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+
+            val textColor = style.resolvedTextColor()
+            val mutedColor = style.resolvedMutedColor()
+            val accentColor = style.resolvedAccentColor()
+            val todayIso = todayIso(now)
+
+            val startCal = (now.clone() as Calendar).apply {
+                atMidnight()
+                val offset = get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY
+                add(Calendar.DAY_OF_MONTH, -offset)
+            }
+
+            val dow = arrayOf("일", "월", "화", "수", "목", "금", "토")
+            val colW = w / 7f
+
+            val dowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = 20f
+                textAlign = Paint.Align.CENTER
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            val dayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = 24f
+                textAlign = Paint.Align.CENTER
+            }
+            val chipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.FILL }
+            val chipTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = textColor
+                textSize = 18f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+
+            for (i in 0..6) {
+                val c = (startCal.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, i) }
+                val iso = todayIso(c)
+                val isToday = iso == todayIso
+                val cx = colW * i + colW / 2f
+
+                dowPaint.color = when (i) {
+                    0 -> 0xFFE11D48.toInt()
+                    6 -> 0xFF2563EB.toInt()
+                    else -> mutedColor
+                }
+                canvas.drawText(dow[i], cx, 26f, dowPaint)
+
+                if (isToday) {
+                    chipPaint.color = textColor
+                    canvas.drawCircle(cx, 58f, 20f, chipPaint)
+                    dayPaint.color = if (style.isBlack || style.isPhoto) 0xFF181A20.toInt() else 0xFFFFFFFF.toInt()
+                    dayPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                } else {
+                    dayPaint.color = textColor
+                    dayPaint.typeface = Typeface.DEFAULT
+                }
+                canvas.drawText(c.get(Calendar.DAY_OF_MONTH).toString(), cx, 66f, dayPaint)
+
+                val dayEvents = events.filter { it.occursOnIso(iso) }.take(3)
+                var chipTop = 90f
+                for (ev in dayEvents) {
+                    val evColor = parseColorSafe(ev.accentColorHex, accentColor)
+                    val bgAlpha = if (style.isBlack || style.isPhoto) 95 else 42
+                    chipPaint.color = Color.argb(bgAlpha, Color.red(evColor), Color.green(evColor), Color.blue(evColor))
+                    val rect = RectF(colW * i + 4f, chipTop, colW * (i + 1) - 4f, chipTop + 34f)
+                    canvas.drawRoundRect(rect, 8f, 8f, chipPaint)
+
+                    val truncated = ellipsizeText(ev.title, chipTextPaint, rect.width() - 10f)
+                    canvas.drawText(truncated, rect.left + 5f, chipTop + 23f, chipTextPaint)
+                    chipTop += 40f
+                }
+            }
+            bmp
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /** 이번 달 캘린더(4x4) Canvas 렌더링 비트맵 */
+    fun renderFullMonthBitmap(
+        now: Calendar,
+        events: List<HaruchipWidgetCalendarEvent>,
+        style: HaruchipWidgetStyle,
+    ): Bitmap? {
+        return try {
+            val w = 720
+            val h = 560
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+
+            val textColor = style.resolvedTextColor()
+            val mutedColor = style.resolvedMutedColor()
+            val accentColor = style.resolvedAccentColor()
+            val year = now.get(Calendar.YEAR)
+            val month = now.get(Calendar.MONTH) + 1
+            val todayDay = now.get(Calendar.DAY_OF_MONTH)
+
+            val firstCal = Calendar.getInstance().apply {
+                clear()
+                set(year, month - 1, 1)
+            }
+            val leading = firstCal.get(Calendar.DAY_OF_WEEK) - 1
+            val daysInMonth = firstCal.getActualMaximum(Calendar.DAY_OF_MONTH)
+            val rowCount = ((leading + daysInMonth + 6) / 7).coerceIn(4, 6)
+
+            val dow = arrayOf("일", "월", "화", "수", "목", "금", "토")
+            val colW = w / 7f
+            val dowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = 20f
+                textAlign = Paint.Align.CENTER
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            for (c in 0..6) {
+                dowPaint.color = when (c) {
+                    0 -> 0xFFE11D48.toInt()
+                    6 -> 0xFF2563EB.toInt()
+                    else -> mutedColor
+                }
+                canvas.drawText(dow[c], colW * c + colW / 2f, 24f, dowPaint)
+            }
+
+            val startY = 42f
+            val rowH = (h - startY) / rowCount
+            val dayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = 21f
+                textAlign = Paint.Align.CENTER
+            }
+            val chipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.FILL }
+            val chipTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = textColor
+                textSize = 15.5f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+
+            for (r in 0 until rowCount) {
+                val cellTop = startY + r * rowH
+                for (c in 0..6) {
+                    val dayNum = r * 7 + c - leading + 1
+                    if (dayNum < 1 || dayNum > daysInMonth) continue
+                    val cx = colW * c + colW / 2f
+                    val isToday = dayNum == todayDay
+
+                    if (isToday) {
+                        chipPaint.color = textColor
+                        canvas.drawCircle(cx, cellTop + 16f, 15f, chipPaint)
+                        dayPaint.color = if (style.isBlack || style.isPhoto) 0xFF181A20.toInt() else 0xFFFFFFFF.toInt()
+                        dayPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                    } else {
+                        dayPaint.color = when (c) {
+                            0 -> 0xFFE11D48.toInt()
+                            6 -> 0xFF2563EB.toInt()
+                            else -> textColor
+                        }
+                        dayPaint.typeface = Typeface.DEFAULT
+                    }
+                    canvas.drawText(dayNum.toString(), cx, cellTop + 23f, dayPaint)
+
+                    val iso = String.format("%04d-%02d-%02d", year, month, dayNum)
+                    val dayEvents = events.filter { it.occursOnIso(iso) }.take(2)
+                    var chipY = cellTop + 34f
+                    for (ev in dayEvents) {
+                        if (chipY + 22f > cellTop + rowH) break
+                        val evColor = parseColorSafe(ev.accentColorHex, accentColor)
+                        val bgAlpha = if (style.isBlack || style.isPhoto) 95 else 42
+                        chipPaint.color = Color.argb(bgAlpha, Color.red(evColor), Color.green(evColor), Color.blue(evColor))
+                        val rect = RectF(colW * c + 3f, chipY, colW * (c + 1) - 3f, chipY + 23f)
+                        canvas.drawRoundRect(rect, 6f, 6f, chipPaint)
+                        val truncated = ellipsizeText(ev.title, chipTextPaint, rect.width() - 6f)
+                        canvas.drawText(truncated, rect.left + 3f, chipY + 17f, chipTextPaint)
+                        chipY += 26f
+                    }
+                }
+            }
+            bmp
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun ellipsizeText(text: String, paint: Paint, maxWidth: Float): String {
+        if (paint.measureText(text) <= maxWidth) return text
+        var end = text.length
+        while (end > 1 && paint.measureText(text.substring(0, end) + "…") > maxWidth) {
+            end--
+        }
+        return text.substring(0, end) + "…"
+    }
+
+    private fun decodeRoundedPhoto(path: String?, maxPx: Int, cornerRadius: Float): Bitmap? {
+        val raw = decodeSampled(path, maxPx) ?: return null
+        return try {
+            val out = Bitmap.createBitmap(raw.width, raw.height, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(out)
+            val clip = Path().apply {
+                addRoundRect(
+                    RectF(0f, 0f, raw.width.toFloat(), raw.height.toFloat()),
+                    cornerRadius,
+                    cornerRadius,
+                    Path.Direction.CW,
+                )
+            }
+            canvas.clipPath(clip)
+            canvas.drawBitmap(raw, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG))
+            if (out != raw) raw.recycle()
+            out
+        } catch (_: Throwable) {
+            raw
         }
     }
 
@@ -254,9 +876,7 @@ object HaruchipWidgetSupport {
         set(Calendar.MILLISECOND, 0)
     }
 
-    /**
-     * 위젯 아이콘 비트맵 안전 로딩 (파일 누락·손상·OOM 등 모든 예외 시 null 폴백).
-     */
+    /** 위젯 아이콘/사진 비트맵 안전 로딩 (파일 누락·손상·OOM 등 모든 예외 시 null 폴백). */
     fun decodeSampled(path: String?, maxPx: Int): Bitmap? {
         if (path.isNullOrBlank()) return null
         return try {

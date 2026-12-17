@@ -6,13 +6,28 @@
     android:layout_height="match_parent"
     android:background="@drawable/haruchip_widget_bg">
 
+    <ImageView
+        android:id="@+id/widget_bg_image"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/widget_bg_scrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY"
+        android:visibility="gone" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
         android:padding="15dp">
 
-        <!-- 상단: 아이콘 + 카테고리명 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -21,8 +36,8 @@
 
             <ImageView
                 android:id="@+id/widget_icon"
-                android:layout_width="28dp"
-                android:layout_height="28dp"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
                 android:contentDescription="@string/haruchip_widget_icon_desc"
                 android:scaleType="fitCenter"
                 android:src="@mipmap/ic_launcher" />
@@ -41,14 +56,12 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- RemoteViews 안전 여백 (View 태그 대신 LinearLayout 사용) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
             android:orientation="vertical" />
 
-        <!-- 하단: 제목 + 선명한 D-Day 숫자 + 목표 날짜 -->
         <TextView
             android:id="@+id/widget_title"
             android:layout_width="match_parent"

@@ -1,0 +1,604 @@
+package com.haruchip.app
+
+import android.app.Activity
+import android.appwidget.AppWidgetManager
+import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.LinearLayout
+import android.widget.RemoteViews
+import android.widget.TextView
+import es.antonborri.home_widget.HomeWidgetPlugin
+import es.antonborri.home_widget.HomeWidgetProvider
+import java.util.Calendar
+
+/**
+ * 위젯 ②: 오늘 일정 위젯 (2x2).
+ * - 오늘 요일 + 큰 일자 + 오늘 일정 최대 3건 (시간 포함)
+ * - 앱 기본 프리셋 또는 위젯별 '내 일정만 보기' 설정 반영
+ */
+class HaruchipTodayWidget : HomeWidgetProvider() {
+
+    override fun onUpdate(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray,
+        widgetData: SharedPreferences,
+    ) {
+        for (id in appWidgetIds) {
+            updateSingleWidget(context, appWidgetManager, id, widgetData)
+        }
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        cleanupCalendarWidgetPrefs(context, appWidgetIds)
+    }
+
+    companion object {
+        fun updateSingleWidget(
+            context: Context,
+            appWidgetManager: AppWidgetManager,
+            appWidgetId: Int,
+            widgetData: SharedPreferences,
+        ) {
+            try {
+                val style = HaruchipWidgetSupport.loadStyle(widgetData)
+                val now = Calendar.getInstance()
+                val todayIso = HaruchipWidgetSupport.todayIso(now)
+                val events = HaruchipWidgetSupport.loadCalendarEvents(
+                    widgetData = widgetData,
+                    appWidgetId = appWidgetId,
+                    defaultMyEventsOnly = style.myEventsOnly,
+                ).filter { it.occursOnIso(todayIso) }.take(3)
+
+                val textColor = style.resolvedTextColor()
+                val mutedColor = style.resolvedMutedColor()
+                val accentColor = style.resolvedAccentColor()
+
+                val views = RemoteViews(context.packageName, R.layout.haruchip_widget_today).apply {
+                    HaruchipWidgetSupport.applyStyleBackground(
+                        views = this,
+                        style = style,
+                        rootId = R.id.widget_root,
+                        bgPhotoImageId = R.id.widget_bg_image,
+                        scrimImageId = R.id.widget_bg_scrim,
+                    )
+                    HaruchipWidgetSupport.createLaunchPendingIntent(context)?.let { pending ->
+                        setOnClickPendingIntent(R.id.widget_root, pending)
+                    }
+
+                    setTextViewText(R.id.widget_weekday, HaruchipWidgetSupport.todayWeekdayKo(now))
+                    setTextColor(R.id.widget_weekday, mutedColor)
+                    setTextViewText(R.id.widget_day_num, now.get(Calendar.DAY_OF_MONTH).toString())
+                    setTextColor(R.id.widget_day_num, textColor)
+
+                    setTextColor(R.id.widget_empty, mutedColor)
+                    setViewVisibility(R.id.widget_empty, if (events.isEmpty()) View.VISIBLE else View.GONE)
+
+                    val rowIds = intArrayOf(R.id.today_row0, R.id.today_row1, R.id.today_row2)
+                    val dotIds = intArrayOf(R.id.today_row0_dot, R.id.today_row1_dot, R.id.today_row2_dot)
+                    val titleIds = intArrayOf(R.id.today_row0_title, R.id.today_row1_title, R.id.today_row2_title)
+                    val timeIds = intArrayOf(R.id.today_row0_time, R.id.today_row1_time, R.id.today_row2_time)
+
+                    for (i in rowIds.indices) {
+                        val ev = events.getOrNull(i)
+                        if (ev == null) {
+                            setViewVisibility(rowIds[i], View.GONE)
+                        } else {
+                            setViewVisibility(rowIds[i], View.VISIBLE)
+                            val evColor = HaruchipWidgetSupport.parseColorSafe(ev.accentColorHex, accentColor)
+                            HaruchipWidgetSupport.createDotBitmap(evColor)?.let {
+                                setImageViewBitmap(dotIds[i], it)
+                            }
+                            setTextViewText(titleIds[i], ev.title)
+                            setTextColor(titleIds[i], textColor)
+                            if (!ev.timeLabel.isNullOrBlank()) {
+                                setTextViewText(timeIds[i], ev.timeLabel)
+                                setTextColor(timeIds[i], mutedColor)
+                                setViewVisibility(timeIds[i], View.VISIBLE)
+                            } else {
+                                setViewVisibility(timeIds[i], View.GONE)
+                            }
+                        }
+                    }
+                }
+                appWidgetManager.updateAppWidget(appWidgetId, views)
+            } catch (_: Throwable) {
+                try {
+                    appWidgetManager.updateAppWidget(
+                        appWidgetId,
+                        RemoteViews(context.packageName, R.layout.haruchip_widget_today),
+                    )
+                } catch (_: Throwable) {
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 위젯 ③: 오늘 일정 + 미니 달력 위젯 (4x2).
+ * - 좌측: 오늘 날짜 + 오늘 일정 최대 3건
+ * - 우측: 이번 달 미니 달력 (Canvas 비트맵으로 RemoteViews 뷰 제한 없이 선명하게 렌더링)
+ */
+class HaruchipTodayMiniCalWidget : HomeWidgetProvider() {
+
+    override fun onUpdate(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray,
+        widgetData: SharedPreferences,
+    ) {
+        for (id in appWidgetIds) {
+            updateSingleWidget(context, appWidgetManager, id, widgetData)
+        }
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        cleanupCalendarWidgetPrefs(context, appWidgetIds)
+    }
+
+    companion object {
+        fun updateSingleWidget(
+            context: Context,
+            appWidgetManager: AppWidgetManager,
+            appWidgetId: Int,
+            widgetData: SharedPreferences,
+        ) {
+            try {
+                val style = HaruchipWidgetSupport.loadStyle(widgetData)
+                val now = Calendar.getInstance()
+                val todayIso = HaruchipWidgetSupport.todayIso(now)
+                val allEvents = HaruchipWidgetSupport.loadCalendarEvents(
+                    widgetData = widgetData,
+                    appWidgetId = appWidgetId,
+                    defaultMyEventsOnly = style.myEventsOnly,
+                )
+                val todayEvents = allEvents.filter { it.occursOnIso(todayIso) }.take(3)
+
+                val textColor = style.resolvedTextColor()
+                val mutedColor = style.resolvedMutedColor()
+                val accentColor = style.resolvedAccentColor()
+
+                val views = RemoteViews(context.packageName, R.layout.haruchip_widget_today_minical).apply {
+                    HaruchipWidgetSupport.applyStyleBackground(
+                        views = this,
+                        style = style,
+                        rootId = R.id.widget_root,
+                        bgPhotoImageId = R.id.widget_bg_image,
+                        scrimImageId = R.id.widget_bg_scrim,
+                    )
+                    HaruchipWidgetSupport.createLaunchPendingIntent(context)?.let { pending ->
+                        setOnClickPendingIntent(R.id.widget_root, pending)
+                    }
+
+                    setTextViewText(R.id.widget_weekday, HaruchipWidgetSupport.todayWeekdayKo(now))
+                    setTextColor(R.id.widget_weekday, mutedColor)
+                    setTextViewText(R.id.widget_day_num, now.get(Calendar.DAY_OF_MONTH).toString())
+                    setTextColor(R.id.widget_day_num, textColor)
+
+                    setTextColor(R.id.widget_empty, mutedColor)
+                    setViewVisibility(R.id.widget_empty, if (todayEvents.isEmpty()) View.VISIBLE else View.GONE)
+
+                    val rowIds = intArrayOf(R.id.mini_row0, R.id.mini_row1, R.id.mini_row2)
+                    val dotIds = intArrayOf(R.id.mini_row0_dot, R.id.mini_row1_dot, R.id.mini_row2_dot)
+                    val titleIds = intArrayOf(R.id.mini_row0_title, R.id.mini_row1_title, R.id.mini_row2_title)
+                    val timeIds = intArrayOf(R.id.mini_row0_time, R.id.mini_row1_time, R.id.mini_row2_time)
+
+                    for (i in rowIds.indices) {
+                        val ev = todayEvents.getOrNull(i)
+                        if (ev == null) {
+                            setViewVisibility(rowIds[i], View.GONE)
+                        } else {
+                            setViewVisibility(rowIds[i], View.VISIBLE)
+                            val evColor = HaruchipWidgetSupport.parseColorSafe(ev.accentColorHex, accentColor)
+                            HaruchipWidgetSupport.createDotBitmap(evColor)?.let {
+                                setImageViewBitmap(dotIds[i], it)
+                            }
+                            setTextViewText(titleIds[i], ev.title)
+                            setTextColor(titleIds[i], textColor)
+                            if (!ev.timeLabel.isNullOrBlank()) {
+                                setTextViewText(timeIds[i], ev.timeLabel)
+                                setTextColor(timeIds[i], mutedColor)
+                                setViewVisibility(timeIds[i], View.VISIBLE)
+                            } else {
+                                setViewVisibility(timeIds[i], View.GONE)
+                            }
+                        }
+                    }
+
+                    val miniCalBmp = HaruchipWidgetSupport.renderMiniMonthBitmap(now, allEvents, style)
+                    if (miniCalBmp != null) {
+                        setImageViewBitmap(R.id.widget_minical_image, miniCalBmp)
+                        setViewVisibility(R.id.widget_minical_image, View.VISIBLE)
+                    } else {
+                        setViewVisibility(R.id.widget_minical_image, View.GONE)
+                    }
+                }
+                appWidgetManager.updateAppWidget(appWidgetId, views)
+            } catch (_: Throwable) {
+                try {
+                    appWidgetManager.updateAppWidget(
+                        appWidgetId,
+                        RemoteViews(context.packageName, R.layout.haruchip_widget_today_minical),
+                    )
+                } catch (_: Throwable) {
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 위젯 ④: 이번 주 캘린더 위젯 (4x2).
+ */
+class HaruchipWeekWidget : HomeWidgetProvider() {
+
+    override fun onUpdate(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray,
+        widgetData: SharedPreferences,
+    ) {
+        for (id in appWidgetIds) {
+            updateSingleWidget(context, appWidgetManager, id, widgetData)
+        }
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        cleanupCalendarWidgetPrefs(context, appWidgetIds)
+    }
+
+    companion object {
+        fun updateSingleWidget(
+            context: Context,
+            appWidgetManager: AppWidgetManager,
+            appWidgetId: Int,
+            widgetData: SharedPreferences,
+        ) {
+            try {
+                val style = HaruchipWidgetSupport.loadStyle(widgetData)
+                val now = Calendar.getInstance()
+                val events = HaruchipWidgetSupport.loadCalendarEvents(
+                    widgetData = widgetData,
+                    appWidgetId = appWidgetId,
+                    defaultMyEventsOnly = style.myEventsOnly,
+                )
+                val textColor = style.resolvedTextColor()
+                val mutedColor = style.resolvedMutedColor()
+
+                val views = RemoteViews(context.packageName, R.layout.haruchip_widget_calendar_canvas).apply {
+                    HaruchipWidgetSupport.applyStyleBackground(
+                        views = this,
+                        style = style,
+                        rootId = R.id.widget_root,
+                        bgPhotoImageId = R.id.widget_bg_image,
+                        scrimImageId = R.id.widget_bg_scrim,
+                    )
+                    HaruchipWidgetSupport.createLaunchPendingIntent(context)?.let { pending ->
+                        setOnClickPendingIntent(R.id.widget_root, pending)
+                    }
+
+                    val header = "${now.get(Calendar.YEAR)}년 ${now.get(Calendar.MONTH) + 1}월 · 이번 주"
+                    setTextViewText(R.id.widget_cal_header, header)
+                    setTextColor(R.id.widget_cal_header, textColor)
+                    setTextViewText(R.id.widget_cal_brand, "하루칩")
+                    setTextColor(R.id.widget_cal_brand, mutedColor)
+
+                    val bmp = HaruchipWidgetSupport.renderWeekStripBitmap(now, events, style)
+                    if (bmp != null) {
+                        setImageViewBitmap(R.id.widget_cal_canvas, bmp)
+                        setViewVisibility(R.id.widget_cal_canvas, View.VISIBLE)
+                        setViewVisibility(R.id.widget_cal_fallback, View.GONE)
+                    } else {
+                        setViewVisibility(R.id.widget_cal_canvas, View.GONE)
+                        setTextViewText(R.id.widget_cal_fallback, "이번 주 일정을 불러오는 중이에요")
+                        setTextColor(R.id.widget_cal_fallback, mutedColor)
+                        setViewVisibility(R.id.widget_cal_fallback, View.VISIBLE)
+                    }
+                }
+                appWidgetManager.updateAppWidget(appWidgetId, views)
+            } catch (_: Throwable) {
+                try {
+                    appWidgetManager.updateAppWidget(
+                        appWidgetId,
+                        RemoteViews(context.packageName, R.layout.haruchip_widget_calendar_canvas),
+                    )
+                } catch (_: Throwable) {
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 위젯 ⑤: 이번 달 캘린더 위젯 (4x4).
+ */
+class HaruchipMonthWidget : HomeWidgetProvider() {
+
+    override fun onUpdate(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray,
+        widgetData: SharedPreferences,
+    ) {
+        for (id in appWidgetIds) {
+            updateSingleWidget(context, appWidgetManager, id, widgetData)
+        }
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        cleanupCalendarWidgetPrefs(context, appWidgetIds)
+    }
+
+    companion object {
+        fun updateSingleWidget(
+            context: Context,
+            appWidgetManager: AppWidgetManager,
+            appWidgetId: Int,
+            widgetData: SharedPreferences,
+        ) {
+            try {
+                val style = HaruchipWidgetSupport.loadStyle(widgetData)
+                val now = Calendar.getInstance()
+                val events = HaruchipWidgetSupport.loadCalendarEvents(
+                    widgetData = widgetData,
+                    appWidgetId = appWidgetId,
+                    defaultMyEventsOnly = style.myEventsOnly,
+                )
+                val textColor = style.resolvedTextColor()
+                val mutedColor = style.resolvedMutedColor()
+
+                val views = RemoteViews(context.packageName, R.layout.haruchip_widget_calendar_canvas).apply {
+                    HaruchipWidgetSupport.applyStyleBackground(
+                        views = this,
+                        style = style,
+                        rootId = R.id.widget_root,
+                        bgPhotoImageId = R.id.widget_bg_image,
+                        scrimImageId = R.id.widget_bg_scrim,
+                    )
+                    HaruchipWidgetSupport.createLaunchPendingIntent(context)?.let { pending ->
+                        setOnClickPendingIntent(R.id.widget_root, pending)
+                    }
+
+                    val header = "${now.get(Calendar.YEAR)}년 ${now.get(Calendar.MONTH) + 1}월"
+                    setTextViewText(R.id.widget_cal_header, header)
+                    setTextColor(R.id.widget_cal_header, textColor)
+                    setTextViewText(R.id.widget_cal_brand, "하루칩")
+                    setTextColor(R.id.widget_cal_brand, mutedColor)
+
+                    val bmp = HaruchipWidgetSupport.renderFullMonthBitmap(now, events, style)
+                    if (bmp != null) {
+                        setImageViewBitmap(R.id.widget_cal_canvas, bmp)
+                        setViewVisibility(R.id.widget_cal_canvas, View.VISIBLE)
+                        setViewVisibility(R.id.widget_cal_fallback, View.GONE)
+                    } else {
+                        setViewVisibility(R.id.widget_cal_canvas, View.GONE)
+                        setTextViewText(R.id.widget_cal_fallback, "이번 달 일정을 불러오는 중이에요")
+                        setTextColor(R.id.widget_cal_fallback, mutedColor)
+                        setViewVisibility(R.id.widget_cal_fallback, View.VISIBLE)
+                    }
+                }
+                appWidgetManager.updateAppWidget(appWidgetId, views)
+            } catch (_: Throwable) {
+                try {
+                    appWidgetManager.updateAppWidget(
+                        appWidgetId,
+                        RemoteViews(context.packageName, R.layout.haruchip_widget_calendar_canvas),
+                    )
+                } catch (_: Throwable) {
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 위젯 ⑥: 잠금화면/소형 한 줄 디데이 요약 위젯 (4x1 / 2x1, home_screen|keyguard).
+ * - iOS 잠금화면 디데이 위젯에 대응하는 Android 컴팩트 요약 바.
+ * - 커스텀 이모지 제목(예: 🐻♥🐰) + D-Day 일수 + 오늘 일정 건수 표시.
+ */
+class HaruchipLockSummaryWidget : HomeWidgetProvider() {
+
+    override fun onUpdate(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray,
+        widgetData: SharedPreferences,
+    ) {
+        for (id in appWidgetIds) {
+            updateSingleWidget(context, appWidgetManager, id, widgetData)
+        }
+    }
+
+    companion object {
+        fun updateSingleWidget(
+            context: Context,
+            appWidgetManager: AppWidgetManager,
+            appWidgetId: Int,
+            widgetData: SharedPreferences,
+        ) {
+            try {
+                val style = HaruchipWidgetSupport.loadStyle(widgetData)
+                val pinnedObj = HaruchipWidgetSupport.parseJsonObjectSafe(
+                    widgetData.getString(HaruchipWidgetKeys.PINNED_DDAY_PAYLOAD, null),
+                )
+                val item = HaruchipWidgetSupport.parseItem(pinnedObj?.optJSONObject("item"))
+                val payloadCustomTitle = pinnedObj?.optString("customTitle", "")?.trim()?.ifBlank { null }
+                val title = style.customTitle
+                    ?: payloadCustomTitle
+                    ?: item?.title
+                    ?: widgetData.getString(HaruchipWidgetKeys.TITLE, null)
+                    ?: "하루칩 D-Day"
+
+                val dday = when {
+                    item != null -> HaruchipWidgetSupport.ddayLabel(
+                        isoDate = item.targetDateIso,
+                        isCountUp = item.isCountUp,
+                        fallbackText = item.ddayText,
+                    )
+                    else -> HaruchipWidgetSupport.ddayLabel(
+                        widgetData.getString(HaruchipWidgetKeys.DATE, null),
+                    )
+                }
+
+                val textColor = style.resolvedTextColor()
+                val mutedColor = style.resolvedMutedColor()
+                val accentColor = style.resolvedAccentColor(item?.accentColorHex)
+
+                val views = RemoteViews(context.packageName, R.layout.haruchip_widget_lock_summary).apply {
+                    HaruchipWidgetSupport.applyStyleBackground(
+                        views = this,
+                        style = style,
+                        rootId = R.id.widget_root,
+                        bgPhotoImageId = R.id.widget_bg_image,
+                        scrimImageId = R.id.widget_bg_scrim,
+                    )
+                    HaruchipWidgetSupport.createLaunchPendingIntent(context)?.let { pending ->
+                        setOnClickPendingIntent(R.id.widget_root, pending)
+                    }
+                    setTextViewText(R.id.lock_title, title)
+                    setTextColor(R.id.lock_title, textColor)
+                    setTextViewText(R.id.lock_dday, dday.ifBlank { "D-day" })
+                    setTextColor(R.id.lock_dday, accentColor)
+                    setTextViewText(R.id.lock_date, HaruchipWidgetSupport.todayKoreanHeader())
+                    setTextColor(R.id.lock_date, mutedColor)
+                }
+                appWidgetManager.updateAppWidget(appWidgetId, views)
+            } catch (_: Throwable) {
+                try {
+                    appWidgetManager.updateAppWidget(
+                        appWidgetId,
+                        RemoteViews(context.packageName, R.layout.haruchip_widget_lock_summary),
+                    )
+                } catch (_: Throwable) {
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 캘린더 계열 위젯(오늘 일정 / 미니 달력 / 이번 주 / 이번 달) 편집 시
+ * 위젯별 '내 일정만 보기' 토글을 설정할 수 있는 경량 Configure Activity.
+ */
+class HaruchipCalendarConfigureActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setResult(RESULT_CANCELED)
+
+        val appWidgetId = intent?.getIntExtra(
+            AppWidgetManager.EXTRA_APPWIDGET_ID,
+            AppWidgetManager.INVALID_APPWIDGET_ID,
+        ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
+        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+            finish()
+            return
+        }
+
+        try {
+            val prefs = HomeWidgetPlugin.getData(this)
+            val appStyle = HaruchipWidgetSupport.loadStyle(prefs)
+            val prefKey = HaruchipWidgetKeys.widgetMyEventsOnlyPrefKey(appWidgetId)
+            val initialMyOnly = prefs.getBoolean(prefKey, appStyle.myEventsOnly)
+
+            val root = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(0xFFF7F8FA.toInt())
+                setPadding(48, 72, 48, 48)
+            }
+
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(44, 44, 44, 44)
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 36f
+                    setColor(Color.WHITE)
+                    setStroke(2, 0xFFE5E8EB.toInt())
+                }
+            }
+
+            val titleTv = TextView(this).apply {
+                text = "캘린더 위젯 표시 설정"
+                textSize = 18f
+                setTextColor(0xFF191F28.toInt())
+            }
+            val descTv = TextView(this).apply {
+                text = "공유 모임·커플 일정을 제외하고 내 개인 일정만 표시할지 선택할 수 있어요."
+                textSize = 13f
+                setTextColor(0xFF6B7684.toInt())
+                setPadding(0, 12, 0, 28)
+            }
+            val checkBox = CheckBox(this).apply {
+                text = "내 일정만 보기"
+                textSize = 15f
+                setTextColor(0xFF191F28.toInt())
+                isChecked = initialMyOnly
+                setPadding(12, 16, 12, 16)
+            }
+            val saveBtn = Button(this).apply {
+                text = "저장하고 위젯 적용"
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 24f
+                    setColor(0xFF1E293B.toInt())
+                }
+                setOnClickListener {
+                    try {
+                        prefs.edit().putBoolean(prefKey, checkBox.isChecked).commit()
+                        val mgr = AppWidgetManager.getInstance(this@HaruchipCalendarConfigureActivity)
+                        val info = mgr.getAppWidgetInfo(appWidgetId)
+                        when (info?.provider?.className) {
+                            HaruchipTodayWidget::class.java.name ->
+                                HaruchipTodayWidget.updateSingleWidget(this@HaruchipCalendarConfigureActivity, mgr, appWidgetId, prefs)
+                            HaruchipTodayMiniCalWidget::class.java.name ->
+                                HaruchipTodayMiniCalWidget.updateSingleWidget(this@HaruchipCalendarConfigureActivity, mgr, appWidgetId, prefs)
+                            HaruchipWeekWidget::class.java.name ->
+                                HaruchipWeekWidget.updateSingleWidget(this@HaruchipCalendarConfigureActivity, mgr, appWidgetId, prefs)
+                            HaruchipMonthWidget::class.java.name ->
+                                HaruchipMonthWidget.updateSingleWidget(this@HaruchipCalendarConfigureActivity, mgr, appWidgetId, prefs)
+                        }
+                    } catch (_: Throwable) {
+                    }
+                    setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId))
+                    finish()
+                }
+            }
+
+            card.addView(titleTv)
+            card.addView(descTv)
+            card.addView(checkBox)
+            card.addView(saveBtn)
+            root.addView(card)
+            setContentView(root)
+        } catch (_: Throwable) {
+            finish()
+        }
+    }
+}
+
+private fun cleanupCalendarWidgetPrefs(context: Context, appWidgetIds: IntArray) {
+    try {
+        val prefs = HomeWidgetPlugin.getData(context)
+        val editor = prefs.edit()
+        for (id in appWidgetIds) {
+            editor.remove(HaruchipWidgetKeys.widgetMyEventsOnlyPrefKey(id))
+        }
+        editor.apply()
+    } catch (_: Throwable) {
+    }
+}

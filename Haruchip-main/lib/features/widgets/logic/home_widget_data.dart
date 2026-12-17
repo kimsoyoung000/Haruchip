@@ -13,6 +13,7 @@ class HomeWidgetSettings {
     this.iconKey,
     this.photoKey,
     this.themeConfig = WidgetThemeConfig.defaultConfig,
+    this.styleConfig,
   });
 
   /// 위젯에 보여줄 D-Day 항목 ID (PlanItem ID 또는 `couple:together`, `military:discharge` 등).
@@ -22,17 +23,31 @@ class HomeWidgetSettings {
   /// 아이콘: 하루칩 아이콘 레지스트리 키(`simple_heart` 등) 또는 사진(`file:<샌드박스 경로>`). null 이면 기본 칩.
   final String? iconKey;
 
-  /// 배경 사진 (`file:<샌드박스 경로>`). null 이면 선택된 테마 단색/에셋 배경.
+  /// 배경 사진 (`file:<샌드박스 경로>`). null 이면 선택된 테마 단색/글래스 배경.
   final String? photoKey;
 
-  /// 확장형 위젯 테마 설정 (무료/유료 테마, 색상, 폰트, 날짜 표시 여부 등)
+  /// 확장형 위젯 테마 설정 (하위 호환 + 네이티브 전달용)
   final WidgetThemeConfig themeConfig;
+
+  /// 통합 스타일·투명도·글자색·필터·커스텀 제목 설정
+  final WidgetStyleConfig? styleConfig;
+
+  WidgetStyleConfig get effectiveStyle {
+    final base = styleConfig ?? WidgetStyleConfig.fromThemeConfig(themeConfig);
+    if (photoKey != null &&
+        photoKey!.startsWith(HaruChipIconRegistry.filePrefix) &&
+        base.themePreset == WidgetThemePresetKeys.photo) {
+      return base.copyWith(backgroundImagePath: photoKey);
+    }
+    return base;
+  }
 
   HomeWidgetSettings copyWith({
     String? planId,
     String? iconKey,
     String? photoKey,
     WidgetThemeConfig? themeConfig,
+    WidgetStyleConfig? styleConfig,
     bool clearPlan = false,
     bool clearIcon = false,
     bool clearPhoto = false,
@@ -42,6 +57,7 @@ class HomeWidgetSettings {
         iconKey: clearIcon ? null : (iconKey ?? this.iconKey),
         photoKey: clearPhoto ? null : (photoKey ?? this.photoKey),
         themeConfig: themeConfig ?? this.themeConfig,
+        styleConfig: styleConfig ?? this.styleConfig,
       );
 
   Map<String, dynamic> toJson() => {
@@ -50,6 +66,8 @@ class HomeWidgetSettings {
         if (photoKey != null) 'photoKey': photoKey,
         if (themeConfig != WidgetThemeConfig.defaultConfig)
           'themeConfig': themeConfig.toJson(),
+        if (styleConfig != null && styleConfig != WidgetStyleConfig.defaultConfig)
+          'styleConfig': styleConfig!.toJson(),
       };
 
   static HomeWidgetSettings fromJsonString(String? raw) {
@@ -62,11 +80,16 @@ class HomeWidgetSettings {
       final theme = themeRaw is Map
           ? WidgetThemeConfig.fromJson(Map<String, dynamic>.from(themeRaw))
           : WidgetThemeConfig.defaultConfig;
+      final styleRaw = m['styleConfig'];
+      final style = styleRaw is Map
+          ? WidgetStyleConfig.fromJson(Map<String, dynamic>.from(styleRaw))
+          : null;
       return HomeWidgetSettings(
         planId: s(m['planId']),
         iconKey: s(m['iconKey']),
         photoKey: s(m['photoKey']),
         themeConfig: theme,
+        styleConfig: style,
       );
     } catch (_) {
       return const HomeWidgetSettings();
@@ -79,10 +102,12 @@ class HomeWidgetSettings {
       other.planId == planId &&
       other.iconKey == iconKey &&
       other.photoKey == photoKey &&
-      other.themeConfig == themeConfig;
+      other.themeConfig == themeConfig &&
+      other.styleConfig == styleConfig;
 
   @override
-  int get hashCode => Object.hash(planId, iconKey, photoKey, themeConfig);
+  int get hashCode =>
+      Object.hash(planId, iconKey, photoKey, themeConfig, styleConfig);
 }
 
 /// 위젯 한 줄 (4x2 목록용, 기존 호환 모델)
@@ -91,7 +116,6 @@ class HomeWidgetEntry {
   final String title;
   final DateTime date;
 
-  /// 네이티브 위젯이 날짜가 바뀌면 직접 D-Day 를 다시 계산하도록 날짜만 넘긴다.
   String get isoDate => formatIsoDate(date);
 
   Map<String, String> toJson() => {'t': title, 'd': isoDate};
@@ -106,13 +130,8 @@ class HomeWidgetSnapshot {
     required this.photoKey,
   });
 
-  /// 2x2 대표 D-Day (없으면 null → "등록된 D-Day가 없어요")
   final HomeWidgetEntry? main;
-
-  /// 4x2 목록 — 다가오는 D-Day 최대 4개
   final List<HomeWidgetEntry> upcoming;
-
-  /// 레지스트리 키 또는 `file:` 사진 (안전 검증된 값만)
   final String iconKey;
   final String? photoKey;
 
@@ -146,6 +165,19 @@ String formatWidgetTodayLabel(DateTime now) {
   return '${now.month}월 ${now.day}일 $wd';
 }
 
+/// 위젯 주간 범위 헤더 (예: `12월` 또는 `11월 - 12월`)
+String formatWidgetWeekRangeLabel(DateTime now) {
+  final today = DateTime(now.year, now.month, now.day);
+  // 일요일 시작 7일 주간 기준 (한국 캘린더 표준)
+  final sundayOffset = today.weekday % 7;
+  final start = today.subtract(Duration(days: sundayOffset));
+  final end = start.add(const Duration(days: 6));
+  if (start.month == end.month) {
+    return '${start.year}년 ${start.month}월';
+  }
+  return '${start.month}월 - ${end.month}월';
+}
+
 /// 날짜 기준 D-Day 텍스트 계산 (카운트업/카운트다운 공용)
 String computeWidgetDdayText({
   required DateTime targetDate,
@@ -165,10 +197,6 @@ String computeWidgetDdayText({
 }
 
 /// 일정 목록 + 설정 → 기존 호환 위젯 스냅샷.
-///
-/// - 대표 D-Day: 설정에서 고른 일정(아직 있으면) → 없으면 오늘 이후 가장 가까운 일정
-/// - 목록: 오늘 이후(오늘 포함) 일정을 날짜순으로 최대 4개
-/// - 아이콘 키는 레지스트리 화이트리스트 / `file:` 사진만 통과 (그 외는 기본 칩)
 HomeWidgetSnapshot buildHomeWidgetSnapshot({
   required List<PlanItem> plans,
   required HomeWidgetSettings settings,
@@ -204,12 +232,33 @@ HomeWidgetSnapshot buildHomeWidgetSnapshot({
   );
 }
 
-/// 전체 활성 D-Day 목록 + 설정 → 네이티브 위젯 통합 페이로드 생성.
+String? _formatPlanTimeRange(PlanItem p) {
+  if (p.isAllDay || p.deadlineTime == null) return null;
+  String fmt(int h, int m) {
+    final period = h < 12 ? '오전' : '오후';
+    final hour12 = h % 12 == 0 ? 12 : h % 12;
+    return '$period $hour12:${m.toString().padLeft(2, '0')}';
+  }
+
+  final start = fmt(p.deadlineTime!.hour, p.deadlineTime!.minute);
+  if (p.endDeadlineTime == null) return start;
+  final endHour = p.endDeadlineTime!.hour;
+  final endMin = p.endDeadlineTime!.minute;
+  final samePeriod = (p.deadlineTime!.hour < 12) == (endHour < 12);
+  if (samePeriod) {
+    final hour12 = endHour % 12 == 0 ? 12 : endHour % 12;
+    return '$start~$hour12:${endMin.toString().padLeft(2, '0')}';
+  }
+  return '$start~${fmt(endHour, endMin)}';
+}
+
+/// 전체 활성 D-Day 목록 + 캘린더 일정 + 설정 → 네이티브 위젯 통합 페이로드 생성.
 HomeWidgetSyncPayload buildHomeWidgetSyncPayload({
   required List<WidgetDdayItem> allDdays,
   required List<PlanItem> plans,
   required HomeWidgetSettings settings,
   required DateTime now,
+  List<WidgetCalendarEventItem>? calendarEvents,
 }) {
   final legacySnapshot = buildHomeWidgetSnapshot(
     plans: plans,
@@ -218,6 +267,7 @@ HomeWidgetSyncPayload buildHomeWidgetSyncPayload({
   );
 
   final today = DateTime(now.year, now.month, now.day);
+  final todayIso = formatIsoDate(today);
 
   // 다가오는 일정 (오늘 포함, 카운트업 제외, 날짜 오름차순 최대 6개)
   final upcomingItems = allDdays.where((item) {
@@ -261,31 +311,95 @@ HomeWidgetSyncPayload buildHomeWidgetSyncPayload({
           ? settings.photoKey
           : null;
 
+  final baseStyle = settings.effectiveStyle;
+  final resolvedPreset = safePhotoKey != null &&
+          (baseStyle.themePreset == WidgetThemePresetKeys.photo ||
+              settings.styleConfig == null)
+      ? WidgetThemePresetKeys.photo
+      : (baseStyle.themePreset == WidgetThemePresetKeys.photo &&
+              safePhotoKey == null &&
+              baseStyle.backgroundImagePath == null
+          ? WidgetThemePresetKeys.white
+          : baseStyle.themePreset);
+
+  final normalizedStyle = baseStyle.copyWith(
+    themePreset: resolvedPreset,
+    backgroundImagePath: safePhotoKey ?? baseStyle.backgroundImagePath,
+    clearBackgroundImagePath:
+        safePhotoKey == null && baseStyle.backgroundImagePath == null,
+  );
+
   final normalizedTheme = settings.themeConfig.copyWith(
     pinnedItemId: pinnedItem?.id,
     clearPinnedItemId: pinnedItem == null,
-    pinnedCategoryId: pinnedItem?.categoryId ?? settings.themeConfig.pinnedCategoryId,
-    backgroundImagePath: safePhotoKey ?? settings.themeConfig.backgroundImagePath,
+    pinnedCategoryId:
+        pinnedItem?.categoryId ?? settings.themeConfig.pinnedCategoryId,
+    backgroundImagePath:
+        safePhotoKey ?? settings.themeConfig.backgroundImagePath,
     clearBackgroundImagePath:
         safePhotoKey == null && settings.themeConfig.backgroundImagePath == null,
-    backgroundType: safePhotoKey != null
+    backgroundType: resolvedPreset == WidgetThemePresetKeys.photo
         ? WidgetBackgroundTypes.photo
-        : (settings.themeConfig.backgroundType == WidgetBackgroundTypes.photo &&
-                settings.themeConfig.backgroundImagePath == null
-            ? WidgetBackgroundTypes.solid
-            : settings.themeConfig.backgroundType),
+        : (resolvedPreset == WidgetThemePresetKeys.glass
+            ? WidgetBackgroundTypes.glass
+            : WidgetBackgroundTypes.solid),
+    backgroundColorHex: normalizedStyle.resolvedBackgroundColorHex(),
+    textColorHex: normalizedStyle.resolvedTextColorHex(),
+    borderColorHex: normalizedStyle.resolvedBorderColorHex(),
+    opacity: normalizedStyle.opacity,
+    textColorMode: normalizedStyle.textColorMode,
+    customTextColorHex: normalizedStyle.customTextColorHex,
+    myEventsOnly: normalizedStyle.myEventsOnly,
+    customTitle: normalizedStyle.customTitle,
+    clearCustomTitle: normalizedStyle.customTitle == null,
+    showDate: normalizedStyle.showDate,
   );
+
+  // 캘린더 위젯용 이벤트가 별도로 전달되지 않으면 plans에서 기본 파생
+  final resolvedCalendarEvents = calendarEvents ??
+      plans.map((p) {
+        final start = DateTime(p.date.year, p.date.month, p.date.day);
+        final end = p.endDate != null
+            ? DateTime(p.endDate!.year, p.endDate!.month, p.endDate!.day)
+            : null;
+        final isShared =
+            p.roomLinks.isNotEmpty || p.categoryKey == 'couple';
+        return WidgetCalendarEventItem(
+          id: p.id,
+          title: p.title.trim().isEmpty ? '이름 없는 일정' : p.title.trim(),
+          dateIso: formatIsoDate(start),
+          endDateIso: end != null && end.isAfter(start)
+              ? formatIsoDate(end)
+              : null,
+          timeLabel: _formatPlanTimeRange(p),
+          isAllDay: p.isAllDay,
+          categoryKey: p.categoryKey,
+          accentColorHex: '#1E293B',
+          isPersonal: !isShared,
+        );
+      }).toList();
 
   final updatedIso = now.toIso8601String();
   final pinnedPayload = WidgetPinnedPayload(
     item: pinnedItem,
     theme: normalizedTheme,
+    customTitle: normalizedStyle.customTitle,
     updatedAtIso: updatedIso,
   );
   final upcomingPayload = WidgetUpcomingListPayload(
     todayLabel: formatWidgetTodayLabel(now),
     items: upcomingItems.take(kHomeWidgetUpcomingPayloadMax).toList(),
     theme: normalizedTheme.copyWith(widgetType: WidgetTypes.upcomingList),
+    updatedAtIso: updatedIso,
+  );
+  final calendarPayload = WidgetCalendarPayload(
+    todayIso: todayIso,
+    todayLabel: formatWidgetTodayLabel(now),
+    monthLabel: '${now.year}년 ${now.month}월',
+    weekRangeLabel: formatWidgetWeekRangeLabel(now),
+    myEventsOnly: normalizedStyle.myEventsOnly,
+    events: resolvedCalendarEvents,
+    style: normalizedStyle,
     updatedAtIso: updatedIso,
   );
 
@@ -295,11 +409,12 @@ HomeWidgetSyncPayload buildHomeWidgetSyncPayload({
     allDdays: allDdays,
     legacySnapshot: legacySnapshot,
     themeConfig: normalizedTheme,
+    calendarPayload: calendarPayload,
+    styleConfig: normalizedStyle,
   );
 }
 
-/// 위젯에 올릴 수 있는 D-Day: 오늘 이후(오늘 포함) 날짜순. 미리보기 화면과 같은 기준으로
-/// "N일째"(카운트업) 항목은 뺀다.
+/// 위젯에 올릴 수 있는 D-Day: 오늘 이후(오늘 포함) 날짜순.
 List<PlanItem> upcomingDdayPlans(List<PlanItem> plans, DateTime now) {
   final today = DateTime(now.year, now.month, now.day);
   DateTime dayOf(DateTime d) => DateTime(d.year, d.month, d.day);
@@ -324,7 +439,6 @@ String safeWidgetIconKey(String? raw) {
 }
 
 /// 미리보기·대체 표시용 라벨 (네이티브 위젯은 날짜로 직접 계산)
-/// [now] 를 주면 그 날짜 기준(테스트용), 없으면 오늘 기준.
 String homeWidgetLabel(HomeWidgetEntry? e, {DateTime? now}) {
   if (e == null) return '';
   if (now == null) return dDayLabel(e.date);

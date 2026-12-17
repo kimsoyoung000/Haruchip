@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/models/widget_config_model.dart';
 import '../../../core/services/home_widget_sync_service.dart';
 import '../../../services/storage/user_session.dart';
+import '../../calendar/providers/calendar_provider.dart';
+import '../../calendar/providers/schedule_room_provider.dart';
 import '../../categories/models/baby_profile.dart';
 import '../../categories/models/birthday_profile.dart';
 import '../../categories/models/category.dart';
@@ -26,7 +28,6 @@ import '../logic/home_widget_data.dart';
 const kHomeWidgetSettingsKey = 'haruchip.device.homeWidget.v1';
 
 /// 위젯 테마 카탈로그 및 유료 테마 권한 저장소 프로바이더.
-/// 추후 서버 카탈로그/인앱결제 영수증 검증 구현체로 DI 교체 가능.
 final widgetThemeRepositoryProvider = Provider<WidgetThemeRepository>(
   (ref) => const LocalWidgetThemeRepository(),
 );
@@ -34,6 +35,17 @@ final widgetThemeRepositoryProvider = Provider<WidgetThemeRepository>(
 /// 위젯 테마 프리셋 카탈로그
 final widgetThemePresetsProvider = Provider<List<WidgetThemePreset>>(
   (ref) => ref.watch(widgetThemeRepositoryProvider).getPresetCatalogSync(),
+);
+
+/// 위젯 보유/잠금 권한 및 갤러리 카탈로그 저장소 프로바이더
+final widgetEntitlementRepositoryProvider =
+    Provider<WidgetEntitlementRepository>(
+  (ref) => const LocalWidgetEntitlementRepository(),
+);
+
+/// 위젯 갤러리 카탈로그 목록 (보유 무료 6종 + 추후 스토어 위젯)
+final widgetCatalogProvider = Provider<List<WidgetCatalogItem>>(
+  (ref) => ref.watch(widgetEntitlementRepositoryProvider).getWidgetCatalogSync(),
 );
 
 final homeWidgetSettingsProvider =
@@ -56,6 +68,24 @@ class HomeWidgetSettingsNotifier extends Notifier<HomeWidgetSettings> {
     } else {
       await store.writeString(kHomeWidgetSettingsKey, jsonEncode(json));
     }
+  }
+
+  HomeWidgetSettings _syncStyleAndTheme(
+    WidgetStyleConfig nextStyle, {
+    String? photoKey,
+    bool clearPhoto = false,
+  }) {
+    final nextTheme = nextStyle.toThemeConfig(
+      widgetType: state.themeConfig.widgetType,
+      pinnedItemId: state.planId ?? state.themeConfig.pinnedItemId,
+      pinnedCategoryId: state.themeConfig.pinnedCategoryId,
+    );
+    return state.copyWith(
+      photoKey: photoKey,
+      clearPhoto: clearPhoto,
+      styleConfig: nextStyle,
+      themeConfig: nextTheme,
+    );
   }
 
   /// null = 가장 가까운 D-Day 자동
@@ -104,49 +134,127 @@ class HomeWidgetSettingsNotifier extends Notifier<HomeWidgetSettings> {
             : state.copyWith(iconKey: iconKey),
       );
 
-  Future<void> setPhoto(String? photoKey) => _save(
-        photoKey == null
-            ? state.copyWith(
-                clearPhoto: true,
-                themeConfig: state.themeConfig.copyWith(
-                  clearBackgroundImagePath: true,
-                  backgroundType: WidgetBackgroundTypes.solid,
-                ),
-              )
-            : state.copyWith(
-                photoKey: photoKey,
-                themeConfig: state.themeConfig.copyWith(
-                  backgroundType: WidgetBackgroundTypes.photo,
-                  backgroundImagePath: photoKey,
-                ),
-              ),
+  Future<void> setPhoto(String? photoKey) async {
+    if (photoKey == null) {
+      final prevPreset =
+          state.effectiveStyle.themePreset == WidgetThemePresetKeys.photo
+              ? WidgetThemePresetKeys.white
+              : state.effectiveStyle.themePreset;
+      final nextStyle = state.effectiveStyle.copyWith(
+        themePreset: prevPreset,
+        clearBackgroundImagePath: true,
       );
+      await _save(_syncStyleAndTheme(nextStyle, clearPhoto: true));
+    } else {
+      final nextStyle = state.effectiveStyle.copyWith(
+        themePreset: WidgetThemePresetKeys.photo,
+        backgroundImagePath: photoKey,
+        opacity: state.effectiveStyle.themePreset == WidgetThemePresetKeys.photo
+            ? state.effectiveStyle.opacity
+            : 0.45,
+      );
+      await _save(_syncStyleAndTheme(nextStyle, photoKey: photoKey));
+    }
+  }
 
-  /// 무료/잠금해제된 테마 프리셋 적용 (배경 사진이 켜져 있었다면 단색 테마로 전환)
+  /// 무료/잠금해제된 테마 프리셋 적용
   Future<void> applyThemePreset(WidgetThemePreset preset) async {
+    final nextStyle = state.effectiveStyle.copyWith(
+      themePreset: preset.themePresetKey,
+      accentColorHex: preset.config.accentColorHex,
+      opacity: preset.themePresetKey == WidgetThemePresetKeys.glass
+          ? (state.effectiveStyle.themePreset == WidgetThemePresetKeys.glass
+              ? state.effectiveStyle.opacity
+              : 0.72)
+          : state.effectiveStyle.opacity,
+      clearBackgroundImagePath: true,
+    );
     final nextTheme = preset.config.copyWith(
       widgetType: state.themeConfig.widgetType,
       pinnedItemId: state.planId ?? state.themeConfig.pinnedItemId,
       pinnedCategoryId: state.themeConfig.pinnedCategoryId,
-      showDate: state.themeConfig.showDate,
+      showDate: nextStyle.showDate,
+      opacity: nextStyle.opacity,
+      textColorMode: nextStyle.textColorMode,
+      customTextColorHex: nextStyle.customTextColorHex,
+      myEventsOnly: nextStyle.myEventsOnly,
+      customTitle: nextStyle.customTitle,
+      clearCustomTitle: nextStyle.customTitle == null,
       clearBackgroundImagePath: true,
     );
     await _save(
       state.copyWith(
         clearPhoto: true,
+        styleConfig: nextStyle,
         themeConfig: nextTheme,
       ),
     );
   }
 
-  Future<void> setShowDate(bool showDate) => _save(
+  /// 스타일 프리셋 키 직접 전환 (`white` | `black` | `glass` | `photo`)
+  Future<void> setThemePresetKey(String presetKey) async {
+    final normalized = WidgetThemePresetKeys.normalize(presetKey);
+    if (normalized == WidgetThemePresetKeys.photo) {
+      if (state.photoKey != null) {
+        final nextStyle = state.effectiveStyle.copyWith(
+          themePreset: WidgetThemePresetKeys.photo,
+          backgroundImagePath: state.photoKey,
+        );
+        await _save(_syncStyleAndTheme(nextStyle));
+      }
+      return;
+    }
+    final nextStyle = state.effectiveStyle.copyWith(
+      themePreset: normalized,
+      clearBackgroundImagePath: true,
+    );
+    await _save(_syncStyleAndTheme(nextStyle, clearPhoto: true));
+  }
+
+  /// 투명도(글래스) 또는 어둡기(사진 배경) 슬라이더 저장
+  Future<void> setOpacity(double opacity) async {
+    final nextStyle = state.effectiveStyle.copyWith(opacity: opacity);
+    await _save(_syncStyleAndTheme(nextStyle));
+  }
+
+  /// 글자색 모드(`auto` | `white` | `black` | `accent`) 및 포인트 컬러 저장
+  Future<void> setTextColorMode(
+    String mode, {
+    String? customTextColorHex,
+  }) async {
+    final nextStyle = state.effectiveStyle.copyWith(
+      textColorMode: WidgetTextColorModes.normalize(mode),
+      customTextColorHex: customTextColorHex,
+    );
+    await _save(_syncStyleAndTheme(nextStyle));
+  }
+
+  /// 위젯 표시 커스텀 제목 저장 (이모지 지원, 빈 문자열이면 해제)
+  Future<void> setCustomTitle(String? rawTitle) async {
+    final trimmed = rawTitle?.trim() ?? '';
+    final nextStyle = trimmed.isEmpty
+        ? state.effectiveStyle.copyWith(clearCustomTitle: true)
+        : state.effectiveStyle.copyWith(customTitle: trimmed);
+    await _save(_syncStyleAndTheme(nextStyle));
+  }
+
+  /// 공통 필터: 내 일정만 보기 토글 저장
+  Future<void> setMyEventsOnly(bool myEventsOnly) async {
+    final nextStyle = state.effectiveStyle.copyWith(myEventsOnly: myEventsOnly);
+    await _save(_syncStyleAndTheme(nextStyle));
+  }
+
+  Future<void> setShowDate(bool showDate) async {
+    final nextStyle = state.effectiveStyle.copyWith(showDate: showDate);
+    await _save(_syncStyleAndTheme(nextStyle));
+  }
+
+  Future<void> updateThemeConfig(WidgetThemeConfig config) => _save(
         state.copyWith(
-          themeConfig: state.themeConfig.copyWith(showDate: showDate),
+          themeConfig: config,
+          styleConfig: WidgetStyleConfig.fromThemeConfig(config),
         ),
       );
-
-  Future<void> updateThemeConfig(WidgetThemeConfig config) =>
-      _save(state.copyWith(themeConfig: config));
 }
 
 /// 지금 위젯에 보여야 할 내용(기존 호환 스냅샷) — 일정·설정이 바뀌면 다시 계산된다.
@@ -233,7 +341,7 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
     }
   }
 
-  // 1. 일반/카테고리 PlanItem 목록 (다가오는 D-Day 및 카운트업)
+  // 1. 일반/카테고리 PlanItem 목록
   for (final plan in plans) {
     final isCountUp = plan.displayMode == DdayDisplayMode.daysCount;
     final day = DateTime(plan.date.year, plan.date.month, plan.date.day);
@@ -261,7 +369,7 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
     );
   }
 
-  // 2. 커플 (함께한 지 N일째) — 커플 카테고리가 활성화된 경우
+  // 2. 커플
   final coupleCat = findCategory('couple');
   if (coupleCat != null) {
     final safeDays = (totalCoupleDays < 0 ? 0 : totalCoupleDays) + 1;
@@ -283,7 +391,7 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
     );
   }
 
-  // 3. 군대 (전역일 D-Day) — 군대 카테고리가 활성화된 경우
+  // 3. 군대
   final militaryCat = findCategory('military');
   if (militaryCat != null) {
     final discharge = military.effectiveDischargeDate;
@@ -310,7 +418,7 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
     );
   }
 
-  // 4. 아기 / 목표 / 생일 / 반려동물 (카테고리 metadata 기반)
+  // 4. 아기 / 목표 / 생일 / 반려동물
   for (final cat in categories) {
     if (cat.categoryKey == 'baby' && cat.metadata?['babyProfile'] is Map) {
       try {
@@ -429,7 +537,7 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
     }
   }
 
-  // 5. 여행 (다가오는 여행 D-Day)
+  // 5. 여행
   final travelCat = findCategory('travel');
   if (travelCat != null) {
     for (final trip in trips) {
@@ -460,7 +568,7 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
     }
   }
 
-  // 6. 취미 (다가오는 미완료 취미 일정)
+  // 6. 취미
   final hobbyCat = findCategory('hobby');
   if (hobbyCat != null) {
     final hobbyMap = {for (final h in hobbies) h.id: h};
@@ -493,7 +601,7 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
     }
   }
 
-  // 7. 웨딩 (날짜가 정해진 미완료 웨딩 마일스톤)
+  // 7. 웨딩
   final weddingCat = findCategory('wedding');
   if (weddingCat != null) {
     for (final item in weddingItems) {
@@ -528,14 +636,141 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
   return items;
 });
 
+String? _formatTimeOfDayRange(PlanItem? plan, String? fallbackTime) {
+  if (plan != null && !plan.isAllDay && plan.deadlineTime != null) {
+    String fmt(int h, int m) {
+      final period = h < 12 ? '오전' : '오후';
+      final h12 = h % 12 == 0 ? 12 : h % 12;
+      return '$period $h12:${m.toString().padLeft(2, '0')}';
+    }
+
+    final start = fmt(plan.deadlineTime!.hour, plan.deadlineTime!.minute);
+    if (plan.endDeadlineTime == null) return start;
+    final eh = plan.endDeadlineTime!.hour;
+    final em = plan.endDeadlineTime!.minute;
+    if ((plan.deadlineTime!.hour < 12) == (eh < 12)) {
+      final h12 = eh % 12 == 0 ? 12 : eh % 12;
+      return '$start~$h12:${em.toString().padLeft(2, '0')}';
+    }
+    return '$start~${fmt(eh, em)}';
+  }
+  if (fallbackTime != null && fallbackTime.trim().isNotEmpty) {
+    final parts = fallbackTime.trim().split(':');
+    if (parts.length == 2) {
+      final h = int.tryParse(parts[0]);
+      final m = int.tryParse(parts[1]);
+      if (h != null && m != null) {
+        final period = h < 12 ? '오전' : '오후';
+        final h12 = h % 12 == 0 ? 12 : h % 12;
+        return '$period $h12:${m.toString().padLeft(2, '0')}';
+      }
+    }
+    return fallbackTime.trim();
+  }
+  return null;
+}
+
+/// 캘린더 계열 위젯(오늘 일정 / 미니 달력 / 이번 주 / 이번 달)용 일정 집계 프로바이더.
+///
+/// - 개인 캘린더(`allUnifiedSchedulesProvider`)와 공유 모임방(`scheduleRoomsProvider`)을 통합.
+/// - 커플/모임방 연동 일정은 `isPersonal: false`로 구분해 `내 일정만 보기` 토글을 지원한다.
+final widgetCalendarEventsProvider =
+    Provider<List<WidgetCalendarEventItem>>((ref) {
+  final now = DateTime.now();
+  // 현재 달 전후 7일 여유 구간(주간/월간 달력 경계 포함)만 전송해 위젯 스토리지 용량 최적화
+  final rangeStart = DateTime(now.year, now.month, 1).subtract(
+    const Duration(days: 7),
+  );
+  final rangeEnd = DateTime(now.year, now.month + 1, 0).add(
+    const Duration(days: 7),
+  );
+
+  final unified = ref.watch(allUnifiedSchedulesProvider);
+  final plans = ref.watch(planListProvider);
+  final rooms = ref.watch(scheduleRoomsProvider);
+  final planMap = {for (final p in plans) p.id: p};
+
+  final result = <WidgetCalendarEventItem>[];
+  final seenIds = <String>{};
+
+  bool overlapsRange(DateTime start, DateTime end) {
+    return !end.isBefore(rangeStart) && !start.isAfter(rangeEnd);
+  }
+
+  for (final item in unified) {
+    final start = item.startDateOnly;
+    final end = item.endDateOnly;
+    if (!overlapsRange(start, end)) continue;
+
+    final matchedPlan = item.planItemId != null ? planMap[item.planItemId!] : null;
+    final isShared = item.source != 'personal' ||
+        item.categoryKey == 'couple' ||
+        (matchedPlan?.roomLinks.isNotEmpty ?? false);
+
+    if (!seenIds.add(item.id)) continue;
+    result.add(
+      WidgetCalendarEventItem(
+        id: item.id,
+        title: item.title.trim().isEmpty ? '이름 없는 일정' : item.title.trim(),
+        dateIso: formatIsoDate(start),
+        endDateIso: end.isAfter(start) ? formatIsoDate(end) : null,
+        timeLabel: _formatTimeOfDayRange(matchedPlan, item.formattedStartTime),
+        isAllDay: item.isAllDay,
+        categoryKey: item.categoryKey,
+        accentColorHex: item.labelColorHex,
+        isPersonal: !isShared,
+      ),
+    );
+  }
+
+  // 모임(공유방) 일정 추가 — 개인 캘린더 미러(`mycal-*`, `room-plan-*`) 중복 제외
+  for (final room in rooms) {
+    for (final ev in room.events) {
+      if (ev.id.startsWith('mycal-') || ev.id.startsWith('room-plan-')) {
+        continue;
+      }
+      final start = DateTime(ev.date.year, ev.date.month, ev.date.day);
+      final end = ev.endDate != null
+          ? DateTime(ev.endDate!.year, ev.endDate!.month, ev.endDate!.day)
+          : start;
+      if (!overlapsRange(start, end)) continue;
+
+      final key = 'room:${room.id}:${ev.id}';
+      if (!seenIds.add(key)) continue;
+      result.add(
+        WidgetCalendarEventItem(
+          id: key,
+          title: ev.title.trim().isEmpty ? '모임 일정' : ev.title.trim(),
+          dateIso: formatIsoDate(start),
+          endDateIso: end.isAfter(start) ? formatIsoDate(end) : null,
+          timeLabel: ev.isAllDay ? null : _formatTimeOfDayRange(null, ev.time),
+          isAllDay: ev.isAllDay,
+          categoryKey: 'room',
+          accentColorHex: '#3B82F6',
+          isPersonal: false,
+        ),
+      );
+    }
+  }
+
+  result.sort((a, b) {
+    final c = a.dateIso.compareTo(b.dateIso);
+    if (c != 0) return c;
+    if (a.isAllDay != b.isAllDay) return a.isAllDay ? -1 : 1;
+    return (a.timeLabel ?? '').compareTo(b.timeLabel ?? '');
+  });
+
+  // 네이티브 위젯 저장소 상한 보호 (최대 120건)
+  return result.take(120).toList();
+});
+
 /// 네이티브 위젯 동기화용 통합 페이로드 프로바이더.
-/// 일정·카테고리·사진·위젯 테마 설정이 바뀔 때마다 자동 재계산되어
-/// [HomeWidgetSyncService.syncAll]로 안전하게 전달된다.
 final homeWidgetSyncPayloadProvider = Provider<HomeWidgetSyncPayload>((ref) {
   return buildHomeWidgetSyncPayload(
     allDdays: ref.watch(allActiveWidgetDdaysProvider),
     plans: ref.watch(planListProvider),
     settings: ref.watch(homeWidgetSettingsProvider),
+    calendarEvents: ref.watch(widgetCalendarEventsProvider),
     now: DateTime.now(),
   );
 });

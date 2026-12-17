@@ -9,11 +9,10 @@ import es.antonborri.home_widget.HomeWidgetPlugin
 import es.antonborri.home_widget.HomeWidgetProvider
 
 /**
- * 위젯 ①: 특정 카테고리/항목 1개 고정 D-Day 위젯 (2x2 · 4x2 반응형).
+ * 위젯 ①: 고정 D-Day 위젯 (2x2 · 4x2 반응형).
  *
- * 단순 2종 카드 스타일:
- * 1) 순백색 화이트 카드 (기본): @drawable/haruchip_widget_bg (#FFFFFF)
- * 2) 투명 유리(실리콘) 카드: @drawable/bg_widget_glass (#4DFFFFFF + 1dp #80FFFFFF)
+ * - 커스텀 제목(이모지 지원, 예: 🐻♥🐰) 우선 표시
+ * - 4종 테마 프리셋(화이트 / 블랙 / 투명 글래스+투명도 / 사진 배경+어둡기) 및 글자색 커스텀 반영
  */
 class HaruchipDdayWidget : HomeWidgetProvider() {
 
@@ -53,7 +52,6 @@ class HaruchipDdayWidget : HomeWidgetProvider() {
                 val views = buildRemoteViews(context, appWidgetId, widgetData)
                 appWidgetManager.updateAppWidget(appWidgetId, views)
             } catch (_: Throwable) {
-                // 어떤 예외가 발생해도 'Can't load widget' 대신 안전한 기본 카드 표시
                 try {
                     val fallback = RemoteViews(context.packageName, R.layout.haruchip_widget_dday)
                     appWidgetManager.updateAppWidget(appWidgetId, fallback)
@@ -70,24 +68,12 @@ class HaruchipDdayWidget : HomeWidgetProvider() {
             val pinnedObj = HaruchipWidgetSupport.parseJsonObjectSafe(
                 widgetData.getString(HaruchipWidgetKeys.PINNED_DDAY_PAYLOAD, null),
             )
-            val themeObj = pinnedObj?.optJSONObject("theme")
-                ?: HaruchipWidgetSupport.parseJsonObjectSafe(
-                    widgetData.getString(HaruchipWidgetKeys.WIDGET_THEME_CONFIG, null),
-                )
-            val theme = HaruchipWidgetSupport.parseTheme(themeObj)
-
-            // 개별 위젯 스타일 지정이 있으면 우선, 없으면 앱 테마 설정 따름
             val perWidgetStyle = widgetData.getString(
                 HaruchipWidgetKeys.widgetStylePrefKey(appWidgetId),
                 null,
             )
-            val isGlass = when (perWidgetStyle) {
-                HaruchipWidgetKeys.STYLE_GLASS -> true
-                HaruchipWidgetKeys.STYLE_WHITE -> false
-                else -> theme.isGlass
-            }
+            val style = HaruchipWidgetSupport.loadStyle(widgetData, perWidgetStyle)
 
-            // 1. 이 위젯(appWidgetId)에 개별 지정된 항목 우선 조회
             val allItems = HaruchipWidgetSupport.parseAllDdays(
                 widgetData.getString(HaruchipWidgetKeys.ALL_DDAYS_PAYLOAD, null),
             )
@@ -101,8 +87,9 @@ class HaruchipDdayWidget : HomeWidgetProvider() {
                 null
             }
 
-            // 2. 개별 지정이 없으면 앱 기본 고정 페이로드 → 기존 호환 키 순으로 폴백
             val item = perWidgetItem ?: HaruchipWidgetSupport.parseItem(pinnedObj?.optJSONObject("item"))
+            val payloadCustomTitle = pinnedObj?.optString("customTitle", "")?.trim()?.ifBlank { null }
+            val effectiveCustomTitle = style.customTitle ?: payloadCustomTitle
             val legacyTitle = widgetData.getString(HaruchipWidgetKeys.TITLE, null)
             val legacyDate = widgetData.getString(HaruchipWidgetKeys.DATE, null)
             val icon = HaruchipWidgetSupport.decodeSampled(
@@ -110,20 +97,18 @@ class HaruchipDdayWidget : HomeWidgetProvider() {
                 128,
             )
 
-            val bgDrawableRes = HaruchipWidgetSupport.resolveBackgroundDrawable(isGlass)
-            val titleColor = 0xFF191F28.toInt()
-            val mutedColor = if (isGlass) 0xFF333D4B.toInt() else 0xFF6B7684.toInt()
-            val defaultAccent = 0xFF1E293B.toInt()
-            val accentColor = HaruchipWidgetSupport.parseColorSafe(
-                item?.accentColorHex,
-                defaultAccent,
-            )
+            val titleColor = style.resolvedTextColor()
+            val mutedColor = style.resolvedMutedColor()
+            val accentColor = style.resolvedAccentColor(item?.accentColorHex)
 
             return RemoteViews(context.packageName, R.layout.haruchip_widget_dday).apply {
-                try {
-                    setInt(R.id.widget_root, "setBackgroundResource", bgDrawableRes)
-                } catch (_: Throwable) {
-                }
+                HaruchipWidgetSupport.applyStyleBackground(
+                    views = this,
+                    style = style,
+                    rootId = R.id.widget_root,
+                    bgPhotoImageId = R.id.widget_bg_image,
+                    scrimImageId = R.id.widget_bg_scrim,
+                )
 
                 HaruchipWidgetSupport.createLaunchPendingIntent(context)?.let { pending ->
                     try {
@@ -146,7 +131,13 @@ class HaruchipDdayWidget : HomeWidgetProvider() {
                     item != null -> {
                         setTextViewText(R.id.widget_category, item.categoryName)
                         setViewVisibility(R.id.widget_category, View.VISIBLE)
-                        setTextViewText(R.id.widget_title, item.title)
+                        // 개별 항목을 위젯에서 직접 고른 경우엔 그 항목 제목, 앱 기본 연동이면 커스텀 제목 우선
+                        val shownTitle = if (perWidgetItem != null) {
+                            item.title
+                        } else {
+                            effectiveCustomTitle ?: item.title
+                        }
+                        setTextViewText(R.id.widget_title, shownTitle)
                         setTextViewText(
                             R.id.widget_dday,
                             HaruchipWidgetSupport.ddayLabel(
@@ -155,7 +146,7 @@ class HaruchipDdayWidget : HomeWidgetProvider() {
                                 fallbackText = item.ddayText,
                             ),
                         )
-                        if (theme.showDate && item.targetDateIso.isNotBlank()) {
+                        if (style.showDate && item.targetDateIso.isNotBlank()) {
                             setTextViewText(
                                 R.id.widget_date,
                                 HaruchipWidgetSupport.formatDotDate(item.targetDateIso),
@@ -169,9 +160,9 @@ class HaruchipDdayWidget : HomeWidgetProvider() {
                     !legacyTitle.isNullOrBlank() -> {
                         setTextViewText(R.id.widget_category, "하루칩")
                         setViewVisibility(R.id.widget_category, View.VISIBLE)
-                        setTextViewText(R.id.widget_title, legacyTitle)
+                        setTextViewText(R.id.widget_title, effectiveCustomTitle ?: legacyTitle)
                         setTextViewText(R.id.widget_dday, HaruchipWidgetSupport.ddayLabel(legacyDate))
-                        if (theme.showDate && !legacyDate.isNullOrBlank()) {
+                        if (style.showDate && !legacyDate.isNullOrBlank()) {
                             setTextViewText(
                                 R.id.widget_date,
                                 HaruchipWidgetSupport.formatDotDate(legacyDate),
@@ -187,7 +178,7 @@ class HaruchipDdayWidget : HomeWidgetProvider() {
                         setViewVisibility(R.id.widget_category, View.VISIBLE)
                         setTextViewText(
                             R.id.widget_title,
-                            context.getString(R.string.haruchip_widget_dday_empty),
+                            effectiveCustomTitle ?: context.getString(R.string.haruchip_widget_dday_empty),
                         )
                         setTextViewText(R.id.widget_dday, "")
                         setViewVisibility(R.id.widget_date, View.GONE)

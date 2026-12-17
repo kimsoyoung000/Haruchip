@@ -11,6 +11,7 @@ import '../../../shared/widgets/app_skeleton.dart';
 import 'package:haruchip/features/plan/models/plan_item.dart';
 import 'package:haruchip/features/plan/providers/plan_provider.dart';
 import 'package:haruchip/features/shared/widgets/add_event_bottom_sheet.dart';
+import '../logic/calendar_event_actions.dart';
 import '../models/calendar_event.dart';
 import '../providers/calendar_display_settings_provider.dart';
 import '../providers/calendar_provider.dart';
@@ -243,6 +244,12 @@ class CalendarScreen extends ConsumerWidget {
                                       getEventsOnDate: (date) =>
                                           ref.watch(eventsForDateProvider(date)),
                                       onDateSelected: notifier.selectDate,
+                                      onEventLongPress: (ev) =>
+                                          handlePersonalCalendarEventLongPress(
+                                        context,
+                                        ref,
+                                        ev,
+                                      ),
                                       onPreviousMonth: notifier.previousMonth,
                                       onNextMonth: notifier.nextMonth,
                                     ),
@@ -571,6 +578,8 @@ class CalendarScreen extends ConsumerWidget {
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           onTap: () => _openEditEventModal(context, ref, ev),
+          onLongPress: () =>
+              handlePersonalCalendarEventLongPress(context, ref, ev),
           borderRadius: BorderRadius.circular(10),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -828,48 +837,57 @@ class CalendarScreen extends ConsumerWidget {
         ),
         const Divider(height: 12, color: Color(0xFFF1F5F9)),
         for (final ev in sorted)
-          Container(
-            margin: const EdgeInsets.only(bottom: 5),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: BoxDecoration(
+          Padding(
+            padding: const EdgeInsets.only(bottom: 5),
+            child: Material(
               color: const Color(0xFFF9FAFB),
               borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 3,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: _parseColor(ev.colorHex),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              child: InkWell(
+                onTap: () => _openEditEventModal(context, ref, ev),
+                onLongPress: () =>
+                    handlePersonalCalendarEventLongPress(context, ref, ev),
+                borderRadius: BorderRadius.circular(10),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  child: Row(
                     children: [
-                      Text(
-                        ev.title,
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF111827),
+                      Container(
+                        width: 3,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          color: _parseColor(ev.colorHex),
+                          borderRadius: BorderRadius.circular(2),
                         ),
                       ),
-                      const SizedBox(height: 1),
-                      Text(
-                        '${ev.date.year}.${ev.date.month}.${ev.date.day} (${_weekdayKo(ev.date)})${ev.time != null ? ' · ${ev.time}' : ''}',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: Color(0xFF6B7280),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              ev.title,
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF111827),
+                              ),
+                            ),
+                            const SizedBox(height: 1),
+                            Text(
+                              '${ev.date.year}.${ev.date.month}.${ev.date.day} (${_weekdayKo(ev.date)})${ev.time != null ? ' · ${ev.time}' : ''}',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: Color(0xFF6B7280),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
                 ),
-              ],
+              ),
             ),
           ),
       ],

@@ -5,6 +5,7 @@ import '../../../core/icons/haruchip_icon_picker.dart';
 import '../../../core/icons/haruchip_icon_viewer.dart';
 import '../../../design_system/app_spacing.dart';
 import '../../../design_system/app_typography.dart';
+import '../../calendar/logic/smart_time_shift.dart';
 import '../../calendar/models/calendar_event.dart';
 import '../../calendar/models/schedule_room.dart';
 import '../../calendar/providers/schedule_room_provider.dart';
@@ -292,6 +293,41 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
     if (title.isEmpty) {
       setState(() => _titleError = true);
       return;
+    }
+
+    // 종료 일시가 시작 일시보다 앞선 비정상 역전 상태 저장 차단
+    if (_hasEndDate && _endDate != null) {
+      final startCheck = _isAllDay
+          ? DateTime(_startDate.year, _startDate.month, _startDate.day)
+          : DateTime(
+              _startDate.year,
+              _startDate.month,
+              _startDate.day,
+              _startTime?.hour ?? 0,
+              _startTime?.minute ?? 0,
+            );
+      final endCheck = _isAllDay
+          ? DateTime(_endDate!.year, _endDate!.month, _endDate!.day)
+          : DateTime(
+              _endDate!.year,
+              _endDate!.month,
+              _endDate!.day,
+              _endTime?.hour ?? _startTime?.hour ?? 0,
+              _endTime?.minute ?? _startTime?.minute ?? 0,
+            );
+      if (!isValidScheduleTimeRange(
+        start: startCheck,
+        end: endCheck,
+        isAllDay: _isAllDay,
+      )) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(
+            content: Text('종료 시간은 시작 시간 이후여야 합니다.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
     }
 
     final config = RepeatConfig(

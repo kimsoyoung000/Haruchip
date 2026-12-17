@@ -10,6 +10,8 @@ enum HaruchipWidgetKeys {
     static let upcomingListPayload = "upcoming_list_payload"
     static let allDdaysPayload = "all_ddays_payload"
     static let widgetThemeConfig = "widget_theme_config"
+    static let widgetStyleConfig = "widget_style_config"
+    static let calendarEventsPayload = "calendar_events_payload"
 
     // 하위 호환 단건 키
     static let legacyTitle = "haruchip_title"
@@ -17,42 +19,72 @@ enum HaruchipWidgetKeys {
     static let legacyPhotoPath = "haruchip_photo_path"
 }
 
-/// 확장형 위젯 테마 설정 (Flutter `WidgetThemeConfig` JSON 규격과 1:1 매핑)
-struct WidgetThemeConfig: Codable, Hashable {
-    var widgetType: String = "pinned_dday"
-    var pinnedItemId: String? = nil
-    var pinnedCategoryId: String? = nil
-    var themeId: String = "haruchip_pure_white"
-    var isPremiumTheme: Bool = false
-    var backgroundType: String = "solid" // solid | photo | theme_asset
-    var backgroundColorHex: String = "#FFFFFF"
-    var backgroundImagePath: String? = nil
-    var textColorHex: String = "#191F28"
+/// 위젯 통합 스타일 설정 (Flutter `WidgetStyleConfig` JSON 1:1 매핑)
+struct WidgetStyleConfig: Codable, Hashable {
+    var themePreset: String = "white" // white | black | glass | photo
+    var opacity: Double = 0.72
+    var textColorMode: String = "auto" // auto | white | black | accent
+    var customTextColorHex: String = "#1E293B"
     var accentColorHex: String = "#1E293B"
-    var fontStyleKey: String = "default"
+    var backgroundImagePath: String? = nil
     var showDate: Bool = true
-    var borderColorHex: String = "#E5E8EB"
+    var myEventsOnly: Bool = false
+    var customTitle: String? = nil
+    var fontStyleKey: String = "default"
     var cardRadius: Double = 20.0
-    var themeAssetKey: String? = nil
 
-    static let defaultConfig = WidgetThemeConfig()
+    static let defaultConfig = WidgetStyleConfig()
 
-    var backgroundColor: Color { Color(hex: backgroundColorHex) ?? Color.white }
-    var textColor: Color { Color(hex: textColorHex) ?? Color(hex: "#191F28")! }
-    var accentColor: Color { Color(hex: accentColorHex) ?? Color(hex: "#1E293B")! }
-    var borderColor: Color { Color(hex: borderColorHex) ?? Color(hex: "#E5E8EB")! }
-
-    var isDarkSurface: Bool {
-        UIColor(backgroundColor).haruchipIsDark
+    enum CodingKeys: String, CodingKey {
+        case themePreset, opacity, textColorMode, customTextColorHex, accentColorHex
+        case backgroundImagePath, showDate, myEventsOnly, customTitle, fontStyleKey, cardRadius
     }
 
-    var mutedTextColor: Color {
-        isDarkSurface ? Color(hex: "#9CA3AF")! : Color(hex: "#6B7684")!
+    init(
+        themePreset: String = "white",
+        opacity: Double = 0.72,
+        textColorMode: String = "auto",
+        customTextColorHex: String = "#1E293B",
+        accentColorHex: String = "#1E293B",
+        backgroundImagePath: String? = nil,
+        showDate: Bool = true,
+        myEventsOnly: Bool = false,
+        customTitle: String? = nil,
+        fontStyleKey: String = "default",
+        cardRadius: Double = 20.0
+    ) {
+        self.themePreset = themePreset
+        self.opacity = opacity
+        self.textColorMode = textColorMode
+        self.customTextColorHex = customTextColorHex
+        self.accentColorHex = accentColorHex
+        self.backgroundImagePath = backgroundImagePath
+        self.showDate = showDate
+        self.myEventsOnly = myEventsOnly
+        self.customTitle = customTitle
+        self.fontStyleKey = fontStyleKey
+        self.cardRadius = cardRadius
     }
 
-    var dividerColor: Color {
-        isDarkSurface ? Color(hex: "#1F2937")! : Color(hex: "#F2F4F6")!
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.themePreset = (try? c.decodeIfPresent(String.self, forKey: .themePreset)) ?? "white"
+        self.opacity = min(0.95, max(0.15, (try? c.decodeIfPresent(Double.self, forKey: .opacity)) ?? 0.72))
+        self.textColorMode = (try? c.decodeIfPresent(String.self, forKey: .textColorMode)) ?? "auto"
+        self.customTextColorHex = (try? c.decodeIfPresent(String.self, forKey: .customTextColorHex)) ?? "#1E293B"
+        self.accentColorHex = (try? c.decodeIfPresent(String.self, forKey: .accentColorHex)) ?? "#1E293B"
+        self.backgroundImagePath = try? c.decodeIfPresent(String.self, forKey: .backgroundImagePath)
+        self.showDate = (try? c.decodeIfPresent(Bool.self, forKey: .showDate)) ?? true
+        self.myEventsOnly = (try? c.decodeIfPresent(Bool.self, forKey: .myEventsOnly)) ?? false
+        self.customTitle = try? c.decodeIfPresent(String.self, forKey: .customTitle)
+        self.fontStyleKey = (try? c.decodeIfPresent(String.self, forKey: .fontStyleKey)) ?? "default"
+        self.cardRadius = (try? c.decodeIfPresent(Double.self, forKey: .cardRadius)) ?? 20.0
     }
+
+    var isGlass: Bool { themePreset == "glass" }
+    var isBlack: Bool { themePreset == "black" }
+    var isPhoto: Bool { themePreset == "photo" && !(backgroundImagePath ?? "").isEmpty }
+    var isDarkSurface: Bool { isBlack || isPhoto }
 
     var fontDesign: Font.Design {
         switch fontStyleKey {
@@ -63,8 +95,45 @@ struct WidgetThemeConfig: Codable, Hashable {
         }
     }
 
+    var resolvedTextColor: Color {
+        switch textColorMode {
+        case "white": return .white
+        case "black": return Color(hex: "#191F28")!
+        case "accent": return Color(hex: customTextColorHex) ?? Color(hex: "#1E293B")!
+        default:
+            if isBlack || isPhoto { return .white }
+            if isGlass && opacity < 0.35 { return .white }
+            return Color(hex: "#191F28")!
+        }
+    }
+
+    var resolvedMutedColor: Color {
+        switch textColorMode {
+        case "white": return Color.white.opacity(0.84)
+        case "black": return Color(hex: "#4B5563")!
+        case "accent": return isDarkSurface ? Color.white.opacity(0.82) : Color(hex: "#6B7684")!
+        default:
+            if isBlack { return Color(hex: "#9CA3AF")! }
+            if isPhoto { return Color.white.opacity(0.84) }
+            if isGlass { return opacity < 0.35 ? Color.white.opacity(0.88) : Color(hex: "#333D4B")! }
+            return Color(hex: "#6B7684")!
+        }
+    }
+
+    func resolvedAccentColor(itemAccentHex: String? = nil) -> Color {
+        switch textColorMode {
+        case "white": return .white
+        case "black": return Color(hex: "#191F28")!
+        case "accent": return Color(hex: customTextColorHex) ?? Color(hex: "#1E293B")!
+        default:
+            if isPhoto { return .white }
+            if isBlack { return Color(hex: "#93C5FD")! }
+            return Color(hex: itemAccentHex ?? accentColorHex) ?? Color(hex: "#1E293B")!
+        }
+    }
+
     func resolvedBackgroundImage() -> UIImage? {
-        guard backgroundType == "photo",
+        guard isPhoto,
               let path = backgroundImagePath,
               !path.isEmpty,
               FileManager.default.fileExists(atPath: path) else {
@@ -74,7 +143,108 @@ struct WidgetThemeConfig: Codable, Hashable {
     }
 }
 
-/// 단일 활성 D-Day 항목 (Flutter `WidgetDdayItem` JSON 규격과 1:1 매핑)
+/// 확장형 위젯 테마 설정 (하위 호환 유지)
+struct WidgetThemeConfig: Codable, Hashable {
+    var widgetType: String = "pinned_dday"
+    var pinnedItemId: String? = nil
+    var pinnedCategoryId: String? = nil
+    var themeId: String = "haruchip_pure_white"
+    var isPremiumTheme: Bool = false
+    var backgroundType: String = "solid"
+    var backgroundColorHex: String = "#FFFFFF"
+    var backgroundImagePath: String? = nil
+    var textColorHex: String = "#191F28"
+    var accentColorHex: String = "#1E293B"
+    var fontStyleKey: String = "default"
+    var showDate: Bool = true
+    var borderColorHex: String = "#E5E8EB"
+    var cardRadius: Double = 20.0
+    var themeAssetKey: String? = nil
+    var opacity: Double = 0.72
+    var textColorMode: String = "auto"
+    var customTextColorHex: String = "#1E293B"
+    var myEventsOnly: Bool = false
+    var customTitle: String? = nil
+
+    static let defaultConfig = WidgetThemeConfig()
+
+    enum CodingKeys: String, CodingKey {
+        case widgetType, pinnedItemId, pinnedCategoryId, themeId, isPremiumTheme
+        case backgroundType, backgroundColorHex, backgroundImagePath, textColorHex
+        case accentColorHex, fontStyleKey, showDate, borderColorHex, cardRadius
+        case themeAssetKey, opacity, textColorMode, customTextColorHex, myEventsOnly, customTitle
+    }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.widgetType = (try? c.decodeIfPresent(String.self, forKey: .widgetType)) ?? "pinned_dday"
+        self.pinnedItemId = try? c.decodeIfPresent(String.self, forKey: .pinnedItemId)
+        self.pinnedCategoryId = try? c.decodeIfPresent(String.self, forKey: .pinnedCategoryId)
+        self.themeId = (try? c.decodeIfPresent(String.self, forKey: .themeId)) ?? "haruchip_pure_white"
+        self.isPremiumTheme = (try? c.decodeIfPresent(Bool.self, forKey: .isPremiumTheme)) ?? false
+        self.backgroundType = (try? c.decodeIfPresent(String.self, forKey: .backgroundType)) ?? "solid"
+        self.backgroundColorHex = (try? c.decodeIfPresent(String.self, forKey: .backgroundColorHex)) ?? "#FFFFFF"
+        self.backgroundImagePath = try? c.decodeIfPresent(String.self, forKey: .backgroundImagePath)
+        self.textColorHex = (try? c.decodeIfPresent(String.self, forKey: .textColorHex)) ?? "#191F28"
+        self.accentColorHex = (try? c.decodeIfPresent(String.self, forKey: .accentColorHex)) ?? "#1E293B"
+        self.fontStyleKey = (try? c.decodeIfPresent(String.self, forKey: .fontStyleKey)) ?? "default"
+        self.showDate = (try? c.decodeIfPresent(Bool.self, forKey: .showDate)) ?? true
+        self.borderColorHex = (try? c.decodeIfPresent(String.self, forKey: .borderColorHex)) ?? "#E5E8EB"
+        self.cardRadius = (try? c.decodeIfPresent(Double.self, forKey: .cardRadius)) ?? 20.0
+        self.themeAssetKey = try? c.decodeIfPresent(String.self, forKey: .themeAssetKey)
+        self.opacity = min(0.95, max(0.15, (try? c.decodeIfPresent(Double.self, forKey: .opacity)) ?? 0.72))
+        self.textColorMode = (try? c.decodeIfPresent(String.self, forKey: .textColorMode)) ?? "auto"
+        self.customTextColorHex = (try? c.decodeIfPresent(String.self, forKey: .customTextColorHex)) ?? "#1E293B"
+        self.myEventsOnly = (try? c.decodeIfPresent(Bool.self, forKey: .myEventsOnly)) ?? false
+        self.customTitle = try? c.decodeIfPresent(String.self, forKey: .customTitle)
+    }
+
+    var backgroundColor: Color { Color(hex: backgroundColorHex) ?? Color.white }
+    var textColor: Color { Color(hex: textColorHex) ?? Color(hex: "#191F28")! }
+    var accentColor: Color { Color(hex: accentColorHex) ?? Color(hex: "#1E293B")! }
+    var borderColor: Color { Color(hex: borderColorHex) ?? Color(hex: "#E5E8EB")! }
+    var isDarkSurface: Bool { UIColor(backgroundColor).haruchipIsDark }
+    var mutedTextColor: Color { isDarkSurface ? Color(hex: "#9CA3AF")! : Color(hex: "#6B7684")! }
+    var dividerColor: Color { isDarkSurface ? Color(hex: "#1F2937")! : Color(hex: "#F2F4F6")! }
+    var fontDesign: Font.Design {
+        switch fontStyleKey {
+        case "rounded": return .rounded
+        case "serif": return .serif
+        case "mono": return .monospaced
+        default: return .default
+        }
+    }
+
+    func toStyleConfig() -> WidgetStyleConfig {
+        let preset: String
+        if backgroundType == "photo", !(backgroundImagePath ?? "").isEmpty {
+            preset = "photo"
+        } else if backgroundType == "glass" || themeId == "haruchip_glass" {
+            preset = "glass"
+        } else if themeId == "haruchip_dark_black" || isDarkSurface {
+            preset = "black"
+        } else {
+            preset = "white"
+        }
+        return WidgetStyleConfig(
+            themePreset: preset,
+            opacity: opacity,
+            textColorMode: textColorMode,
+            customTextColorHex: customTextColorHex,
+            accentColorHex: accentColorHex,
+            backgroundImagePath: backgroundImagePath,
+            showDate: showDate,
+            myEventsOnly: myEventsOnly,
+            customTitle: customTitle,
+            fontStyleKey: fontStyleKey,
+            cardRadius: cardRadius
+        )
+    }
+}
+
+/// 단일 활성 D-Day 항목
 struct WidgetDdayItem: Codable, Identifiable, Hashable {
     let id: String
     let categoryId: String
@@ -92,7 +262,6 @@ struct WidgetDdayItem: Codable, Identifiable, Hashable {
         Color(hex: accentColorHex) ?? Color(hex: "#1E293B")!
     }
 
-    /// 자정이 지나도 앱을 열지 않고 날짜 기준으로 실시간 D-Day 계산
     func computedDdayText(relativeTo now: Date = Date()) -> String {
         guard let target = HaruchipDateHelper.parseIsoDate(targetDate) else {
             return ddayText
@@ -119,7 +288,6 @@ struct WidgetDdayItem: Codable, Identifiable, Hashable {
         return "\(parts[1]).\(parts[2])"
     }
 
-    /// 잠금화면 원형 위젯용 짧은 숫자 표기
     func compactNumber(relativeTo now: Date = Date()) -> String {
         let raw = computedDdayText(relativeTo: now)
         if raw == "D-day" { return "DAY" }
@@ -130,10 +298,59 @@ struct WidgetDdayItem: Codable, Identifiable, Hashable {
     }
 }
 
+/// 캘린더 계열 위젯 공용 일정 모델
+struct WidgetCalendarEventItem: Codable, Identifiable, Hashable {
+    let id: String
+    let title: String
+    let dateIso: String
+    let endDateIso: String?
+    let timeLabel: String?
+    let isAllDay: Bool
+    let categoryKey: String
+    let accentColorHex: String
+    let isPersonal: Bool
+
+    var accentColor: Color {
+        Color(hex: accentColorHex) ?? Color(hex: "#1E293B")!
+    }
+
+    func occursOnIso(_ dayIso: String) -> Bool {
+        let end = (endDateIso != nil && !endDateIso!.isEmpty) ? endDateIso! : dateIso
+        return dayIso >= dateIso && dayIso <= end
+    }
+}
+
+struct WidgetCalendarPayload: Codable {
+    let todayIso: String
+    let todayLabel: String
+    let monthLabel: String
+    let weekRangeLabel: String
+    let myEventsOnly: Bool
+    let events: [WidgetCalendarEventItem]
+    let style: WidgetStyleConfig
+    let updatedAt: String?
+
+    func filteredEvents(overrideMyEventsOnly: Bool? = nil) -> [WidgetCalendarEventItem] {
+        let onlyMine = overrideMyEventsOnly ?? myEventsOnly
+        if !onlyMine { return events }
+        return events.filter { $0.isPersonal }
+    }
+}
+
 struct WidgetPinnedPayload: Codable {
     let item: WidgetDdayItem?
     let theme: WidgetThemeConfig
+    let customTitle: String?
     let updatedAt: String?
+
+    func effectiveTitle(intentCustomTitle: String? = nil, style: WidgetStyleConfig? = nil) -> String {
+        for candidate in [intentCustomTitle, customTitle, style?.customTitle, theme.customTitle] {
+            if let t = candidate?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty {
+                return t
+            }
+        }
+        return item?.title ?? "등록된 D-Day가 없어요"
+    }
 }
 
 struct WidgetUpcomingListPayload: Codable {
@@ -143,10 +360,19 @@ struct WidgetUpcomingListPayload: Codable {
     let updatedAt: String?
 }
 
-/// App Group UserDefaults 에서 Flutter가 동기화한 JSON 페이로드를 안전하게 읽는 스토어
+/// App Group UserDefaults 스토어
 enum HaruchipWidgetStore {
     private static var defaults: UserDefaults? {
         UserDefaults(suiteName: HaruchipWidgetKeys.appGroupId)
+    }
+
+    static func loadStyleConfig() -> WidgetStyleConfig {
+        if let raw = defaults?.string(forKey: HaruchipWidgetKeys.widgetStyleConfig),
+           let data = raw.data(using: .utf8),
+           let decoded = try? JSONDecoder().decode(WidgetStyleConfig.self, from: data) {
+            return decoded
+        }
+        return loadThemeConfig().toStyleConfig()
     }
 
     static func loadThemeConfig() -> WidgetThemeConfig {
@@ -182,7 +408,12 @@ enum HaruchipWidgetStore {
         if let preferredId = preferredItemId, !preferredId.isEmpty {
             let all = loadAllDdays()
             if let matched = all.first(where: { $0.id == preferredId }) {
-                return WidgetPinnedPayload(item: matched, theme: theme, updatedAt: basePayload?.updatedAt)
+                return WidgetPinnedPayload(
+                    item: matched,
+                    theme: theme,
+                    customTitle: basePayload?.customTitle,
+                    updatedAt: basePayload?.updatedAt
+                )
             }
         }
 
@@ -190,7 +421,6 @@ enum HaruchipWidgetStore {
             return payload
         }
 
-        // 하위 호환 키 폴백
         if let title = defaults?.string(forKey: HaruchipWidgetKeys.legacyTitle),
            let date = defaults?.string(forKey: HaruchipWidgetKeys.legacyDate),
            !title.isEmpty {
@@ -207,10 +437,40 @@ enum HaruchipWidgetStore {
                 iconKey: nil,
                 localPhotoPath: defaults?.string(forKey: HaruchipWidgetKeys.legacyPhotoPath)
             )
-            return WidgetPinnedPayload(item: legacyItem, theme: theme, updatedAt: nil)
+            return WidgetPinnedPayload(item: legacyItem, theme: theme, customTitle: nil, updatedAt: nil)
         }
 
-        return WidgetPinnedPayload(item: nil, theme: theme, updatedAt: nil)
+        return WidgetPinnedPayload(item: nil, theme: theme, customTitle: nil, updatedAt: nil)
+    }
+
+    static func loadCalendarPayload(myEventsOnlyOverride: Bool? = nil) -> WidgetCalendarPayload {
+        let style = loadStyleConfig()
+        let now = Date()
+        if let raw = defaults?.string(forKey: HaruchipWidgetKeys.calendarEventsPayload),
+           let data = raw.data(using: .utf8),
+           let decoded = try? JSONDecoder().decode(WidgetCalendarPayload.self, from: data) {
+            let effectiveMyOnly = myEventsOnlyOverride ?? decoded.myEventsOnly
+            return WidgetCalendarPayload(
+                todayIso: HaruchipDateHelper.isoDate(for: now),
+                todayLabel: HaruchipDateHelper.koreanTodayHeader(for: now),
+                monthLabel: HaruchipDateHelper.koreanMonthHeader(for: now),
+                weekRangeLabel: HaruchipDateHelper.koreanWeekRangeHeader(for: now),
+                myEventsOnly: effectiveMyOnly,
+                events: decoded.filteredEvents(overrideMyEventsOnly: effectiveMyOnly),
+                style: style,
+                updatedAt: decoded.updatedAt
+            )
+        }
+        return WidgetCalendarPayload(
+            todayIso: HaruchipDateHelper.isoDate(for: now),
+            todayLabel: HaruchipDateHelper.koreanTodayHeader(for: now),
+            monthLabel: HaruchipDateHelper.koreanMonthHeader(for: now),
+            weekRangeLabel: HaruchipDateHelper.koreanWeekRangeHeader(for: now),
+            myEventsOnly: myEventsOnlyOverride ?? style.myEventsOnly,
+            events: [],
+            style: style,
+            updatedAt: nil
+        )
     }
 
     static func loadUpcomingListPayload() -> WidgetUpcomingListPayload {
@@ -242,13 +502,54 @@ enum HaruchipDateHelper {
         isoFormatter.date(from: raw)
     }
 
+    static func isoDate(for date: Date = Date()) -> String {
+        isoFormatter.string(from: date)
+    }
+
+    static func koreanWeekday(for date: Date = Date()) -> String {
+        let cal = Calendar.current
+        let weekdays = ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"]
+        let idx = max(0, min(6, cal.component(.weekday, from: date) - 1))
+        return weekdays[idx]
+    }
+
     static func koreanTodayHeader(for date: Date = Date()) -> String {
         let cal = Calendar.current
         let month = cal.component(.month, from: date)
         let day = cal.component(.day, from: date)
-        let weekdays = ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"]
-        let idx = max(0, min(6, cal.component(.weekday, from: date) - 1))
-        return "\(month)월 \(day)일 \(weekdays[idx])"
+        return "\(month)월 \(day)일 \(koreanWeekday(for: date))"
+    }
+
+    static func koreanMonthHeader(for date: Date = Date()) -> String {
+        let cal = Calendar.current
+        return "\(cal.component(.year, from: date))년 \(cal.component(.month, from: date))월"
+    }
+
+    static func koreanWeekRangeHeader(for date: Date = Date()) -> String {
+        let days = currentWeekDates(for: date)
+        guard let first = days.first, let last = days.last else { return koreanMonthHeader(for: date) }
+        let cal = Calendar.current
+        let m1 = cal.component(.month, from: first)
+        let m2 = cal.component(.month, from: last)
+        return m1 == m2 ? "\(cal.component(.year, from: first))년 \(m1)월" : "\(m1)월 - \(m2)월"
+    }
+
+    static func currentWeekDates(for date: Date = Date()) -> [Date] {
+        let cal = Calendar.current
+        let startOfDay = cal.startOfDay(for: date)
+        let weekday = cal.component(.weekday, from: startOfDay) // 1=Sun..7=Sat
+        let sunday = cal.date(byAdding: .day, value: -(weekday - 1), to: startOfDay) ?? startOfDay
+        return (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: sunday) }
+    }
+
+    static func monthGridInfo(for date: Date = Date()) -> (year: Int, month: Int, leadingBlanks: Int, daysInMonth: Int) {
+        let cal = Calendar.current
+        let year = cal.component(.year, from: date)
+        let month = cal.component(.month, from: date)
+        let first = cal.date(from: DateComponents(year: year, month: month, day: 1)) ?? date
+        let leading = max(0, cal.component(.weekday, from: first) - 1)
+        let days = cal.range(of: .day, in: .month, for: first)?.count ?? 30
+        return (year, month, leading, days)
     }
 
     static func nextMidnight(after date: Date = Date()) -> Date {

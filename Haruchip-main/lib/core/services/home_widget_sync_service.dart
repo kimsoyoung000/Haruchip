@@ -23,6 +23,8 @@ abstract final class HomeWidgetKeys {
   static const upcomingListPayload = 'upcoming_list_payload';
   static const allDdaysPayload = 'all_ddays_payload';
   static const widgetThemeConfig = 'widget_theme_config';
+  static const widgetStyleConfig = 'widget_style_config';
+  static const calendarEventsPayload = 'calendar_events_payload';
 
   // --- 기존 호환 단건 키 (하위 호환 + 이미지 렌더링 경로) ---
   static const title = 'haruchip_title';
@@ -31,11 +33,24 @@ abstract final class HomeWidgetKeys {
   static const photoPath = 'haruchip_photo_path'; // 배경 사진 파일 절대 경로
   static const list = 'haruchip_list'; // [{"t":제목,"d":"yyyy-MM-dd"}, ...]
 
-  // --- 네이티브 프로바이더/위젯 식별자 ---
+  // --- 네이티브 프로바이더/위젯 식별자 (Android) ---
   static const androidDdayWidget = 'com.haruchip.app.HaruchipDdayWidget';
   static const androidListWidget = 'com.haruchip.app.HaruchipListWidget';
+  static const androidTodayWidget = 'com.haruchip.app.HaruchipTodayWidget';
+  static const androidTodayMiniCalWidget =
+      'com.haruchip.app.HaruchipTodayMiniCalWidget';
+  static const androidWeekWidget = 'com.haruchip.app.HaruchipWeekWidget';
+  static const androidMonthWidget = 'com.haruchip.app.HaruchipMonthWidget';
+  static const androidLockSummaryWidget =
+      'com.haruchip.app.HaruchipLockSummaryWidget';
+
+  // --- 네이티브 위젯 식별자 (iOS WidgetKit) ---
   static const iosDdayWidget = 'HaruchipDdayWidget';
   static const iosListWidget = 'HaruchipListWidget';
+  static const iosTodayWidget = 'HaruchipTodayWidget';
+  static const iosTodayMiniCalWidget = 'HaruchipTodayMiniCalWidget';
+  static const iosWeekWidget = 'HaruchipWeekWidget';
+  static const iosMonthWidget = 'HaruchipMonthWidget';
   static const iosLockScreenWidget = 'HaruchipLockScreenWidget';
 }
 
@@ -47,6 +62,8 @@ class HomeWidgetSyncPayload {
     required this.allDdays,
     required this.legacySnapshot,
     required this.themeConfig,
+    this.calendarPayload,
+    this.styleConfig,
   });
 
   final WidgetPinnedPayload pinnedPayload;
@@ -54,6 +71,11 @@ class HomeWidgetSyncPayload {
   final List<WidgetDdayItem> allDdays;
   final HomeWidgetSnapshot legacySnapshot;
   final WidgetThemeConfig themeConfig;
+  final WidgetCalendarPayload? calendarPayload;
+  final WidgetStyleConfig? styleConfig;
+
+  WidgetStyleConfig get effectiveStyle =>
+      styleConfig ?? WidgetStyleConfig.fromThemeConfig(themeConfig);
 
   String get allDdaysJson =>
       jsonEncode(allDdays.map((e) => e.toJson()).toList());
@@ -61,11 +83,17 @@ class HomeWidgetSyncPayload {
   /// 페이로드 내용 지문(중복 전송 방지용 — `updatedAt` 타임스탬프는 제외하고 비교)
   String get fingerprint => jsonEncode({
         'pinnedItem': pinnedPayload.item?.toJson(),
+        'pinnedCustomTitle': pinnedPayload.customTitle,
         'pinnedTheme': pinnedPayload.theme.toJson(),
         'todayLabel': upcomingPayload.todayLabel,
         'upcoming': upcomingPayload.items.map((e) => e.toJson()).toList(),
         'upcomingTheme': upcomingPayload.theme.toJson(),
         'allDdays': allDdays.map((e) => e.toJson()).toList(),
+        'style': effectiveStyle.toJson(),
+        'calendarToday': calendarPayload?.todayIso,
+        'calendarMyOnly': calendarPayload?.myEventsOnly,
+        'calendarEvents':
+            calendarPayload?.events.map((e) => e.toJson()).toList(),
         'iconKey': legacySnapshot.iconKey,
         'photoKey': legacySnapshot.photoKey,
       });
@@ -116,28 +144,56 @@ class PluginHomeWidgetBridge implements HomeWidgetBridge {
     );
   }
 
+  Future<void> _safeUpdate({
+    String? qualifiedAndroidName,
+    String? iOSName,
+  }) async {
+    try {
+      await HomeWidget.updateWidget(
+        qualifiedAndroidName: qualifiedAndroidName,
+        iOSName: iOSName,
+      );
+    } catch (_) {
+      // 개별 위젯이 아직 등록/배치되지 않은 경우에도 나머지 위젯 갱신 계속 진행
+    }
+  }
+
   @override
   Future<void> updateWidgets() async {
     await _ensureAppGroupConfigured();
-    await HomeWidget.updateWidget(
+    await _safeUpdate(
       qualifiedAndroidName: HomeWidgetKeys.androidDdayWidget,
       iOSName: HomeWidgetKeys.iosDdayWidget,
     );
-    await HomeWidget.updateWidget(
+    await _safeUpdate(
+      qualifiedAndroidName: HomeWidgetKeys.androidTodayWidget,
+      iOSName: HomeWidgetKeys.iosTodayWidget,
+    );
+    await _safeUpdate(
+      qualifiedAndroidName: HomeWidgetKeys.androidTodayMiniCalWidget,
+      iOSName: HomeWidgetKeys.iosTodayMiniCalWidget,
+    );
+    await _safeUpdate(
+      qualifiedAndroidName: HomeWidgetKeys.androidWeekWidget,
+      iOSName: HomeWidgetKeys.iosWeekWidget,
+    );
+    await _safeUpdate(
+      qualifiedAndroidName: HomeWidgetKeys.androidMonthWidget,
+      iOSName: HomeWidgetKeys.iosMonthWidget,
+    );
+    await _safeUpdate(
+      qualifiedAndroidName: HomeWidgetKeys.androidLockSummaryWidget,
+      iOSName: HomeWidgetKeys.iosLockScreenWidget,
+    );
+    await _safeUpdate(
       qualifiedAndroidName: HomeWidgetKeys.androidListWidget,
       iOSName: HomeWidgetKeys.iosListWidget,
     );
-    if (!kIsWeb && Platform.isIOS) {
-      await HomeWidget.updateWidget(iOSName: HomeWidgetKeys.iosLockScreenWidget);
-    }
   }
 }
 
-/// 앱 내 활성 D-Day 목록과 [WidgetThemeConfig] 설정을 Android/iOS 네이티브 위젯 공유 스토리지로
-/// 동기화하는 서비스.
-///
-/// - 모든 플랫폼 호출은 `try-catch`로 감싸 실패 시에도 앱 동작에 영향을 주지 않는다.
-/// - 동일한 데이터 스냅샷은 중복 전송하지 않는다.
+/// 앱 내 활성 D-Day 목록, 캘린더 일정, [WidgetStyleConfig]/[WidgetThemeConfig] 설정을
+/// Android/iOS 네이티브 위젯 공유 스토리지로 동기화하는 서비스.
 class HomeWidgetSyncService {
   HomeWidgetSyncService({
     HomeWidgetBridge? bridge,
@@ -180,7 +236,6 @@ class HomeWidgetSyncService {
       await bridge.updateWidgets();
       _lastPushed = snapshot;
     } catch (e) {
-      // 데스크톱·웹·테스트(플러그인 없음) 또는 위젯 미설치 — 다음 변경 때 다시 시도
       developer.log(
         'home widget update skipped: $e',
         name: 'Haruchip.HomeWidget',
@@ -189,7 +244,8 @@ class HomeWidgetSyncService {
   }
 
   /// 확장형 전체 위젯 데이터(`pinned_dday_payload`, `upcoming_list_payload`,
-  /// `all_ddays_payload`, `widget_theme_config`) + 기존 호환 키를 일괄 동기화한다.
+  /// `all_ddays_payload`, `widget_theme_config`, `widget_style_config`,
+  /// `calendar_events_payload`) + 기존 호환 키를 일괄 동기화한다.
   Future<void> syncAll(
     HomeWidgetSyncPayload payload, {
     bool force = false,
@@ -199,17 +255,39 @@ class HomeWidgetSyncService {
 
     try {
       final resolvedPhotoPath = await _resolveThemePhotoPath(
-        payload.themeConfig.backgroundImagePath ?? payload.legacySnapshot.photoKey,
+        payload.effectiveStyle.backgroundImagePath ??
+            payload.themeConfig.backgroundImagePath ??
+            payload.legacySnapshot.photoKey,
+      );
+
+      final resolvedStyle = payload.effectiveStyle.copyWith(
+        backgroundImagePath: resolvedPhotoPath,
+        clearBackgroundImagePath: resolvedPhotoPath == null,
+        themePreset: resolvedPhotoPath != null &&
+                payload.effectiveStyle.themePreset == WidgetThemePresetKeys.photo
+            ? WidgetThemePresetKeys.photo
+            : (payload.effectiveStyle.themePreset ==
+                        WidgetThemePresetKeys.photo &&
+                    resolvedPhotoPath == null
+                ? WidgetThemePresetKeys.white
+                : payload.effectiveStyle.themePreset),
       );
 
       final resolvedTheme = payload.themeConfig.copyWith(
         backgroundImagePath: resolvedPhotoPath,
         clearBackgroundImagePath: resolvedPhotoPath == null,
-        backgroundType: resolvedPhotoPath != null
+        backgroundType: resolvedPhotoPath != null &&
+                resolvedStyle.themePreset == WidgetThemePresetKeys.photo
             ? WidgetBackgroundTypes.photo
             : (payload.themeConfig.backgroundType == WidgetBackgroundTypes.photo
                 ? WidgetBackgroundTypes.solid
                 : payload.themeConfig.backgroundType),
+        opacity: resolvedStyle.opacity,
+        textColorMode: resolvedStyle.textColorMode,
+        customTextColorHex: resolvedStyle.customTextColorHex,
+        myEventsOnly: resolvedStyle.myEventsOnly,
+        customTitle: resolvedStyle.customTitle,
+        clearCustomTitle: resolvedStyle.customTitle == null,
       );
 
       final resolvedPinnedItem = payload.pinnedPayload.item?.copyWith(
@@ -220,16 +298,17 @@ class HomeWidgetSyncService {
       final resolvedPinned = WidgetPinnedPayload(
         item: resolvedPinnedItem,
         theme: resolvedTheme,
+        customTitle: payload.pinnedPayload.customTitle ?? resolvedStyle.customTitle,
         updatedAtIso: payload.pinnedPayload.updatedAtIso,
       );
       final resolvedUpcoming = WidgetUpcomingListPayload(
         todayLabel: payload.upcomingPayload.todayLabel,
         items: payload.upcomingPayload.items,
-        theme: resolvedTheme,
+        theme: resolvedTheme.copyWith(widgetType: WidgetTypes.upcomingList),
         updatedAtIso: payload.upcomingPayload.updatedAtIso,
       );
 
-      // 1. 확장형 JSON 페이로드 3종 + 테마 설정 저장
+      // 1. 확장형 JSON 페이로드 + 스타일 설정 + 캘린더 일정 페이로드 저장
       await bridge.save(
         HomeWidgetKeys.pinnedDdayPayload,
         resolvedPinned.toJsonString(),
@@ -246,12 +325,32 @@ class HomeWidgetSyncService {
         HomeWidgetKeys.widgetThemeConfig,
         resolvedTheme.toJsonString(),
       );
+      await bridge.save(
+        HomeWidgetKeys.widgetStyleConfig,
+        resolvedStyle.toJsonString(),
+      );
+      if (payload.calendarPayload != null) {
+        final resolvedCalendar = WidgetCalendarPayload(
+          todayIso: payload.calendarPayload!.todayIso,
+          todayLabel: payload.calendarPayload!.todayLabel,
+          monthLabel: payload.calendarPayload!.monthLabel,
+          weekRangeLabel: payload.calendarPayload!.weekRangeLabel,
+          myEventsOnly: resolvedStyle.myEventsOnly,
+          events: payload.calendarPayload!.events,
+          style: resolvedStyle,
+          updatedAtIso: payload.calendarPayload!.updatedAtIso,
+        );
+        await bridge.save(
+          HomeWidgetKeys.calendarEventsPayload,
+          resolvedCalendar.toJsonString(),
+        );
+      }
 
       // 2. 기존 호환 키 + 렌더링 아이콘/사진 경로 저장
       final main = payload.legacySnapshot.main;
       await bridge.save(
         HomeWidgetKeys.title,
-        resolvedPinnedItem?.title ?? main?.title,
+        resolvedPinned.customTitle ?? resolvedPinnedItem?.title ?? main?.title,
       );
       await bridge.save(
         HomeWidgetKeys.date,
@@ -278,7 +377,6 @@ class HomeWidgetSyncService {
       _lastSyncedFingerprint = fp;
       _lastPushed = payload.legacySnapshot;
     } catch (e) {
-      // 실패 시 앱 동작에 영향 없도록 로그만 남기고 안전하게 무시
       developer.log(
         'home widget syncAll skipped: $e',
         name: 'Haruchip.HomeWidget',

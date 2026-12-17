@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -9,20 +8,21 @@ import '../../../core/icons/haruchip_icon_picker.dart';
 import '../../../core/icons/haruchip_icon_registry.dart';
 import '../../../core/icons/haruchip_icon_viewer.dart';
 import '../../../core/models/widget_config_model.dart';
+import '../../../design_system/app_spacing.dart';
+import '../../../design_system/app_typography.dart';
 import '../../../design_system/colors.dart';
-import '../../../design_system/typography.dart';
-import '../../categories/models/category.dart';
 import '../logic/home_widget_data.dart';
 import '../providers/home_widget_provider.dart';
+import '../widgets/dday_picker_bottom_sheet.dart';
+import '../widgets/widget_preview_cards.dart';
+import '../widgets/widget_store_sheet.dart';
 
-/// 홈·잠금화면 위젯 꾸미기 & 설정 에디터.
+/// 하루칩 '위젯 갤러리 + 기본 프리셋 설정' 화면.
 ///
-/// - 실시간 미리보기(2x2 고정 D-Day / 4x2 다가오는 일정 / 잠금화면 미니)
-/// - 고정할 D-Day 카테고리·항목 선택 (커플·아기·군대·여행·목표·취미·일반 일정 통합)
-/// - 무료 기본 테마(순백 화이트·다크 슬레이트·은은한 크림·미스트 블루·세이지 캄) 및
-///   내 갤러리 사진 배경 적용
-/// - 추후 유료 테마 샵(`WidgetThemeStore`) 및 서버 영수증 검증을 위한
-///   [WidgetThemeRepository] 확장 구조 연결
+/// - 상단: 선택한 위젯의 실시간 미리보기 (현재 스타일·커스텀 제목·내 일정만 보기 반영)
+/// - 섹션 1: 위젯 갤러리 (보유 무료 위젯 6종 + 추후 스토어 확장 위젯)
+/// - 섹션 2: 기본 프리셋 설정 (카테고리 필터 D-Day 선택 시트, 커스텀 이모지 제목, 내 일정만 보기, 날짜/아이콘)
+/// - 섹션 3: 위젯 스타일·배경·투명도·글자색 커스텀 (화이트/블랙/투명 글래스/사진 배경 + 스토어 테마 예고)
 class HomeWidgetSettingsScreen extends ConsumerStatefulWidget {
   const HomeWidgetSettingsScreen({super.key, this.pickImage});
 
@@ -36,61 +36,78 @@ class HomeWidgetSettingsScreen extends ConsumerStatefulWidget {
 
 class _HomeWidgetSettingsScreenState
     extends ConsumerState<HomeWidgetSettingsScreen> {
-  int _previewTabIndex = 0; // 0: 고정 2x2, 1: 일정 4x2, 2: 잠금화면
+  String _selectedWidgetType = WidgetTypes.pinnedDday;
+  int _galleryTabIndex = 0; // 0: 보유 위젯, 1: 위젯 스토어
+  late final TextEditingController _customTitleController;
 
-  static Color _safeHexColor(String hex, Color fallback) {
-    try {
-      final cleaned = hex.trim().replaceFirst('#', '');
-      if (cleaned.length == 8) {
-        return Color(int.parse(cleaned, radix: 16));
-      }
-      if (cleaned.length == 6) {
-        return Color(int.parse('FF$cleaned', radix: 16));
-      }
-      return colorFromHex(hex);
-    } catch (_) {
-      return fallback;
+  @override
+  void initState() {
+    super.initState();
+    final initialTitle =
+        ref.read(homeWidgetSettingsProvider).effectiveStyle.customTitle ?? '';
+    _customTitleController = TextEditingController(text: initialTitle);
+  }
+
+  @override
+  void dispose() {
+    _customTitleController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _onTapGalleryItem(WidgetCatalogItem item) async {
+    if (!item.isUnlocked) {
+      await showWidgetStoreComingSoonSheet(
+        context,
+        title: item.name,
+        description: item.description,
+        priceLabel: item.priceLabel,
+        sizeLabel: item.sizeLabel,
+        storeProductId: item.storeProductId,
+      );
+      return;
+    }
+    setState(() => _selectedWidgetType = item.widgetType);
+  }
+
+  Future<void> _onTapThemePreset(WidgetThemePreset preset) async {
+    if (!preset.isUnlocked) {
+      await showWidgetStoreComingSoonSheet(
+        context,
+        title: preset.name,
+        description: preset.description,
+        priceLabel: preset.priceLabel,
+        storeProductId: preset.storeProductId,
+      );
+      return;
+    }
+    await ref.read(homeWidgetSettingsProvider.notifier).applyThemePreset(preset);
+  }
+
+  Future<void> _pickAndApplyPhoto() async {
+    final file = await (widget.pickImage ?? _pickFromGallery)();
+    if (file == null) return;
+    final key = await HaruChipIconSandbox.savePhotoToSandbox(file);
+    if (key != null) {
+      await ref.read(homeWidgetSettingsProvider.notifier).setPhoto(key);
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('사진을 불러오지 못했어요. jpg·png 사진을 골라주세요.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     }
   }
 
-  static bool _isGlass(WidgetThemeConfig config) =>
-      config.backgroundType == WidgetBackgroundTypes.glass ||
-      config.themeId == WidgetThemeConfig.kGlassThemeId;
-
-  static bool _isDark(Color c) => c.a > 0.6 && c.computeLuminance() < 0.45;
-
-  Future<void> _onTapThemePreset(WidgetThemePreset preset) async {
-    final notifier = ref.read(homeWidgetSettingsProvider.notifier);
-    if (!preset.isPremium) {
-      await notifier.applyThemePreset(preset);
-      return;
-    }
-
-    // 유료 테마: 클라이언트 자체 잠금 해제 금지 → WidgetThemeRepository(추후 서버 검증) 호출
-    final repo = ref.read(widgetThemeRepositoryProvider);
-    final unlocked = await repo.fetchUnlockedThemeIds();
-    if (unlocked.contains(preset.themeId)) {
-      await notifier.applyThemePreset(preset);
-      return;
-    }
-
-    final result = await repo.verifyAndUnlockPurchase(
-      WidgetThemePurchaseVerificationRequest(
-        themeId: preset.themeId,
-        platform: (!kIsWeb && Platform.isIOS) ? 'ios' : 'android',
-        storeProductId: preset.storeProductId ?? preset.themeId,
-        receiptOrPurchaseToken: '',
-      ),
+  static Future<File?> _pickFromGallery() async {
+    // 네이티브 위젯 비트맵 메모리·바인더 한도를 넘지 않도록 저용량 리사이징
+    final x = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 720,
+      maxHeight: 720,
+      imageQuality: 82,
     );
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          result.message ?? '유료 테마 팩은 서버 결제 검증 오픈 후 이용하실 수 있어요.',
-        ),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    return x == null ? null : File(x.path);
   }
 
   @override
@@ -99,12 +116,26 @@ class _HomeWidgetSettingsScreenState
     final payload = ref.watch(homeWidgetSyncPayloadProvider);
     final snapshot = ref.watch(homeWidgetSnapshotProvider);
     final allDdays = ref.watch(allActiveWidgetDdaysProvider);
+    final catalog = ref.watch(widgetCatalogProvider);
     final presets = ref.watch(widgetThemePresetsProvider);
     final notifier = ref.read(homeWidgetSettingsProvider.notifier);
 
+    final style = payload.effectiveStyle;
     final pinnedItem = payload.pinnedPayload.item;
     final upcomingItems = payload.upcomingPayload.items;
-    final themeConfig = payload.themeConfig;
+    final now = DateTime.now();
+
+    final ownedCatalog = catalog.where((c) => c.isUnlocked).toList();
+    final storeCatalog = catalog.where((c) => !c.isUnlocked).toList();
+    final activeCatalog = ownedCatalog.firstWhere(
+      (c) => c.widgetType == _selectedWidgetType,
+      orElse: () => ownedCatalog.first,
+    );
+
+    final showOpacitySlider =
+        style.themePreset == WidgetThemePresetKeys.glass ||
+            (style.themePreset == WidgetThemePresetKeys.photo &&
+                settings.photoKey != null);
 
     return Scaffold(
       backgroundColor: const Color(0xFFF7F8FA),
@@ -121,99 +152,318 @@ class _HomeWidgetSettingsScreenState
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: Text(
-          '홈·잠금화면 위젯 꾸미기',
-          style: AppTypography.cardLabel.copyWith(
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-            color: const Color(0xFF191F28),
-          ),
+          '홈·잠금화면 위젯',
+          style: AppTypography.screenTitle.copyWith(fontSize: 18),
         ),
       ),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.md,
+            AppSpacing.lg,
+            AppSpacing.xl,
+          ),
           children: [
-            // 1. 실시간 위젯 미리보기 + 규격 전환 탭
-            _buildPreviewStage(
+            // 1. 실시간 위젯 미리보기 스테이지
+            _PreviewStageCard(
+              activeItem: activeCatalog,
               pinnedItem: pinnedItem,
-              upcomingItems: upcomingItems,
-              todayLabel: payload.upcomingPayload.todayLabel,
+              calendarPayload: payload.calendarPayload,
               snapshot: snapshot,
-              themeConfig: themeConfig,
+              style: style,
+              now: now,
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.lg),
 
-            // 2. 고정할 D-Day 카테고리/항목 선택
-            _Section(
-              title: '고정할 D-Day 선택',
+            // 2. 위젯 갤러리 (내 보유 위젯 6종 vs 스토어 위젯)
+            _SectionHeader(
+              title: '위젯 갤러리',
+              subtitle: '원하는 위젯을 눌러 미리보고, 홈·잠금화면에서 추가해 보세요',
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            _GallerySectionCard(
+              galleryTabIndex: _galleryTabIndex,
+              onTabChanged: (idx) => setState(() => _galleryTabIndex = idx),
+              ownedItems: ownedCatalog,
+              storeItems: storeCatalog,
+              selectedWidgetType: _selectedWidgetType,
+              onTapItem: _onTapGalleryItem,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+
+            // 3. 기본 프리셋 설정 (D-Day 선택 바텀시트 + 커스텀 이모지 제목 + 내 일정만 보기)
+            _SectionHeader(
+              title: '기본 프리셋 설정',
+              subtitle: '여기에 저장한 기본값으로 홈·잠금화면 위젯이 바로 표시돼요',
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            _CardContainer(
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _ChoiceTile(
-                    key: const Key('widget-plan-auto'),
-                    categoryLabel: '자동',
-                    label: '가장 가까운 D-Day (자동)',
-                    trailing: upcomingItems.isNotEmpty
-                        ? upcomingItems.first.ddayText
-                        : null,
-                    accentColor: const Color(0xFF1E293B),
-                    selected: settings.planId == null,
-                    onTap: () => notifier.selectPinnedItem(itemId: null),
-                  ),
-                  for (final item in allDdays) ...[
-                    const Divider(height: 1, color: Color(0xFFF2F4F6)),
-                    _ChoiceTile(
-                      key: Key('widget-plan-${item.id}'),
-                      categoryLabel: item.categoryName,
-                      label: item.title,
-                      trailing: item.ddayText,
-                      accentColor: _safeHexColor(
-                        item.accentColorHex,
-                        const Color(0xFF1E293B),
+                  // 3-1) 고정할 D-Day 선택 (긴 라디오 리스트 제거 → 카테고리 필터 바텀시트)
+                  InkWell(
+                    key: const Key('widget-dday-picker-trigger'),
+                    onTap: () async {
+                      final result = await showWidgetDdayPickerSheet(
+                        context,
+                        allDdays: allDdays,
+                        currentPlanId: settings.planId,
+                        autoPreviewDdayText: upcomingItems.isNotEmpty
+                            ? upcomingItems.first.ddayText
+                            : null,
+                      );
+                      if (result == null || !result.selected) return;
+                      await notifier.selectPinnedItem(
+                        itemId: result.item?.id,
+                        categoryId: result.item?.categoryId,
+                      );
+                    },
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minHeight: AppSpacing.minTouchTarget,
                       ),
-                      selected: settings.planId == item.id,
-                      onTap: () => notifier.selectPinnedItem(
-                        itemId: item.id,
-                        categoryId: item.categoryId,
-                      ),
-                    ),
-                  ],
-                  if (allDdays.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 16,
-                      ),
-                      child: Text(
-                        '다가오는 D-Day가 없어요. 일정을 등록하면 위젯에 바로 표시돼요.',
-                        textAlign: TextAlign.center,
-                        style: AppTypography.caption.copyWith(
-                          color: const Color(0xFF8B95A1),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                          vertical: AppSpacing.sm,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '고정할 D-Day',
+                                    style: AppTypography.caption.copyWith(
+                                      color: const Color(0xFF6B7684),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Row(
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFF2F4F6),
+                                          borderRadius:
+                                              BorderRadius.circular(5),
+                                        ),
+                                        child: Text(
+                                          settings.planId == null
+                                              ? '자동'
+                                              : (pinnedItem?.categoryName ??
+                                                  '일정'),
+                                          style: AppTypography.micro.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                            color: const Color(0xFF4E5968),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          settings.planId == null
+                                              ? '가장 가까운 D-Day (자동)'
+                                              : (pinnedItem?.title ?? '자동 선택'),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppTypography.body.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (pinnedItem != null) ...[
+                              const SizedBox(width: AppSpacing.sm),
+                              Text(
+                                pinnedItem.ddayText,
+                                style: AppTypography.body.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: WidgetPreviewPalette.parseHex(
+                                    pinnedItem.accentColorHex,
+                                    const Color(0xFF1E293B),
+                                  ),
+                                ),
+                              ),
+                            ],
+                            const SizedBox(width: AppSpacing.xs),
+                            const Icon(
+                              Icons.chevron_right_rounded,
+                              size: 20,
+                              color: Color(0xFF8B95A1),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
+                  ),
+                  const Divider(height: 1, color: Color(0xFFF2F4F6)),
 
-            // 3. 아이콘 · 내 갤러리 사진 배경 · 날짜 표시 옵션
-            _Section(
-              title: '아이콘 및 배경 사진',
-              child: Column(
-                children: [
+                  // 3-2) 위젯 표시 제목 직접 입력 (이모지 지원)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.md,
+                      AppSpacing.sm,
+                      AppSpacing.md,
+                      AppSpacing.md,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '위젯 표시 제목 직접 입력 (이모지 가능)',
+                          style: AppTypography.caption.copyWith(
+                            color: const Color(0xFF6B7684),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        TextField(
+                          key: const Key('widget-custom-title-field'),
+                          controller: _customTitleController,
+                          maxLength: 24,
+                          textInputAction: TextInputAction.done,
+                          style: AppTypography.body.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            counterText: '',
+                            hintText: '예: 🐻♥🐰 우리 함께한 지 (비우면 원본 제목)',
+                            hintStyle: AppTypography.caption.copyWith(
+                              color: const Color(0xFF9CA3AF),
+                            ),
+                            filled: true,
+                            fillColor: const Color(0xFFF8FAFC),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.md,
+                              vertical: 11,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: const BorderSide(
+                                color: Color(0xFFE5E8EB),
+                              ),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: const BorderSide(
+                                color: Color(0xFFE5E8EB),
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: const BorderSide(
+                                color: Color(0xFF1E293B),
+                                width: 1.2,
+                              ),
+                            ),
+                            suffixIcon: _customTitleController.text.isNotEmpty
+                                ? IconButton(
+                                    key: const Key(
+                                      'widget-custom-title-clear-btn',
+                                    ),
+                                    icon: const Icon(
+                                      Icons.cancel_rounded,
+                                      size: 18,
+                                      color: Color(0xFF9CA3AF),
+                                    ),
+                                    onPressed: () {
+                                      _customTitleController.clear();
+                                      setState(() {});
+                                      notifier.setCustomTitle(null);
+                                    },
+                                  )
+                                : null,
+                          ),
+                          onChanged: (value) {
+                            setState(() {});
+                            notifier.setCustomTitle(value);
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1, color: Color(0xFFF2F4F6)),
+
+                  // 3-3) 공통 필터: 내 일정만 보기 토글
+                  SwitchListTile.adaptive(
+                    key: const Key('widget-my-events-only-switch'),
+                    dense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                    ),
+                    value: style.myEventsOnly,
+                    activeTrackColor: const Color(0xFF1E293B),
+                    title: Text(
+                      '내 일정만 보기',
+                      style: AppTypography.body.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: Text(
+                      '공유 모임·커플 일정을 숨기고 내 개인 일정만 표시해요',
+                      style: AppTypography.caption.copyWith(
+                        color: const Color(0xFF6B7684),
+                      ),
+                    ),
+                    onChanged: (val) => notifier.setMyEventsOnly(val),
+                  ),
+                  const Divider(height: 1, color: Color(0xFFF2F4F6)),
+
+                  // 3-4) 목표 날짜 함께 표시 토글
+                  SwitchListTile.adaptive(
+                    key: const Key('widget-show-date-switch'),
+                    dense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                    ),
+                    value: style.showDate,
+                    activeTrackColor: const Color(0xFF1E293B),
+                    title: Text(
+                      '목표 날짜 함께 표시',
+                      style: AppTypography.body.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: Text(
+                      'D-Day 위젯에 YYYY.MM.DD 날짜를 함께 보여줘요',
+                      style: AppTypography.caption.copyWith(
+                        color: const Color(0xFF6B7684),
+                      ),
+                    ),
+                    onChanged: (val) => notifier.setShowDate(val),
+                  ),
+                  const Divider(height: 1, color: Color(0xFFF2F4F6)),
+
+                  // 3-5) 위젯 아이콘 선택
                   ListTile(
                     key: const Key('widget-icon-tile'),
                     dense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                    ),
                     leading: HaruChipIconViewer(
                       iconKey: snapshot.iconKey,
-                      size: 36,
-                      borderRadius: BorderRadius.circular(10),
+                      size: 34,
+                      borderRadius: BorderRadius.circular(9),
                     ),
                     title: Text(
-                      HaruChipIconRegistry.labelForKey(snapshot.iconKey),
+                      '위젯 아이콘 · ${HaruChipIconRegistry.labelForKey(snapshot.iconKey)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: AppTypography.body.copyWith(
                         fontWeight: FontWeight.w600,
-                        color: const Color(0xFF191F28),
                       ),
                     ),
                     subtitle: Text(
@@ -246,152 +496,234 @@ class _HomeWidgetSettingsScreenState
                       if (picked != null) await notifier.setIcon(picked);
                     },
                   ),
-                  const Divider(height: 1, color: Color(0xFFF2F4F6)),
-                  ListTile(
-                    key: const Key('widget-photo-tile'),
-                    dense: true,
-                    leading: Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF1F5F9),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(
-                        Icons.photo_outlined,
-                        color: Color(0xFF1E293B),
-                        size: 20,
-                      ),
-                    ),
-                    title: Text(
-                      settings.photoKey == null
-                          ? '내 갤러리 사진 배경 추가'
-                          : '갤러리 사진 배경 사용 중',
-                      style: AppTypography.body.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: const Color(0xFF191F28),
-                      ),
-                    ),
-                    subtitle: Text(
-                      '커플 사진, 여행 풍경, 반려동물 사진 등 (하단 딤 자동 적용)',
-                      style: AppTypography.caption.copyWith(
-                        color: const Color(0xFF6B7684),
-                      ),
-                    ),
-                    trailing: settings.photoKey == null
-                        ? const Icon(
-                            Icons.add_photo_alternate_outlined,
-                            color: Color(0xFF6B7684),
-                          )
-                        : TextButton(
-                            onPressed: () => notifier.setPhoto(null),
-                            child: const Text(
-                              '빼기',
-                              style: TextStyle(
-                                color: Color(0xFF1E293B),
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+
+            // 4. 위젯 스타일·배경·투명도·글자색 커스텀
+            _SectionHeader(
+              title: '위젯 스타일 · 배경 · 글자색',
+              subtitle: '화이트 · 블랙 · 투명 글래스 · 사진 배경을 자유롭게 조합해 보세요',
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            _CardContainer(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 4-1) 테마 프리셋 + 사진 배경
+                  SizedBox(
+                    height: 92,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        for (final preset in presets) ...[
+                          _ThemeStyleCard(
+                            key: Key('widget-theme-${preset.themeId}'),
+                            preset: preset,
+                            selected: preset.isUnlocked &&
+                                style.themePreset == preset.themePresetKey &&
+                                (preset.themePresetKey !=
+                                        WidgetThemePresetKeys.photo ||
+                                    settings.photoKey != null),
+                            onTap: () => _onTapThemePreset(preset),
                           ),
-                    onTap: () async {
-                      final file = await (widget.pickImage ?? _pickFromGallery)();
-                      if (file == null) return;
-                      final key =
-                          await HaruChipIconSandbox.savePhotoToSandbox(file);
-                      if (key != null) {
-                        await notifier.setPhoto(key);
-                      } else if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              '사진을 불러오지 못했어요. jpg·png 사진을 골라주세요.',
-                            ),
-                            behavior: SnackBarBehavior.floating,
-                          ),
-                        );
-                      }
-                    },
+                          const SizedBox(width: AppSpacing.sm),
+                        ],
+                        // 사진 배경 카드
+                        _PhotoThemeCard(
+                          key: const Key('widget-photo-tile'),
+                          hasPhoto: settings.photoKey != null,
+                          selected:
+                              style.themePreset == WidgetThemePresetKeys.photo &&
+                                  settings.photoKey != null,
+                          onTap: _pickAndApplyPhoto,
+                        ),
+                      ],
+                    ),
                   ),
-                  const Divider(height: 1, color: Color(0xFFF2F4F6)),
-                  SwitchListTile.adaptive(
-                    key: const Key('widget-show-date-switch'),
-                    dense: true,
-                    value: settings.themeConfig.showDate,
-                    activeTrackColor: const Color(0xFF1E293B),
-                    title: Text(
-                      '목표 날짜 함께 표시',
-                      style: AppTypography.body.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: const Color(0xFF191F28),
+
+                  if (settings.photoKey != null) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '갤러리 사진 배경 사용 중',
+                            style: AppTypography.caption.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: const Color(0xFF333D4B),
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _pickAndApplyPhoto,
+                          child: const Text(
+                            '사진 변경',
+                            style: TextStyle(
+                              color: Color(0xFF1E293B),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                        TextButton(
+                          key: const Key('widget-photo-remove-btn'),
+                          onPressed: () => notifier.setPhoto(null),
+                          child: const Text(
+                            '빼기',
+                            style: TextStyle(
+                              color: Color(0xFF6B7684),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+
+                  // 4-2) 투명도 / 어둡기 슬라이더 (글래스 & 사진 배경 전용)
+                  if (showOpacitySlider) ...[
+                    const Divider(height: AppSpacing.lg, color: Color(0xFFF2F4F6)),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            style.themePreset == WidgetThemePresetKeys.photo
+                                ? '사진 배경 어둡기'
+                                : '글래스 불투명도',
+                            style: AppTypography.body.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${(style.opacity * 100).round()}%',
+                          style: AppTypography.caption.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: const Color(0xFF1E293B),
+                          ),
+                        ),
+                      ],
+                    ),
+                    SliderTheme(
+                      data: SliderTheme.of(context).copyWith(
+                        activeTrackColor: const Color(0xFF1E293B),
+                        inactiveTrackColor: const Color(0xFFE5E8EB),
+                        thumbColor: const Color(0xFF1E293B),
+                        trackHeight: 4,
+                      ),
+                      child: Slider(
+                        key: const Key('widget-opacity-slider'),
+                        value: style.opacity.clamp(0.15, 0.95),
+                        min: 0.15,
+                        max: 0.95,
+                        divisions: 16,
+                        onChanged: (v) => notifier.setOpacity(v),
                       ),
                     ),
-                    subtitle: Text(
-                      '위젯에 YYYY.MM.DD 날짜를 함께 보여줍니다',
-                      style: AppTypography.caption.copyWith(
-                        color: const Color(0xFF6B7684),
-                      ),
+                  ],
+
+                  const Divider(height: AppSpacing.lg, color: Color(0xFFF2F4F6)),
+
+                  // 4-3) 글자색 설정 (자동 / 화이트 / 블랙 / 포인트 컬러)
+                  Text(
+                    '글자색',
+                    style: AppTypography.body.copyWith(
+                      fontWeight: FontWeight.w600,
                     ),
-                    onChanged: (val) => notifier.setShowDate(val),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    '투명·사진 배경에서도 잘 보이도록 글자색을 조절할 수 있어요',
+                    style: AppTypography.caption.copyWith(
+                      color: const Color(0xFF6B7684),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.xs,
+                    children: [
+                      _TextColorModeChip(
+                        key: const Key('widget-text-mode-auto'),
+                        label: '자동(대비)',
+                        selected:
+                            style.textColorMode == WidgetTextColorModes.auto,
+                        onTap: () => notifier
+                            .setTextColorMode(WidgetTextColorModes.auto),
+                      ),
+                      _TextColorModeChip(
+                        key: const Key('widget-text-mode-white'),
+                        label: '화이트',
+                        selected:
+                            style.textColorMode == WidgetTextColorModes.white,
+                        onTap: () => notifier
+                            .setTextColorMode(WidgetTextColorModes.white),
+                      ),
+                      _TextColorModeChip(
+                        key: const Key('widget-text-mode-black'),
+                        label: '블랙',
+                        selected:
+                            style.textColorMode == WidgetTextColorModes.black,
+                        onTap: () => notifier
+                            .setTextColorMode(WidgetTextColorModes.black),
+                      ),
+                      _TextColorModeChip(
+                        key: const Key('widget-text-mode-accent'),
+                        label: '포인트 컬러',
+                        selected:
+                            style.textColorMode == WidgetTextColorModes.accent,
+                        onTap: () => notifier.setTextColorMode(
+                          WidgetTextColorModes.accent,
+                          customTextColorHex: style.customTextColorHex,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.sm,
+                    children: [
+                      for (final preset in WidgetColorPresets.textAccents)
+                        _ColorPresetDot(
+                          key: Key('widget-color-dot-${preset.hex}'),
+                          hex: preset.hex,
+                          label: preset.label,
+                          selected: style.textColorMode ==
+                                  WidgetTextColorModes.accent &&
+                              style.customTextColorHex.toUpperCase() ==
+                                  preset.hex.toUpperCase(),
+                          onTap: () => notifier.setTextColorMode(
+                            WidgetTextColorModes.accent,
+                            customTextColorHex: preset.hex,
+                          ),
+                        ),
+                    ],
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
-
-            // 4. 테마 선택 (순백 화이트 / 투명 유리 2종)
-            _Section(
-              title: '위젯 테마',
-              subtitle: '순백 화이트와 투명 유리 2가지 스타일 중 선택해 보세요',
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: SizedBox(
-                  height: 98,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: presets.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 10),
-                    itemBuilder: (context, index) {
-                      final preset = presets[index];
-                      final isSelected = settings.photoKey == null &&
-                          settings.themeConfig.themeId == preset.themeId;
-                      return _ThemePresetChip(
-                        key: Key('widget-theme-${preset.themeId}'),
-                        preset: preset,
-                        selected: isSelected,
-                        onTap: () => _onTapThemePreset(preset),
-                      );
-                    },
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 18),
+            const SizedBox(height: AppSpacing.lg),
 
             // 5. OS별 위젯 추가 안내
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE5E8EB)),
-              ),
+            _CardContainer(
+              padding: const EdgeInsets.all(AppSpacing.md),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     '홈·잠금화면에 위젯 추가하기',
-                    style: AppTypography.cardLabel.copyWith(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                      color: const Color(0xFF191F28),
-                    ),
+                    style: AppTypography.cardTitle.copyWith(fontSize: 14.5),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpacing.sm),
                   Text(
-                    '• Android: 홈 화면 빈 곳을 길게 누름 → 위젯 → 하루칩(고정 D-Day / 다가오는 일정) 추가. 위젯을 추가할 때 표시할 D-Day를 바로 고를 수 있어요.\n'
-                    '• iOS: 홈·잠금화면 편집 → 좌상단 [+] → 하루칩 검색 후 추가. 위젯을 길게 눌러 [위젯 편집]에서 고정할 D-Day를 개별 선택할 수 있어요.',
+                    '• Android: 홈 화면 빈 곳을 길게 누름 → [위젯] → [하루칩]에서 원하는 위젯(고정 D-Day / 오늘 일정 / 미니 달력 / 이번 주 / 이번 달 / 요약 바)을 추가하세요.\n'
+                    '• iOS: 홈·잠금화면 편집 → 좌상단 [+] → [하루칩] 검색 후 추가하세요. 위젯을 길게 눌러 [위젯 편집]에서 고정 D-Day나 "내 일정만 보기"를 위젯별로 바꿀 수 있어요.',
                     style: AppTypography.caption.copyWith(
-                      color: const Color(0xFF6B7684),
+                      color: const Color(0xFF4E5968),
                       height: 1.55,
                     ),
                   ),
@@ -403,26 +735,130 @@ class _HomeWidgetSettingsScreenState
       ),
     );
   }
+}
 
-  Widget _buildPreviewStage({
-    required WidgetDdayItem? pinnedItem,
-    required List<WidgetDdayItem> upcomingItems,
-    required String todayLabel,
-    required HomeWidgetSnapshot snapshot,
-    required WidgetThemeConfig themeConfig,
-  }) {
+class _PreviewStageCard extends StatelessWidget {
+  const _PreviewStageCard({
+    required this.activeItem,
+    required this.pinnedItem,
+    required this.calendarPayload,
+    required this.snapshot,
+    required this.style,
+    required this.now,
+  });
+
+  final WidgetCatalogItem activeItem;
+  final WidgetDdayItem? pinnedItem;
+  final WidgetCalendarPayload? calendarPayload;
+  final HomeWidgetSnapshot snapshot;
+  final WidgetStyleConfig style;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: const Color(0xFFE5E8EB)),
       ),
       child: Column(
         children: [
-          // 규격 전환 세그먼트
+          Row(
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      activeItem.name,
+                      style: AppTypography.cardTitle.copyWith(fontSize: 15),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF2F4F6),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        activeItem.sizeLabel,
+                        style: AppTypography.micro.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: const Color(0xFF333D4B),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                '실시간 미리보기',
+                style: AppTypography.micro.copyWith(
+                  color: const Color(0xFF8B95A1),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Center(
+            child: WidgetLivePreviewStage(
+              widgetType: activeItem.widgetType,
+              pinnedItem: pinnedItem,
+              calendarPayload: calendarPayload,
+              snapshot: snapshot,
+              style: style,
+              now: now,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            activeItem.description,
+            textAlign: TextAlign.center,
+            style: AppTypography.caption.copyWith(
+              color: const Color(0xFF6B7684),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GallerySectionCard extends StatelessWidget {
+  const _GallerySectionCard({
+    required this.galleryTabIndex,
+    required this.onTabChanged,
+    required this.ownedItems,
+    required this.storeItems,
+    required this.selectedWidgetType,
+    required this.onTapItem,
+  });
+
+  final int galleryTabIndex;
+  final ValueChanged<int> onTabChanged;
+  final List<WidgetCatalogItem> ownedItems;
+  final List<WidgetCatalogItem> storeItems;
+  final String selectedWidgetType;
+  final ValueChanged<WidgetCatalogItem> onTapItem;
+
+  @override
+  Widget build(BuildContext context) {
+    final visibleItems = galleryTabIndex == 0 ? ownedItems : storeItems;
+
+    return _CardContainer(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        children: [
+          // 보유 위젯 vs 위젯 스토어 세그먼트
           Container(
-            height: 32,
+            height: 40,
             padding: const EdgeInsets.all(3),
             decoration: BoxDecoration(
               color: const Color(0xFFF2F4F6),
@@ -430,53 +866,226 @@ class _HomeWidgetSettingsScreenState
             ),
             child: Row(
               children: [
-                _buildPreviewTab('고정 2x2', 0),
-                _buildPreviewTab('일정 4x2', 1),
-                _buildPreviewTab('잠금화면', 2),
+                _SegmentTab(
+                  key: const Key('widget-gallery-tab-owned'),
+                  label: '내 위젯 (${ownedItems.length})',
+                  selected: galleryTabIndex == 0,
+                  onTap: () => onTabChanged(0),
+                ),
+                _SegmentTab(
+                  key: const Key('widget-gallery-tab-store'),
+                  label: '스토어 (${storeItems.length})',
+                  selected: galleryTabIndex == 1,
+                  onTap: () => onTabChanged(1),
+                ),
               ],
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.md),
 
-          // 실시간 위젯 미리보기 캔버스
-          if (_previewTabIndex == 0)
-            _PinnedDdayPreview(
-              pinnedItem: pinnedItem,
-              snapshot: snapshot,
-              themeConfig: themeConfig,
-            )
-          else if (_previewTabIndex == 1)
-            _UpcomingListPreview(
-              todayLabel: todayLabel,
-              items: upcomingItems,
-              snapshot: snapshot,
-              themeConfig: themeConfig,
-            )
-          else
-            _LockScreenMiniPreview(pinnedItem: pinnedItem),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final twoCols = constraints.maxWidth >= 270;
+              if (!twoCols) {
+                return Column(
+                  children: [
+                    for (final item in visibleItems) ...[
+                      _GalleryItemCard(
+                        item: item,
+                        selected: item.isUnlocked &&
+                            item.widgetType == selectedWidgetType,
+                        onTap: () => onTapItem(item),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                    ],
+                  ],
+                );
+              }
 
-          const SizedBox(height: 10),
-          Text(
-            _previewTabIndex == 0
-                ? '고정 D-Day 위젯 미리보기 (2x2)'
-                : (_previewTabIndex == 1
-                    ? '다가오는 일정 요약 위젯 미리보기 (4x2)'
-                    : 'iOS 잠금화면 미니 위젯 미리보기'),
-            style: AppTypography.caption.copyWith(
-              color: const Color(0xFF8B95A1),
-              fontSize: 12,
-            ),
+              final rows = <Widget>[];
+              for (int i = 0; i < visibleItems.length; i += 2) {
+                final left = visibleItems[i];
+                final right =
+                    i + 1 < visibleItems.length ? visibleItems[i + 1] : null;
+                rows.add(
+                  Padding(
+                    padding: EdgeInsets.only(
+                      bottom: i + 2 < visibleItems.length ? AppSpacing.sm : 0,
+                    ),
+                    child: IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: _GalleryItemCard(
+                              item: left,
+                              selected: left.isUnlocked &&
+                                  left.widgetType == selectedWidgetType,
+                              onTap: () => onTapItem(left),
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: right == null
+                                ? const SizedBox.shrink()
+                                : _GalleryItemCard(
+                                    item: right,
+                                    selected: right.isUnlocked &&
+                                        right.widgetType == selectedWidgetType,
+                                    onTap: () => onTapItem(right),
+                                  ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }
+              return Column(children: rows);
+            },
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildPreviewTab(String label, int index) {
-    final selected = _previewTabIndex == index;
+class _GalleryItemCard extends StatelessWidget {
+  const _GalleryItemCard({
+    required this.item,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final WidgetCatalogItem item;
+  final bool selected;
+  final VoidCallback onTap;
+
+  IconData _iconForType(String type) {
+    switch (type) {
+      case WidgetTypes.todaySchedule:
+        return Icons.today_rounded;
+      case WidgetTypes.todayMiniCalendar:
+        return Icons.calendar_view_day_rounded;
+      case WidgetTypes.weeklyCalendar:
+        return Icons.view_week_rounded;
+      case WidgetTypes.monthlyCalendar:
+        return Icons.calendar_month_rounded;
+      case WidgetTypes.lockScreenDday:
+        return Icons.lock_clock_rounded;
+      case WidgetTypes.pinnedDday:
+      default:
+        return Icons.push_pin_rounded;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final locked = !item.isUnlocked;
+    return InkWell(
+      key: Key('widget-gallery-card-${item.id}'),
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 84),
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xFFF8FAFC) : Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected
+                ? const Color(0xFF1E293B)
+                : const Color(0xFFE5E8EB),
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  locked ? Icons.lock_outline_rounded : _iconForType(item.widgetType),
+                  size: 16,
+                  color: locked
+                      ? const Color(0xFF6B7684)
+                      : const Color(0xFF1E293B),
+                ),
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: locked
+                        ? const Color(0xFFFEF3C7)
+                        : const Color(0xFFF2F4F6),
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                  child: Text(
+                    locked ? (item.priceLabel ?? '준비 중') : item.sizeLabel,
+                    style: AppTypography.micro.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: locked
+                          ? const Color(0xFF92400E)
+                          : const Color(0xFF4E5968),
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                if (selected)
+                  const Icon(
+                    Icons.check_circle_rounded,
+                    size: 16,
+                    color: Color(0xFF1E293B),
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              item.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTypography.body.copyWith(
+                fontWeight: FontWeight.w700,
+                color: const Color(0xFF191F28),
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              item.description,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppTypography.micro.copyWith(
+                color: const Color(0xFF6B7684),
+                height: 1.35,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SegmentTab extends StatelessWidget {
+  const _SegmentTab({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
     return Expanded(
       child: GestureDetector(
-        onTap: () => setState(() => _previewTabIndex = index),
+        onTap: onTap,
         child: Container(
           alignment: Alignment.center,
           decoration: BoxDecoration(
@@ -494,14 +1103,16 @@ class _HomeWidgetSettingsScreenState
           ),
           child: FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: selected
-                    ? const Color(0xFF191F28)
-                    : const Color(0xFF6B7684),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Text(
+                label,
+                style: AppTypography.caption.copyWith(
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected
+                      ? const Color(0xFF191F28)
+                      : const Color(0xFF6B7684),
+                ),
               ),
             ),
           ),
@@ -509,519 +1120,10 @@ class _HomeWidgetSettingsScreenState
       ),
     );
   }
-
-  static Future<File?> _pickFromGallery() async {
-    // 위젯 비트맵 메모리 한도를 넘지 않게 앨범에서 고를 때 리사이즈
-    final x = await ImagePicker().pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 800,
-      maxHeight: 800,
-      imageQuality: 85,
-    );
-    return x == null ? null : File(x.path);
-  }
 }
 
-class _PinnedDdayPreview extends StatelessWidget {
-  const _PinnedDdayPreview({
-    required this.pinnedItem,
-    required this.snapshot,
-    required this.themeConfig,
-  });
-
-  final WidgetDdayItem? pinnedItem;
-  final HomeWidgetSnapshot snapshot;
-  final WidgetThemeConfig themeConfig;
-
-  @override
-  Widget build(BuildContext context) {
-    final photo = snapshot.photoKey == null
-        ? null
-        : HaruChipIconSandbox.resolveSafeSandboxFileSync(snapshot.photoKey!);
-    final onPhoto = photo != null;
-    final isGlass = !onPhoto && _HomeWidgetSettingsScreenState._isGlass(themeConfig);
-    final bgColor = isGlass
-        ? const Color(0x4DFFFFFF)
-        : _HomeWidgetSettingsScreenState._safeHexColor(
-            themeConfig.backgroundColorHex,
-            Colors.white,
-          );
-    final borderColor = isGlass
-        ? const Color(0x80FFFFFF)
-        : _HomeWidgetSettingsScreenState._safeHexColor(
-            themeConfig.borderColorHex,
-            const Color(0xFFE5E8EB),
-          );
-    final isDark = !isGlass && _HomeWidgetSettingsScreenState._isDark(bgColor);
-    final titleColor = onPhoto
-        ? Colors.white
-        : _HomeWidgetSettingsScreenState._safeHexColor(
-            themeConfig.textColorHex,
-            isDark ? const Color(0xFFF9FAFB) : const Color(0xFF191F28),
-          );
-    final mutedColor = onPhoto
-        ? Colors.white.withValues(alpha: 0.84)
-        : (isGlass
-            ? const Color(0xFF333D4B)
-            : (isDark ? const Color(0xFF9CA3AF) : const Color(0xFF6B7684)));
-    final accentHex = pinnedItem != null
-        ? pinnedItem!.accentColorHex
-        : themeConfig.accentColorHex;
-    final accentColor = onPhoto
-        ? Colors.white
-        : _HomeWidgetSettingsScreenState._safeHexColor(
-            accentHex,
-            isDark ? const Color(0xFF60A5FA) : const Color(0xFF1E293B),
-          );
-
-    final displayTitle =
-        pinnedItem?.title ?? snapshot.main?.title ?? '등록된 D-Day가 없어요';
-    final displayDday = pinnedItem?.ddayText ?? homeWidgetLabel(snapshot.main);
-    final displayDate = pinnedItem?.formattedDate ??
-        (snapshot.main != null
-            ? snapshot.main!.isoDate.replaceAll('-', '.')
-            : '');
-    final displayCategory = pinnedItem?.categoryName ?? '하루칩';
-
-    final card = Container(
-      key: const Key('widget-preview'),
-      width: 152,
-      height: 152,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(themeConfig.cardRadius),
-        border: onPhoto ? null : Border.all(color: borderColor, width: 1.0),
-        boxShadow: isGlass
-            ? null
-            : const [
-                BoxShadow(
-                  color: Color(0x0D000000),
-                  blurRadius: 14,
-                  offset: Offset(0, 4),
-                ),
-              ],
-        image: onPhoto
-            ? DecorationImage(image: FileImage(photo), fit: BoxFit.cover)
-            : null,
-      ),
-      child: Container(
-        decoration: onPhoto
-            ? const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Color(0x1F000000),
-                    Color(0x4D000000),
-                    Color(0xB3000000),
-                  ],
-                ),
-              )
-            : null,
-        padding: const EdgeInsets.all(15),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                HaruChipIconViewer(
-                  iconKey: snapshot.iconKey,
-                  size: 28,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    displayCategory,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: mutedColor,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const Spacer(),
-            Text(
-              displayTitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: titleColor,
-              ),
-            ),
-            const SizedBox(height: 2),
-            if (displayDday.isNotEmpty)
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  displayDday,
-                  maxLines: 1,
-                  style: TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.6,
-                    color: accentColor,
-                  ),
-                ),
-              ),
-            if (themeConfig.showDate && displayDate.isNotEmpty) ...[
-              const SizedBox(height: 2),
-              Text(
-                displayDate,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w500,
-                  color: mutedColor,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-
-    if (!isGlass) return card;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFFC7D9EE), Color(0xFFE3D5EC)],
-        ),
-      ),
-      child: card,
-    );
-  }
-}
-
-class _UpcomingListPreview extends StatelessWidget {
-  const _UpcomingListPreview({
-    required this.todayLabel,
-    required this.items,
-    required this.snapshot,
-    required this.themeConfig,
-  });
-
-  final String todayLabel;
-  final List<WidgetDdayItem> items;
-  final HomeWidgetSnapshot snapshot;
-  final WidgetThemeConfig themeConfig;
-
-  @override
-  Widget build(BuildContext context) {
-    final isGlass = _HomeWidgetSettingsScreenState._isGlass(themeConfig);
-    final bgColor = isGlass
-        ? const Color(0x4DFFFFFF)
-        : _HomeWidgetSettingsScreenState._safeHexColor(
-            themeConfig.backgroundColorHex,
-            Colors.white,
-          );
-    final borderColor = isGlass
-        ? const Color(0x80FFFFFF)
-        : _HomeWidgetSettingsScreenState._safeHexColor(
-            themeConfig.borderColorHex,
-            const Color(0xFFE5E8EB),
-          );
-    final isDark = !isGlass && _HomeWidgetSettingsScreenState._isDark(bgColor);
-    final textColor = _HomeWidgetSettingsScreenState._safeHexColor(
-      themeConfig.textColorHex,
-      isDark ? const Color(0xFFF9FAFB) : const Color(0xFF191F28),
-    );
-    final mutedColor = isGlass
-        ? const Color(0xFF333D4B)
-        : (isDark ? const Color(0xFF9CA3AF) : const Color(0xFF8B95A1));
-    final themeAccent = _HomeWidgetSettingsScreenState._safeHexColor(
-      themeConfig.accentColorHex,
-      isDark ? const Color(0xFF60A5FA) : const Color(0xFF1E293B),
-    );
-    final visible = items.take(3).toList();
-
-    final card = Container(
-      key: const Key('widget-list-preview'),
-      width: double.infinity,
-      constraints: const BoxConstraints(maxWidth: 332),
-      padding: const EdgeInsets.fromLTRB(16, 13, 16, 14),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(themeConfig.cardRadius),
-        border: Border.all(color: borderColor, width: 1.0),
-        boxShadow: isGlass
-            ? null
-            : const [
-                BoxShadow(
-                  color: Color(0x0D000000),
-                  blurRadius: 14,
-                  offset: Offset(0, 4),
-                ),
-              ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              HaruChipIconViewer(
-                iconKey: snapshot.iconKey,
-                size: 20,
-                borderRadius: BorderRadius.circular(6),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  todayLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: textColor,
-                  ),
-                ),
-              ),
-              Text(
-                '하루칩',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: mutedColor,
-                ),
-              ),
-            ],
-          ),
-          Divider(
-            height: 16,
-            thickness: 1,
-            color: isGlass
-                ? const Color(0x66FFFFFF)
-                : (isDark ? const Color(0xFF1F2937) : const Color(0xFFF2F4F6)),
-          ),
-          if (visible.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 22),
-              child: Center(
-                child: Text(
-                  '예정된 일정이 없어요',
-                  style: TextStyle(fontSize: 12.5, color: mutedColor),
-                ),
-              ),
-            )
-          else
-            Column(
-              children: [
-                for (int i = 0; i < visible.length; i++) ...[
-                  if (i > 0) const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: isDark
-                              ? themeAccent
-                              : _HomeWidgetSettingsScreenState._safeHexColor(
-                                  visible[i].accentColorHex,
-                                  themeAccent,
-                                ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          visible[i].title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                            color: textColor,
-                          ),
-                        ),
-                      ),
-                      if (themeConfig.showDate) ...[
-                        const SizedBox(width: 6),
-                        Text(
-                          visible[i].formattedDate.length >= 10
-                              ? visible[i].formattedDate.substring(5)
-                              : visible[i].formattedDate,
-                          style: TextStyle(fontSize: 11, color: mutedColor),
-                        ),
-                      ],
-                      const SizedBox(width: 8),
-                      Text(
-                        visible[i].ddayText,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: isDark
-                              ? themeAccent
-                              : _HomeWidgetSettingsScreenState._safeHexColor(
-                                  visible[i].accentColorHex,
-                                  themeAccent,
-                                ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-        ],
-      ),
-    );
-
-    if (!isGlass) return card;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFFC7D9EE), Color(0xFFE3D5EC)],
-        ),
-      ),
-      child: card,
-    );
-  }
-}
-
-class _LockScreenMiniPreview extends StatelessWidget {
-  const _LockScreenMiniPreview({required this.pinnedItem});
-
-  final WidgetDdayItem? pinnedItem;
-
-  @override
-  Widget build(BuildContext context) {
-    final title = pinnedItem?.title ?? '등록된 D-Day가 없어요';
-    final category = pinnedItem?.categoryName ?? '하루칩';
-    final dday = pinnedItem?.ddayText ?? '-';
-    final compact = dday == 'D-day'
-        ? 'DAY'
-        : dday
-            .replaceAll('D-', '')
-            .replaceAll('D+', '+')
-            .replaceAll('일', '');
-
-    return Container(
-      key: const Key('widget-lockscreen-preview'),
-      width: double.infinity,
-      constraints: const BoxConstraints(maxWidth: 332),
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
-      decoration: BoxDecoration(
-        color: const Color(0xFF18181B),
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          // Rectangular 잠금화면 위젯
-          Expanded(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.18),
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    category,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 10.5,
-                      color: Colors.white70,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    dday,
-                    maxLines: 1,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 14),
-          // Circular 잠금화면 위젯
-          Container(
-            width: 68,
-            height: 68,
-            padding: const EdgeInsets.all(6),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: Colors.white.withValues(alpha: 0.14),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
-            ),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    category,
-                    style: const TextStyle(
-                      fontSize: 9,
-                      color: Colors.white70,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  Text(
-                    compact,
-                    style: const TextStyle(
-                      fontSize: 17,
-                      color: Colors.white,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ThemePresetChip extends StatelessWidget {
-  const _ThemePresetChip({
+class _ThemeStyleCard extends StatelessWidget {
+  const _ThemeStyleCard({
     super.key,
     required this.preset,
     required this.selected,
@@ -1034,38 +1136,42 @@ class _ThemePresetChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isGlass = _HomeWidgetSettingsScreenState._isGlass(preset.config);
-    final bg = isGlass
-        ? const Color(0x4DFFFFFF)
-        : _HomeWidgetSettingsScreenState._safeHexColor(
-            preset.config.backgroundColorHex,
-            Colors.white,
-          );
-    final accent = _HomeWidgetSettingsScreenState._safeHexColor(
+    final locked = !preset.isUnlocked;
+    final isGlass = preset.themePresetKey == WidgetThemePresetKeys.glass;
+    final bg = WidgetPreviewPalette.parseHex(
+      preset.config.backgroundColorHex,
+      Colors.white,
+    );
+    final accent = WidgetPreviewPalette.parseHex(
       preset.config.accentColorHex,
       const Color(0xFF1E293B),
     );
-    final border = selected
-        ? const Color(0xFF1E293B)
-        : (isGlass
-            ? const Color(0x80FFFFFF)
-            : _HomeWidgetSettingsScreenState._safeHexColor(
-                preset.config.borderColorHex,
-                const Color(0xFFE5E8EB),
-              ));
 
-    return GestureDetector(
+    return InkWell(
       onTap: onTap,
-      child: SizedBox(
-        width: 88,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        width: 84,
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected
+                ? const Color(0xFF1E293B)
+                : const Color(0xFFE5E8EB),
+            width: selected ? 1.8 : 1,
+          ),
+        ),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              width: 82,
-              height: 56,
+              width: 44,
+              height: 36,
+              alignment: Alignment.center,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
+                color: isGlass ? null : bg,
                 gradient: isGlass
                     ? const LinearGradient(
                         begin: Alignment.topLeft,
@@ -1073,82 +1179,63 @@ class _ThemePresetChip extends StatelessWidget {
                         colors: [Color(0xFFC7D9EE), Color(0xFFE3D5EC)],
                       )
                     : null,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFD1D5DB)),
               ),
-              child: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: bg,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: border,
-                    width: selected ? 2.0 : 1.0,
-                  ),
-                ),
-                child: Stack(
-                  children: [
-                    Align(
-                      alignment: Alignment.bottomLeft,
-                      child: Text(
-                        'D-7',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                          color: accent,
-                        ),
-                      ),
-                    ),
-                    if (preset.isPremium)
-                      Align(
-                        alignment: Alignment.topRight,
-                        child: Container(
-                          padding: const EdgeInsets.all(3),
+              child: locked
+                  ? const Icon(
+                      Icons.lock_outline_rounded,
+                      size: 16,
+                      color: Color(0xFF4E5968),
+                    )
+                  : (isGlass
+                      ? Container(
+                          width: 30,
+                          height: 24,
+                          alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: const Color(0xFF1E293B).withValues(alpha: 0.85),
-                            shape: BoxShape.circle,
+                            color: Colors.white.withValues(alpha: 0.45),
+                            borderRadius: BorderRadius.circular(7),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.8),
+                            ),
                           ),
-                          child: const Icon(
-                            Icons.lock_outline_rounded,
-                            size: 11,
-                            color: Colors.white,
+                          child: const Text(
+                            'D-7',
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF191F28),
+                            ),
                           ),
-                        ),
-                      )
-                    else if (selected)
-                      const Align(
-                        alignment: Alignment.topRight,
-                        child: Icon(
-                          Icons.check_circle_rounded,
-                          size: 15,
-                          color: Color(0xFF1E293B),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
+                        )
+                      : Text(
+                          'D-7',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            color: accent,
+                          ),
+                        )),
             ),
             const SizedBox(height: 6),
             Text(
               preset.name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: selected
-                    ? const Color(0xFF191F28)
-                    : const Color(0xFF6B7684),
+              style: AppTypography.micro.copyWith(
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                color: const Color(0xFF191F28),
               ),
             ),
-            if (preset.isPremium && preset.priceLabel != null)
+            if (locked && preset.priceLabel != null)
               Text(
                 preset.priceLabel!,
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 10,
-                  color: Color(0xFF8B95A1),
-                  fontWeight: FontWeight.w600,
+                style: AppTypography.micro.copyWith(
+                  fontSize: 9,
+                  color: const Color(0xFF92400E),
+                  fontWeight: FontWeight.w700,
                 ),
               ),
           ],
@@ -1158,134 +1245,213 @@ class _ThemePresetChip extends StatelessWidget {
   }
 }
 
-class _Section extends StatelessWidget {
-  const _Section({
-    required this.title,
-    this.subtitle,
-    required this.child,
+class _PhotoThemeCard extends StatelessWidget {
+  const _PhotoThemeCard({
+    super.key,
+    required this.hasPhoto,
+    required this.selected,
+    required this.onTap,
   });
+
+  final bool hasPhoto;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        width: 84,
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected
+                ? const Color(0xFF1E293B)
+                : const Color(0xFFE5E8EB),
+            width: selected ? 1.8 : 1,
+          ),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 44,
+              height: 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: const Color(0xFFF1F5F9),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFD1D5DB)),
+              ),
+              child: Icon(
+                hasPhoto
+                    ? Icons.photo_rounded
+                    : Icons.add_photo_alternate_outlined,
+                size: 18,
+                color: const Color(0xFF1E293B),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '사진 배경',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTypography.micro.copyWith(
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                color: const Color(0xFF191F28),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TextColorModeChip extends StatelessWidget {
+  const _TextColorModeChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => onTap(),
+      labelStyle: AppTypography.caption.copyWith(
+        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+        color: selected ? Colors.white : const Color(0xFF333D4B),
+      ),
+      selectedColor: const Color(0xFF1E293B),
+      backgroundColor: const Color(0xFFF3F4F6),
+      side: BorderSide.none,
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+    );
+  }
+}
+
+class _ColorPresetDot extends StatelessWidget {
+  const _ColorPresetDot({
+    super.key,
+    required this.hex,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String hex;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = WidgetPreviewPalette.parseHex(hex, const Color(0xFF1E293B));
+    return Semantics(
+      label: '$label 글자색',
+      selected: selected,
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const CircleBorder(),
+        child: SizedBox(
+          width: 40,
+          height: 40,
+          child: Center(
+            child: Container(
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(
+                color: color,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: selected ? const Color(0xFF191F28) : Colors.white,
+                  width: selected ? 2.5 : 1.5,
+                ),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x22000000),
+                    blurRadius: 4,
+                    offset: Offset(0, 1),
+                  ),
+                ],
+              ),
+              child: selected
+                  ? const Icon(
+                      Icons.check_rounded,
+                      size: 14,
+                      color: Colors.white,
+                    )
+                  : null,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({required this.title, this.subtitle});
 
   final String title;
   final String? subtitle;
-  final Widget child;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: AppTypography.cardLabel.copyWith(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: const Color(0xFF191F28),
-                ),
-              ),
-              if (subtitle != null) ...[
-                const SizedBox(height: 2),
-                Text(
-                  subtitle!,
-                  style: AppTypography.caption.copyWith(
-                    fontSize: 12,
-                    color: const Color(0xFF8B95A1),
-                  ),
-                ),
-              ],
-            ],
+        Text(
+          title,
+          style: AppTypography.cardTitle.copyWith(
+            fontSize: 15.5,
+            fontWeight: FontWeight.w700,
           ),
         ),
-        Material(
-          color: Colors.white,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-            side: const BorderSide(color: Color(0xFFE5E8EB)),
+        if (subtitle != null) ...[
+          const SizedBox(height: 2),
+          Text(
+            subtitle!,
+            style: AppTypography.caption.copyWith(
+              color: const Color(0xFF6B7684),
+            ),
           ),
-          child: child,
-        ),
+        ],
       ],
     );
   }
 }
 
-class _ChoiceTile extends StatelessWidget {
-  const _ChoiceTile({
-    super.key,
-    required this.categoryLabel,
-    required this.label,
-    required this.accentColor,
-    required this.selected,
-    required this.onTap,
-    this.trailing,
-  });
+class _CardContainer extends StatelessWidget {
+  const _CardContainer({required this.child, this.padding});
 
-  final String categoryLabel;
-  final String label;
-  final String? trailing;
-  final Color accentColor;
-  final bool selected;
-  final VoidCallback onTap;
+  final Widget child;
+  final EdgeInsetsGeometry? padding;
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      onTap: onTap,
-      dense: true,
-      visualDensity: const VisualDensity(vertical: -2),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 0),
-      leading: Icon(
-        selected
-            ? Icons.radio_button_checked_rounded
-            : Icons.radio_button_off_rounded,
-        color: selected ? const Color(0xFF1E293B) : const Color(0xFFB0B8C1),
+    return Material(
+      color: Colors.white,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: Color(0xFFE5E8EB)),
       ),
-      title: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF2F4F6),
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Text(
-              categoryLabel,
-              style: const TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF4E5968),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTypography.body.copyWith(
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: const Color(0xFF191F28),
-              ),
-            ),
-          ),
-        ],
-      ),
-      trailing: trailing == null
-          ? null
-          : Text(
-              trailing!,
-              style: AppTypography.cardLabel.copyWith(
-                color: accentColor,
-                fontWeight: FontWeight.w800,
-                fontSize: 13.5,
-              ),
-            ),
+      child: padding != null ? Padding(padding: padding!, child: child) : child,
     );
   }
 }

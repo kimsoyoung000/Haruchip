@@ -1,18 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 하루칩 홈 화면 위젯 문자열 리소스 -->
+<!-- 하루칩 홈·잠금화면 위젯 문자열 리소스 -->
 <resources>
-    <string name="haruchip_widget_dday_label">하루칩 고정 D-Day</string>
-    <string name="haruchip_widget_dday_desc">원하는 카테고리 D-Day 1개를 홈 화면에 고정 (2x2 · 4x2)</string>
+    <string name="haruchip_widget_dday_label">하루칩 고정 D-Day (2x2)</string>
+    <string name="haruchip_widget_dday_desc">선택한 D-Day 1개와 커스텀 제목(이모지)을 홈 화면에 고정해요</string>
+    <string name="haruchip_widget_today_label">하루칩 오늘 일정 (2x2)</string>
+    <string name="haruchip_widget_today_desc">오늘 날짜와 오늘 일정을 한눈에 확인해요</string>
+    <string name="haruchip_widget_today_minical_label">하루칩 오늘 일정 + 미니 달력 (4x2)</string>
+    <string name="haruchip_widget_today_minical_desc">좌측 오늘 일정과 우측 이번 달 미니 달력을 함께 확인해요</string>
+    <string name="haruchip_widget_week_label">하루칩 이번 주 캘린더 (4x2)</string>
+    <string name="haruchip_widget_week_desc">한 주간 스케줄을 요일별 칩으로 한눈에 확인해요</string>
+    <string name="haruchip_widget_month_label">하루칩 이번 달 캘린더 (4x4)</string>
+    <string name="haruchip_widget_month_desc">한 달 전체 일정을 월간 달력 뷰로 확인해요</string>
+    <string name="haruchip_widget_lock_summary_label">하루칩 잠금화면 · 한 줄 디데이</string>
+    <string name="haruchip_widget_lock_summary_desc">커스텀 이모지 제목과 D-Day를 한 줄로 깔끔하게 확인해요</string>
     <string name="haruchip_widget_list_label">하루칩 다가오는 일정</string>
     <string name="haruchip_widget_list_desc">오늘 날짜와 다가오는 일정 요약 (4x2 · 4x4)</string>
     <string name="haruchip_widget_list_title">다가오는 일정</string>
     <string name="haruchip_widget_empty">예정된 일정이 없어요</string>
+    <string name="haruchip_widget_today_empty">오늘 일정이 없어요</string>
     <string name="haruchip_widget_dday_empty">등록된 D-Day가 없어요</string>
     <string name="haruchip_widget_icon_desc">위젯 아이콘</string>
     <string name="haruchip_widget_configure_title">고정할 D-Day 선택</string>
     <string name="haruchip_widget_configure_subtitle">이 위젯에 표시할 하루칩 D-Day와 카드 스타일을 골라주세요</string>
     <string name="haruchip_widget_configure_auto">앱 기본 설정 따르기 (자동)</string>
     <string name="haruchip_widget_configure_empty">아직 동기화된 D-Day가 없어요.\n하루칩 앱을 한 번 열어 일정을 등록해 주세요.</string>
-    <string name="haruchip_widget_style_white">순백 화이트</string>
-    <string name="haruchip_widget_style_glass">투명 유리</string>
+    <string name="haruchip_widget_style_white">화이트</string>
+    <string name="haruchip_widget_style_glass">투명 글래스</string>
 </resources>

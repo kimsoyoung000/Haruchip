@@ -15,6 +15,7 @@ import '../../trash/models/trash_item.dart';
 import '../../trash/providers/trash_provider.dart';
 import '../data/calendar_mock_data.dart';
 import '../data/room_remote.dart';
+import '../logic/calendar_event_actions.dart';
 import '../models/calendar_event.dart';
 import '../models/schedule_room.dart';
 import '../providers/calendar_display_settings_provider.dart';
@@ -459,7 +460,12 @@ class _ScheduleRoomDetailScreenState
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // 풀스크린 공유 캘린더 (상단 참여 멤버 카드 영구 제거 -> 연월 헤더가 곧바로 최상단 배치)
-          _buildSharedCalendarMonthGrid(room, allEvents),
+          _buildSharedCalendarMonthGrid(
+            room,
+            allEvents,
+            myMember: myMember,
+            linkedIds: linkedIds,
+          ),
           const SizedBox(height: 12),
 
           // 선택 날짜 공유 일정 헤더 + 일정 등록 버튼
@@ -534,6 +540,7 @@ class _ScheduleRoomDetailScreenState
                         _buildEventTile(
                           room,
                           ev,
+                          myMember: myMember,
                           fromMyCalendar: linkedIds.contains(ev.id),
                         ),
                     ],
@@ -670,8 +677,10 @@ class _ScheduleRoomDetailScreenState
   /// 칩 캘린더와 100% 동일한 MonthGrid 뷰 엔진 (연월 휠 피커 · 다일 연속 바 · #FFE699 선택 셀)
   Widget _buildSharedCalendarMonthGrid(
     ScheduleRoom room,
-    List<RoomSharedEvent> events,
-  ) {
+    List<RoomSharedEvent> events, {
+    required RoomMember myMember,
+    required Set<String> linkedIds,
+  }) {
     final displaySettings = ref.watch(calendarDisplaySettingsProvider);
     final mappedEvents = events.map((ev) {
       final author = room.members.firstWhere(
@@ -781,6 +790,19 @@ class _ScheduleRoomDetailScreenState
               getEventsOnDate: eventsOnDate,
               allEvents: mappedEvents,
               onDateSelected: (d) => setState(() => _selectedCalendarDate = d),
+              onEventLongPress: (calEv) {
+                final matched =
+                    events.where((e) => e.id == calEv.id).firstOrNull;
+                if (matched == null) return;
+                handleRoomCalendarEventLongPress(
+                  context,
+                  ref,
+                  room: room,
+                  event: matched,
+                  myMember: myMember,
+                  fromMyCalendar: linkedIds.contains(matched.id),
+                );
+              },
               onPreviousMonth: _previousMonth,
               onNextMonth: _nextMonth,
               displaySettings: displaySettings,
@@ -793,7 +815,12 @@ class _ScheduleRoomDetailScreenState
 
   /// [fromMyCalendar]: 메인 캘린더에서 "모임 방에 공유"로 연결된 내 일정 —
   /// 원본은 메인 캘린더에 있으므로 여기서는 삭제 버튼 대신 표시만 한다.
-  Widget _buildEventTile(ScheduleRoom room, RoomSharedEvent ev, {bool fromMyCalendar = false}) {
+  Widget _buildEventTile(
+    ScheduleRoom room,
+    RoomSharedEvent ev, {
+    required RoomMember myMember,
+    bool fromMyCalendar = false,
+  }) {
     final author = room.members.firstWhere(
       (m) => m.uid == ev.authorUid,
       orElse: () => const RoomMember(uid: '', name: '멤버', icon: '👤', colorHex: '#38BDF8'),
@@ -802,134 +829,148 @@ class _ScheduleRoomDetailScreenState
     final isCommonGroup = ev.isEffectiveSharedGroupEvent;
     final badgeColorHex =
         isCommonGroup ? room.sharedEventColorHex : author.colorHex;
+    final canModify = canModifyRoomEvent(ev, myMember);
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
+        child: InkWell(
+          key: Key('room_event_tile_${ev.id}'),
+          borderRadius: BorderRadius.circular(16),
+          onLongPress: () => handleRoomCalendarEventLongPress(
+            context,
+            ref,
+            room: room,
+            event: ev,
+            myMember: myMember,
+            fromMyCalendar: fromMyCalendar,
           ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                decoration: BoxDecoration(
-                  color: _hexToColor(badgeColorHex).withValues(alpha: 0.35),
-                  borderRadius: BorderRadius.circular(6),
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.02),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (isCommonGroup) ...[
-                      const Icon(
-                        Icons.groups_rounded,
-                        size: 12,
-                        color: Color(0xFF1E293B),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        ev.participantUids.length >= 2
-                            ? '공통 모임 (${ev.participantUids.length}명)'
-                            : '공통 모임',
-                        style: const TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF1E293B),
-                        ),
-                      ),
-                    ] else ...[
-                      HaruChipIconViewer(
-                        iconKey: author.icon,
-                        size: 12,
-                        circular: true,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        author.name,
-                        style: const TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF1E293B),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                ev.isAllDay ? '하루 종일' : (ev.time ?? ''),
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF64748B)),
-              ),
-              const Spacer(),
-              if (fromMyCalendar)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF1F5F9),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: const Text(
-                    '내 캘린더',
-                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF64748B)),
-                  ),
-                )
-              else
-              IconButton(
-                icon: const Icon(Icons.delete_outline_rounded, size: 16, color: Colors.grey),
-                onPressed: () {
-                  ref.read(trashBinProvider.notifier).moveToTrash(
-                        TrashItem(
-                          id: 'trash-ev-${ev.id}',
-                          entityType: TrashEntityType.event,
-                          originalTitle: ev.title,
-                          deletedAt: DateTime.now(),
-                          originalData: ev.toJson(),
-                          roomId: room.id,
-                        ),
-                      );
-                  ref.read(scheduleRoomsProvider.notifier).removeRoomEvent(room.id, ev.id);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('일정이 휴지통으로 이동되었습니다 (30일 보존)')),
-                  );
-                },
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            ev.title,
-            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
-          ),
-          if (ev.location != null) ...[
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                const Icon(Icons.place_outlined, size: 14, color: Color(0xFF64748B)),
-                const SizedBox(width: 4),
-                Text(ev.location!, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
               ],
             ),
-          ],
-          if (ev.memo != null) ...[
-            const SizedBox(height: 4),
-            Text(ev.memo!, style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8))),
-          ],
-        ],
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: _hexToColor(badgeColorHex).withValues(alpha: 0.35),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (isCommonGroup) ...[
+                            const Icon(
+                              Icons.groups_rounded,
+                              size: 12,
+                              color: Color(0xFF1E293B),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              ev.participantUids.length >= 2
+                                  ? '공통 모임 (${ev.participantUids.length}명)'
+                                  : '공통 모임',
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF1E293B),
+                              ),
+                            ),
+                          ] else ...[
+                            HaruChipIconViewer(
+                              iconKey: author.icon,
+                              size: 12,
+                              circular: true,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              author.name,
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF1E293B),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      ev.isAllDay ? '하루 종일' : (ev.time ?? ''),
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF64748B)),
+                    ),
+                    const Spacer(),
+                    if (fromMyCalendar)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text(
+                          '내 캘린더',
+                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF64748B)),
+                        ),
+                      )
+                    else if (canModify)
+                      IconButton(
+                        icon: const Icon(Icons.delete_outline_rounded, size: 16, color: Colors.grey),
+                        onPressed: () {
+                          deleteRoomEventWithTrash(
+                            ref,
+                            roomId: room.id,
+                            event: ev,
+                          );
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('일정이 휴지통으로 이동되었습니다 (30일 보존)')),
+                          );
+                        },
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  ev.title,
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
+                ),
+                if (ev.location != null) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      const Icon(Icons.place_outlined, size: 14, color: Color(0xFF64748B)),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(ev.location!, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                      ),
+                    ],
+                  ),
+                ],
+                if (ev.memo != null) ...[
+                  const SizedBox(height: 4),
+                  Text(ev.memo!, style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8))),
+                ],
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

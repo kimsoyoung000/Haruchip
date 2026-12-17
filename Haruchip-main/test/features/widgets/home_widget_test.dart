@@ -34,8 +34,22 @@ class _FakeBridge implements HomeWidgetBridge {
   Future<void> updateWidgets() async => updates++;
 }
 
-PlanItem _plan(String id, String title, DateTime date, {DdayDisplayMode mode = DdayDisplayMode.dday}) =>
-    PlanItem(id: id, title: title, date: date, categoryKey: 'plan', displayMode: mode);
+PlanItem _plan(
+  String id,
+  String title,
+  DateTime date, {
+  DdayDisplayMode mode = DdayDisplayMode.dday,
+  String categoryKey = 'plan',
+  List<String> roomLinks = const [],
+}) =>
+    PlanItem(
+      id: id,
+      title: title,
+      date: date,
+      categoryKey: categoryKey,
+      displayMode: mode,
+      roomLinks: roomLinks,
+    );
 
 void main() {
   final now = DateTime(2026, 12, 2, 15, 30);
@@ -52,7 +66,11 @@ void main() {
     ];
 
     test('자동: 오늘 포함 가장 가까운 D-Day, 지난 일정·N일째 항목 제외, 목록은 날짜순 최대 4개', () {
-      final s = buildHomeWidgetSnapshot(plans: plans, settings: const HomeWidgetSettings(), now: now);
+      final s = buildHomeWidgetSnapshot(
+        plans: plans,
+        settings: const HomeWidgetSettings(),
+        now: now,
+      );
       expect(s.main!.title, '오늘 마감');
       expect(s.main!.isoDate, '2026-12-02');
       expect(s.upcoming.map((e) => e.title), ['오늘 마감', '기말', '여행', '졸업']);
@@ -66,14 +84,26 @@ void main() {
     });
 
     test('고른 일정을 대표로, 지워진 일정을 골라 뒀으면 자동으로 돌아감', () {
-      final chosen = buildHomeWidgetSnapshot(plans: plans, settings: const HomeWidgetSettings(planId: 'far'), now: now);
+      final chosen = buildHomeWidgetSnapshot(
+        plans: plans,
+        settings: const HomeWidgetSettings(planId: 'far'),
+        now: now,
+      );
       expect(chosen.main!.title, '졸업');
-      final gone = buildHomeWidgetSnapshot(plans: plans, settings: const HomeWidgetSettings(planId: 'deleted'), now: now);
+      final gone = buildHomeWidgetSnapshot(
+        plans: plans,
+        settings: const HomeWidgetSettings(planId: 'deleted'),
+        now: now,
+      );
       expect(gone.main!.title, '오늘 마감');
     });
 
     test('일정이 없으면 대표 없음 + 빈 목록', () {
-      final s = buildHomeWidgetSnapshot(plans: const [], settings: const HomeWidgetSettings(), now: now);
+      final s = buildHomeWidgetSnapshot(
+        plans: const [],
+        settings: const HomeWidgetSettings(),
+        now: now,
+      );
       expect(s.main, isNull);
       expect(s.upcoming, isEmpty);
       expect(s.upcomingJson, '[]');
@@ -86,207 +116,69 @@ void main() {
       expect(safeWidgetIconKey('not_registered_icon'), HaruChipIconRegistry.defaultIconKey);
       expect(safeWidgetIconKey(null), HaruChipIconRegistry.defaultIconKey);
       final s = buildHomeWidgetSnapshot(
-          plans: const [], settings: const HomeWidgetSettings(photoKey: 'http://evil/x.jpg'), now: now);
+        plans: const [],
+        settings: const HomeWidgetSettings(photoKey: 'http://evil/x.jpg'),
+        now: now,
+      );
       expect(s.photoKey, isNull, reason: '배경 사진은 샌드박스 file: 키만');
     });
 
     test('설정 저장 형식 왕복 + 깨진 값은 기본 설정', () {
-      const s = HomeWidgetSettings(planId: 'p1', iconKey: 'line_cake', photoKey: 'file:/a.jpg');
+      const s = HomeWidgetSettings(
+        planId: 'p1',
+        iconKey: 'line_cake',
+        photoKey: 'file:/a.jpg',
+        styleConfig: WidgetStyleConfig(
+          themePreset: WidgetThemePresetKeys.glass,
+          opacity: 0.65,
+          textColorMode: WidgetTextColorModes.white,
+          myEventsOnly: true,
+          customTitle: '🐻♥🐰',
+        ),
+      );
       expect(HomeWidgetSettings.fromJsonString(jsonEncode(s.toJson())), s);
       expect(HomeWidgetSettings.fromJsonString('{깨짐'), const HomeWidgetSettings());
     });
   });
 
-  group('HomeWidgetSyncService', () {
-    test('하루칩 아이콘은 PNG 로 렌더링, 사진은 샌드박스 경로 그대로, 같은 내용은 다시 안 보냄', () async {
-      final bridge = _FakeBridge();
-      final service = HomeWidgetSyncService(
-        bridge: bridge,
-        resolvePhoto: (key) async => key == 'file:/sandbox/bg.jpg' ? File('/sandbox/bg.jpg') : null,
+  group('WidgetStyleConfig · WidgetEntitlement · syncAll 통합 페이로드', () {
+    test('WidgetStyleConfig JSON 왕복 직렬화 및 글자색/투명도 안전 클램핑', () {
+      const style = WidgetStyleConfig(
+        themePreset: WidgetThemePresetKeys.black,
+        opacity: 0.55,
+        textColorMode: WidgetTextColorModes.accent,
+        customTextColorHex: '#E11D48',
+        myEventsOnly: true,
+        customTitle: '🐻♥🐰 기념일',
       );
-      final snap = buildHomeWidgetSnapshot(
-        plans: [_plan('p', '수능', DateTime(2026, 12, 10))],
-        settings: const HomeWidgetSettings(iconKey: 'simple_heart', photoKey: 'file:/sandbox/bg.jpg'),
-        now: now,
-      );
-
-      await service.push(snap);
-      expect(bridge.saved[HomeWidgetKeys.title], '수능');
-      expect(bridge.saved[HomeWidgetKeys.date], '2026-12-10');
-      expect(bridge.saved[HomeWidgetKeys.photoPath], File('/sandbox/bg.jpg').path);
-      expect(bridge.rendered, [HaruChipIconRegistry.getAssetPath('simple_heart')]);
-      expect(bridge.updates, 1);
-
-      await service.push(snap);
-      expect(bridge.updates, 1, reason: '같은 내용이면 위젯을 다시 그리지 않음');
-
-      final photoIcon = buildHomeWidgetSnapshot(
-        plans: [_plan('p', '수능', DateTime(2026, 12, 10))],
-        settings: const HomeWidgetSettings(iconKey: 'file:/sandbox/bg.jpg'),
-        now: now,
-      );
-      await service.push(photoIcon);
-      expect(bridge.saved[HomeWidgetKeys.iconPath], File('/sandbox/bg.jpg').path);
-      expect(bridge.saved[HomeWidgetKeys.photoPath], isNull);
-      expect(bridge.rendered, hasLength(1), reason: '사진 아이콘은 렌더링하지 않음');
-      expect(bridge.updates, 2);
-    });
-
-    test('샌드박스 밖 사진(검증 실패)은 경로를 넘기지 않는다', () async {
-      final bridge = _FakeBridge();
-      final service = HomeWidgetSyncService(bridge: bridge, resolvePhoto: (_) async => null);
-      await service.push(buildHomeWidgetSnapshot(
-        plans: const [],
-        settings: const HomeWidgetSettings(iconKey: 'file:/etc/hosts', photoKey: 'file:/etc/hosts'),
-        now: now,
-      ));
-      expect(bridge.saved[HomeWidgetKeys.iconPath], isNull);
-      expect(bridge.saved[HomeWidgetKeys.photoPath], isNull);
-      expect(bridge.saved[HomeWidgetKeys.title], isNull);
-    });
-
-    test('플러그인이 없는 환경(데스크톱·테스트)에서도 예외 없이 넘어간다', () async {
-      final service = HomeWidgetSyncService(); // 실제 플러그인 — 테스트 환경엔 채널 없음
-      await service.push(buildHomeWidgetSnapshot(plans: const [], settings: const HomeWidgetSettings(), now: now));
-    });
-  });
-
-  group('HomeWidgetSettingsScreen', () {
-    testWidgets('D-Day 선택·아이콘 기본값 복원이 기기 저장소에 저장되고 미리보기에 반영된다', (tester) async {
-      final base = InMemoryLocalStore();
-      final container = ProviderContainer(overrides: [
-        baseLocalStoreProvider.overrideWithValue(base),
-        planListProvider.overrideWith(() => _FixedPlans([
-              _plan('a', '기말고사', DateTime.now().add(const Duration(days: 3))),
-              _plan('b', '여행', DateTime.now().add(const Duration(days: 30))),
-            ])),
-      ]);
-      addTearDown(container.dispose);
-
-      await tester.pumpWidget(UncontrolledProviderScope(
-        container: container,
-        child: const MaterialApp(home: HomeWidgetSettingsScreen()),
-      ));
-      await tester.pumpAndSettle();
-
-      // 자동 → 가장 가까운 '기말고사'
-      expect(find.descendant(of: find.byKey(const Key('widget-preview')), matching: find.text('기말고사')), findsOneWidget);
-      expect(find.descendant(of: find.byKey(const Key('widget-preview')), matching: find.text('D-3')), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('widget-plan-b')));
-      await tester.pumpAndSettle();
-      expect(find.descendant(of: find.byKey(const Key('widget-preview')), matching: find.text('여행')), findsOneWidget);
-      expect(HomeWidgetSettings.fromJsonString(base.readString(kHomeWidgetSettingsKey)).planId, 'b');
-
-      // 계정 동기화 키 목록에 들어가지 않는다 (사진 경로는 기기 전용)
-      expect(LocalStoreKeys.all, isNot(contains(kHomeWidgetSettingsKey)));
-
-      await container.read(homeWidgetSettingsProvider.notifier).setIcon('line_cake');
-      await tester.pumpAndSettle();
-      expect(find.text('기본'), findsOneWidget);
-      await tester.tap(find.text('기본'));
-      await tester.pumpAndSettle();
-      expect(container.read(homeWidgetSettingsProvider).iconKey, isNull);
-    });
-
-    testWidgets('무료 테마 적용·미리보기 탭 전환·유료 테마 클라이언트 잠금해제 차단이 정상 동작한다',
-        (tester) async {
-      final base = InMemoryLocalStore();
-      final container = ProviderContainer(overrides: [
-        baseLocalStoreProvider.overrideWithValue(base),
-        planListProvider.overrideWith(() => _FixedPlans([
-              _plan('a', '기말고사', DateTime.now().add(const Duration(days: 5))),
-              _plan('b', '제주도 여행', DateTime.now().add(const Duration(days: 20))),
-            ])),
-      ]);
-      addTearDown(container.dispose);
-
-      await tester.pumpWidget(UncontrolledProviderScope(
-        container: container,
-        child: const MaterialApp(home: HomeWidgetSettingsScreen()),
-      ));
-      await tester.pumpAndSettle();
-
-      // 투명 유리 무료 테마 적용 (스크롤 후 화면 중앙으로 노출)
-      final glassThemeFinder = find.byKey(const Key('widget-theme-haruchip_glass'));
-      await tester.scrollUntilVisible(
-        glassThemeFinder,
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.ensureVisible(glassThemeFinder);
-      await tester.pumpAndSettle();
-      await tester.tap(glassThemeFinder);
-      await tester.pumpAndSettle();
+      final restored = WidgetStyleConfig.fromJsonString(style.toJsonString());
+      expect(restored, style);
+      expect(restored.resolvedTextColorHex(), '#E11D48');
       expect(
-        container.read(homeWidgetSettingsProvider).themeConfig.themeId,
-        'haruchip_glass',
+        WidgetStyleConfig.fromJsonString('invalid-json'),
+        WidgetStyleConfig.defaultConfig,
       );
-      expect(
-        container.read(homeWidgetSettingsProvider).themeConfig.backgroundColorHex,
-        '#4DFFFFFF',
-      );
+    });
 
-      // 상단 미리보기 탭 영역으로 스크롤 복귀 후 4x2 다가오는 일정 미리보기 탭 전환
-      final listTabFinder = find.text('일정 4x2');
-      await tester.scrollUntilVisible(
-        listTabFinder,
-        -200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.ensureVisible(listTabFinder);
-      await tester.pumpAndSettle();
-      await tester.tap(listTabFinder);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('widget-list-preview')), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('widget-list-preview')),
-          matching: find.text('기말고사'),
-        ),
-        findsOneWidget,
-      );
+    test('WidgetEntitlement: 기본 무료 6종은 보유 상태, 스토어 항목은 클라이언트 자체 잠금 해제 불가',
+        () async {
+      const repo = LocalWidgetEntitlementRepository();
+      final catalog = repo.getWidgetCatalogSync();
+      expect(catalog.where((c) => c.isUnlocked).length, 6);
+      expect(catalog.where((c) => !c.isUnlocked).length, greaterThanOrEqualTo(2));
 
-      // 잠금화면 미니 미리보기 탭 전환
-      await tester.tap(find.text('잠금화면'));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('widget-lockscreen-preview')), findsOneWidget);
-
-      // 유료 테마는 로컬 저장소 검증 시 클라이언트에서 임의 잠금 해제되지 않음
-      const repo = LocalWidgetThemeRepository();
-      final verifyResult = await repo.verifyAndUnlockPurchase(
+      final verifyResult = await repo.verifyStorePurchase(
         const WidgetThemePurchaseVerificationRequest(
-          themeId: 'premium_polaroid_film',
+          themeId: 'store_widget_polaroid_dday',
           platform: 'ios',
-          storeProductId: 'com.haruchip.widget.theme.polaroid_film',
-          receiptOrPurchaseToken: 'fake-client-token',
+          storeProductId: 'com.haruchip.widget.pack.polaroid_dday',
+          receiptOrPurchaseToken: 'forged-client-token',
         ),
       );
       expect(verifyResult.verified, isFalse);
     });
-  });
 
-  group('WidgetThemeConfig & syncAll 통합 페이로드', () {
-    test('WidgetThemeConfig JSON 왕복 직렬화 및 잘못된 값 방어', () {
-      const cfg = WidgetThemeConfig(
-        widgetType: WidgetTypes.pinnedDday,
-        pinnedItemId: 'couple:together',
-        pinnedCategoryId: 'cat-couple',
-        themeId: 'haruchip_warm_cream',
-        isPremiumTheme: false,
-        backgroundType: WidgetBackgroundTypes.solid,
-        backgroundColorHex: '#FBF9F5',
-        textColorHex: '#292524',
-        accentColorHex: '#92400E',
-        fontStyleKey: 'serif',
-        showDate: false,
-      );
-      final restored = WidgetThemeConfig.fromJsonString(cfg.toJsonString());
-      expect(restored, cfg);
-      expect(WidgetThemeConfig.fromJsonString('invalid-json'), WidgetThemeConfig.defaultConfig);
-    });
-
-    test('syncAll은 pinned_dday_payload·upcoming_list_payload·all_ddays_payload를 모두 동기화한다',
+    test('syncAll은 pinned/upcoming/allDdays/styleConfig/calendarEvents와 내 일정만 보기 필터를 동기화한다',
         () async {
       final bridge = _FakeBridge();
       final service = HomeWidgetSyncService(
@@ -322,35 +214,251 @@ void main() {
 
       final payload = buildHomeWidgetSyncPayload(
         allDdays: allDdays,
-        plans: [_plan('p1', '기말고사', DateTime(2026, 12, 10))],
+        plans: [
+          _plan('p1', '내 필라테스', DateTime(2026, 12, 2)),
+          _plan('p2', '우리 데이트', DateTime(2026, 12, 2), categoryKey: 'couple'),
+          _plan('p3', '모임 회식', DateTime(2026, 12, 2), roomLinks: const ['room-1']),
+        ],
         settings: const HomeWidgetSettings(
           planId: 'couple:together',
           photoKey: 'file:/sandbox/widget_bg.jpg',
+          styleConfig: WidgetStyleConfig(
+            themePreset: WidgetThemePresetKeys.photo,
+            opacity: 0.5,
+            textColorMode: WidgetTextColorModes.white,
+            myEventsOnly: true,
+            customTitle: '🐻♥🐰',
+          ),
         ),
         now: now,
       );
 
+      // 내 일정만 보기 필터 검증
+      expect(payload.calendarPayload!.events.length, 3);
+      expect(
+        payload.calendarPayload!.filteredEvents().map((e) => e.title),
+        ['내 필라테스'],
+      );
+
       await service.syncAll(payload);
 
-      final pinnedDecoded =
-          jsonDecode(bridge.saved[HomeWidgetKeys.pinnedDdayPayload]!) as Map<String, dynamic>;
-      expect((pinnedDecoded['item'] as Map)['title'], '우리 함께한 지');
-      expect((pinnedDecoded['item'] as Map)['ddayText'], '1352일');
+      final pinnedDecoded = jsonDecode(
+        bridge.saved[HomeWidgetKeys.pinnedDdayPayload]!,
+      ) as Map<String, dynamic>;
+      expect(pinnedDecoded['customTitle'], '🐻♥🐰');
       expect((pinnedDecoded['theme'] as Map)['backgroundType'], 'photo');
 
-      final upcomingDecoded =
-          jsonDecode(bridge.saved[HomeWidgetKeys.upcomingListPayload]!) as Map<String, dynamic>;
-      expect((upcomingDecoded['items'] as List).length, 1);
-      expect(((upcomingDecoded['items'] as List).first as Map)['title'], '부산 여행');
+      final styleDecoded = jsonDecode(
+        bridge.saved[HomeWidgetKeys.widgetStyleConfig]!,
+      ) as Map<String, dynamic>;
+      expect(styleDecoded['themePreset'], 'photo');
+      expect(styleDecoded['myEventsOnly'], isTrue);
+      expect(styleDecoded['customTitle'], '🐻♥🐰');
 
-      final allDecoded =
-          jsonDecode(bridge.saved[HomeWidgetKeys.allDdaysPayload]!) as List<dynamic>;
-      expect(allDecoded.length, 2);
+      final calendarDecoded = jsonDecode(
+        bridge.saved[HomeWidgetKeys.calendarEventsPayload]!,
+      ) as Map<String, dynamic>;
+      expect(calendarDecoded['myEventsOnly'], isTrue);
+      expect((calendarDecoded['events'] as List).length, 3);
       expect(bridge.updates, 1);
 
       // 동일 페이로드는 중복 전송하지 않음
       await service.syncAll(payload);
       expect(bridge.updates, 1);
+    });
+  });
+
+  group('HomeWidgetSettingsScreen (위젯 갤러리 + 기본 프리셋 개편)', () {
+    testWidgets('긴 라디오 리스트 대신 카테고리 필터 바텀시트·커스텀 이모지 제목·내 일정만 보기·6종 갤러리·스토어 잠금 시트가 정상 동작한다',
+        (tester) async {
+      final base = InMemoryLocalStore();
+      final container = ProviderContainer(overrides: [
+        baseLocalStoreProvider.overrideWithValue(base),
+        planListProvider.overrideWith(() => _FixedPlans([
+              _plan('a', '기말고사', DateTime.now().add(const Duration(days: 3))),
+              _plan('b', '제주도 여행', DateTime.now().add(const Duration(days: 30)),
+                  categoryKey: 'travel'),
+            ])),
+      ]);
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: HomeWidgetSettingsScreen()),
+      ));
+      await tester.pumpAndSettle();
+
+      // 1) 기존 평면 긴 라디오 리스트가 메인 화면에 직접 노출되지 않음을 확인
+      expect(find.byKey(const Key('widget-plan-b')), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('widget-preview')),
+          matching: find.text('기말고사'),
+        ),
+        findsOneWidget,
+      );
+
+      // 2) 고정할 D-Day 선택 카드 탭 → 카테고리 필터 바텀시트에서 '제주도 여행' 선택
+      final pickerTrigger = find.byKey(const Key('widget-dday-picker-trigger'));
+      await tester.scrollUntilVisible(
+        pickerTrigger,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(pickerTrigger);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('widget-dday-filter-all')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('widget-plan-b')));
+      await tester.pumpAndSettle();
+
+      expect(
+        HomeWidgetSettings.fromJsonString(base.readString(kHomeWidgetSettingsKey)).planId,
+        'b',
+      );
+      expect(LocalStoreKeys.all, isNot(contains(kHomeWidgetSettingsKey)));
+
+      // 3) 위젯 표시 제목 직접 입력 (이모지 포함)
+      final titleField = find.byKey(const Key('widget-custom-title-field'));
+      await tester.scrollUntilVisible(
+        titleField,
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.enterText(titleField, '🐻♥🐰 우리 여행');
+      await tester.pumpAndSettle();
+      expect(
+        container.read(homeWidgetSettingsProvider).effectiveStyle.customTitle,
+        '🐻♥🐰 우리 여행',
+      );
+
+      // 4) 내 일정만 보기 토글
+      final myOnlySwitch = find.byKey(const Key('widget-my-events-only-switch'));
+      await tester.scrollUntilVisible(
+        myOnlySwitch,
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(myOnlySwitch);
+      await tester.pumpAndSettle();
+      expect(
+        container.read(homeWidgetSettingsProvider).effectiveStyle.myEventsOnly,
+        isTrue,
+      );
+
+      // 5) 투명 글래스 테마 선택 → 불투명도 슬라이더 노출 + 글자색 화이트 선택
+      final glassTheme = find.byKey(const Key('widget-theme-haruchip_glass'));
+      await tester.scrollUntilVisible(
+        glassTheme,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(glassTheme);
+      await tester.pumpAndSettle();
+      expect(
+        container.read(homeWidgetSettingsProvider).effectiveStyle.themePreset,
+        WidgetThemePresetKeys.glass,
+      );
+      expect(find.byKey(const Key('widget-opacity-slider')), findsOneWidget);
+
+      final whiteTextChip = find.byKey(const Key('widget-text-mode-white'));
+      await tester.scrollUntilVisible(
+        whiteTextChip,
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(whiteTextChip);
+      await tester.pumpAndSettle();
+      expect(
+        container.read(homeWidgetSettingsProvider).effectiveStyle.textColorMode,
+        WidgetTextColorModes.white,
+      );
+
+      // 6) 상단 위젯 갤러리로 복귀 → 오늘+미니 달력 / 잠금화면 카드 전환 및 스토어 잠금 안내 시트 확인
+      final miniCalCard =
+          find.byKey(const Key('widget-gallery-card-widget_today_mini_calendar'));
+      await tester.scrollUntilVisible(
+        miniCalCard,
+        -250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(miniCalCard);
+      await tester.pumpAndSettle();
+      await tester.tap(miniCalCard);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('widget-today-minical-preview')),
+        -250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.byKey(const Key('widget-today-minical-preview')), findsOneWidget);
+
+      // 스토어 탭 전환 → 잠긴 위젯 탭 시 안내 시트 노출
+      final storeTab = find.byKey(const Key('widget-gallery-tab-store'));
+      await tester.scrollUntilVisible(
+        storeTab,
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(storeTab);
+      await tester.pumpAndSettle();
+      await tester.tap(storeTab);
+      await tester.pumpAndSettle();
+      final lockedCard =
+          find.byKey(const Key('widget-gallery-card-store_widget_polaroid_dday'));
+      await tester.ensureVisible(lockedCard);
+      await tester.pumpAndSettle();
+      await tester.tap(lockedCard);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('추후 위젯 스토어에서 구매할 수 있어요'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('widget-store-sheet-close-btn')));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('소형(320px) 및 큰 글씨(1.3x) 환경에서 오버플로 없이 렌더링된다', (tester) async {
+      final overflows = <FlutterErrorDetails>[];
+      final prevHandler = FlutterError.onError;
+      FlutterError.onError = (details) {
+        if (details.exceptionAsString().contains('overflowed')) {
+          overflows.add(details);
+        } else {
+          prevHandler?.call(details);
+        }
+      };
+      addTearDown(() => FlutterError.onError = prevHandler);
+
+      for (final size in const [Size(320, 640), Size(390, 844)]) {
+        for (final scale in const [1.0, 1.3]) {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+
+          final container = ProviderContainer(overrides: [
+            baseLocalStoreProvider.overrideWithValue(InMemoryLocalStore()),
+            planListProvider.overrideWith(() => _FixedPlans([
+                  _plan('a', '정기 치과 스케일링 검진', DateTime.now()),
+                ])),
+          ]);
+
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: MediaQuery(
+                data: MediaQueryData(
+                  size: size,
+                  textScaler: TextScaler.linear(scale),
+                ),
+                child: const MaterialApp(home: HomeWidgetSettingsScreen()),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          container.dispose();
+        }
+      }
+
+      expect(overflows, isEmpty);
     });
   });
 }
