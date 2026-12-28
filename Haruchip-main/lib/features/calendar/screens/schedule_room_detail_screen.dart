@@ -26,6 +26,7 @@ import '../widgets/month_grid.dart';
 import '../widgets/room_availability_month_grid.dart';
 import '../widgets/room_management_drawer.dart';
 import 'settlement_screen.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 모임 상세 화면 (공유 캘린더 · 일정 조율 · 공지/투표 · 스마트 정산)
 class ScheduleRoomDetailScreen extends ConsumerStatefulWidget {
@@ -563,7 +564,7 @@ class _ScheduleRoomDetailScreenState
       initialItem: (pickedMonth - 1).clamp(0, 11),
     );
 
-    final result = await showModalBottomSheet<DateTime>(
+    final result = await showAppModalBottomSheet<DateTime>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(

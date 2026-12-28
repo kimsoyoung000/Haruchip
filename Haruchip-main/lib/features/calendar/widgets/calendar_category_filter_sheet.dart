@@ -6,6 +6,7 @@ import '../../categories/models/category.dart';
 import '../../categories/providers/category_provider.dart';
 import '../providers/calendar_provider.dart';
 import 'themed_color_palette_sheet.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 칩 캘린더 상단 우측 [카테고리 필터 아이콘] 탭 시 열리는 다중 선택 바텀시트
 ///
@@ -14,7 +15,7 @@ import 'themed_color_palette_sheet.dart';
 /// - 중앙: 카테고리 명칭 (이모지 + 이름)
 /// - 우측: (i) 아이콘 (탭 시 해당 카테고리 테마별 파스텔 색상 팔레트 변경 호출)
 Future<void> showCalendarCategoryFilterSheet(BuildContext context) {
-  return showModalBottomSheet<void>(
+  return showAppModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -164,7 +165,7 @@ class _CalendarCategoryFilterSheet extends ConsumerWidget {
                       icon: const Icon(Icons.close_rounded, size: 22, color: Color(0xFF374151)),
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                      onPressed: () => Navigator.of(context).pop(),
+                      onPressed: () => dismissBottomSheetSafely(context),
                     ),
                   ],
                 ),

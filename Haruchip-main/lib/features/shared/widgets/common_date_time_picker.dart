@@ -5,6 +5,7 @@ import '../../../design_system/app_spacing.dart';
 import '../../../design_system/app_touch_target.dart';
 import '../../../design_system/app_typography.dart';
 import '../../calendar/logic/smart_time_shift.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 전사 공통 날짜/시간 인라인 휠 피커 활성 대상
 enum _PickerTarget {
@@ -567,7 +568,7 @@ class _CommonDateTimePickerState extends State<CommonDateTimePicker> {
   ];
 
   void _showTimeZonePickerModal() {
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -588,7 +589,7 @@ class _CommonDateTimePickerState extends State<CommonDateTimePicker> {
               borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
               clipBehavior: Clip.antiAlias,
               child: SizedBox(
-                height: MediaQuery.of(context).size.height * 0.7,
+                height: MediaQuery.sizeOf(context).height * 0.7,
                 child: Column(
                   children: [
                   const SizedBox(height: 10),
@@ -615,7 +616,7 @@ class _CommonDateTimePickerState extends State<CommonDateTimePicker> {
                         ),
                         IconButton(
                           icon: const Icon(Icons.close, size: 20, color: Color(0xFF6B7280)),
-                          onPressed: () => Navigator.pop(ctx),
+                          onPressed: () => dismissBottomSheetSafely(ctx),
                         ),
                       ],
                     ),
@@ -957,7 +958,7 @@ Future<DateTime?> showCommonDatePickerModal(
   String title = '날짜 선택',
   Color accentColor = const Color(0xFF3A2E1A),
 }) async {
-  return showModalBottomSheet<DateTime>(
+  return showAppModalBottomSheet<DateTime>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -1259,7 +1260,7 @@ Future<DateTime?> showCommonDateTimePickerModal(
   DateTime selected = initialDateTime;
   bool allDay = isAllDay;
 
-  return showModalBottomSheet<DateTime>(
+  return showAppModalBottomSheet<DateTime>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -1356,7 +1357,7 @@ Future<({DateTime start, DateTime end, bool isAllDay})?> showCommonDateRangePick
   DateTime end = initialEndDate ?? initialStartDate.add(const Duration(hours: 1));
   bool allDay = isAllDay;
 
-  final result = await showModalBottomSheet<bool>(
+  final result = await showAppModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,

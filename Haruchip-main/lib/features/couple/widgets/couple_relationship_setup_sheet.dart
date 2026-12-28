@@ -8,6 +8,7 @@ import '../../shared/widgets/haru_calendar_picker.dart';
 import '../../shared/widgets/inline_friend_invite_sheet.dart';
 import '../models/couple_relationship.dart';
 import '../providers/couple_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 커플 "만난 날 및 재회 설정" 컴팩트 화이트 바텀시트
 ///
@@ -38,7 +39,7 @@ Future<bool> showCoupleRelationshipSetupSheet(
   String formatDate(DateTime d) =>
       '${d.year}.${d.month.toString().padLeft(2, '0')}.${d.day.toString().padLeft(2, '0')}';
 
-  final saved = await showModalBottomSheet<bool>(
+  final saved = await showAppModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -115,7 +116,8 @@ Future<bool> showCoupleRelationshipSetupSheet(
                                 minWidth: 32,
                                 minHeight: 32,
                               ),
-                              onPressed: () => Navigator.pop(ctx, false),
+                              onPressed: () =>
+                                  dismissBottomSheetSafely(ctx, result: false),
                             ),
                           ],
                         ),

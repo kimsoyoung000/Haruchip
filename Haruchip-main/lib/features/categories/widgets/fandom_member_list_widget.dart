@@ -10,6 +10,7 @@ import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
 import '../models/fandom_profile.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 덕질 전역 테마 토큰 동적 게터
 CategoryThemeTokens get _fandomTokens =>
@@ -47,7 +48,7 @@ class FandomMemberListWidget extends StatelessWidget {
     BuildContext context, {
     FandomMember? existingMember,
   }) {
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -438,7 +439,7 @@ class _MemberEditSheetState extends State<_MemberEditSheet> {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Container(
         decoration: const BoxDecoration(
           color: Colors.white,

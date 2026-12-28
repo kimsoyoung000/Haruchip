@@ -1,5 +1,5 @@
+import '../../../core/utils/safe_image_widget.dart';
 import '../../../services/api/protected_image.dart';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 
 /// 1단계 대분류 및 2단계 세부 품종 데이터 구조
@@ -235,16 +235,11 @@ const List<PetCategoryOption> kPetCategories = [
 typedef PetIconOption = PetCategoryOption;
 const List<PetCategoryOption> kPetIconOptions = kPetCategories;
 
-/// 프로필 이미지 로더 (base64 data URL, http URL, asset 지원)
+/// 프로필 이미지 로더 (base64 data URL, http URL, asset 지원 — Base64는 캐시된 MemoryImage 재사용)
 ImageProvider? getPetAvatarImageProvider(String? photoUrl) {
   if (photoUrl == null || photoUrl.isEmpty) return null;
   if (photoUrl.startsWith('data:image')) {
-    try {
-      final base64String = photoUrl.contains(',') ? photoUrl.split(',').last : photoUrl;
-      return MemoryImage(base64Decode(base64String));
-    } catch (_) {
-      return null;
-    }
+    return cachedMemoryImageForDataUri(photoUrl);
   } else if (photoUrl.startsWith('http')) {
     return protectedNetworkImage(photoUrl);
   } else {

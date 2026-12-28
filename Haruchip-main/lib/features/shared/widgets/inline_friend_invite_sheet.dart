@@ -11,6 +11,7 @@ import '../../../design_system/colors.dart';
 import '../../../shared/widgets/app_skeleton.dart';
 import '../../friends/models/battle_tag_user.dart';
 import '../../friends/providers/friend_system_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 커플·군대·웨딩(단일 선택) 및 모임·일정방(다중 선택) 공용 인라인 친구 선택·추가 바텀시트.
 ///
@@ -29,7 +30,7 @@ Future<List<BattleTagUser>?> showInlineFriendInviteSheet(
   String singleActionLabel = '연결',
   String multiSubmitLabelPrefix = '선택한 친구 초대',
 }) {
-  return showModalBottomSheet<List<BattleTagUser>>(
+  return showAppModalBottomSheet<List<BattleTagUser>>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,

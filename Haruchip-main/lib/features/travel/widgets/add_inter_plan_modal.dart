@@ -7,6 +7,7 @@ import '../../../design_system/typography.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
 import '../models/inter_trip_plan.dart';
 import '../providers/travel_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 여행 사이사이 계획(사전 준비 마일스톤) 추가 및 수정 모달
 class AddInterPlanModal extends ConsumerStatefulWidget {
@@ -30,7 +31,7 @@ class AddInterPlanModal extends ConsumerStatefulWidget {
     String? afterTripId,
     DateTime? suggestedDate,
   }) {
-    return showModalBottomSheet(
+    return showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -186,7 +187,7 @@ class _AddInterPlanModalState extends ConsumerState<AddInterPlanModal> {
         20,
         20,
         20,
-        MediaQuery.of(context).viewInsets.bottom + 24,
+        MediaQuery.viewInsetsOf(context).bottom + 24,
       ),
       child: SingleChildScrollView(
         child: Column(
@@ -223,7 +224,7 @@ class _AddInterPlanModalState extends ConsumerState<AddInterPlanModal> {
                 ),
                 IconButton(
                   icon: const Icon(Icons.close_rounded),
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: () => dismissBottomSheetSafely(context),
                 ),
               ],
             ),

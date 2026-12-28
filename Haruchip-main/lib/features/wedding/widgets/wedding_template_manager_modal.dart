@@ -6,6 +6,7 @@ import '../../../core/theme/category_theme_tokens.dart';
 import '../data/wedding_standard_items.dart';
 import '../models/wedding_item.dart';
 import '../providers/wedding_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 57종 이상 웨딩 마스터 추천 라이브러리 스마트 피커 모달
 ///
@@ -17,7 +18,7 @@ class WeddingTemplateManagerModal extends ConsumerStatefulWidget {
   const WeddingTemplateManagerModal({super.key});
 
   static Future<void> show(BuildContext context) {
-    return showModalBottomSheet(
+    return showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -158,12 +159,12 @@ class _WeddingTemplateManagerModalState
     final totalSelected = _selectedIds.length + _newCustomItems.length;
 
     return Container(
-      height: MediaQuery.of(context).size.height * 0.86,
+      height: MediaQuery.sizeOf(context).height * 0.86,
       decoration: const BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
         children: [
           Padding(
@@ -207,7 +208,7 @@ class _WeddingTemplateManagerModalState
                       ],
                     ),
                     IconButton(
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: () => dismissBottomSheetSafely(context),
                       padding: EdgeInsets.zero,
                       constraints:
                           const BoxConstraints(minWidth: 32, minHeight: 32),

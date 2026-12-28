@@ -6,18 +6,19 @@ import '../../../core/security/input_sanitizer.dart';
 import '../../../design_system/colors.dart';
 import '../models/battle_tag_user.dart';
 import '../providers/friend_system_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// [설정 > 내 친구 N명] 터치 시 열리는 독립 [친구 관리] 바텀시트 모달
 Future<void> showFriendManagementModal(BuildContext context) {
-  return showModalBottomSheet<void>(
+  return showAppModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     builder: (ctx) => Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(ctx).size.height * 0.84,
+          maxHeight: MediaQuery.sizeOf(ctx).height * 0.84,
         ),
         child: Container(
           decoration: const BoxDecoration(
@@ -57,7 +58,7 @@ Future<void> showFriendManagementModal(BuildContext context) {
                           size: 20,
                           color: Color(0xFF9CA3AF),
                         ),
-                        onPressed: () => Navigator.pop(ctx),
+                        onPressed: () => dismissBottomSheetSafely(ctx),
                       ),
                     ],
                   ),

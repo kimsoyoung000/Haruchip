@@ -6,6 +6,7 @@ import '../../../core/theme/category_theme_repository.dart';
 import '../../../design_system/colors.dart';
 import '../../friends/providers/friend_system_provider.dart';
 import '../../shared/widgets/inline_friend_invite_sheet.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 신랑/신부 2인 공동 관리 연동 상태 Provider
 final weddingCouplePartnerProvider = StateProvider<String?>((ref) => null);
@@ -15,7 +16,7 @@ class WeddingCoupleShareModal extends ConsumerStatefulWidget {
   const WeddingCoupleShareModal({super.key});
 
   static Future<void> show(BuildContext context) {
-    return showModalBottomSheet(
+    return showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -116,7 +117,7 @@ class _WeddingCoupleShareModalState extends ConsumerState<WeddingCoupleShareModa
         24,
         16,
         24,
-        MediaQuery.of(context).viewInsets.bottom + 28,
+        MediaQuery.viewInsetsOf(context).bottom + 28,
       ),
       child: SingleChildScrollView(
         child: Column(
@@ -169,7 +170,7 @@ class _WeddingCoupleShareModalState extends ConsumerState<WeddingCoupleShareModa
                   ),
                 ),
                 IconButton(
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: () => dismissBottomSheetSafely(context),
                   icon: const Icon(Icons.close_rounded, color: Color(0xFF94A3B8)),
                 ),
               ],

@@ -6,6 +6,7 @@ import '../../../core/theme/category_theme_tokens.dart';
 import '../../shared/widgets/haru_calendar_picker.dart';
 import '../models/wedding_budget_item.dart';
 import '../providers/wedding_budget_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 스마트 지출 상세 관리 바텀시트 (모바일 엑셀 데이터 엔트리)
 ///
@@ -19,7 +20,7 @@ class WeddingBudgetEditModal extends ConsumerStatefulWidget {
   final WeddingBudgetItem? item;
 
   static Future<void> show(BuildContext context, [WeddingBudgetItem? item]) {
-    return showModalBottomSheet(
+    return showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -214,12 +215,12 @@ class _WeddingBudgetEditModalState
     final isEditing = widget.item != null;
 
     return Container(
-      height: MediaQuery.of(context).size.height * 0.88,
+      height: MediaQuery.sizeOf(context).height * 0.88,
       decoration: const BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
         children: [
           // 컴팩트 헤더
@@ -250,7 +251,7 @@ class _WeddingBudgetEditModalState
                       ),
                     ),
                     IconButton(
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: () => dismissBottomSheetSafely(context),
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                       icon: const Icon(

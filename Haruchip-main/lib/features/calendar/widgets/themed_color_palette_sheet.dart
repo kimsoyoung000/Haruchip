@@ -5,6 +5,7 @@ import '../../../core/theme/category_theme_config.dart';
 import '../../../core/theme/category_theme_repository.dart';
 import '../../categories/models/category.dart';
 import '../models/calendar_event.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 테마별 컬러 팔레트 그룹 정의 (TimeTree 스타일 1:1 벤치마킹)
 class ThemedColorGroup {
@@ -276,7 +277,7 @@ Future<String?> showThemedColorPickerSheet(
   bool? initialFillLabelBg,
   ValueChanged<bool>? onFillLabelBgChanged,
 }) {
-  return showModalBottomSheet<String>(
+  return showAppModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,

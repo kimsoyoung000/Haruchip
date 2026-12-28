@@ -9,6 +9,7 @@ import '../../design_system/typography.dart';
 import '../utils/safe_image_widget.dart';
 import 'haruchip_icon_registry.dart';
 import 'haruchip_icon_viewer.dart';
+import '../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 하루칩 통합 아이콘/사진 선택 바텀시트 호출 헬퍼
 ///
@@ -22,7 +23,7 @@ Future<String?> showHaruChipIconPicker(
   String title = '아이콘 선택',
   bool enablePhotoTab = true,
 }) {
-  return showModalBottomSheet<String>(
+  return showAppModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -143,7 +144,7 @@ class _HaruChipIconPickerState extends State<HaruChipIconPicker>
 
   @override
   Widget build(BuildContext context) {
-    final maxHeight = MediaQuery.of(context).size.height * 0.78;
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.78;
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
@@ -209,7 +210,7 @@ class _HaruChipIconPickerState extends State<HaruChipIconPicker>
                         size: 22,
                         color: AppColors.protoSubtitle,
                       ),
-                      onPressed: () => Navigator.of(context).pop(),
+                      onPressed: () => dismissBottomSheetSafely(context),
                     ),
                   ],
                 ),

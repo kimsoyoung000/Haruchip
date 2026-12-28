@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 import '../models/baby_profile.dart';
 
 /// 아기 케어 타임로그 전체 히스토리 모달
@@ -10,7 +11,7 @@ Future<List<BabyCareLogItem>?> showBabyCareHistoryModal(
   required List<BabyCareLogItem> careLogs,
   CategoryThemeTokens? themeTokens,
 }) {
-  return showModalBottomSheet<List<BabyCareLogItem>>(
+  return showAppModalBottomSheet<List<BabyCareLogItem>>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -36,6 +37,7 @@ class _BabyCareHistorySheet extends StatefulWidget {
 
 class _BabyCareHistorySheetState extends State<_BabyCareHistorySheet> {
   late List<BabyCareLogItem> _logs;
+  bool _hasChanges = false;
 
   @override
   void initState() {
@@ -110,6 +112,7 @@ class _BabyCareHistorySheetState extends State<_BabyCareHistorySheet> {
     if (confirmed == true && mounted) {
       setState(() {
         _logs.removeWhere((l) => l.id == item.id);
+        _hasChanges = true;
       });
     }
   }
@@ -193,7 +196,10 @@ class _BabyCareHistorySheetState extends State<_BabyCareHistorySheet> {
               ),
               IconButton(
                 icon: const Icon(Icons.close_rounded),
-                onPressed: () => Navigator.of(context).pop(_logs),
+                onPressed: () => dismissBottomSheetSafely(
+                  context,
+                  result: _hasChanges ? _logs : null,
+                ),
               ),
             ],
           ),
@@ -384,7 +390,10 @@ class _BabyCareHistorySheetState extends State<_BabyCareHistorySheet> {
                   ),
           ),
           ElevatedButton(
-            onPressed: () => Navigator.of(context).pop(_logs),
+            onPressed: () => dismissBottomSheetSafely(
+              context,
+              result: _hasChanges ? _logs : null,
+            ),
             style: ElevatedButton.styleFrom(
               backgroundColor: widget.tokens.accentColor,
               foregroundColor: widget.tokens.onAccentColor,

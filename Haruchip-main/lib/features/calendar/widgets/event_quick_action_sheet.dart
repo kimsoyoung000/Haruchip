@@ -4,6 +4,7 @@ import '../../../design_system/app_spacing.dart';
 import '../../../design_system/app_touch_target.dart';
 import '../../../design_system/app_typography.dart';
 import '../../../design_system/colors.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 캘린더 일정 꾹 누르기(Long Press) 퀵 액션 종류
 enum EventQuickAction {
@@ -48,7 +49,7 @@ Future<EventQuickAction?> showEventQuickActionSheet(
   BuildContext context, {
   required EventQuickActionSummary summary,
 }) {
-  return showModalBottomSheet<EventQuickAction>(
+  return showAppModalBottomSheet<EventQuickAction>(
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
@@ -186,7 +187,7 @@ class _EventQuickActionSheet extends StatelessWidget {
                     ),
                     AppTouchTarget(
                       tooltip: '닫기',
-                      onTap: () => Navigator.of(context).pop(),
+                      onTap: () => dismissBottomSheetSafely(context),
                       child: const Icon(
                         Icons.close_rounded,
                         size: 20,

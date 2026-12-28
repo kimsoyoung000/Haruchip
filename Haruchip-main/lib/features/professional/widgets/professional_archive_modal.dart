@@ -5,6 +5,7 @@ import '../../../design_system/colors.dart';
 import '../models/appointment_model.dart';
 import '../models/goal_model.dart';
 import '../models/routine_model.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 카테고리별 맞춤형 보관함 모달 (목표 보관함 · 일정 / 약속 보관함 · 루틴 보관함)
 ///
@@ -21,7 +22,7 @@ Future<void> showProfessionalArchiveModal(
   ValueChanged<List<AppointmentItem>>? onAppointmentsChanged,
   ValueChanged<List<RoutineItem>>? onRoutinesChanged,
 }) {
-  return showModalBottomSheet<void>(
+  return showAppModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -397,7 +398,7 @@ class _ProfessionalArchiveModalState extends State<_ProfessionalArchiveModal> {
 
     return Container(
       constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.88,
+        maxHeight: MediaQuery.sizeOf(context).height * 0.88,
       ),
       decoration: const BoxDecoration(
         color: Colors.white,
@@ -478,7 +479,7 @@ class _ProfessionalArchiveModalState extends State<_ProfessionalArchiveModal> {
                         ),
                       const SizedBox(width: 4),
                       IconButton(
-                        onPressed: () => Navigator.of(context).pop(),
+                        onPressed: () => dismissBottomSheetSafely(context),
                         icon: const Icon(
                           Icons.close_rounded,
                           color: AppColors.protoSubtitle,

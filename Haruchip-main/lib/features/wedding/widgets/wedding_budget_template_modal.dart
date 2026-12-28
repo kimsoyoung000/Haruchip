@@ -8,6 +8,7 @@ import '../models/wedding_budget_item.dart';
 import '../models/wedding_item.dart' show matchesKoreanQuery;
 import '../providers/wedding_budget_provider.dart';
 import 'wedding_budget_edit_modal.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 금액 천단위 쉼표 포맷터
 String _formatWon(int amount) {
@@ -19,7 +20,7 @@ class WeddingBudgetTemplateModal extends ConsumerStatefulWidget {
   const WeddingBudgetTemplateModal({super.key});
 
   static Future<void> show(BuildContext context) {
-    return showModalBottomSheet(
+    return showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -75,12 +76,12 @@ class _WeddingBudgetTemplateModalState
     }).toList();
 
     return Container(
-      height: MediaQuery.of(context).size.height * 0.86,
+      height: MediaQuery.sizeOf(context).height * 0.86,
       decoration: const BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
         children: [
           // 1. 헤더 (타이틀, 직접 입력 버튼, 닫기)

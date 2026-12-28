@@ -11,6 +11,7 @@ import '../models/wedding_budget_item.dart';
 import '../providers/wedding_budget_provider.dart';
 import 'wedding_budget_edit_modal.dart';
 import 'wedding_budget_template_modal.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 금액 천단위 쉼표 포맷터
 String _formatWon(int amount) {
@@ -72,12 +73,12 @@ class _WeddingBudgetSectionWidgetState
     final ctrl = TextEditingController(
       text: (currentTarget ~/ 10000).toString(),
     );
-    await showModalBottomSheet<void>(
+    await showAppModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
         child: Container(
           decoration: const BoxDecoration(
             color: Colors.white,

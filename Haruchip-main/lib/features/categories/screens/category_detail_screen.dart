@@ -69,6 +69,7 @@ import '../../group/widgets/group_category_view.dart';
 import '../../travel/widgets/add_trip_modal.dart';
 import '../../travel/widgets/travel_category_view.dart';
 import '../../wedding/widgets/wedding_category_view.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 전체 카테고리 범용 상세 화면 (듀얼 리스트 & 카테고리 온보딩 & 꾸미기 에디터 연동)
 class CategoryDetailScreen extends ConsumerStatefulWidget {
@@ -142,6 +143,45 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
     ),
   };
 
+  List<String>? _legacyBabySectionOrder;
+  Set<String>? _legacyBabyHiddenSections;
+
+  Future<void> _loadLegacyBabySectionsAsync() async {
+    if (_category.categoryKey != 'baby') return;
+    final meta = _category.metadata;
+    if (meta?['babySectionOrder'] is List && meta?['babyHiddenSections'] is List) {
+      return;
+    }
+    try {
+      final file = File('haruchip_baby_sections.json');
+      if (!await file.exists()) return;
+      final content = await file.readAsString();
+      final map = jsonDecode(content);
+      if (map is! Map || !mounted) return;
+      List<String>? loadedOrder;
+      Set<String>? loadedHidden;
+      if (map['order'] is List) {
+        final list = (map['order'] as List).map((e) => e.toString()).toList();
+        final existing = list.toSet();
+        for (final sec in kDefaultBabySectionOrder) {
+          if (!existing.contains(sec)) {
+            list.add(sec);
+          }
+        }
+        loadedOrder = list;
+      }
+      if (map['hidden'] is List) {
+        loadedHidden = (map['hidden'] as List).map((e) => e.toString()).toSet();
+      }
+      if ((loadedOrder != null || loadedHidden != null) && mounted) {
+        setState(() {
+          _legacyBabySectionOrder = loadedOrder;
+          _legacyBabyHiddenSections = loadedHidden;
+        });
+      }
+    } catch (_) {}
+  }
+
   List<String> _getBabySectionOrder() {
     final meta = _category.metadata;
     if (meta?['babySectionOrder'] is List) {
@@ -154,23 +194,9 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
       }
       return list;
     }
-    try {
-      final file = File('haruchip_baby_sections.json');
-      if (file.existsSync()) {
-        final content = file.readAsStringSync();
-        final map = jsonDecode(content);
-        if (map['order'] is List) {
-          final list = (map['order'] as List).map((e) => e.toString()).toList();
-          final existing = list.toSet();
-          for (final sec in kDefaultBabySectionOrder) {
-            if (!existing.contains(sec)) {
-              list.add(sec);
-            }
-          }
-          return list;
-        }
-      }
-    } catch (_) {}
+    if (_legacyBabySectionOrder != null) {
+      return List<String>.from(_legacyBabySectionOrder!);
+    }
     return List.from(kDefaultBabySectionOrder);
   }
 
@@ -179,16 +205,9 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
     if (meta?['babyHiddenSections'] is List) {
       return (meta!['babyHiddenSections'] as List).map((e) => e.toString()).toSet();
     }
-    try {
-      final file = File('haruchip_baby_sections.json');
-      if (file.existsSync()) {
-        final content = file.readAsStringSync();
-        final map = jsonDecode(content);
-        if (map['hidden'] is List) {
-          return (map['hidden'] as List).map((e) => e.toString()).toSet();
-        }
-      }
-    } catch (_) {}
+    if (_legacyBabyHiddenSections != null) {
+      return Set<String>.from(_legacyBabyHiddenSections!);
+    }
     return {};
   }
 
@@ -202,17 +221,21 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
     final updated = _category.copyWith(metadata: currentMeta);
     setState(() {
       _category = updated;
+      _legacyBabySectionOrder = List<String>.from(order);
+      _legacyBabyHiddenSections = Set<String>.from(hidden);
     });
     ref.read(categoryListProvider.notifier).updateCategory(updated);
 
-    try {
-      final file = File('haruchip_baby_sections.json');
-      file.writeAsStringSync(jsonEncode({
-        'order': order,
-        'hidden': hidden.toList(),
-        'updatedAt': DateTime.now().toIso8601String(),
-      }));
-    } catch (_) {}
+    final payload = jsonEncode({
+      'order': order,
+      'hidden': hidden.toList(),
+      'updatedAt': DateTime.now().toIso8601String(),
+    });
+    unawaited(
+      File('haruchip_baby_sections.json')
+          .writeAsString(payload)
+          .catchError((_) => File('haruchip_baby_sections.json')),
+    );
   }
 
   void _openBabySectionManagementModal({bool isInitialGuide = false}) {
@@ -221,7 +244,7 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
 
     final tokens = CategoryThemeTokens.fromCategory(_category);
 
-    showModalBottomSheet(
+    showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -229,7 +252,7 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
         return StatefulBuilder(
           builder: (modalContext, setModalState) {
             return Container(
-              height: MediaQuery.of(sheetContext).size.height * 0.78,
+              height: MediaQuery.sizeOf(sheetContext).height * 0.78,
               decoration: const BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -291,7 +314,7 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
                           ),
                         ),
                         IconButton(
-                          onPressed: () => Navigator.pop(sheetContext),
+                          onPressed: () => dismissBottomSheetSafely(sheetContext),
                           icon: const Icon(Icons.close_rounded, color: Color(0xFF9CA3AF)),
                         ),
                       ],
@@ -492,8 +515,13 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
   void initState() {
     super.initState();
     _category = widget.category;
+    unawaited(_loadLegacyBabySectionsAsync());
     _countdownTicker = Timer.periodic(const Duration(seconds: 10), (_) {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      // 바텀시트·모달이 위에 열려 있을 때는 배경 화면 전체 리빌드를 건너뛴다.
+      final route = ModalRoute.of(context);
+      if (route != null && !route.isCurrent) return;
+      setState(() {});
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -610,29 +638,30 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
   }
 
   Future<void> _openCategorySpecificSettings() async {
+    bool? saved;
     switch (_category.categoryKey) {
       case 'military':
-        await showMilitaryOnboardingSheet(context, category: _category, ref: ref);
+        saved = await showMilitaryOnboardingSheet(context, category: _category, ref: ref);
         break;
       case 'baby':
-        await showBabyOnboardingSheet(context, category: _category, ref: ref);
+        saved = await showBabyOnboardingSheet(context, category: _category, ref: ref);
         break;
       case 'solo':
-        await showSoloOnboardingSheet(context, category: _category, ref: ref);
+        saved = await showSoloOnboardingSheet(context, category: _category, ref: ref);
         break;
       case 'fandom':
-        await showFandomOnboardingSheet(context, category: _category, ref: ref);
+        saved = await showFandomOnboardingSheet(context, category: _category, ref: ref);
         break;
       case 'pet':
-        await showPetOnboardingSheet(context, category: _category, ref: ref);
+        saved = await showPetOnboardingSheet(context, category: _category, ref: ref);
         break;
       case 'custom':
-        await showCustomOnboardingSheet(context, category: _category, ref: ref);
+        saved = await showCustomOnboardingSheet(context, category: _category, ref: ref);
         break;
       default:
         break;
     }
-    if (mounted) _reloadCategory();
+    if (saved == true && mounted) _reloadCategory();
   }
 
   List<String> _getFandomAlbumPhotos() {

@@ -55,6 +55,8 @@ class CategoryThemeRegistry {
   CategoryThemeConfig? _overrideConfig;
   final Map<String, ({String hex, String? paletteKey})> _activeCategorySeeds =
       <String, ({String hex, String? paletteKey})>{};
+  final Map<String, CategoryThemeTokens> _activeTokensCache =
+      <String, CategoryThemeTokens>{};
 
   CategoryThemeRepository get repository => _repository;
 
@@ -64,51 +66,80 @@ class CategoryThemeRegistry {
   List<CategoryPaletteGroup> get paletteGroups => config.paletteGroups;
 
   /// 활성 카테고리 목록이 변경될 때마다 호출해 키별 실시간 색상 캐시를 동기화한다.
-  /// (모달·비-Riverpod 하위 위젯에서도 현재 사용자가 꾸민 색상을 즉시 참조하기 위함)
+  /// 실제 색상/팔레트 매핑이 이전과 동일하면 캐시를 무효화하지 않고 즉시 스킵한다.
   void syncActiveCategories(Iterable<CategoryModel> categories) {
-    _activeCategorySeeds.clear();
+    final nextSeeds = <String, ({String hex, String? paletteKey})>{};
     for (final cat in categories) {
       if (cat.isDeleted) continue;
       final canonical = CategoryThemeConfig.canonicalCategoryKey(cat.categoryKey);
+      final rawPaletteKey = cat.metadata?['paletteKey'];
+      final paletteKey = rawPaletteKey is String ? rawPaletteKey : null;
       final entry = (
         hex: resolveCategorySeedHex(
           categoryKey: cat.categoryKey,
           storedHex: cat.skinTheme?.backgroundColor ?? cat.colorHex,
-          storedPaletteKey: cat.metadata?['paletteKey'] as String?,
+          storedPaletteKey: paletteKey,
         ),
-        paletteKey: cat.metadata?['paletteKey'] as String?,
+        paletteKey: paletteKey,
       );
-      _activeCategorySeeds.putIfAbsent(cat.categoryKey.toLowerCase(), () => entry);
-      _activeCategorySeeds.putIfAbsent(canonical, () => entry);
+      nextSeeds.putIfAbsent(cat.categoryKey.toLowerCase(), () => entry);
+      nextSeeds.putIfAbsent(canonical, () => entry);
     }
+
+    if (_mapsEqual(_activeCategorySeeds, nextSeeds)) {
+      return;
+    }
+
+    _activeCategorySeeds
+      ..clear()
+      ..addAll(nextSeeds);
+    _activeTokensCache.clear();
   }
 
-  /// 현재 사용자가 선택한(또는 기본 6×6) 카테고리 테마 토큰 반환
+  static bool _mapsEqual(
+    Map<String, ({String hex, String? paletteKey})> a,
+    Map<String, ({String hex, String? paletteKey})> b,
+  ) {
+    if (a.length != b.length) return false;
+    for (final entry in a.entries) {
+      final other = b[entry.key];
+      if (other == null || other != entry.value) return false;
+    }
+    return true;
+  }
+
+  /// 현재 사용자가 선택한(또는 기본 6×6) 카테고리 테마 토큰 반환 (O(1) 캐시)
   CategoryThemeTokens activeTokensForKey(String categoryKey) {
     final lower = categoryKey.trim().toLowerCase();
+    final cached = _activeTokensCache[lower];
+    if (cached != null) return cached;
+
     final canonical = CategoryThemeConfig.canonicalCategoryKey(lower);
     final seed = _activeCategorySeeds[lower] ?? _activeCategorySeeds[canonical];
-    if (seed != null) {
-      return CategoryThemeTokens.fromHex(
-        seed.hex,
-        categoryKey: categoryKey,
-        paletteKey: seed.paletteKey,
-        config: config,
-      );
-    }
-    return CategoryThemeTokens.forCategoryKey(categoryKey, config: config);
+    final tokens = seed != null
+        ? CategoryThemeTokens.fromHex(
+            seed.hex,
+            categoryKey: categoryKey,
+            paletteKey: seed.paletteKey,
+            config: config,
+          )
+        : CategoryThemeTokens.forCategoryKey(categoryKey, config: config);
+    _activeTokensCache[lower] = tokens;
+    return tokens;
   }
 
   /// 추후 API/DB Repository 교체 지점
   void configure(CategoryThemeRepository repository) {
     _repository = repository;
     _overrideConfig = null;
+    _activeTokensCache.clear();
   }
 
   /// 원격 JSON으로 설정을 즉시 갱신할 때 사용
   Future<CategoryThemeConfig> refreshFromRepository() async {
     final fetched = await _repository.fetchConfig();
     _overrideConfig = fetched;
+    _activeTokensCache.clear();
     return fetched;
   }
 
@@ -116,6 +147,7 @@ class CategoryThemeRegistry {
   CategoryThemeConfig applyJson(Map<String, dynamic> json) {
     final parsed = CategoryThemeConfig.fromJson(json);
     _overrideConfig = parsed;
+    _activeTokensCache.clear();
     return parsed;
   }
 
@@ -174,26 +206,54 @@ final categoryThemeTokensProvider =
 
 /// `categoryKey`만으로 현재 활성 카테고리의 3단계 테마 토큰을 실시간 구독하는 Provider
 ///
-/// 사용자가 `카테고리 꾸미기`에서 색상을 변경하면 [categoryListProvider]가 갱신되고,
-/// 이를 구독하는 모든 대시보드 카드·상세 뷰·설정 시트가 즉시 동일 톤으로 동기화된다.
+/// `select()`로 해당 카테고리의 색상·팔레트·스킨 메타 값만 구독하므로,
+/// 목표/일정/아기 로그 등 무관한 메타데이터 변경 시 불필요한 전체 리빌드를 차단한다.
 final categoryThemeTokensByKeyProvider =
     Provider.family<CategoryThemeTokens, String>((ref, categoryKey) {
   final config = ref.watch(categoryThemeConfigProvider);
-  final categories = ref.watch(categoryListProvider);
   final canonical = CategoryThemeConfig.canonicalCategoryKey(categoryKey);
 
-  CategoryModel? matched;
-  for (final cat in categories) {
-    if (cat.isDeleted) continue;
-    if (cat.categoryKey == categoryKey ||
-        CategoryThemeConfig.canonicalCategoryKey(cat.categoryKey) == canonical) {
-      matched = cat;
-      break;
-    }
-  }
+  final signature = ref.watch(
+    categoryListProvider.select((categories) {
+      for (final cat in categories) {
+        if (cat.isDeleted) continue;
+        if (cat.categoryKey == categoryKey ||
+            CategoryThemeConfig.canonicalCategoryKey(cat.categoryKey) ==
+                canonical) {
+          final rawPk1 = cat.metadata?['paletteKey'];
+          final rawPk2 = cat.metadata?['palette_key'];
+          final paletteKey =
+              rawPk1 is String ? rawPk1 : (rawPk2 is String ? rawPk2 : null);
+          final skin = CategorySkinSpec.fromCategory(cat);
+          return (
+            hex: cat.skinTheme?.backgroundColor ?? cat.colorHex,
+            paletteKey: paletteKey,
+            skinKey: skin.skinKey,
+            patternId: skin.patternId,
+            stickerPackId: skin.stickerPackId,
+            backgroundImageUrl: skin.backgroundImageUrl,
+            photoOverlayOpacity: skin.photoOverlayOpacity,
+          );
+        }
+      }
+      return null;
+    }),
+  );
 
-  if (matched != null) {
-    return CategoryThemeTokens.fromCategory(matched, config: config);
+  if (signature != null) {
+    return CategoryThemeTokens.fromHex(
+      signature.hex,
+      categoryKey: categoryKey,
+      paletteKey: signature.paletteKey,
+      config: config,
+      skin: CategorySkinSpec(
+        skinKey: signature.skinKey,
+        patternId: signature.patternId,
+        stickerPackId: signature.stickerPackId,
+        backgroundImageUrl: signature.backgroundImageUrl,
+        photoOverlayOpacity: signature.photoOverlayOpacity,
+      ),
+    );
   }
   return CategoryThemeTokens.forCategoryKey(categoryKey, config: config);
 });

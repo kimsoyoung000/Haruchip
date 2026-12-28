@@ -6,6 +6,7 @@ import '../../../core/theme/category_theme_tokens.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
 import '../models/wedding_item.dart';
 import '../providers/wedding_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 단일 결혼 준비 항목 3초 빠른 수정/추가 바텀시트
 /// (일정명, 날짜/시간, 장소, 담당자[공동/신랑/신부], 시기 그룹, 메모)
@@ -18,7 +19,7 @@ class WeddingItemEditModal extends ConsumerStatefulWidget {
   final WeddingItem? item;
 
   static Future<void> show(BuildContext context, [WeddingItem? item]) {
-    return showModalBottomSheet(
+    return showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -157,7 +158,7 @@ class _WeddingItemEditModalState extends ConsumerState<WeddingItemEditModal> {
         18,
         10,
         18,
-        MediaQuery.of(context).viewInsets.bottom + 20,
+        MediaQuery.viewInsetsOf(context).bottom + 20,
       ),
       child: SingleChildScrollView(
         child: Column(

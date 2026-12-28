@@ -8,6 +8,7 @@ import '../../../design_system/typography.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
 import '../models/hobby_item.dart';
 import '../providers/hobby_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 CategoryThemeTokens get _hobbyTokens =>
     CategoryThemeRegistry.instance.activeTokensForKey('hobby');
@@ -31,7 +32,7 @@ class AddHobbyScheduleModal extends ConsumerStatefulWidget {
     required String hobbyId,
     HobbyScheduleItem? initialSchedule,
   }) {
-    return showModalBottomSheet(
+    return showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -175,7 +176,7 @@ class _AddHobbyScheduleModalState extends ConsumerState<AddHobbyScheduleModal> {
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.initialSchedule != null;
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     return Container(
       decoration: const BoxDecoration(
@@ -212,7 +213,7 @@ class _AddHobbyScheduleModalState extends ConsumerState<AddHobbyScheduleModal> {
                   constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                   icon: const Icon(Icons.close_rounded,
                       size: 20, color: AppColors.protoSubtitle),
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: () => dismissBottomSheetSafely(context),
                 ),
               ],
             ),

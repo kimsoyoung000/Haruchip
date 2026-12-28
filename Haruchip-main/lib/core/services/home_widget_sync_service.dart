@@ -114,26 +114,36 @@ class HomeWidgetSyncPayload {
     return map;
   }
 
+  static final Expando<String> _fingerprintCache =
+      Expando<String>('HomeWidgetSyncPayload.fingerprint');
+
   /// 페이로드 내용 지문(중복 전송 방지용 — `updatedAt` 타임스탬프는 제외하고 비교).
-  /// 대용량 Base64 Data URI는 길이·해시 요약 토큰으로 치환해 UI 스레드 JSON 직렬화 부하를 차단한다.
-  String get fingerprint => jsonEncode({
-        'pinnedItem': pinnedPayload.item != null
-            ? _compactItemJson(pinnedPayload.item!)
-            : null,
-        'pinnedCustomTitle': pinnedPayload.customTitle,
-        'pinnedTheme': _compactConfigJson(pinnedPayload.theme.toJson()),
-        'todayLabel': upcomingPayload.todayLabel,
-        'upcoming': upcomingPayload.items.map(_compactItemJson).toList(),
-        'upcomingTheme': _compactConfigJson(upcomingPayload.theme.toJson()),
-        'allDdays': allDdays.map(_compactItemJson).toList(),
-        'style': _compactConfigJson(effectiveStyle.toJson()),
-        'calendarToday': calendarPayload?.todayIso,
-        'calendarMyOnly': calendarPayload?.myEventsOnly,
-        'calendarEvents':
-            calendarPayload?.events.map((e) => e.toJson()).toList(),
-        'iconKey': legacySnapshot.iconKey,
-        'photoKey': _compactPhotoToken(legacySnapshot.photoKey),
-      });
+  /// 대용량 Base64 Data URI는 길이·해시 요약 토큰으로 치환하고 인스턴스별로 메모이제이션해
+  /// UI 스레드 JSON 직렬화 반복 부하를 차단한다.
+  String get fingerprint {
+    final cached = _fingerprintCache[this];
+    if (cached != null) return cached;
+    final computed = jsonEncode({
+      'pinnedItem': pinnedPayload.item != null
+          ? _compactItemJson(pinnedPayload.item!)
+          : null,
+      'pinnedCustomTitle': pinnedPayload.customTitle,
+      'pinnedTheme': _compactConfigJson(pinnedPayload.theme.toJson()),
+      'todayLabel': upcomingPayload.todayLabel,
+      'upcoming': upcomingPayload.items.map(_compactItemJson).toList(),
+      'upcomingTheme': _compactConfigJson(upcomingPayload.theme.toJson()),
+      'allDdays': allDdays.map(_compactItemJson).toList(),
+      'style': _compactConfigJson(effectiveStyle.toJson()),
+      'calendarToday': calendarPayload?.todayIso,
+      'calendarMyOnly': calendarPayload?.myEventsOnly,
+      'calendarEvents':
+          calendarPayload?.events.map((e) => e.toJson()).toList(),
+      'iconKey': legacySnapshot.iconKey,
+      'photoKey': _compactPhotoToken(legacySnapshot.photoKey),
+    });
+    _fingerprintCache[this] = computed;
+    return computed;
+  }
 }
 
 /// 플러그인 호출 계층 (테스트에서 가짜 구현체로 교체 가능)
@@ -188,7 +198,8 @@ class PluginHomeWidgetBridge implements HomeWidgetBridge {
 
     // HomeWidget.renderFlutterWidget() 대신 vector_graphics 직접 디코딩으로
     // implicitView 오프스크린 RenderView/FocusManager 생성 및 GPU 리소스 누수를 방지한다.
-    const int targetPx = 192;
+    // 96px은 위젯 아이콘(24~36dp)에 충분한 고해상도이면서 GPU readback/PNG 압축 비용을 1/4로 줄인다.
+    const int targetPx = 96;
     PictureInfo? pictureInfo;
     ui.Picture? scaledPicture;
     ui.Image? image;
@@ -250,34 +261,44 @@ class PluginHomeWidgetBridge implements HomeWidgetBridge {
   @override
   Future<void> updateWidgets() async {
     await _ensureAppGroupConfigured();
-    await _safeUpdate(
-      qualifiedAndroidName: HomeWidgetKeys.androidDdayWidget,
-      iOSName: HomeWidgetKeys.iosDdayWidget,
-    );
-    await _safeUpdate(
-      qualifiedAndroidName: HomeWidgetKeys.androidTodayWidget,
-      iOSName: HomeWidgetKeys.iosTodayWidget,
-    );
-    await _safeUpdate(
-      qualifiedAndroidName: HomeWidgetKeys.androidTodayMiniCalWidget,
-      iOSName: HomeWidgetKeys.iosTodayMiniCalWidget,
-    );
-    await _safeUpdate(
-      qualifiedAndroidName: HomeWidgetKeys.androidWeekWidget,
-      iOSName: HomeWidgetKeys.iosWeekWidget,
-    );
-    await _safeUpdate(
-      qualifiedAndroidName: HomeWidgetKeys.androidMonthWidget,
-      iOSName: HomeWidgetKeys.iosMonthWidget,
-    );
-    await _safeUpdate(
-      qualifiedAndroidName: HomeWidgetKeys.androidLockSummaryWidget,
-      iOSName: HomeWidgetKeys.iosLockScreenWidget,
-    );
-    await _safeUpdate(
-      qualifiedAndroidName: HomeWidgetKeys.androidListWidget,
-      iOSName: HomeWidgetKeys.iosListWidget,
-    );
+    const targets = <({String android, String ios})>[
+      (
+        android: HomeWidgetKeys.androidDdayWidget,
+        ios: HomeWidgetKeys.iosDdayWidget,
+      ),
+      (
+        android: HomeWidgetKeys.androidTodayWidget,
+        ios: HomeWidgetKeys.iosTodayWidget,
+      ),
+      (
+        android: HomeWidgetKeys.androidTodayMiniCalWidget,
+        ios: HomeWidgetKeys.iosTodayMiniCalWidget,
+      ),
+      (
+        android: HomeWidgetKeys.androidWeekWidget,
+        ios: HomeWidgetKeys.iosWeekWidget,
+      ),
+      (
+        android: HomeWidgetKeys.androidMonthWidget,
+        ios: HomeWidgetKeys.iosMonthWidget,
+      ),
+      (
+        android: HomeWidgetKeys.androidLockSummaryWidget,
+        ios: HomeWidgetKeys.iosLockScreenWidget,
+      ),
+      (
+        android: HomeWidgetKeys.androidListWidget,
+        ios: HomeWidgetKeys.iosListWidget,
+      ),
+    ];
+    for (final target in targets) {
+      await _safeUpdate(
+        qualifiedAndroidName: target.android,
+        iOSName: target.ios,
+      );
+      // 브로드캐스트 간 1프레임 양보해 Android 메인 스레드 ANR 방지
+      await Future<void>.delayed(const Duration(milliseconds: 16));
+    }
   }
 }
 
@@ -289,6 +310,9 @@ class HomeWidgetSyncService {
     this.resolvePhoto = HaruChipIconSandbox.resolveSafeSandboxFile,
   }) : bridge = bridge ?? const PluginHomeWidgetBridge();
 
+  /// 앱 전역 공유 인스턴스 — 중복 지문 스킵 및 SVG 아이콘 캐시를 전역 유지한다.
+  static final HomeWidgetSyncService shared = HomeWidgetSyncService();
+
   final HomeWidgetBridge bridge;
 
   /// `file:` 키 → 앱 샌드박스 안의 실제 파일 (경로 조작 차단은 레지스트리가 담당)
@@ -297,6 +321,8 @@ class HomeWidgetSyncService {
   HomeWidgetSnapshot? _lastPushed;
   String? _lastSyncedFingerprint;
   final Set<String> _cachedExtraIconKeys = <String>{};
+  final List<String> _pendingExtraIconQueue = <String>[];
+  bool _extraIconPrewarmRunning = false;
 
   static WidgetDdayItem _sanitizeItemForNativeStorage(
     WidgetDdayItem item, {
@@ -552,40 +578,67 @@ class HomeWidgetSyncService {
         );
       }
 
-      // Android 개별 위젯 선택 시 해당 카테고리 아이콘도 즉시 쓸 수 있도록 캐시
-      final uniqueItemIcons = <String>{};
+      // 3. Android & iOS 네이티브 위젯 갱신 트리거
+      await bridge.updateWidgets();
+      _lastSyncedFingerprint = fp;
+      _lastPushed = payload.legacySnapshot;
+
+      // Android 개별 위젯 선택 시 쓸 추가 아이콘은 syncAll을 블로킹하지 않고
+      // 천천히(150ms 간격) 백그라운드 프리워밍한다.
+      final uniqueItemIcons = <String>[];
       for (final item in payload.allDdays) {
         final k = item.iconKey?.trim();
         if (k != null &&
             k.isNotEmpty &&
             k != iconKey &&
-            HaruChipIconRegistry.isSafeRegistryKey(k)) {
+            HaruChipIconRegistry.isSafeRegistryKey(k) &&
+            !_cachedExtraIconKeys.contains(k) &&
+            !uniqueItemIcons.contains(k)) {
           uniqueItemIcons.add(k);
+          if (uniqueItemIcons.length >= 12) break;
         }
       }
-      for (final extraKey in uniqueItemIcons.take(12)) {
-        if (!_cachedExtraIconKeys.add(extraKey)) continue;
-        // 이벤트 루프에 양보해 연속 아이콘 렌더링 중에도 터치·프레임 처리를 막지 않는다.
-        await Future<void>.delayed(Duration.zero);
-        try {
-          await bridge.renderSvgIcon(
-            'haruchip_icon_$extraKey',
-            HaruChipIconRegistry.getAssetPath(extraKey),
-          );
-        } catch (_) {
-          _cachedExtraIconKeys.remove(extraKey);
-        }
+      if (uniqueItemIcons.isNotEmpty) {
+        _scheduleExtraIconPrewarm(uniqueItemIcons);
       }
-
-      // 3. Android & iOS 네이티브 위젯 갱신 트리거
-      await bridge.updateWidgets();
-      _lastSyncedFingerprint = fp;
-      _lastPushed = payload.legacySnapshot;
     } catch (e) {
       developer.log(
         'home widget syncAll skipped: $e',
         name: 'Haruchip.HomeWidget',
       );
+    }
+  }
+
+  void _scheduleExtraIconPrewarm(List<String> keys) {
+    for (final key in keys) {
+      if (!_cachedExtraIconKeys.contains(key) &&
+          !_pendingExtraIconQueue.contains(key)) {
+        _pendingExtraIconQueue.add(key);
+      }
+    }
+    if (_extraIconPrewarmRunning) return;
+    _extraIconPrewarmRunning = true;
+    unawaited(_drainExtraIconPrewarmQueue());
+  }
+
+  Future<void> _drainExtraIconPrewarmQueue() async {
+    try {
+      while (_pendingExtraIconQueue.isNotEmpty) {
+        final nextKey = _pendingExtraIconQueue.removeAt(0);
+        if (!_cachedExtraIconKeys.add(nextKey)) continue;
+        // GPU/메인 스레드 점유를 막기 위해 아이콘당 150ms 간격으로 분산 렌더링
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        try {
+          await bridge.renderSvgIcon(
+            'haruchip_icon_$nextKey',
+            HaruChipIconRegistry.getAssetPath(nextKey),
+          );
+        } catch (_) {
+          _cachedExtraIconKeys.remove(nextKey);
+        }
+      }
+    } finally {
+      _extraIconPrewarmRunning = false;
     }
   }
 

@@ -4,11 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/icons/haruchip_icon_viewer.dart';
 import '../../categories/providers/category_provider.dart';
 import '../providers/dashboard_filter_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 메인 대시보드(칩 데이) 상단 우측 [카테고리 필터 아이콘] 탭 시 열리는 바텀시트
 /// (대시보드에 노출할 카테고리를 다중 체크 토글)
 Future<void> showDashboardCategoryFilterSheet(BuildContext context) {
-  return showModalBottomSheet<void>(
+  return showAppModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -108,7 +109,7 @@ class _DashboardCategoryFilterSheet extends ConsumerWidget {
                       padding: EdgeInsets.zero,
                       constraints:
                           const BoxConstraints(minWidth: 36, minHeight: 36),
-                      onPressed: () => Navigator.of(context).pop(),
+                      onPressed: () => dismissBottomSheetSafely(context),
                     ),
                   ],
                 ),
@@ -211,7 +212,7 @@ class _DashboardCategoryFilterSheet extends ConsumerWidget {
 
 /// [프로필 & 설정] > [앱 환경설정] > [카테고리 순서 편집] 바텀시트
 Future<void> showCategoryOrderEditSheet(BuildContext context) {
-  return showModalBottomSheet<void>(
+  return showAppModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,

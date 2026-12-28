@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/utils/safe_image_widget.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
 import '../models/birthday_profile.dart';
 import 'custom_avatar_builder_widget.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 친구 생일 추가 / 수정 모달 바텀시트
 Future<BirthdayProfile?> showBirthdayFriendModal(
@@ -17,7 +19,7 @@ Future<BirthdayProfile?> showBirthdayFriendModal(
   bool allowDelete = false,
   VoidCallback? onDelete,
 }) {
-  return showModalBottomSheet<BirthdayProfile>(
+  return showAppModalBottomSheet<BirthdayProfile>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -181,7 +183,7 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
 
     return Container(
       constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.90,
+        maxHeight: MediaQuery.sizeOf(context).height * 0.90,
       ),
       decoration: const BoxDecoration(
         color: Colors.white,
@@ -222,7 +224,7 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
                         ),
                       ),
                       IconButton(
-                        onPressed: () => Navigator.of(context).pop(),
+                        onPressed: () => dismissBottomSheetSafely(context),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                         icon: const Icon(Icons.close_rounded, size: 20, color: AppColors.protoSubtitle),
@@ -534,10 +536,7 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
     ImageProvider? imageProvider;
     if (_photoUrl != null && _photoUrl!.isNotEmpty) {
       if (_photoUrl!.startsWith('data:image')) {
-        try {
-          final base64Content = _photoUrl!.split(',').last;
-          imageProvider = MemoryImage(base64Decode(base64Content));
-        } catch (_) {}
+        imageProvider = cachedMemoryImageForDataUri(_photoUrl!);
       } else {
         imageProvider = protectedNetworkImage(_photoUrl!);
       }

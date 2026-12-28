@@ -12,6 +12,7 @@ import 'wedding_budget_section_widget.dart';
 import 'wedding_invitation_meeting_section.dart';
 import 'wedding_item_edit_modal.dart';
 import 'wedding_template_manager_modal.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 결혼 준비 전용 카테고리 뷰 위젯 (D-Day 임박순 단일 리스트 + 청모 + 통합 예산표)
 ///
@@ -433,7 +434,7 @@ Future<void> showWeddingSectionManagementModal(
     ),
   };
 
-  await showModalBottomSheet<void>(
+  await showAppModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,

@@ -6,6 +6,7 @@ import '../../../design_system/typography.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
 import '../../shared/widgets/event_sync_options_section.dart';
 import '../models/appointment_model.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 일정 / 약속 추가 및 수정 모달
 Future<AppointmentItem?> showAddAppointmentModal(
@@ -14,7 +15,7 @@ Future<AppointmentItem?> showAddAppointmentModal(
   bool allowDelete = false,
   VoidCallback? onDelete,
 }) {
-  return showModalBottomSheet<AppointmentItem>(
+  return showAppModalBottomSheet<AppointmentItem>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -187,7 +188,7 @@ class _AddAppointmentModalState extends State<_AddAppointmentModal> {
 
     return Container(
       constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.90,
+        maxHeight: MediaQuery.sizeOf(context).height * 0.90,
       ),
       decoration: const BoxDecoration(
         color: Colors.white,
@@ -225,7 +226,7 @@ class _AddAppointmentModalState extends State<_AddAppointmentModal> {
                         ),
                       ),
                       IconButton(
-                        onPressed: () => Navigator.of(context).pop(),
+                        onPressed: () => dismissBottomSheetSafely(context),
                         icon: const Icon(Icons.close_rounded, color: AppColors.protoSubtitle),
                       ),
                     ],

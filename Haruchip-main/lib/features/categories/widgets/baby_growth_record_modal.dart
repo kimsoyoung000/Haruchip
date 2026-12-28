@@ -4,6 +4,7 @@ import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/typography.dart';
 import '../../shared/widgets/haru_calendar_picker.dart';
 import '../models/baby_profile.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 아기 신체 계측 기록 추가 / 수정 / 삭제 모달
 Future<GrowthRecord?> showBabyGrowthRecordModal(
@@ -12,7 +13,7 @@ Future<GrowthRecord?> showBabyGrowthRecordModal(
   VoidCallback? onDelete,
   CategoryThemeTokens? themeTokens,
 }) {
-  return showModalBottomSheet<GrowthRecord>(
+  return showAppModalBottomSheet<GrowthRecord>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -174,7 +175,7 @@ class _BabyGrowthRecordSheetState extends State<_BabyGrowthRecordSheet> {
               ),
               IconButton(
                 icon: const Icon(Icons.close_rounded),
-                onPressed: () => Navigator.of(context).pop(),
+                onPressed: () => dismissBottomSheetSafely(context),
               ),
             ],
           ),

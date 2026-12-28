@@ -86,7 +86,7 @@ bool canModifyRoomEvent(RoomSharedEvent event, RoomMember me) {
 Future<void> _syncHomeWidgets(WidgetRef ref) async {
   try {
     final payload = ref.read(homeWidgetSyncPayloadProvider);
-    await HomeWidgetSyncService().syncAll(payload, force: true);
+    await HomeWidgetSyncService.shared.syncAll(payload);
   } catch (_) {
     // 플랫폼 플러그인 미등록 환경(테스트 등)은 무시
   }

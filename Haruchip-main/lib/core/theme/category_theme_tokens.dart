@@ -6,6 +6,22 @@ import '../../features/categories/models/category.dart';
 import 'category_theme_config.dart';
 import 'category_theme_repository.dart';
 
+String? _safeString(Object? value) => value is String ? value : null;
+
+double? _safeDouble(Object? value) {
+  if (value is num) return value.toDouble();
+  if (value is String) return double.tryParse(value);
+  return null;
+}
+
+Map<String, dynamic>? _safeMap(Object? value) {
+  if (value is Map<String, dynamic>) return value;
+  if (value is Map) {
+    return value.map((k, v) => MapEntry(k.toString(), v));
+  }
+  return null;
+}
+
 /// 추후 디자인 스킨(배경 패턴·스티커 팩·사진 오버레이) 확장을 위한 메타 명세
 @immutable
 class CategorySkinSpec {
@@ -28,17 +44,43 @@ class CategorySkinSpec {
 
   factory CategorySkinSpec.fromCategory(CategoryModel category) {
     final meta = category.metadata;
-    final rawSkin = meta?['themeSkin'];
-    if (rawSkin is Map<String, dynamic>) {
+    final rawSkin = _safeMap(meta?['themeSkin']);
+    if (rawSkin != null) {
       return CategorySkinSpec.fromJson(
         rawSkin,
         fallbackBackgroundImageUrl: category.backgroundImageUrl,
       );
     }
+
+    final rawSkinTheme = meta?['skinTheme'];
+    final skinThemeMap = _safeMap(rawSkinTheme);
+    if (skinThemeMap != null) {
+      return CategorySkinSpec(
+        skinKey: _safeString(skinThemeMap['skin_key']) ??
+            _safeString(skinThemeMap['skinKey']) ??
+            _safeString(skinThemeMap['themeId']) ??
+            'soft_card',
+        patternId: _safeString(skinThemeMap['pattern_id']) ??
+            _safeString(skinThemeMap['patternId']) ??
+            _safeString(skinThemeMap['patternType']) ??
+            _safeString(meta?['skinPatternId']),
+        stickerPackId: _safeString(skinThemeMap['sticker_pack_id']) ??
+            _safeString(skinThemeMap['stickerPackId']) ??
+            _safeString(meta?['skinStickerPackId']),
+        backgroundImageUrl: _safeString(skinThemeMap['background_image_url']) ??
+            _safeString(skinThemeMap['backgroundImageUrl']) ??
+            category.backgroundImageUrl,
+        photoOverlayOpacity: _safeDouble(skinThemeMap['photo_overlay_opacity']) ??
+            _safeDouble(skinThemeMap['photoOverlayOpacity']) ??
+            _safeDouble(skinThemeMap['patternOpacity']) ??
+            0.28,
+      );
+    }
+
     return CategorySkinSpec(
-      skinKey: meta?['skinTheme'] as String? ?? 'soft_card',
-      patternId: meta?['skinPatternId'] as String?,
-      stickerPackId: meta?['skinStickerPackId'] as String?,
+      skinKey: _safeString(rawSkinTheme) ?? 'soft_card',
+      patternId: _safeString(meta?['skinPatternId']),
+      stickerPackId: _safeString(meta?['skinStickerPackId']),
       backgroundImageUrl: category.backgroundImageUrl,
     );
   }
@@ -48,19 +90,20 @@ class CategorySkinSpec {
     String? fallbackBackgroundImageUrl,
   }) {
     return CategorySkinSpec(
-      skinKey: json['skin_key'] as String? ??
-          json['skinKey'] as String? ??
+      skinKey: _safeString(json['skin_key']) ??
+          _safeString(json['skinKey']) ??
           'soft_card',
-      patternId: json['pattern_id'] as String? ?? json['patternId'] as String?,
-      stickerPackId: json['sticker_pack_id'] as String? ??
-          json['stickerPackId'] as String?,
-      backgroundImageUrl: json['background_image_url'] as String? ??
-          json['backgroundImageUrl'] as String? ??
+      patternId: _safeString(json['pattern_id']) ??
+          _safeString(json['patternId']) ??
+          _safeString(json['patternType']),
+      stickerPackId: _safeString(json['sticker_pack_id']) ??
+          _safeString(json['stickerPackId']),
+      backgroundImageUrl: _safeString(json['background_image_url']) ??
+          _safeString(json['backgroundImageUrl']) ??
           fallbackBackgroundImageUrl,
-      photoOverlayOpacity:
-          (json['photo_overlay_opacity'] as num?)?.toDouble() ??
-              (json['photoOverlayOpacity'] as num?)?.toDouble() ??
-              0.28,
+      photoOverlayOpacity: _safeDouble(json['photo_overlay_opacity']) ??
+          _safeDouble(json['photoOverlayOpacity']) ??
+          0.28,
     );
   }
 
@@ -289,16 +332,34 @@ class CategoryThemeTokens {
   /// 별칭: 대시보드/시트용 부드러운 체크·스위치 활성 색
   Color get activeControlColor => accentColor;
 
-  /// 단일 기준 [Color]로부터 3단계 테마 토큰 자동 파생
+  /// `fromColor` 파생 결과 O(1) 메모리 캐시 (build()/스크롤 중 반복 HSL·WCAG 루프 차단)
+  static final Map<Object, CategoryThemeTokens> _derivedCache =
+      <Object, CategoryThemeTokens>{};
+  static const int _maxDerivedCacheEntries = 128;
+
+  /// 단일 기준 [Color]로부터 3단계 테마 토큰 자동 파생 (동일 입력 O(1) 캐시 반환)
   factory CategoryThemeTokens.fromColor(
     Color seedColor, {
     String? seedHex,
     String? paletteKey,
     CategorySkinSpec skin = const CategorySkinSpec(),
   }) {
+    final resolvedHex = seedHex ?? _colorToHex(seedColor);
+    final cacheKey = (
+      seedColor.toARGB32(),
+      resolvedHex,
+      paletteKey,
+      skin.skinKey,
+      skin.patternId,
+      skin.stickerPackId,
+      skin.backgroundImageUrl,
+      skin.photoOverlayOpacity,
+    );
+    final cached = _derivedCache[cacheKey];
+    if (cached != null) return cached;
+
     final hsl = HSLColor.fromColor(seedColor);
     final isNeutral = hsl.saturation < 0.08;
-    final resolvedHex = seedHex ?? _colorToHex(seedColor);
 
     // 1) 60% 영역: 은은한 배경 (눈부심 없이 바꾼 색이 한눈에 구분되는 파스텔 틴트)
     final double tintSat = isNeutral
@@ -417,7 +478,7 @@ class CategoryThemeTokens {
       0.16,
     )!;
 
-    return CategoryThemeTokens(
+    final tokens = CategoryThemeTokens(
       seedColor: seedColor,
       seedHex: resolvedHex,
       paletteKey: paletteKey,
@@ -436,6 +497,11 @@ class CategoryThemeTokens {
       subTones: CategoryThemeSubTones.standard,
       skin: skin,
     );
+    if (_derivedCache.length >= _maxDerivedCacheEntries) {
+      _derivedCache.clear();
+    }
+    _derivedCache[cacheKey] = tokens;
+    return tokens;
   }
 
   /// HEX + 카테고리 키로부터 3단계 테마 토큰 생성
@@ -467,8 +533,8 @@ class CategoryThemeTokens {
     CategoryThemeConfig? config,
   }) {
     final resolvedConfig = config ?? CategoryThemeRegistry.instance.config;
-    final storedPaletteKey = category.metadata?['paletteKey'] as String? ??
-        category.metadata?['palette_key'] as String?;
+    final storedPaletteKey = _safeString(category.metadata?['paletteKey']) ??
+        _safeString(category.metadata?['palette_key']);
     return CategoryThemeTokens.fromHex(
       category.colorHex,
       categoryKey: category.categoryKey,

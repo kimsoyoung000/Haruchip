@@ -11,6 +11,7 @@ import '../../shared/widgets/common_date_time_picker.dart';
 import '../../shared/widgets/inline_friend_invite_sheet.dart';
 import '../models/trip_item.dart';
 import '../providers/travel_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 CategoryThemeTokens get _travelTokens =>
     CategoryThemeRegistry.instance.activeTokensForKey('travel');
@@ -28,7 +29,7 @@ class AddTripModal extends ConsumerStatefulWidget {
   final TripItem? initialTrip;
 
   static Future<void> show(BuildContext context, {TripItem? initialTrip}) {
-    return showModalBottomSheet(
+    return showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -238,7 +239,7 @@ class _AddTripModalState extends ConsumerState<AddTripModal> {
         14,
         14,
         14,
-        MediaQuery.of(context).viewInsets.bottom + 20,
+        MediaQuery.viewInsetsOf(context).bottom + 20,
       ),
       child: SingleChildScrollView(
         child: Column(
@@ -269,7 +270,7 @@ class _AddTripModalState extends ConsumerState<AddTripModal> {
                 ),
                 IconButton(
                   icon: const Icon(Icons.close_rounded, size: 20),
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: () => dismissBottomSheetSafely(context),
                   padding: EdgeInsets.zero,
                   constraints:
                       const BoxConstraints(minWidth: 32, minHeight: 32),

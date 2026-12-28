@@ -20,6 +20,7 @@ import '../../trash/logic/trash_service.dart';
 import '../providers/dashboard_filter_provider.dart';
 import '../widgets/category_summary_dashboard_card.dart';
 import '../widgets/dashboard_category_filter_sheet.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 메인 셸의 1번째 탭 "칩 데이(메인 대시보드)" — 화이트 미니멀 요약 허브
 ///
@@ -136,7 +137,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   }
 
   void _showCategoryActionSheet(CategoryModel category) {
-    showModalBottomSheet(
+    showAppModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(

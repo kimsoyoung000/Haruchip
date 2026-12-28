@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../shared/widgets/common_date_time_picker.dart';
 import '../models/schedule_room.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 모임 투표 생성 및 수정 다이얼로그 (마감 기한, 복수 선택, 익명 투표 지원)
 Future<RoomVote?> showAddRoomVoteDialog(
@@ -9,7 +10,7 @@ Future<RoomVote?> showAddRoomVoteDialog(
   required String authorUid,
   RoomVote? existingVote,
 }) {
-  return showModalBottomSheet<RoomVote>(
+  return showAppModalBottomSheet<RoomVote>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -211,7 +212,7 @@ class _AddRoomVoteDialogState extends State<_AddRoomVoteDialog> {
 
     return Container(
       constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.90,
+        maxHeight: MediaQuery.sizeOf(context).height * 0.90,
       ),
       decoration: const BoxDecoration(
         color: Colors.white,
@@ -245,7 +246,7 @@ class _AddRoomVoteDialogState extends State<_AddRoomVoteDialog> {
                     style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                   ),
                   IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
+                    onPressed: () => dismissBottomSheetSafely(context),
                     icon: const Icon(Icons.close_rounded, size: 22, color: Colors.grey),
                   ),
                 ],

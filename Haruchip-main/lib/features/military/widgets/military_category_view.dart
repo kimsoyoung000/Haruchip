@@ -19,6 +19,7 @@ import '../../shared/widgets/inline_friend_invite_sheet.dart';
 import '../models/military_rank.dart';
 import '../models/military_service.dart';
 import '../providers/military_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 군대(곰신) 카테고리 전용 파스텔 무테두리 컴팩트 대시보드 뷰
 ///
@@ -1142,7 +1143,7 @@ Future<void> showMilitaryProfileEditSheet(
   BuildContext context,
   WidgetRef ref,
 ) {
-  return showModalBottomSheet<void>(
+  return showAppModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -1265,7 +1266,7 @@ class _MilitaryProfileEditSheetState
       },
       child: Padding(
         padding:
-            EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+            EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
         child: Container(
           decoration: const BoxDecoration(
             color: Colors.white,
@@ -1503,7 +1504,7 @@ Future<void> showMilitaryLeaveModal(
   WidgetRef ref, {
   MilitaryLeaveRecord? existing,
 }) {
-  return showModalBottomSheet<void>(
+  return showAppModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -1639,7 +1640,7 @@ class _MilitaryLeaveModalSheetState
       },
       child: Padding(
         padding:
-            EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+            EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
         child: Container(
           decoration: const BoxDecoration(
             color: Colors.white,
@@ -1901,7 +1902,7 @@ Future<void> showMilitaryGomshinShareModal(
   BuildContext context,
   WidgetRef ref,
 ) {
-  return showModalBottomSheet<void>(
+  return showAppModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -2016,7 +2017,7 @@ class _MilitaryGomshinShareModalSheetState
       },
       child: Padding(
         padding:
-            EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+            EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
         child: Container(
           decoration: const BoxDecoration(
             color: Colors.white,
@@ -2268,7 +2269,7 @@ Future<void> showMilitaryAddActionSheet(
   WidgetRef ref,
 ) async {
   final tokens = ref.read(categoryThemeTokensByKeyProvider('military'));
-  await showModalBottomSheet<void>(
+  await showAppModalBottomSheet<void>(
     context: context,
     backgroundColor: Colors.transparent,
     builder: (ctx) => Container(
@@ -2430,7 +2431,7 @@ Future<void> showMilitarySectionManagementModal(
     'ddayList': (title: 'D-Day 리스트', subtitle: '수료식 · 면회 등 군대 전용 D-Day 목록'),
   };
 
-  await showModalBottomSheet<void>(
+  await showAppModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,

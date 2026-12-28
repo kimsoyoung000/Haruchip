@@ -12,6 +12,7 @@ import '../../friends/providers/friend_system_provider.dart';
 import '../../shared/widgets/inline_friend_invite_sheet.dart';
 import '../models/schedule_room.dart';
 import '../providers/schedule_room_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 Color _parseHexColor(String hex) {
   final cleaned = hex.replaceFirst('#', '').trim();
@@ -272,18 +273,18 @@ class RoomManagementDrawer extends ConsumerWidget {
         .map((m) => m.colorHex.toUpperCase())
         .toSet();
 
-    await showModalBottomSheet<void>(
+    await showAppModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => StatefulBuilder(
         builder: (modalCtx, setSheetState) => Padding(
           padding: EdgeInsets.only(
-            bottom: MediaQuery.of(modalCtx).viewInsets.bottom,
+            bottom: MediaQuery.viewInsetsOf(modalCtx).bottom,
           ),
           child: Container(
             constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(modalCtx).size.height * 0.86,
+              maxHeight: MediaQuery.sizeOf(modalCtx).height * 0.86,
             ),
             decoration: const BoxDecoration(
               color: Colors.white,
@@ -320,7 +321,7 @@ class RoomManagementDrawer extends ConsumerWidget {
                           ),
                         ),
                         IconButton(
-                          onPressed: () => Navigator.pop(ctx),
+                          onPressed: () => dismissBottomSheetSafely(ctx),
                           padding: EdgeInsets.zero,
                           constraints:
                               const BoxConstraints(minWidth: 30, minHeight: 30),
@@ -732,7 +733,7 @@ class RoomManagementDrawer extends ConsumerWidget {
                   ),
                   IconButton(
                     icon: const Icon(Icons.close_rounded, size: 20),
-                    onPressed: () => Navigator.pop(context),
+                    onPressed: () => dismissBottomSheetSafely(context),
                   ),
                 ],
               ),

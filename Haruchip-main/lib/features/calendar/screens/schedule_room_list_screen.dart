@@ -13,6 +13,7 @@ import '../providers/schedule_room_provider.dart';
 import '../widgets/create_room_dialog.dart';
 import '../widgets/room_card.dart';
 import 'schedule_room_detail_screen.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 일정 조율 & 정산 방 목록 (칩 모임 메인 로비) 화면
 ///
@@ -24,7 +25,7 @@ class ScheduleRoomListScreen extends ConsumerWidget {
   final VoidCallback? onCreateRoom;
 
   void _showPendingInvitationsSheet(BuildContext context, WidgetRef ref) {
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -80,7 +81,7 @@ class ScheduleRoomListScreen extends ConsumerWidget {
                         ),
                         icon: const Icon(Icons.close_rounded,
                             size: 20, color: Color(0xFF9CA3AF)),
-                        onPressed: () => Navigator.pop(ctx),
+                        onPressed: () => dismissBottomSheetSafely(ctx),
                       ),
                     ],
                   ),

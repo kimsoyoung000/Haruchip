@@ -8,6 +8,7 @@ import '../../../design_system/colors.dart';
 import '../../shared/widgets/haru_calendar_picker.dart';
 import '../models/wedding_extras_models.dart';
 import '../providers/wedding_extras_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 String _fmtDateWithWd(DateTime d) {
   const weekdays = ['월', '화', '수', '목', '금', '토', '일'];
@@ -381,12 +382,12 @@ class WeddingInvitationMeetingSection extends ConsumerWidget {
     final extraCtrl =
         TextEditingController(text: extras.extraConfirmedGuests.toString());
 
-    await showModalBottomSheet<void>(
+    await showAppModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
         child: Container(
           decoration: const BoxDecoration(
             color: Colors.white,
@@ -509,13 +510,13 @@ class WeddingInvitationMeetingSection extends ConsumerWidget {
     GuestAffiliation affiliation =
         existing?.affiliation ?? GuestAffiliation.joint;
 
-    await showModalBottomSheet<void>(
+    await showAppModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setModalState) => Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
           child: Container(
             decoration: const BoxDecoration(
               color: Colors.white,

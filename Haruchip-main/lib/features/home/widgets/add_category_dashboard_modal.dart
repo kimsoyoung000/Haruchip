@@ -16,6 +16,7 @@ import '../../categories/models/category.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../categories/services/image_upload_service.dart';
 import '../../onboarding/models/onboarding_category.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// "카테고리 추가하기" 순백 화이트 미니멀 바텀시트
 ///
@@ -23,7 +24,7 @@ import '../../onboarding/models/onboarding_category.dart';
 /// - 캘린더와 동일한 테마 파스텔 팔레트([ThemedColorPaletteGrid]) 및
 ///   통합 아이콘 피커([showHaruChipIconPicker]) 연동
 Future<void> showAddCategoryDashboardModal(BuildContext context) {
-  return showModalBottomSheet<void>(
+  return showAppModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     isDismissible: true,
@@ -129,11 +130,11 @@ class _AddCategoryDashboardModalState
   @override
   Widget build(BuildContext context) {
     final type = _selectedType;
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     return Container(
       constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.88,
+        maxHeight: MediaQuery.sizeOf(context).height * 0.88,
       ),
       decoration: const BoxDecoration(
         color: Colors.white,
@@ -186,7 +187,7 @@ class _AddCategoryDashboardModalState
                       ],
                     ),
                     GestureDetector(
-                      onTap: () => Navigator.of(context).pop(),
+                      onTap: () => dismissBottomSheetSafely(context),
                       child: const Icon(
                         Icons.close_rounded,
                         size: 20,

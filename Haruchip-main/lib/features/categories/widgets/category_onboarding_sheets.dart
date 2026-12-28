@@ -25,6 +25,7 @@ import '../models/fandom_profile.dart';
 import '../models/pet_profile.dart';
 import '../models/solo_profile.dart';
 import '../providers/category_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 1. 군대 (Military) 온보딩 설정 바텀시트
 Future<bool?> showMilitaryOnboardingSheet(
@@ -32,7 +33,7 @@ Future<bool?> showMilitaryOnboardingSheet(
   required CategoryModel category,
   required WidgetRef ref,
 }) {
-  return showModalBottomSheet<bool>(
+  return showAppModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -282,7 +283,7 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
                         icon: const Icon(Icons.close, color: Colors.grey, size: 20),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                        onPressed: () => Navigator.of(context).pop(),
+                        onPressed: () => dismissBottomSheetSafely(context),
                       ),
                     ],
                   ),
@@ -603,7 +604,7 @@ Future<bool?> showBabyOnboardingSheet(
   required WidgetRef ref,
   BabyProfile? editProfile,
 }) {
-  return showModalBottomSheet<bool>(
+  return showAppModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -726,7 +727,7 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
     }
     DateTime tempTime = initialTime;
 
-    final picked = await showModalBottomSheet<DateTime>(
+    final picked = await showAppModalBottomSheet<DateTime>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
@@ -815,7 +816,7 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
       (value: null, label: '미정'),
     ];
 
-    final result = await showModalBottomSheet<({bool confirmed, String? value})>(
+    final result = await showAppModalBottomSheet<({bool confirmed, String? value})>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => StatefulBuilder(
@@ -915,7 +916,7 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
 
   void _showImagePickerActionSheet() {
     final tokens = CategoryThemeTokens.fromCategory(widget.category);
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
@@ -1180,7 +1181,7 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                         icon: const Icon(Icons.close, color: Colors.grey, size: 20),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                        onPressed: () => Navigator.of(context).pop(),
+                        onPressed: () => dismissBottomSheetSafely(context),
                       ),
                     ],
                   ),
@@ -1543,7 +1544,7 @@ Future<bool?> showSoloOnboardingSheet(
   required CategoryModel category,
   required WidgetRef ref,
 }) {
-  return showModalBottomSheet<bool>(
+  return showAppModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -1678,7 +1679,7 @@ class _SoloOnboardingSheetState extends ConsumerState<_SoloOnboardingSheet> {
                         icon: const Icon(Icons.close, color: Colors.grey, size: 20),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                        onPressed: () => Navigator.of(context).pop(),
+                        onPressed: () => dismissBottomSheetSafely(context),
                       ),
                     ],
                   ),
@@ -1904,7 +1905,7 @@ Future<bool?> showFandomOnboardingSheet(
   required CategoryModel category,
   required WidgetRef ref,
 }) {
-  return showModalBottomSheet<bool>(
+  return showAppModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -2125,7 +2126,7 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                         icon: const Icon(Icons.close, color: Colors.grey, size: 20),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                        onPressed: () => Navigator.of(context).pop(),
+                        onPressed: () => dismissBottomSheetSafely(context),
                       ),
                     ],
                   ),
@@ -2465,7 +2466,7 @@ Future<bool?> showCustomOnboardingSheet(
   required CategoryModel category,
   required WidgetRef ref,
 }) {
-  return showModalBottomSheet<bool>(
+  return showAppModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -2577,7 +2578,7 @@ class _CustomOnboardingSheetState extends ConsumerState<_CustomOnboardingSheet> 
                         icon: const Icon(Icons.close, color: Colors.grey, size: 20),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                        onPressed: () => Navigator.of(context).pop(),
+                        onPressed: () => dismissBottomSheetSafely(context),
                       ),
                     ],
                   ),
@@ -2774,7 +2775,7 @@ Future<bool?> showPetOnboardingSheet(
   bool isAddingNewPet = false,
   String? targetPetId,
 }) {
-  return showModalBottomSheet<bool>(
+  return showAppModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -2884,7 +2885,7 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
   }
 
   void _showImagePickerActionSheet(int index) {
-    showModalBottomSheet(
+    showAppModalBottomSheet(
       context: context,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
@@ -3090,7 +3091,7 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                         icon: const Icon(Icons.close, color: Colors.grey, size: 20),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                        onPressed: () => Navigator.of(context).pop(),
+                        onPressed: () => dismissBottomSheetSafely(context),
                       ),
                     ],
                   ),

@@ -8,6 +8,7 @@ import '../../couple/providers/couple_provider.dart';
 import '../../shared/widgets/inline_friend_invite_sheet.dart';
 import '../models/battle_tag_user.dart';
 import '../providers/friend_system_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 커플 · 군대(곰신) · 결혼 준비 상세 화면 앱바 우측 소프트 드롭다운(Flyout) 파트너 공유 버튼
 class PartnerSoftDropdownButton extends ConsumerStatefulWidget {
@@ -302,7 +303,7 @@ class _PartnerSoftDropdownButtonState
   }
 
   Future<void> _showPartnerDetailSheet(CategoryPartnerLink link) async {
-    await showModalBottomSheet<void>(
+    await showAppModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(

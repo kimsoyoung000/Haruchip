@@ -14,6 +14,7 @@ import '../logic/settlement_calculator.dart';
 import '../models/schedule_room.dart';
 import '../providers/schedule_room_provider.dart';
 import 'settlement_transfer_screen.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 다차수 & 예외 공제 스마트 정산 화면
 class SettlementScreen extends ConsumerStatefulWidget {
@@ -39,7 +40,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
     final kakaoCtrl = TextEditingController(text: me.payoutKakaoPayLink ?? '');
     String? error;
 
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
@@ -48,7 +49,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
             AppSpacing.lg,
             AppSpacing.lg,
             AppSpacing.lg,
-            MediaQuery.of(modalCtx).viewInsets.bottom + AppSpacing.xl,
+            MediaQuery.viewInsetsOf(modalCtx).bottom + AppSpacing.xl,
           ),
           child: SingleChildScrollView(
             child: Column(
@@ -69,7 +70,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                         minWidth: AppSpacing.minTouchTarget,
                         minHeight: AppSpacing.minTouchTarget,
                       ),
-                      onPressed: () => Navigator.of(ctx).pop(),
+                      onPressed: () => dismissBottomSheetSafely(ctx),
                       icon: const Icon(Icons.close_rounded),
                     ),
                   ],
@@ -167,7 +168,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
     bool readingReceipt = false;
     String? receiptMessage;
 
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -175,7 +176,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
         builder: (modalCtx, setModalState) {
           return Container(
             constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(modalCtx).size.height * 0.90,
+              maxHeight: MediaQuery.sizeOf(modalCtx).height * 0.90,
             ),
             decoration: const BoxDecoration(
               color: Colors.white,
@@ -214,7 +215,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                             minWidth: AppSpacing.minTouchTarget,
                             minHeight: AppSpacing.minTouchTarget,
                           ),
-                          onPressed: () => Navigator.of(modalCtx).pop(),
+                          onPressed: () => dismissBottomSheetSafely(modalCtx),
                           icon: const Icon(Icons.close_rounded, size: 22, color: Colors.grey),
                         ),
                       ],

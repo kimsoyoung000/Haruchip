@@ -162,9 +162,10 @@ Future<void> _initKakaoSafely() async {
 /// 연속 변경(슬라이더·입력 등)은 디바운스·병합해 최신 페이로드 1건만 순서대로 반영한다.
 void _startHomeWidgetSync(ProviderContainer container) {
   if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return;
-  final service = HomeWidgetSyncService();
+  final service = HomeWidgetSyncService.shared;
   Timer? debounceTimer;
   HomeWidgetSyncPayload? pending;
+  String? lastScheduledFingerprint;
   var running = false;
 
   Future<void> flush() async {
@@ -189,6 +190,9 @@ void _startHomeWidgetSync(ProviderContainer container) {
   }
 
   void schedule(HomeWidgetSyncPayload payload, Duration delay) {
+    final fp = payload.fingerprint;
+    if (fp == lastScheduledFingerprint) return;
+    lastScheduledFingerprint = fp;
     pending = payload;
     debounceTimer?.cancel();
     debounceTimer = Timer(delay, () {
@@ -200,8 +204,8 @@ void _startHomeWidgetSync(ProviderContainer container) {
     homeWidgetSyncPayloadProvider,
     (previous, next) {
       final delay = previous == null
-          ? const Duration(milliseconds: 800)
-          : const Duration(milliseconds: 350);
+          ? const Duration(milliseconds: 2500)
+          : const Duration(milliseconds: 750);
       schedule(next, delay);
     },
     fireImmediately: true,

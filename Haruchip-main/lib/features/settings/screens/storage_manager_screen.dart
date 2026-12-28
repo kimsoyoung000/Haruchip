@@ -5,6 +5,7 @@ import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../../trash/models/trash_item.dart';
 import '../../trash/providers/trash_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 카테고리별 저장공간 사용량 항목 모델
 class CategoryStorageItem {
@@ -182,7 +183,7 @@ class _StorageManagerScreenState extends ConsumerState<StorageManagerScreen> {
 
   /// 특정 카테고리 상세 정리 모달 오픈
   void _openCategoryCleanupModal(CategoryStorageItem item) {
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -769,7 +770,7 @@ class _CategoryCleanupSheetState extends ConsumerState<_CategoryCleanupSheet> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: MediaQuery.of(context).size.height * 0.75,
+      height: MediaQuery.sizeOf(context).height * 0.75,
       decoration: const BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -803,7 +804,7 @@ class _CategoryCleanupSheetState extends ConsumerState<_CategoryCleanupSheet> {
                 const Spacer(),
                 IconButton(
                   icon: const Icon(Icons.close_rounded),
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: () => dismissBottomSheetSafely(context),
                 ),
               ],
             ),

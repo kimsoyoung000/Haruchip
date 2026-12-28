@@ -4,6 +4,7 @@ import '../../../core/models/widget_config_model.dart';
 import '../../../design_system/app_spacing.dart';
 import '../../../design_system/app_typography.dart';
 import 'widget_preview_cards.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 카테고리 필터 칩 + 컴팩트 선택 리스트를 제공하는 고정 D-Day 선택 바텀시트.
 ///
@@ -18,7 +19,7 @@ Future<({bool selected, WidgetDdayItem? item})?> showWidgetDdayPickerSheet(
   required String? currentPlanId,
   required String? autoPreviewDdayText,
 }) {
-  return showModalBottomSheet<({bool selected, WidgetDdayItem? item})>(
+  return showAppModalBottomSheet<({bool selected, WidgetDdayItem? item})>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.white,
@@ -77,7 +78,7 @@ class _WidgetDdayPickerSheetBodyState
       top: false,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(context).size.height * 0.72,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.72,
         ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(
@@ -114,7 +115,7 @@ class _WidgetDdayPickerSheetBodyState
                     width: AppSpacing.minTouchTarget,
                     height: AppSpacing.minTouchTarget,
                     child: IconButton(
-                      onPressed: () => Navigator.of(context).pop(),
+                      onPressed: () => dismissBottomSheetSafely(context),
                       icon: const Icon(
                         Icons.close_rounded,
                         size: 20,

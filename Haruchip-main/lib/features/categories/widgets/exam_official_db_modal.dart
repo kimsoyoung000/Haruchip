@@ -7,6 +7,7 @@ import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
 import '../data/official_exam_database.dart';
 import '../models/exam_model.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 CategoryThemeTokens get _examTokens =>
     CategoryThemeRegistry.instance.activeTokensForKey('exam');
@@ -23,7 +24,7 @@ Color get _examRegText => _examTokens.subTones.statusWarning.foreground;
 /// `{ examName, round, registrationStartDate, registrationEndDate, examDate, resultDate }`
 /// 구조를 기준으로 핵심 일정(접수 마감 D-Day / 본 시험일 D-Day)을 표시한다.
 Future<ExamProfile?> showExamOfficialDbModal(BuildContext context) {
-  return showModalBottomSheet<ExamProfile>(
+  return showAppModalBottomSheet<ExamProfile>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,

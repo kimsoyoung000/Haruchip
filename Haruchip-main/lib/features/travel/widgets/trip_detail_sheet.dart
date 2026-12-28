@@ -10,6 +10,7 @@ import '../models/trip_item.dart';
 import '../providers/travel_provider.dart';
 import 'add_day_schedule_modal.dart';
 import 'add_trip_modal.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 CategoryThemeTokens get _travelTokens =>
     CategoryThemeRegistry.instance.activeTokensForKey('travel');
@@ -44,7 +45,7 @@ class TripDetailSheet extends ConsumerStatefulWidget {
   final String tripId;
 
   static Future<void> show(BuildContext context, String tripId) {
-    return showModalBottomSheet(
+    return showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -120,7 +121,7 @@ class _TripDetailSheetState extends ConsumerState<TripDetailSheet>
     final trip = matches.first;
 
     return Container(
-      height: MediaQuery.of(context).size.height * 0.82,
+      height: MediaQuery.sizeOf(context).height * 0.82,
       decoration: const BoxDecoration(
         color: AppColors.protoBackground,
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),

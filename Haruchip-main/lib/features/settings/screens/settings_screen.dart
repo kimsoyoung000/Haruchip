@@ -23,6 +23,7 @@ import '../../onboarding/screens/app_permission_screen.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
 import 'hidden_categories_screen.dart';
 import 'storage_manager_screen.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 앱 전체 설정 및 백업/외부 연동/알림 통합 관리 화면
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -198,12 +199,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     final jsonStr = const JsonEncoder.withIndent('  ').convert(backupMap);
 
-    showModalBottomSheet(
+    showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
-        height: MediaQuery.of(ctx).size.height * 0.75,
+        height: MediaQuery.sizeOf(ctx).height * 0.75,
         padding: const EdgeInsets.all(24),
         decoration: const BoxDecoration(
           color: Colors.white,
@@ -231,7 +232,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
                 IconButton(
                   icon: const Icon(Icons.close_rounded),
-                  onPressed: () => Navigator.of(ctx).pop(),
+                  onPressed: () => dismissBottomSheetSafely(ctx),
                 ),
               ],
             ),

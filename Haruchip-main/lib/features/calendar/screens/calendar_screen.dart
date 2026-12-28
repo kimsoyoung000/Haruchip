@@ -19,6 +19,7 @@ import '../widgets/calendar_category_filter_sheet.dart';
 import '../widgets/calendar_search_sheet.dart';
 import '../widgets/google_calendar_toggle_chip.dart';
 import '../widgets/month_grid.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 칩 캘린더 메인 화면 (미니멀 플랫 리스타일링 + 상단 아이콘화 + Zero-Scroll 뷰포트)
 class CalendarScreen extends ConsumerWidget {
@@ -372,7 +373,7 @@ class CalendarScreen extends ConsumerWidget {
       initialItem: selectedMonth - 1,
     );
 
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) {

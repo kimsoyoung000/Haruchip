@@ -6,6 +6,7 @@ import '../../../design_system/typography.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
 import '../../shared/widgets/event_sync_options_section.dart';
 import '../models/goal_model.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 목표 / 버킷리스트 추가 및 수정 모달
 Future<GoalItem?> showAddGoalModal(
@@ -14,7 +15,7 @@ Future<GoalItem?> showAddGoalModal(
   bool allowDelete = false,
   VoidCallback? onDelete,
 }) {
-  return showModalBottomSheet<GoalItem>(
+  return showAppModalBottomSheet<GoalItem>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -131,7 +132,7 @@ class _AddGoalModalState extends State<_AddGoalModal> {
 
     return Container(
       constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.90,
+        maxHeight: MediaQuery.sizeOf(context).height * 0.90,
       ),
       decoration: const BoxDecoration(
         color: Colors.white,
@@ -173,7 +174,7 @@ class _AddGoalModalState extends State<_AddGoalModal> {
                         ),
                       ),
                       IconButton(
-                        onPressed: () => Navigator.of(context).pop(),
+                        onPressed: () => dismissBottomSheetSafely(context),
                         icon: const Icon(Icons.close_rounded, color: AppColors.protoSubtitle),
                       ),
                     ],

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../design_system/app_spacing.dart';
 import '../../../design_system/app_typography.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 추후 위젯 스토어(유료 위젯 / 유료 테마) 항목 탭 시 노출되는 확장 안내 시트.
 ///
@@ -17,7 +18,7 @@ Future<void> showWidgetStoreComingSoonSheet(
   String? sizeLabel,
   String? storeProductId,
 }) {
-  return showModalBottomSheet<void>(
+  return showAppModalBottomSheet<void>(
     context: context,
     backgroundColor: Colors.white,
     shape: const RoundedRectangleBorder(

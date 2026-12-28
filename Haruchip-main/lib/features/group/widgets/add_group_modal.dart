@@ -10,6 +10,7 @@ import '../../shared/widgets/common_date_time_picker.dart';
 import '../../shared/widgets/inline_friend_invite_sheet.dart';
 import '../models/group_category_item.dart';
 import '../providers/group_category_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 class AddGroupModal extends ConsumerStatefulWidget {
   const AddGroupModal({super.key, this.existingGroup});
@@ -17,7 +18,7 @@ class AddGroupModal extends ConsumerStatefulWidget {
   final GroupCategoryItem? existingGroup;
 
   static Future<void> show(BuildContext context, {GroupCategoryItem? existingGroup}) {
-    return showModalBottomSheet(
+    return showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -123,7 +124,7 @@ class _AddGroupModalState extends ConsumerState<AddGroupModal> {
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.existingGroup != null;
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     return Material(
       color: Colors.white,

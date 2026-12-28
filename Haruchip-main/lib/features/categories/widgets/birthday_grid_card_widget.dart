@@ -1,8 +1,8 @@
 import '../../../services/api/protected_image.dart';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/utils/safe_image_widget.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../models/birthday_profile.dart';
@@ -125,10 +125,7 @@ class BirthdayGridCardWidget extends StatelessWidget {
         friend.photoUrl!.isNotEmpty) {
       ImageProvider? imageProvider;
       if (friend.photoUrl!.startsWith('data:image')) {
-        try {
-          final base64Content = friend.photoUrl!.split(',').last;
-          imageProvider = MemoryImage(base64Decode(base64Content));
-        } catch (_) {}
+        imageProvider = cachedMemoryImageForDataUri(friend.photoUrl!);
       } else {
         imageProvider = protectedNetworkImage(friend.photoUrl!);
       }

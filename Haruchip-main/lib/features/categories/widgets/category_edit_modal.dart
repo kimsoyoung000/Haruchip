@@ -12,12 +12,13 @@ import '../../../design_system/colors.dart';
 import '../../calendar/widgets/themed_color_palette_sheet.dart';
 import '../models/category.dart';
 import 'skin_theme_card_container.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 Future<CategoryModel?> showCategoryEditModal(
   BuildContext context, {
   required CategoryModel category,
 }) {
-  return showModalBottomSheet<CategoryModel>(
+  return showAppModalBottomSheet<CategoryModel>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -225,7 +226,7 @@ class _CategoryEditModalState extends State<CategoryEditModal>
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: () => dismissBottomSheetSafely(context),
                   child: const Text(
                     '취소',
                     style: TextStyle(

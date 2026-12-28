@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/category_theme_repository.dart';
 import '../models/y2k_diary_models.dart';
 import 'y2k_decorations.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// Y2K 스티커북 서랍 바텀시트
 Future<void> showY2KStickerDrawer(
   BuildContext context, {
   required void Function(StickerItemModel model, {String? customText, String? tapeColor}) onSelectSticker,
 }) {
-  return showModalBottomSheet<void>(
+  return showAppModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -204,7 +205,7 @@ class _Y2KStickerDrawerContentState extends State<_Y2KStickerDrawerContent> with
                 ),
                 IconButton(
                   icon: const Icon(Icons.close_rounded, color: Colors.grey),
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: () => dismissBottomSheetSafely(context),
                 ),
               ],
             ),

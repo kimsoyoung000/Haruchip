@@ -5,6 +5,7 @@ import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../controllers/baby_category_controller.dart';
 import '../models/baby_profile.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 아기 4대 케어 원터치 퀵 바 & 실시간 수유텀 카운트다운 위젯
 /// (다중 케어 버튼은 메인 테마를 해치지 않는 저채도 밀크 파스텔 서브 톤 사용)
@@ -42,7 +43,7 @@ class BabyCareQuickBarWidget extends StatelessWidget {
   }
 
   void _showDetailedSheet(BuildContext context, BabyCareLogType type) {
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -475,7 +476,7 @@ class _BabyCareDetailModalState extends State<_BabyCareDetailModal> {
               ),
               IconButton(
                 icon: const Icon(Icons.close_rounded),
-                onPressed: () => Navigator.of(context).pop(),
+                onPressed: () => dismissBottomSheetSafely(context),
               ),
             ],
           ),

@@ -4,6 +4,7 @@ import '../../../design_system/app_spacing.dart';
 import '../../../design_system/app_touch_target.dart';
 import '../../../design_system/app_typography.dart';
 import '../../../design_system/colors.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 다중 날짜 선택(복사) 또는 단일 날짜 선택(이동)용 하루칩 공용 달력 바텀시트.
 ///
@@ -21,7 +22,7 @@ Future<List<DateTime>?> showMultiDateCalendarPickerSheet(
   String? subtitle,
   String? confirmLabel,
 }) {
-  return showModalBottomSheet<List<DateTime>>(
+  return showAppModalBottomSheet<List<DateTime>>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -183,7 +184,7 @@ class _MultiDateCalendarPickerSheetState
                     key: const Key('multi_date_picker_close_btn'),
                     tooltip: '닫기',
                     alignment: Alignment.centerLeft,
-                    onTap: () => Navigator.of(context).pop(),
+                    onTap: () => dismissBottomSheetSafely(context),
                     child: const Icon(
                       Icons.close_rounded,
                       size: 22,

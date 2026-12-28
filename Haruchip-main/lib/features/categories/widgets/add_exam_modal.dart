@@ -9,6 +9,7 @@ import '../../shared/widgets/common_date_time_picker.dart';
 import '../models/category.dart';
 import '../models/exam_model.dart';
 import 'exam_official_db_modal.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 CategoryThemeTokens get _examTokens =>
     CategoryThemeRegistry.instance.activeTokensForKey('exam');
@@ -27,7 +28,7 @@ Future<ExamProfile?> showAddExamModal(
   bool allowDelete = false,
   VoidCallback? onDelete,
 }) {
-  return showModalBottomSheet<ExamProfile>(
+  return showAppModalBottomSheet<ExamProfile>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -246,7 +247,7 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
     ExamStageType sType = stage.stageType;
     List<String> curChecklist = List.from(stage.checklist);
 
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.cleanWhiteBg,
@@ -261,7 +262,7 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
                 AppLayoutTokens.screenHorizontalMargin,
                 14,
                 AppLayoutTokens.screenHorizontalMargin,
-                MediaQuery.of(ctx).viewInsets.bottom + 16,
+                MediaQuery.viewInsetsOf(ctx).bottom + 16,
               ),
               child: SingleChildScrollView(
                 child: Column(
@@ -283,7 +284,7 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
                           icon: const Icon(Icons.close_rounded, size: 20, color: AppColors.protoSubtitle),
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                          onPressed: () => Navigator.pop(ctx),
+                          onPressed: () => dismissBottomSheetSafely(ctx),
                         ),
                       ],
                     ),
@@ -627,7 +628,7 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
 
     DateTime eDate = sub.examDate;
 
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.cleanWhiteBg,
@@ -642,7 +643,7 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
                 AppLayoutTokens.screenHorizontalMargin,
                 14,
                 AppLayoutTokens.screenHorizontalMargin,
-                MediaQuery.of(ctx).viewInsets.bottom + 16,
+                MediaQuery.viewInsetsOf(ctx).bottom + 16,
               ),
               child: SingleChildScrollView(
                 child: Column(
@@ -660,7 +661,7 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
                           icon: const Icon(Icons.close_rounded, size: 20, color: AppColors.protoSubtitle),
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                          onPressed: () => Navigator.pop(ctx),
+                          onPressed: () => dismissBottomSheetSafely(ctx),
                         ),
                       ],
                     ),
@@ -825,7 +826,7 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
   @override
   Widget build(BuildContext context) {
     final isSchoolExam = _selectedType == ExamType.midterm || _selectedType == ExamType.finalExam;
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     return DraggableScrollableSheet(
       initialChildSize: 0.86,
@@ -885,7 +886,7 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
                           icon: const Icon(Icons.close_rounded, size: 20, color: AppColors.protoSubtitle),
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                          onPressed: () => Navigator.of(context).pop(),
+                          onPressed: () => dismissBottomSheetSafely(context),
                         ),
                       ],
                     ),

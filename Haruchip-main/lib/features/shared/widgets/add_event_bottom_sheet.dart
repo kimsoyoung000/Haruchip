@@ -19,6 +19,7 @@ import '../../plan/providers/plan_provider.dart';
 import '../../../services/calendar/external_calendar_push_service.dart';
 import '../../../services/notification/local_push_notification_service.dart';
 import 'common_date_time_picker.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 // iOS Style Color Tokens
 const Color _kSheetBg = Color(0xFFF2F2F7);
@@ -154,7 +155,7 @@ Future<void> showAddEventBottomSheet(
   String? initialTitle,
   PlanItem? existingItem,
 }) async {
-  await showModalBottomSheet(
+  await showAppModalBottomSheet(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -561,7 +562,7 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 TextButton(
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: () => dismissBottomSheetSafely(context),
                   style: TextButton.styleFrom(
                     minimumSize: const Size(
                       AppSpacing.minTouchTarget,
@@ -1218,7 +1219,7 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
   }
 
   void _showRepeatPickerModal() {
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) {
@@ -1276,7 +1277,7 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
   void _showCategoryPickerModal(
     List<EventCategoryOption> initialCategories,
   ) {
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -1307,7 +1308,7 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                 top: false,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
-                    maxHeight: MediaQuery.of(context).size.height * 0.68,
+                    maxHeight: MediaQuery.sizeOf(context).height * 0.68,
                   ),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 10),
@@ -1508,7 +1509,7 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
     String selectedIcon = 'simple_star';
     bool fillCalendarLabelBg = false;
 
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -1516,11 +1517,11 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
         return StatefulBuilder(
           builder: (context, setSheetState) {
             final currentColor = colorFromHex(selectedHex);
-            final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+            final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
             return Container(
               constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.86,
+                maxHeight: MediaQuery.sizeOf(context).height * 0.86,
               ),
               decoration: const BoxDecoration(
                 color: Colors.white,
@@ -1575,7 +1576,8 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                                 minWidth: 32,
                                 minHeight: 32,
                               ),
-                              onPressed: () => Navigator.pop(sheetCtx),
+                              onPressed: () =>
+                                  dismissBottomSheetSafely(sheetCtx),
                             ),
                           ],
                         ),
@@ -1773,7 +1775,8 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                           children: [
                             Expanded(
                               child: OutlinedButton(
-                                onPressed: () => Navigator.pop(sheetCtx),
+                                onPressed: () =>
+                                  dismissBottomSheetSafely(sheetCtx),
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: _kSubLabel,
                                   side: const BorderSide(
@@ -1869,7 +1872,7 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
               ),
             ),
             onTap: () async {
-              final selected = await showModalBottomSheet<EventReminder>(
+              final selected = await showAppModalBottomSheet<EventReminder>(
                 context: context,
                 isScrollControlled: true,
                 backgroundColor: Colors.white,
@@ -1879,7 +1882,7 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                 builder: (ctx) => SafeArea(
                   child: Container(
                     constraints: BoxConstraints(
-                      maxHeight: MediaQuery.of(ctx).size.height * 0.75,
+                      maxHeight: MediaQuery.sizeOf(ctx).height * 0.75,
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -1895,7 +1898,7 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                               ),
                               IconButton(
                                 icon: const Icon(Icons.close, size: 20),
-                                onPressed: () => Navigator.pop(ctx),
+                                onPressed: () => dismissBottomSheetSafely(ctx),
                               ),
                             ],
                           ),

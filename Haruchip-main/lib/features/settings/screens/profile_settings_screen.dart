@@ -37,6 +37,7 @@ import '../../trash/providers/trash_provider.dart';
 import '../../widgets/screens/widget_simulator_screen.dart';
 import 'hidden_categories_screen.dart';
 import 'storage_manager_screen.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 메인 셸의 4번째 탭 "프로필 & 설정"
 ///
@@ -314,12 +315,12 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
 
     final jsonStr = const JsonEncoder.withIndent('  ').convert(backupMap);
 
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
-        height: MediaQuery.of(ctx).size.height * 0.75,
+        height: MediaQuery.sizeOf(ctx).height * 0.75,
         padding: const EdgeInsets.all(24),
         decoration: const BoxDecoration(
           color: Colors.white,
@@ -341,7 +342,7 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
                 ),
                 IconButton(
                   icon: const Icon(Icons.close_rounded),
-                  onPressed: () => Navigator.of(ctx).pop(),
+                  onPressed: () => dismissBottomSheetSafely(ctx),
                 ),
               ],
             ),
@@ -576,7 +577,7 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
 
   /// 약관 / 개인정보 / 연동 계정 안내 모달
   void _showPolicyInfoSheet(String title, String body) {
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
