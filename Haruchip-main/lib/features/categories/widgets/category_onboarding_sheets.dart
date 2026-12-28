@@ -9,6 +9,9 @@ import '../../../core/icons/haruchip_icon_registry.dart';
 import '../../../core/icons/haruchip_icon_viewer.dart';
 import '../../../core/theme/category_theme_tokens.dart';
 import '../../../core/utils/safe_image_widget.dart';
+import '../../../design_system/app_spacing.dart';
+import '../../../design_system/app_touch_target.dart';
+import '../../../design_system/app_typography.dart';
 import '../../../design_system/colors.dart';
 import '../../military/models/military_rank.dart';
 import '../../military/providers/military_provider.dart';
@@ -17,10 +20,11 @@ import '../../plan/providers/plan_provider.dart';
 import '../../shared/widgets/haru_calendar_picker.dart';
 import '../controllers/baby_category_controller.dart';
 import '../data/baby_health_database.dart';
-import '../data/kpop_artist_presets.dart';
+import '../data/fandom_catalog_repository.dart';
 import '../logic/repeat_rule.dart';
 import '../models/baby_profile.dart';
 import '../models/category.dart';
+import '../models/fandom_catalog_spec.dart';
 import '../models/fandom_profile.dart';
 import '../models/pet_profile.dart';
 import '../models/solo_profile.dart';
@@ -1928,9 +1932,13 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
   late TextEditingController _searchController;
   late DateTime _fandomStartDate;
   DateTime? _debutDate;
-  KpopArtistPreset? _selectedPreset;
+  FandomGroupSpec? _selectedGroup;
+  String? _initialGroupId;
   bool _isManualMode = false;
-  List<KpopArtistPreset> _filteredPresets = KpopArtistDatabase.presets;
+  List<FandomGroupSpec> _filteredGroups = const <FandomGroupSpec>[];
+
+  FandomCatalogRepository get _catalogRepo =>
+      ref.read(fandomCatalogRepositoryProvider);
 
   @override
   void initState() {
@@ -1943,7 +1951,12 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
         ? DateTime.parse(meta!['fandomStartDate'] as String)
         : DateTime.now().subtract(const Duration(days: 100));
     if (meta?['debutDate'] != null) {
-      _debutDate = DateTime.parse(meta!['debutDate'] as String);
+      _debutDate = DateTime.tryParse(meta!['debutDate'] as String);
+    }
+    _initialGroupId = meta?['groupId'] as String?;
+    _filteredGroups = _catalogRepo.getSyncGroups();
+    if (_initialGroupId != null && _initialGroupId!.isNotEmpty) {
+      _selectedGroup = _catalogRepo.findGroupById(_initialGroupId!);
     }
   }
 
@@ -1958,58 +1971,103 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
   String _formatDate(DateTime d) =>
       '${d.year}.${d.month.toString().padLeft(2, '0')}.${d.day.toString().padLeft(2, '0')}';
 
-  void _onSelectPreset(KpopArtistPreset preset) {
+  void _onSelectGroup(FandomGroupSpec group) {
     setState(() {
-      _selectedPreset = preset;
-      _starNameController.text = preset.groupName;
-      _fandomNameController.text = preset.fandomName;
-      _debutDate = preset.debutDate;
+      _selectedGroup = group;
+      _starNameController.text = group.displayName;
+      _fandomNameController.text = group.fandomName;
+      _debutDate = group.debutDate;
     });
+  }
+
+  Future<void> _openDirectAddGroupSheet(String initialQuery) async {
+    final tokens = CategoryThemeTokens.fromCategory(widget.category);
+    final created = await showAppModalBottomSheet<FandomGroupSpec>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => _DirectAddFandomGroupSheet(
+        initialQuery: initialQuery,
+        tokens: tokens,
+      ),
+    );
+    if (created != null && mounted) {
+      _catalogRepo.registerCustomGroup(created);
+      setState(() {
+        _searchController.clear();
+        _filteredGroups = _catalogRepo.getSyncGroups();
+      });
+      _onSelectGroup(created);
+    }
   }
 
   void _save() {
     final starName = _starNameController.text.trim().isEmpty
-        ? (_selectedPreset?.groupName ?? '최애 ⭐')
+        ? (_selectedGroup?.displayName ?? '최애 ⭐')
         : _starNameController.text.trim();
     final fandomName = _fandomNameController.text.trim().isEmpty
-        ? (_selectedPreset?.fandomName ?? '팬덤')
+        ? (_selectedGroup?.fandomName.isNotEmpty == true
+            ? _selectedGroup!.fandomName
+            : '팬덤')
         : _fandomNameController.text.trim();
 
-    List<FandomMember> memberList = [];
-    if (_selectedPreset != null) {
-      memberList = _selectedPreset!.members.asMap().entries.map((e) {
+    final prevMeta = widget.category.metadata;
+    final existingMembersRaw = prevMeta?['members'];
+    final existingMembers = existingMembersRaw is List
+        ? existingMembersRaw
+            .whereType<Map>()
+            .map((m) => FandomMember.fromJson(Map<String, dynamic>.from(m)))
+            .toList()
+        : <FandomMember>[];
+
+    List<FandomMember> memberList;
+    final switchedToDifferentPreset = _selectedGroup != null &&
+        (_selectedGroup!.id != _initialGroupId || existingMembers.isEmpty);
+    if (switchedToDifferentPreset && _selectedGroup!.members.isNotEmpty) {
+      memberList = _selectedGroup!.members.asMap().entries.map((e) {
         final idx = e.key;
         final m = e.value;
-        return FandomMember(
-          id: 'member_${presetMemberId(m.name)}_${DateTime.now().microsecondsSinceEpoch + idx}',
-          name: m.name,
-          birthDate: m.birthDate,
-          position: m.position,
-          emoji: m.emoji,
-          biasRank: idx == 0 ? BiasRank.first : (idx == 1 ? BiasRank.second : (idx == 2 ? BiasRank.third : BiasRank.member)),
+        return m.toFandomMember(
+          idOverride:
+              'member_${presetMemberId(m.displayName)}_${DateTime.now().microsecondsSinceEpoch + idx}',
+          biasRank: idx == 0
+              ? BiasRank.first
+              : (idx == 1
+                  ? BiasRank.second
+                  : (idx == 2 ? BiasRank.third : BiasRank.member)),
         );
       }).toList();
+    } else {
+      memberList = existingMembers;
     }
 
-    final topkku = FandomTopkkuCard(
-      customOverlayText: '$starName 입덕 1일째 ✨',
-      musicTrack: FandomMusicTrack(
-        title: '$starName의 대표곡',
-        artist: starName,
-      ),
-    );
+    final topkku = prevMeta?['topkku'] is Map
+        ? Map<String, dynamic>.from(prevMeta!['topkku'] as Map)
+        : FandomTopkkuCard(
+            customOverlayText: '$starName 입덕 1일째 ✨',
+            musicTrack: FandomMusicTrack(
+              title: '$starName의 대표곡',
+              artist: starName,
+            ),
+          ).toJson();
 
-    final updated = widget.category.copyWith(
-      metadata: {
-        'isInitialized': true,
-        'starName': starName,
-        'fandomName': fandomName,
-        'fandomStartDate': _fandomStartDate.toIso8601String(),
-        if (_debutDate != null) 'debutDate': _debutDate!.toIso8601String(),
-        'members': memberList.map((m) => m.toJson()).toList(),
-        'topkku': topkku.toJson(),
-      },
-    );
+    final nextMeta = Map<String, dynamic>.from(prevMeta ?? {});
+    nextMeta['isInitialized'] = true;
+    nextMeta['starName'] = starName;
+    nextMeta['fandomName'] = fandomName;
+    nextMeta['fandomStartDate'] = _fandomStartDate.toIso8601String();
+    if (_selectedGroup != null) {
+      nextMeta['groupId'] = _selectedGroup!.id;
+    }
+    if (_debutDate != null) {
+      nextMeta['debutDate'] = _debutDate!.toIso8601String();
+    } else {
+      nextMeta.remove('debutDate');
+    }
+    nextMeta['members'] = memberList.map((m) => m.toJson()).toList();
+    nextMeta['topkku'] = topkku;
+
+    final updated = widget.category.copyWith(metadata: nextMeta);
     ref.read(categoryListProvider.notifier).upsertCategory(updated);
 
     final existingItems = ref.read(planItemsByCategoryProvider(widget.category.categoryKey));
@@ -2077,6 +2135,7 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
     final today = DateTime(now.year, now.month, now.day);
     final start = DateTime(_fandomStartDate.year, _fandomStartDate.month, _fandomStartDate.day);
     final days = today.difference(start).inDays + 1;
+    final trimmedQuery = _searchController.text.trim();
 
     return Padding(
       padding: EdgeInsets.only(bottom: mediaQuery.viewInsets.bottom),
@@ -2200,12 +2259,24 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                 const SizedBox(height: 16),
 
                 if (!_isManualMode) ...[
-                  // K-POP 아티스트 검색창
+                  // K-POP 아티스트 검색창 (한글/영문/약칭/멤버명 통합 검색)
                   TextField(
+                    key: const Key('fandom_group_search_input'),
                     controller: _searchController,
                     decoration: InputDecoration(
-                      hintText: '아티스트 / 팬덤명 검색 (예: 방탄, 뉴진스, IVE)',
+                      hintText: '그룹명(한/영)·약칭·멤버 검색 (예: 투바투, TXT, GIDLE)',
                       prefixIcon: Icon(Icons.search_rounded, size: 20, color: tokens.accentTextColor),
+                      suffixIcon: trimmedQuery.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.close_rounded, size: 18, color: AppColors.protoSubtitle),
+                              onPressed: () {
+                                setState(() {
+                                  _searchController.clear();
+                                  _filteredGroups = _catalogRepo.getSyncGroups();
+                                });
+                              },
+                            )
+                          : null,
                       filled: true,
                       fillColor: const Color(0xFFF9FAFB),
                       border: OutlineInputBorder(
@@ -2220,68 +2291,139 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                     ),
                     onChanged: (q) {
                       setState(() {
-                        _filteredPresets = KpopArtistDatabase.search(q);
+                        _filteredGroups = _catalogRepo.searchGroups(q);
                       });
                     },
                   ),
                   const SizedBox(height: 12),
 
-                  // K-POP 아티스트 리스트 (가로 스크롤 칩 및 카드)
-                  const Text('주요 K-POP 아티스트 원터치 선택', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.protoSubtitle)),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    height: MediaQuery.textScalerOf(context).scale(100),
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: _filteredPresets.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 10),
-                      itemBuilder: (ctx, idx) {
-                        final p = _filteredPresets[idx];
-                        final isSel = _selectedPreset?.id == p.id;
-                        return InkWell(
-                          onTap: () => _onSelectPreset(p),
-                          borderRadius: BorderRadius.circular(16),
-                          child: Container(
-                            width: 130,
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: isSel ? tokens.cardTintColor : const Color(0xFFF9FAFB),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: isSel ? tokens.accentColor : const Color(0xFFF3F4F6),
-                                width: isSel ? 1.5 : 1.0,
-                              ),
-                            ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(p.emoji, style: const TextStyle(fontSize: 22)),
-                                const SizedBox(height: 4),
-                                Text(
-                                  p.groupName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: isSel ? FontWeight.bold : FontWeight.w600,
-                                    color: isSel ? tokens.accentTextColor : AppColors.protoHeading,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  p.fandomName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 10, color: AppColors.protoSubtitle),
-                                ),
-                              ],
+                  if (_filteredGroups.isEmpty && trimmedQuery.isNotEmpty) ...[
+                    Container(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      decoration: BoxDecoration(
+                        color: tokens.cardTintColor,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: tokens.borderColor),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '찾는 그룹/멤버가 없나요?',
+                            style: AppTypography.label.copyWith(
+                              color: AppColors.protoSubtitle,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                        );
-                      },
+                          const SizedBox(height: AppSpacing.sm),
+                          AppTouchTarget(
+                            minHeight: 42,
+                            onTap: () => _openDirectAddGroupSheet(trimmedQuery),
+                            borderRadius: BorderRadius.circular(12),
+                            child: Container(
+                              key: const Key('fandom_group_direct_add_btn'),
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.md,
+                                vertical: AppSpacing.sm,
+                              ),
+                              decoration: BoxDecoration(
+                                color: tokens.accentColor,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                "+ '$trimmedQuery' 직접 추가",
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.label.copyWith(
+                                  color: tokens.onAccentColor,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
+                    const SizedBox(height: 16),
+                  ] else ...[
+                    // K-POP 아티스트 리스트 (가로 스크롤 칩 및 카드)
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            '주요 K-POP 아티스트 원터치 선택',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.protoSubtitle),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Text(
+                          '${_filteredGroups.length}팀',
+                          style: AppTypography.micro.copyWith(
+                            color: tokens.accentTextColor,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: MediaQuery.textScalerOf(context).scale(100),
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: _filteredGroups.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 10),
+                        itemBuilder: (ctx, idx) {
+                          final g = _filteredGroups[idx];
+                          final isSel = _selectedGroup?.id == g.id;
+                          return InkWell(
+                            onTap: () => _onSelectGroup(g),
+                            borderRadius: BorderRadius.circular(16),
+                            child: Container(
+                              width: 130,
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: isSel ? tokens.cardTintColor : const Color(0xFFF9FAFB),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: isSel ? tokens.accentColor : const Color(0xFFF3F4F6),
+                                  width: isSel ? 1.5 : 1.0,
+                                ),
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(g.emoji, style: const TextStyle(fontSize: 22)),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    g.displayName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: isSel ? FontWeight.bold : FontWeight.w600,
+                                      color: isSel ? tokens.accentTextColor : AppColors.protoHeading,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    g.fandomName.isNotEmpty ? g.fandomName : '팬덤명 직접 입력',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 10, color: AppColors.protoSubtitle),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                 ],
 
                 // 선택/입력 요약 프리뷰 카드
@@ -2294,7 +2436,7 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                   ),
                   child: Row(
                     children: [
-                      Text(_selectedPreset?.emoji ?? '💜', style: const TextStyle(fontSize: 32)),
+                      Text(_selectedGroup?.emoji ?? '💜', style: const TextStyle(fontSize: 32)),
                       const SizedBox(width: 14),
                       Expanded(
                         child: Column(
@@ -2309,10 +2451,10 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                               '팬덤: ${_fandomNameController.text.trim().isEmpty ? "팬덤" : _fandomNameController.text.trim()} · 함께한 지 ${days > 0 ? days : 1}일째',
                               style: TextStyle(fontSize: 12, color: tokens.accentTextColor, fontWeight: FontWeight.bold),
                             ),
-                            if (_selectedPreset != null) ...[
+                            if (_selectedGroup != null && _selectedGroup!.members.isNotEmpty) ...[
                               const SizedBox(height: 2),
                               Text(
-                                '멤버 ${_selectedPreset!.members.length}명 자동 등록 예정',
+                                '멤버 ${_selectedGroup!.members.length}명 자동 등록 예정',
                                 style: const TextStyle(fontSize: 11, color: AppColors.protoSubtitle),
                               ),
                             ],
@@ -2453,6 +2595,322 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 검색 결과 없음 → '[+ (검색어) 직접 추가]' 즉시 그룹 입력 바텀시트
+class _DirectAddFandomGroupSheet extends StatefulWidget {
+  const _DirectAddFandomGroupSheet({
+    required this.initialQuery,
+    required this.tokens,
+  });
+
+  final String initialQuery;
+  final CategoryThemeTokens tokens;
+
+  @override
+  State<_DirectAddFandomGroupSheet> createState() =>
+      _DirectAddFandomGroupSheetState();
+}
+
+class _DirectAddFandomGroupSheetState extends State<_DirectAddFandomGroupSheet> {
+  late TextEditingController _nameKoController;
+  late TextEditingController _nameEnController;
+  late TextEditingController _fandomNameController;
+  DateTime? _debutDate;
+  String _emoji = '✨';
+
+  static const List<String> _emojiPresets = <String>[
+    '✨',
+    '💜',
+    '⭐',
+    '🎤',
+    '👑',
+    '🎀',
+    '🔥',
+    '🍀',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    final trimmed = widget.initialQuery.trim();
+    final hasHangul = RegExp(r'[가-힣ㄱ-ㅎㅏ-ㅣ]').hasMatch(trimmed);
+    _nameKoController = TextEditingController(text: hasHangul ? trimmed : '');
+    _nameEnController = TextEditingController(text: hasHangul ? '' : trimmed);
+    _fandomNameController = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _nameKoController.dispose();
+    _nameEnController.dispose();
+    _fandomNameController.dispose();
+    super.dispose();
+  }
+
+  String _formatDate(DateTime d) =>
+      '${d.year}.${d.month.toString().padLeft(2, '0')}.${d.day.toString().padLeft(2, '0')}';
+
+  void _submit() {
+    final nameKo = _nameKoController.text.trim();
+    final nameEn = _nameEnController.text.trim();
+    if (nameKo.isEmpty && nameEn.isEmpty) return;
+
+    final resolvedKo = nameKo.isNotEmpty ? nameKo : nameEn;
+    final fandomName = _fandomNameController.text.trim();
+    final aliases = <String>[
+      if (nameKo.isNotEmpty) nameKo,
+      if (nameEn.isNotEmpty) nameEn,
+      if (fandomName.isNotEmpty) fandomName,
+    ];
+    final slug = normalizeFandomSearchToken(
+      nameEn.isNotEmpty ? nameEn : resolvedKo,
+    );
+    final spec = FandomGroupSpec(
+      id: 'custom_${slug.isNotEmpty ? slug : DateTime.now().microsecondsSinceEpoch}',
+      nameKo: resolvedKo,
+      nameEn: nameEn,
+      groupType: 'other',
+      fandomName: fandomName,
+      debutDate: _debutDate,
+      officialColorHex: widget.tokens.seedHex,
+      emoji: _emoji,
+      searchAliases: aliases,
+      members: const <FandomMemberSpec>[],
+      isCustom: true,
+    );
+    Navigator.of(context).pop(spec);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = widget.tokens;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        padding: AppSpacing.sheetPadding,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    '그룹 직접 추가',
+                    style: AppTypography.cardTitle.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  AppTouchTarget(
+                    minWidth: 40,
+                    minHeight: 40,
+                    onTap: () => dismissBottomSheetSafely(context),
+                    child: const Icon(Icons.close, color: Colors.grey, size: 20),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                '대표 이모지',
+                style: AppTypography.label.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.protoSubtitle,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                children: _emojiPresets.map((e) {
+                  final selected = _emoji == e;
+                  return InkWell(
+                    onTap: () => setState(() => _emoji = e),
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? tokens.borderAndBadgeColor
+                            : const Color(0xFFF9FAFB),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: selected
+                              ? tokens.accentColor
+                              : const Color(0xFFE5E7EB),
+                        ),
+                      ),
+                      child: Text(e, style: const TextStyle(fontSize: 16)),
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                '그룹명 (한글)',
+                style: AppTypography.label.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.protoHeading,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              TextField(
+                key: const Key('fandom_direct_group_ko_input'),
+                controller: _nameKoController,
+                decoration: InputDecoration(
+                  hintText: '예: 클로즈유어아이즈',
+                  isDense: true,
+                  filled: true,
+                  fillColor: const Color(0xFFF9FAFB),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: 10,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                '그룹명 (영문, 선택)',
+                style: AppTypography.label.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.protoHeading,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              TextField(
+                key: const Key('fandom_direct_group_en_input'),
+                controller: _nameEnController,
+                decoration: InputDecoration(
+                  hintText: '예: CLOSE YOUR EYES',
+                  isDense: true,
+                  filled: true,
+                  fillColor: const Color(0xFFF9FAFB),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: 10,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                '팬덤명 (선택)',
+                style: AppTypography.label.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.protoHeading,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              TextField(
+                key: const Key('fandom_direct_group_fandom_input'),
+                controller: _fandomNameController,
+                decoration: InputDecoration(
+                  hintText: '예: 클로저 (CLOSER)',
+                  isDense: true,
+                  filled: true,
+                  fillColor: const Color(0xFFF9FAFB),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: 10,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                '데뷔일 (선택)',
+                style: AppTypography.label.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.protoHeading,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              InkWell(
+                key: const Key('fandom_direct_group_debut_btn'),
+                onTap: () async {
+                  final picked = await showHaruDatePicker(
+                    context,
+                    initialDate: _debutDate ?? DateTime.now(),
+                    firstDate: DateTime(1950),
+                    lastDate: DateTime(2100),
+                  );
+                  if (picked != null && mounted) {
+                    setState(() => _debutDate = picked);
+                  }
+                },
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF9FAFB),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFE5E7EB)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        _debutDate != null
+                            ? _formatDate(_debutDate!)
+                            : '데뷔일 선택 (선택)',
+                        style: AppTypography.body.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: _debutDate != null
+                              ? tokens.accentTextColor
+                              : AppColors.protoSubtitle,
+                        ),
+                      ),
+                      Icon(
+                        Icons.cake_outlined,
+                        size: 18,
+                        color: tokens.accentTextColor,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              SizedBox(
+                width: double.infinity,
+                height: 46,
+                child: ElevatedButton(
+                  key: const Key('fandom_direct_group_save_btn'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: tokens.accentColor,
+                    foregroundColor: tokens.onAccentColor,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  onPressed: _submit,
+                  child: const Text(
+                    '그룹 저장 및 적용',
+                    style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

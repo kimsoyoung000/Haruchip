@@ -24,6 +24,7 @@ import '../../trash/models/trash_item.dart';
 import '../data/baby_health_database.dart';
 import '../logic/category_entry_mirrors.dart';
 import '../logic/exam_title_formatter.dart';
+import '../logic/fandom_schedule_builder.dart';
 import '../models/baby_profile.dart';
 import '../models/birthday_profile.dart';
 import '../models/category.dart';
@@ -2918,12 +2919,13 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
 
   /// 덕질 카테고리 슬림 뷰:
   /// 1) 상단: 컴팩트 미니 포토 앨범 (1~5장 슬라이더)
-  /// 2) 중단: 슬림 멤버 프로필 & 생일 D-Day 카드
-  /// 3) 하단: 다가오는 덕질 일정 컴팩트 리스트 + [일정 추가] (UnifiedScheduleItem 시트 연동)
+  /// 2) 중단: 슬림 멤버 프로필 & 생일 D-Day 카드 (검색 + 직접 추가 지원)
+  /// 3) 하단: 덕질 일정 컴팩트 리스트 (전 멤버 생일 + 데뷔 N주년 + 직접 추가 일정 자동 연동)
   Widget _buildFandomBody(List<PlanItem> rawItems) {
     final members = _getFandomMembers();
     final artistName = _category.metadata?['starName'] as String? ?? _category.name;
     final fandomName = _category.metadata?['fandomName'] as String? ?? '팬덤';
+    final groupId = _category.metadata?['groupId'] as String?;
     final debutDate = _category.metadata?['debutDate'] != null
         ? DateTime.tryParse(_category.metadata!['debutDate'] as String)
         : null;
@@ -2931,56 +2933,15 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
         ? DateTime.tryParse(_category.metadata!['fandomStartDate'] as String)
         : null;
 
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-
-    // 다가오는 주요 덕질 일정(컴백·콘서트·티켓팅 등) + 다가오는 멤버 생일 통합
-    final upcomingSchedules = <({
-      String title,
-      DateTime date,
-      int daysLeft,
-      bool isBirthday,
-      PlanItem? planItem,
-    })>[];
-
-    for (final item in rawItems) {
-      final d = DateTime(item.date.year, item.date.month, item.date.day);
-      final diff = d.difference(today).inDays;
-      if (diff >= 0) {
-        upcomingSchedules.add((
-          title: item.title,
-          date: d,
-          daysLeft: diff,
-          isBirthday: false,
-          planItem: item,
-        ));
-      }
-    }
-
-    for (final member in members) {
-      var nextBday = DateTime(today.year, member.birthDate.month, member.birthDate.day);
-      if (nextBday.isBefore(today)) {
-        nextBday = DateTime(today.year + 1, member.birthDate.month, member.birthDate.day);
-      }
-      final diff = nextBday.difference(today).inDays;
-      if (diff <= 60) {
-        upcomingSchedules.add((
-          title: '${member.name} 생일',
-          date: nextBday,
-          daysLeft: diff,
-          isBirthday: true,
-          planItem: null,
-        ));
-      }
-    }
-
-    upcomingSchedules.sort((a, b) => a.daysLeft.compareTo(b.daysLeft));
+    final upcomingSchedules = buildFandomUpcomingSchedules(
+      members: members,
+      debutDate: debutDate,
+      rawItems: rawItems,
+    );
 
     final tokens = _themeTokens;
     final lavenderBg = tokens.borderAndBadgeColor;
     final lavenderText = tokens.accentTextColor;
-    final softGoldBg = tokens.subTones.statusWarning.background;
-    final softGoldText = tokens.subTones.statusWarning.foreground;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -3000,13 +2961,14 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
         // 2. 중단: 슬림 멤버 프로필 & 생일 D-Day 카드
         FandomMemberListWidget(
           members: members,
+          groupId: groupId,
           onMembersChanged: _saveFandomMembers,
         ),
         const SizedBox(height: 10),
 
-        // 3. 하단: 덕질 일정 컴팩트 리스트 (다가오는 일정 있을 때만 칩 노출 + 일정 추가 버튼)
+        // 3. 하단: 덕질 일정 컴팩트 리스트 (전 멤버 생일 + 데뷔 N주년 + 직접 추가 일정)
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 10),
           decoration: BoxDecoration(
             color: AppColors.cleanWhiteBg,
             borderRadius: BorderRadius.circular(16),
@@ -3076,25 +3038,80 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                   ),
                 ],
               ),
-              if (upcomingSchedules.isNotEmpty) ...[
-                const SizedBox(height: 8),
+              if (upcomingSchedules.isEmpty) ...[
+                const SizedBox(height: AppSpacing.sm),
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                  child: Center(
+                    child: Text(
+                      '멤버 생일, 데뷔 기념일 또는 덕질 일정을 추가해보세요',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.protoSubtitle,
+                      ),
+                    ),
+                  ),
+                ),
+              ] else ...[
+                const SizedBox(height: AppSpacing.sm),
                 ...upcomingSchedules.map((ev) {
                   final dateText =
                       '${ev.date.month.toString().padLeft(2, '0')}.${ev.date.day.toString().padLeft(2, '0')}';
-                  final dDayText = ev.daysLeft == 0 ? 'D-Day' : 'D-${ev.daysLeft}';
-                  final chipBg = ev.isBirthday ? softGoldBg : lavenderBg;
-                  final chipFg = ev.isBirthday ? softGoldText : lavenderText;
+                  final dDayText = ev.dDayLabel;
+
+                  final (chipBg, chipBorder, chipFg) = switch (ev.type) {
+                    FandomScheduleType.birthday => (
+                        tokens.subTones.milkRose.background,
+                        tokens.subTones.milkRose.border,
+                        tokens.subTones.milkRose.foreground,
+                      ),
+                    FandomScheduleType.anniversary => (
+                        tokens.subTones.milkButter.background,
+                        tokens.subTones.milkButter.border,
+                        tokens.subTones.milkButter.foreground,
+                      ),
+                    FandomScheduleType.schedule => (
+                        tokens.borderAndBadgeColor,
+                        tokens.borderColor,
+                        tokens.accentTextColor,
+                      ),
+                  };
+
+                  VoidCallback? onTapRow;
+                  if (ev.planItem != null) {
+                    onTapRow = () => showAddEventBottomSheet(
+                          context,
+                          categoryKey: 'fandom',
+                          existingItem: ev.planItem,
+                        );
+                  } else if (ev.member != null) {
+                    final targetMember = ev.member!;
+                    onTapRow = () => showFandomMemberEditSheet(
+                          context,
+                          existingMember: targetMember,
+                          onSave: (saved) {
+                            final next = List<FandomMember>.from(members);
+                            final idx = next.indexWhere((m) => m.id == targetMember.id);
+                            if (idx != -1) {
+                              next[idx] = saved;
+                              _saveFandomMembers(next);
+                            }
+                          },
+                          onDelete: () {
+                            final next = List<FandomMember>.from(members)
+                              ..removeWhere((m) => m.id == targetMember.id);
+                            _saveFandomMembers(next);
+                          },
+                        );
+                  } else if (ev.type == FandomScheduleType.anniversary) {
+                    onTapRow = _openCategorySpecificSettings;
+                  }
 
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 6),
                     child: InkWell(
-                      onTap: ev.planItem != null
-                          ? () => showAddEventBottomSheet(
-                                context,
-                                categoryKey: 'fandom',
-                                existingItem: ev.planItem,
-                              )
-                          : null,
+                      key: Key('fandom_schedule_item_${ev.id}'),
+                      onTap: onTapRow,
                       borderRadius: BorderRadius.circular(10),
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
@@ -3109,9 +3126,10 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                               decoration: BoxDecoration(
                                 color: chipBg,
                                 borderRadius: BorderRadius.circular(6),
+                                border: Border.all(color: chipBorder, width: 0.7),
                               ),
                               child: Text(
-                                ev.isBirthday ? '생일' : '일정',
+                                ev.badgeLabel,
                                 style: TextStyle(
                                   fontSize: 10,
                                   fontWeight: FontWeight.w700,
@@ -3119,7 +3137,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: AppSpacing.sm),
                             Expanded(
                               child: Text(
                                 ev.title,
