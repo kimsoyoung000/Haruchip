@@ -5,17 +5,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/icons/haruchip_icon_registry.dart';
 import '../../../core/models/widget_config_model.dart';
 import '../../../core/services/home_widget_sync_service.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../services/storage/user_session.dart';
 import '../../calendar/providers/calendar_provider.dart';
 import '../../calendar/providers/schedule_room_provider.dart';
+import '../../categories/logic/fandom_schedule_builder.dart';
 import '../../categories/models/baby_profile.dart';
 import '../../categories/models/birthday_profile.dart';
 import '../../categories/models/category.dart';
+import '../../categories/models/fandom_profile.dart';
 import '../../categories/models/pet_profile.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../couple/providers/couple_provider.dart';
 import '../../hobby/providers/hobby_provider.dart';
-import '../../home/widgets/category_summary_dashboard_card.dart';
 import '../../military/providers/military_provider.dart';
 import '../../plan/models/plan_item.dart';
 import '../../plan/providers/plan_provider.dart';
@@ -264,6 +266,55 @@ class HomeWidgetSettingsNotifier extends Notifier<HomeWidgetSettings> {
           styleConfig: WidgetStyleConfig.fromThemeConfig(config),
         ),
       );
+
+  /// 초안(Draft) 위젯 설정 전체를 단일 원자 저장으로 반영 (`위젯에 적용` 버튼 전용).
+  Future<void> applySettings(HomeWidgetSettings next) => _save(next);
+
+  /// 영구 삭제된 카테고리를 위젯이 가리키고 있다면 기본 모드(`allDday` / `null`)로 안전 초기화한다.
+  Future<void> clearCategoryReferenceIfMatches(String categoryId) async {
+    if (categoryId.isEmpty) return;
+    final style = state.effectiveStyle;
+    final matchesStyle = style.selectedCategoryId == categoryId;
+    final matchesTheme = state.themeConfig.pinnedCategoryId == categoryId;
+    if (!matchesStyle && !matchesTheme) return;
+
+    final resetPreset =
+        style.themePreset == WidgetThemePresetKeys.categoryColor ||
+                style.themePreset == WidgetThemePresetKeys.categoryPhoto
+            ? WidgetThemePresetKeys.white
+            : style.themePreset;
+    final nextDisplayMode = style.displayMode == WidgetDisplayModes.category
+        ? WidgetDisplayModes.allDday
+        : style.displayMode;
+
+    final nextStyle = style.copyWith(
+      clearSelectedCategoryId: true,
+      clearCategoryBackgroundColorHex: true,
+      clearCategoryBorderColorHex: true,
+      clearCategoryAccentTextColorHex: true,
+      clearCategoryBackgroundPhotoPath: true,
+      displayMode: nextDisplayMode,
+      themePreset: resetPreset,
+      opacity: resetPreset == WidgetThemePresetKeys.white ? 1.0 : style.opacity,
+    );
+    final nextTheme = nextStyle
+        .toThemeConfig(
+          widgetType: state.themeConfig.widgetType,
+          pinnedItemId: null,
+          pinnedCategoryId: null,
+        )
+        .copyWith(
+          clearPinnedItemId: true,
+          clearPinnedCategoryId: true,
+        );
+    await _save(
+      state.copyWith(
+        clearPlan: true,
+        styleConfig: nextStyle,
+        themeConfig: nextTheme,
+      ),
+    );
+  }
 }
 
 /// 지금 위젯에 보여야 할 내용(기존 호환 스냅샷) — 일정·설정이 바뀌면 다시 계산된다.
@@ -275,39 +326,68 @@ final homeWidgetSnapshotProvider = Provider<HomeWidgetSnapshot>((ref) {
   );
 });
 
-/// 앱 내 모든 활성 카테고리(커플·아기·군대·여행·목표·취미·웨딩·일반 일정 등)의
-/// D-Day 항목을 단일 [WidgetDdayItem] 배열로 집계하는 프로바이더.
+/// 카테고리 3단계 테마 토큰 기반 색상 추출 공용 헬퍼 (위젯 미리보기·배경 연동 공용)
+({String cardTintHex, String borderHex, String accentTextHex})
+    resolveCategoryWidgetThemeHexes(Category? cat, String fallbackKey) {
+  final tokens = cat != null
+      ? CategoryThemeTokens.fromCategory(cat)
+      : CategoryThemeTokens.forCategoryKey(fallbackKey);
+  final explicitBg = cat?.skinTheme?.backgroundColor.trim();
+  final cardTintHex = (explicitBg != null && explicitBg.isNotEmpty)
+      ? explicitBg
+      : colorToHex(tokens.cardTintColor);
+  return (
+    cardTintHex: cardTintHex,
+    borderHex: colorToHex(tokens.borderColor),
+    accentTextHex: colorToHex(tokens.accentTextColor),
+  );
+}
+
+/// 카테고리에 설정된 배경 사진 경로(로컬/URL/DataURI) 추출
+String? resolveCategoryBackgroundPhotoKey(Category? cat) {
+  if (cat == null) return null;
+  if (cat.background.type == BackgroundType.image &&
+      cat.background.imageUrl != null &&
+      cat.background.imageUrl!.trim().isNotEmpty) {
+    return cat.background.imageUrl!.trim();
+  }
+  final meta = cat.metadata;
+  if (meta != null) {
+    for (final key in const ['backgroundImageUrl', 'coverImagePath', 'heroImageUrl']) {
+      final raw = meta[key];
+      if (raw is String && raw.trim().isNotEmpty) return raw.trim();
+    }
+  }
+  return null;
+}
+
+/// 앱 내 모든 활성 카테고리(커플·아기·군대·덕질·여행·목표·취미·웨딩·일반 일정 등)의
+/// D-Day 항목을 고유 `category_id` 기준으로 완전히 독립 집계하는 프로바이더.
 final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
   final now = DateTime.now();
   final today = DateTime(now.year, now.month, now.day);
   final categories =
       ref.watch(categoryListProvider).where((c) => !c.isDeleted).toList();
   final plans = ref.watch(planListProvider);
-  final couple = ref.watch(coupleProvider);
-  final totalCoupleDays = ref.watch(totalDaysTogetherProvider);
-  final military = ref.watch(militaryServiceProvider);
-  final trips = ref.watch(travelTripListProvider);
-  final hobbies = ref.watch(hobbyListProvider);
-  final hobbySchedules = ref.watch(hobbyScheduleListProvider);
-  final weddingItems = ref.watch(weddingListProvider);
 
-  Category? findCategory(String key) {
+  final categoryById = <String, Category>{
+    for (final c in categories) c.id: c,
+  };
+
+  Category? findPrimaryCategoryByKey(String key) {
     for (final c in categories) {
-      if (c.categoryKey == key || c.id == key) return c;
+      if (c.categoryKey == key) return c;
     }
     return null;
   }
 
-  String accentHexFor(String key, Category? cat) {
-    if (cat != null && cat.colorHex.isNotEmpty) {
-      try {
-        final palette =
-            CategoryThemePalette.fromSeedColor(colorFromHex(cat.colorHex));
-        return colorToHex(palette.primary);
-      } catch (_) {}
+  Category? findCategoryForPlan(PlanItem plan) {
+    final instanceId = plan.categoryInstanceId?.trim();
+    if (instanceId != null && instanceId.isNotEmpty) {
+      final matched = categoryById[instanceId];
+      if (matched != null) return matched;
     }
-    final palette = CategoryThemePalette.forCategoryKey(key);
-    return colorToHex(palette.primary);
+    return findPrimaryCategoryByKey(plan.categoryKey);
   }
 
   String iconKeyFor(String key, Category? cat) {
@@ -319,26 +399,6 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
       return HaruChipIconRegistry.defaultIconForCategoryKey(key);
     }
     return HaruChipIconRegistry.upgradeLegacyCategoryIcon(key, raw);
-  }
-
-  String? categoryBgColorFor(Category? cat) {
-    final skinBg = cat?.skinTheme?.backgroundColor.trim();
-    if (skinBg != null && skinBg.isNotEmpty) return skinBg;
-    if (cat != null && cat.background.colorValues.isNotEmpty) {
-      final first = cat.background.colorValues.first.trim();
-      if (first.isNotEmpty) return first;
-    }
-    return null;
-  }
-
-  String? categoryBgPhotoFor(Category? cat) {
-    if (cat == null) return null;
-    if (cat.background.type == BackgroundType.image &&
-        cat.background.imageUrl != null &&
-        cat.background.imageUrl!.trim().isNotEmpty) {
-      return cat.background.imageUrl!.trim();
-    }
-    return null;
   }
 
   String categoryLabelFor(String key, Category? cat) {
@@ -367,6 +427,8 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
         return '반려동물';
       case 'fandom':
         return '덕질';
+      case 'routine':
+        return '루틴';
       default:
         return '일정';
     }
@@ -381,18 +443,19 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
     }
   }
 
-  // 1. 일반/카테고리 PlanItem 목록
+  // 1. 일반/카테고리 PlanItem 목록 (categoryInstanceId 우선 매칭으로 동일 타입 복수 카테고리 분리)
   for (final plan in plans) {
     final isCountUp = plan.displayMode == DdayDisplayMode.daysCount;
     final day = DateTime(plan.date.year, plan.date.month, plan.date.day);
     if (!isCountUp && day.isBefore(today)) continue;
 
-    final cat = findCategory(plan.categoryKey);
+    final cat = findCategoryForPlan(plan);
+    final themeHexes = resolveCategoryWidgetThemeHexes(cat, plan.categoryKey);
     final title = plan.title.trim().isEmpty ? '이름 없는 일정' : plan.title.trim();
     addIfNew(
       WidgetDdayItem(
         id: plan.id,
-        categoryId: cat?.id ?? plan.categoryKey,
+        categoryId: cat?.id ?? plan.categoryInstanceId ?? plan.categoryKey,
         categoryKey: plan.categoryKey,
         categoryName: categoryLabelFor(plan.categoryKey, cat),
         title: title,
@@ -403,71 +466,291 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
           isCountUp: isCountUp,
         ),
         isCountUp: isCountUp,
-        accentColorHex: accentHexFor(plan.categoryKey, cat),
+        accentColorHex: themeHexes.accentTextHex,
         iconKey: iconKeyFor(plan.categoryKey, cat),
-        categoryBgColorHex: categoryBgColorFor(cat),
-        categoryBgPhotoKey: categoryBgPhotoFor(cat),
+        categoryBgColorHex: themeHexes.cardTintHex,
+        categoryBorderColorHex: themeHexes.borderHex,
+        categoryAccentTextColorHex: themeHexes.accentTextHex,
+        categoryBgPhotoKey: resolveCategoryBackgroundPhotoKey(cat),
       ),
     );
   }
 
-  // 2. 커플
-  final coupleCat = findCategory('couple');
-  if (coupleCat != null) {
-    final safeDays = (totalCoupleDays < 0 ? 0 : totalCoupleDays) + 1;
-    final partnerName = couple.partnerName.trim();
-    addIfNew(
-      WidgetDdayItem(
-        id: 'couple:together',
-        categoryId: coupleCat.id,
-        categoryKey: 'couple',
-        categoryName: categoryLabelFor('couple', coupleCat),
-        title: partnerName.isEmpty
-            ? '함께한 날'
-            : '${attachKoreanWaGwa(partnerName)} 함께한 날',
-        targetDateIso: formatIsoDate(couple.startDate),
-        ddayText: '$safeDays일',
-        isCountUp: true,
-        accentColorHex: accentHexFor('couple', coupleCat),
-        iconKey: iconKeyFor('couple', coupleCat),
-        categoryBgColorHex: categoryBgColorFor(coupleCat),
-        categoryBgPhotoKey: categoryBgPhotoFor(coupleCat),
-      ),
-    );
-  }
-
-  // 3. 군대
-  final militaryCat = findCategory('military');
-  if (militaryCat != null) {
-    final discharge = military.effectiveDischargeDate;
-    final d = DateTime(discharge.year, discharge.month, discharge.day);
-    addIfNew(
-      WidgetDdayItem(
-        id: 'military:discharge',
-        categoryId: militaryCat.id,
-        categoryKey: 'military',
-        categoryName: categoryLabelFor('military', militaryCat),
-        title: military.soldierName.trim().isEmpty
-            ? '전역일'
-            : '${military.soldierName} 전역일',
-        targetDateIso: formatIsoDate(d),
-        ddayText: computeWidgetDdayText(
-          targetDate: d,
-          now: now,
-          isCountUp: false,
-        ),
-        isCountUp: false,
-        accentColorHex: accentHexFor('military', militaryCat),
-        iconKey: iconKeyFor('military', militaryCat),
-        categoryBgColorHex: categoryBgColorFor(militaryCat),
-        categoryBgPhotoKey: categoryBgPhotoFor(militaryCat),
-      ),
-    );
-  }
-
-  // 4. 아기 / 목표 / 생일 / 반려동물
+  // 2. 모든 활성 카테고리를 고유 `cat.id` 기준으로 순회하며 독립 집계
   for (final cat in categories) {
-    if (cat.categoryKey == 'baby' && cat.metadata?['babyProfile'] is Map) {
+    final themeHexes = resolveCategoryWidgetThemeHexes(cat, cat.categoryKey);
+    final iconKey = iconKeyFor(cat.categoryKey, cat);
+    final bgPhotoKey = resolveCategoryBackgroundPhotoKey(cat);
+    final catName = categoryLabelFor(cat.categoryKey, cat);
+
+    if (cat.categoryKey == 'couple') {
+      final couple = ref.watch(coupleByCategoryProvider(cat.id));
+      final startDay = DateTime(
+        couple.startDate.year,
+        couple.startDate.month,
+        couple.startDate.day,
+      );
+      final elapsed = today.difference(startDay).inDays;
+      final safeDays = (elapsed < 0 ? 0 : elapsed) + 1;
+      final nextMilestone = ((safeDays ~/ 100) + 1) * 100;
+      final daysToMilestone = (nextMilestone - safeDays).clamp(0, 100);
+      final milestoneProgress = ((safeDays % 100) / 100.0).clamp(0.0, 1.0);
+      final partnerName = couple.partnerName.trim();
+      addIfNew(
+        WidgetDdayItem(
+          id: 'couple:${cat.id}:together',
+          categoryId: cat.id,
+          categoryKey: 'couple',
+          categoryName: catName,
+          title: partnerName.isEmpty
+              ? '함께한 날'
+              : '${attachKoreanWaGwa(partnerName)} 함께한 날',
+          targetDateIso: formatIsoDate(startDay),
+          ddayText: '$safeDays일',
+          isCountUp: true,
+          accentColorHex: themeHexes.accentTextHex,
+          iconKey: iconKey,
+          categoryBgColorHex: themeHexes.cardTintHex,
+          categoryBorderColorHex: themeHexes.borderHex,
+          categoryAccentTextColorHex: themeHexes.accentTextHex,
+          categoryBgPhotoKey: bgPhotoKey,
+          subtitle: '다음 $nextMilestone일까지 D-$daysToMilestone',
+          progressRatio: milestoneProgress,
+        ),
+      );
+    } else if (cat.categoryKey == 'military') {
+      final military = ref.watch(militaryServiceByCategoryProvider(cat.id));
+      final discharge = military.effectiveDischargeDate;
+      final d = DateTime(discharge.year, discharge.month, discharge.day);
+      final enlist = DateTime(
+        military.enlistDate.year,
+        military.enlistDate.month,
+        military.enlistDate.day,
+      );
+      final totalSpan = d.difference(enlist).inDays;
+      final doneSpan = today.difference(enlist).inDays;
+      final ratio = totalSpan > 0
+          ? (doneSpan / totalSpan).clamp(0.0, 1.0)
+          : 0.0;
+      final pct = (ratio * 100).toStringAsFixed(1);
+      addIfNew(
+        WidgetDdayItem(
+          id: 'military:${cat.id}:discharge',
+          categoryId: cat.id,
+          categoryKey: 'military',
+          categoryName: catName,
+          title: military.soldierName.trim().isEmpty
+              ? '전역일'
+              : '${military.soldierName} 전역일',
+          targetDateIso: formatIsoDate(d),
+          ddayText: computeWidgetDdayText(
+            targetDate: d,
+            now: now,
+            isCountUp: false,
+          ),
+          isCountUp: false,
+          accentColorHex: themeHexes.accentTextHex,
+          iconKey: iconKey,
+          categoryBgColorHex: themeHexes.cardTintHex,
+          categoryBorderColorHex: themeHexes.borderHex,
+          categoryAccentTextColorHex: themeHexes.accentTextHex,
+          categoryBgPhotoKey: bgPhotoKey,
+          subtitle: '복무율 $pct%',
+          progressRatio: ratio,
+        ),
+      );
+    } else if (cat.categoryKey == 'fandom') {
+      final meta = cat.metadata;
+      if (meta != null) {
+        final rawFanSince = meta['fanSinceDate'] as String?;
+        final fanSince =
+            rawFanSince != null ? DateTime.tryParse(rawFanSince) : null;
+        final groupName = (meta['groupName'] as String?)?.trim();
+        if (fanSince != null) {
+          final fanDay = DateTime(fanSince.year, fanSince.month, fanSince.day);
+          final elapsed = today.difference(fanDay).inDays;
+          final safeDays = (elapsed < 0 ? 0 : elapsed) + 1;
+          addIfNew(
+            WidgetDdayItem(
+              id: 'fandom:${cat.id}:fanSince',
+              categoryId: cat.id,
+              categoryKey: 'fandom',
+              categoryName: catName,
+              title: (groupName != null && groupName.isNotEmpty)
+                  ? '$groupName 입덕'
+                  : '$catName 입덕',
+              targetDateIso: formatIsoDate(fanDay),
+              ddayText: '$safeDays일',
+              isCountUp: true,
+              accentColorHex: themeHexes.accentTextHex,
+              iconKey: iconKey,
+              categoryBgColorHex: themeHexes.cardTintHex,
+              categoryBorderColorHex: themeHexes.borderHex,
+              categoryAccentTextColorHex: themeHexes.accentTextHex,
+              categoryBgPhotoKey: bgPhotoKey,
+              subtitle: '입덕 $safeDays일째',
+            ),
+          );
+        }
+
+        final rawDebut = meta['debutDate'] as String?;
+        final debutDate = rawDebut != null ? DateTime.tryParse(rawDebut) : null;
+        final rawMembers = meta['members'];
+        final members = <FandomMember>[];
+        if (rawMembers is List) {
+          for (final raw in rawMembers) {
+            if (raw is Map) {
+              try {
+                members.add(
+                  FandomMember.fromJson(Map<String, dynamic>.from(raw)),
+                );
+              } catch (_) {}
+            }
+          }
+        }
+        final fandomPlans = plans
+            .where(
+              (p) =>
+                  p.categoryKey == 'fandom' &&
+                  (p.categoryInstanceId == cat.id),
+            )
+            .toList();
+        final schedules = buildFandomUpcomingSchedules(
+          categoryId: cat.id,
+          members: members,
+          debutDate: debutDate,
+          rawItems: fandomPlans,
+          now: now,
+        );
+        for (final entry in schedules) {
+          addIfNew(
+            WidgetDdayItem(
+              id: entry.id,
+              categoryId: cat.id,
+              categoryKey: 'fandom',
+              categoryName: catName,
+              title: entry.title,
+              targetDateIso: formatIsoDate(entry.date),
+              ddayText: computeWidgetDdayText(
+                targetDate: entry.date,
+                now: now,
+                isCountUp: false,
+              ),
+              isCountUp: false,
+              accentColorHex: themeHexes.accentTextHex,
+              iconKey: iconKey,
+              categoryBgColorHex: themeHexes.cardTintHex,
+              categoryBorderColorHex: themeHexes.borderHex,
+              categoryAccentTextColorHex: themeHexes.accentTextHex,
+              categoryBgPhotoKey: bgPhotoKey,
+              subtitle: '[${entry.badgeLabel}] $catName',
+            ),
+          );
+        }
+      }
+    } else if (cat.categoryKey == 'travel') {
+      final trips = ref.watch(travelTripsForCategoryProvider(cat.id));
+      for (final trip in trips) {
+        final d = DateTime(
+          trip.startDate.year,
+          trip.startDate.month,
+          trip.startDate.day,
+        );
+        if (d.isBefore(today)) continue;
+        addIfNew(
+          WidgetDdayItem(
+            id: 'trip:${cat.id}:${trip.id}',
+            categoryId: cat.id,
+            categoryKey: 'travel',
+            categoryName: catName,
+            title: trip.destination,
+            targetDateIso: formatIsoDate(d),
+            ddayText: computeWidgetDdayText(
+              targetDate: d,
+              now: now,
+              isCountUp: false,
+            ),
+            isCountUp: false,
+            accentColorHex: themeHexes.accentTextHex,
+            iconKey: iconKey,
+            categoryBgColorHex: themeHexes.cardTintHex,
+            categoryBorderColorHex: themeHexes.borderHex,
+            categoryAccentTextColorHex: themeHexes.accentTextHex,
+            categoryBgPhotoKey: bgPhotoKey,
+          ),
+        );
+      }
+    } else if (cat.categoryKey == 'hobby') {
+      final hobbies = ref.watch(hobbiesForCategoryProvider(cat.id));
+      final hobbySchedules =
+          ref.watch(hobbySchedulesForCategoryProvider(cat.id));
+      final hobbyMap = {for (final h in hobbies) h.id: h};
+      for (final sched in hobbySchedules) {
+        if (sched.isCompleted) continue;
+        final d = DateTime(sched.date.year, sched.date.month, sched.date.day);
+        if (d.isBefore(today)) continue;
+        final hobbyName = hobbyMap[sched.hobbyId]?.name;
+        final label = (hobbyName != null && hobbyName.isNotEmpty)
+            ? '$hobbyName · ${sched.title}'
+            : sched.title;
+        addIfNew(
+          WidgetDdayItem(
+            id: 'hobby:${cat.id}:${sched.id}',
+            categoryId: cat.id,
+            categoryKey: 'hobby',
+            categoryName: catName,
+            title: label,
+            targetDateIso: formatIsoDate(d),
+            ddayText: computeWidgetDdayText(
+              targetDate: d,
+              now: now,
+              isCountUp: false,
+            ),
+            isCountUp: false,
+            accentColorHex: themeHexes.accentTextHex,
+            iconKey: iconKey,
+            categoryBgColorHex: themeHexes.cardTintHex,
+            categoryBorderColorHex: themeHexes.borderHex,
+            categoryAccentTextColorHex: themeHexes.accentTextHex,
+            categoryBgPhotoKey: bgPhotoKey,
+          ),
+        );
+      }
+    } else if (cat.categoryKey == 'wedding') {
+      final weddingItems = ref.watch(weddingListByCategoryProvider(cat.id));
+      for (final item in weddingItems) {
+        if (item.isCompleted || item.targetDate == null) continue;
+        final d = DateTime(
+          item.targetDate!.year,
+          item.targetDate!.month,
+          item.targetDate!.day,
+        );
+        if (d.isBefore(today)) continue;
+        addIfNew(
+          WidgetDdayItem(
+            id: 'wedding:${cat.id}:${item.id}',
+            categoryId: cat.id,
+            categoryKey: 'wedding',
+            categoryName: catName,
+            title: item.title,
+            targetDateIso: formatIsoDate(d),
+            ddayText: computeWidgetDdayText(
+              targetDate: d,
+              now: now,
+              isCountUp: false,
+            ),
+            isCountUp: false,
+            accentColorHex: themeHexes.accentTextHex,
+            iconKey: iconKey,
+            categoryBgColorHex: themeHexes.cardTintHex,
+            categoryBorderColorHex: themeHexes.borderHex,
+            categoryAccentTextColorHex: themeHexes.accentTextHex,
+            categoryBgPhotoKey: bgPhotoKey,
+          ),
+        );
+      }
+    } else if (cat.categoryKey == 'baby' &&
+        cat.metadata?['babyProfile'] is Map) {
       try {
         final baby = BabyProfile.fromJson(
           Map<String, dynamic>.from(cat.metadata!['babyProfile'] as Map),
@@ -483,7 +766,7 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
             id: 'baby:${cat.id}',
             categoryId: cat.id,
             categoryKey: 'baby',
-            categoryName: cat.name,
+            categoryName: catName,
             title: isUpcoming ? '${baby.name} 출생 예정일' : '${baby.name} 태어난 날',
             targetDateIso: formatIsoDate(birth),
             ddayText: computeWidgetDdayText(
@@ -492,10 +775,12 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
               isCountUp: !isUpcoming,
             ),
             isCountUp: !isUpcoming,
-            accentColorHex: accentHexFor('baby', cat),
-            iconKey: iconKeyFor('baby', cat),
-            categoryBgColorHex: categoryBgColorFor(cat),
-            categoryBgPhotoKey: categoryBgPhotoFor(cat),
+            accentColorHex: themeHexes.accentTextHex,
+            iconKey: iconKey,
+            categoryBgColorHex: themeHexes.cardTintHex,
+            categoryBorderColorHex: themeHexes.borderHex,
+            categoryAccentTextColorHex: themeHexes.accentTextHex,
+            categoryBgPhotoKey: bgPhotoKey,
           ),
         );
       } catch (_) {}
@@ -514,10 +799,10 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
           if (d.isBefore(today)) continue;
           addIfNew(
             WidgetDdayItem(
-              id: 'goal:${goal.id}',
+              id: 'goal:${cat.id}:${goal.id}',
               categoryId: cat.id,
               categoryKey: 'goal',
-              categoryName: cat.name,
+              categoryName: catName,
               title: goal.title,
               targetDateIso: formatIsoDate(d),
               ddayText: computeWidgetDdayText(
@@ -526,10 +811,18 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
                 isCountUp: false,
               ),
               isCountUp: false,
-              accentColorHex: accentHexFor('goal', cat),
-              iconKey: iconKeyFor('goal', cat),
-              categoryBgColorHex: categoryBgColorFor(cat),
-              categoryBgPhotoKey: categoryBgPhotoFor(cat),
+              accentColorHex: themeHexes.accentTextHex,
+              iconKey: iconKey,
+              categoryBgColorHex: themeHexes.cardTintHex,
+              categoryBorderColorHex: themeHexes.borderHex,
+              categoryAccentTextColorHex: themeHexes.accentTextHex,
+              categoryBgPhotoKey: bgPhotoKey,
+              subtitle: goal.status.labelKo,
+              progressRatio: switch (goal.status) {
+                GoalStatus.completed => 1.0,
+                GoalStatus.inProgress => 0.5,
+                GoalStatus.notStarted => 0.1,
+              },
             ),
           );
         } catch (_) {}
@@ -544,10 +837,10 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
           final nextBday = friend.nextBirthdayDate(today);
           addIfNew(
             WidgetDdayItem(
-              id: 'birthday:${friend.id}',
+              id: 'birthday:${cat.id}:${friend.id}',
               categoryId: cat.id,
               categoryKey: 'birthday',
-              categoryName: cat.name,
+              categoryName: catName,
               title: '${friend.name} 생일',
               targetDateIso: formatIsoDate(nextBday),
               ddayText: computeWidgetDdayText(
@@ -556,10 +849,12 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
                 isCountUp: false,
               ),
               isCountUp: false,
-              accentColorHex: accentHexFor('birthday', cat),
-              iconKey: iconKeyFor('birthday', cat),
-              categoryBgColorHex: categoryBgColorFor(cat),
-              categoryBgPhotoKey: categoryBgPhotoFor(cat),
+              accentColorHex: themeHexes.accentTextHex,
+              iconKey: iconKey,
+              categoryBgColorHex: themeHexes.cardTintHex,
+              categoryBorderColorHex: themeHexes.borderHex,
+              categoryAccentTextColorHex: themeHexes.accentTextHex,
+              categoryBgPhotoKey: bgPhotoKey,
             ),
           );
         } catch (_) {}
@@ -574,126 +869,26 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
           final petName = pet.name.trim();
           addIfNew(
             WidgetDdayItem(
-              id: 'pet:${pet.id}',
+              id: 'pet:${cat.id}:${pet.id}',
               categoryId: cat.id,
               categoryKey: 'pet',
-              categoryName: cat.name,
+              categoryName: catName,
               title: petName.isEmpty
                   ? '함께한 날'
                   : '${attachKoreanWaGwa(petName)} 함께한 날',
               targetDateIso: formatIsoDate(baseDate),
               ddayText: '${pet.daysTogether}일',
               isCountUp: true,
-              accentColorHex: accentHexFor('pet', cat),
-              iconKey: iconKeyFor('pet', cat),
-              categoryBgColorHex: categoryBgColorFor(cat),
-              categoryBgPhotoKey: categoryBgPhotoFor(cat),
+              accentColorHex: themeHexes.accentTextHex,
+              iconKey: iconKey,
+              categoryBgColorHex: themeHexes.cardTintHex,
+              categoryBorderColorHex: themeHexes.borderHex,
+              categoryAccentTextColorHex: themeHexes.accentTextHex,
+              categoryBgPhotoKey: bgPhotoKey,
             ),
           );
         } catch (_) {}
       }
-    }
-  }
-
-  // 5. 여행
-  final travelCat = findCategory('travel');
-  if (travelCat != null) {
-    for (final trip in trips) {
-      final d = DateTime(
-        trip.startDate.year,
-        trip.startDate.month,
-        trip.startDate.day,
-      );
-      if (d.isBefore(today)) continue;
-      addIfNew(
-        WidgetDdayItem(
-          id: 'trip:${trip.id}',
-          categoryId: travelCat.id,
-          categoryKey: 'travel',
-          categoryName: categoryLabelFor('travel', travelCat),
-          title: trip.destination,
-          targetDateIso: formatIsoDate(d),
-          ddayText: computeWidgetDdayText(
-            targetDate: d,
-            now: now,
-            isCountUp: false,
-          ),
-          isCountUp: false,
-          accentColorHex: accentHexFor('travel', travelCat),
-          iconKey: iconKeyFor('travel', travelCat),
-          categoryBgColorHex: categoryBgColorFor(travelCat),
-          categoryBgPhotoKey: categoryBgPhotoFor(travelCat),
-        ),
-      );
-    }
-  }
-
-  // 6. 취미
-  final hobbyCat = findCategory('hobby');
-  if (hobbyCat != null) {
-    final hobbyMap = {for (final h in hobbies) h.id: h};
-    for (final sched in hobbySchedules) {
-      if (sched.isCompleted) continue;
-      final d = DateTime(sched.date.year, sched.date.month, sched.date.day);
-      if (d.isBefore(today)) continue;
-      final hobbyName = hobbyMap[sched.hobbyId]?.name;
-      final label = (hobbyName != null && hobbyName.isNotEmpty)
-          ? '$hobbyName · ${sched.title}'
-          : sched.title;
-      addIfNew(
-        WidgetDdayItem(
-          id: 'hobby:${sched.id}',
-          categoryId: hobbyCat.id,
-          categoryKey: 'hobby',
-          categoryName: categoryLabelFor('hobby', hobbyCat),
-          title: label,
-          targetDateIso: formatIsoDate(d),
-          ddayText: computeWidgetDdayText(
-            targetDate: d,
-            now: now,
-            isCountUp: false,
-          ),
-          isCountUp: false,
-          accentColorHex: accentHexFor('hobby', hobbyCat),
-          iconKey: iconKeyFor('hobby', hobbyCat),
-          categoryBgColorHex: categoryBgColorFor(hobbyCat),
-          categoryBgPhotoKey: categoryBgPhotoFor(hobbyCat),
-        ),
-      );
-    }
-  }
-
-  // 7. 웨딩
-  final weddingCat = findCategory('wedding');
-  if (weddingCat != null) {
-    for (final item in weddingItems) {
-      if (item.isCompleted || item.targetDate == null) continue;
-      final d = DateTime(
-        item.targetDate!.year,
-        item.targetDate!.month,
-        item.targetDate!.day,
-      );
-      if (d.isBefore(today)) continue;
-      addIfNew(
-        WidgetDdayItem(
-          id: 'wedding:${item.id}',
-          categoryId: weddingCat.id,
-          categoryKey: 'wedding',
-          categoryName: categoryLabelFor('wedding', weddingCat),
-          title: item.title,
-          targetDateIso: formatIsoDate(d),
-          ddayText: computeWidgetDdayText(
-            targetDate: d,
-            now: now,
-            isCountUp: false,
-          ),
-          isCountUp: false,
-          accentColorHex: accentHexFor('wedding', weddingCat),
-          iconKey: iconKeyFor('wedding', weddingCat),
-          categoryBgColorHex: categoryBgColorFor(weddingCat),
-          categoryBgPhotoKey: categoryBgPhotoFor(weddingCat),
-        ),
-      );
     }
   }
 
@@ -752,7 +947,14 @@ final widgetCalendarEventsProvider =
   final unified = ref.watch(allUnifiedSchedulesProvider);
   final plans = ref.watch(planListProvider);
   final rooms = ref.watch(scheduleRoomsProvider);
+  final allDdays = ref.watch(allActiveWidgetDdaysProvider);
+  final categories =
+      ref.watch(categoryListProvider).where((c) => !c.isDeleted).toList();
   final planMap = {for (final p in plans) p.id: p};
+  final primaryCatIdByKey = <String, String>{};
+  for (final c in categories) {
+    primaryCatIdByKey.putIfAbsent(c.categoryKey, () => c.id);
+  }
 
   final result = <WidgetCalendarEventItem>[];
   final seenIds = <String>{};
@@ -780,9 +982,42 @@ final widgetCalendarEventsProvider =
         endDateIso: end.isAfter(start) ? formatIsoDate(end) : null,
         timeLabel: _formatTimeOfDayRange(matchedPlan, item.formattedStartTime),
         isAllDay: item.isAllDay,
+        categoryId: matchedPlan?.categoryInstanceId ??
+            primaryCatIdByKey[item.categoryKey],
         categoryKey: item.categoryKey,
         accentColorHex: item.labelColorHex,
         isPersonal: !isShared,
+      ),
+    );
+  }
+
+  // 카테고리별 독립 D-Day(덕질 생일·데뷔 N주년, 여행, 목표 등)도 해당 월 범위에 있으면 캘린더에 반영
+  for (final dday in allDdays) {
+    if (dday.isCountUp) continue;
+    final parsed = DateTime.tryParse(dday.targetDateIso);
+    if (parsed == null) continue;
+    final day = DateTime(parsed.year, parsed.month, parsed.day);
+    if (!overlapsRange(day, day)) continue;
+    final key = 'dday:${dday.id}';
+    if (seenIds.contains(dday.id) || !seenIds.add(key)) continue;
+    // 같은 날·같은 제목·같은 카테고리의 항목이 이미 있으면 중복 생략
+    final duplicateTitle = result.any(
+      (e) =>
+          e.dateIso == dday.targetDateIso &&
+          e.title == dday.title &&
+          e.categoryId == dday.categoryId,
+    );
+    if (duplicateTitle) continue;
+    result.add(
+      WidgetCalendarEventItem(
+        id: key,
+        title: dday.title,
+        dateIso: dday.targetDateIso,
+        isAllDay: true,
+        categoryId: dday.categoryId,
+        categoryKey: dday.categoryKey,
+        accentColorHex: dday.accentColorHex,
+        isPersonal: dday.categoryKey != 'couple',
       ),
     );
   }

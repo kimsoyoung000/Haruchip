@@ -11,6 +11,7 @@ import '../logic/home_widget_data.dart';
 class WidgetPreviewPalette {
   const WidgetPreviewPalette({
     required this.bgColor,
+    required this.fallbackBgColor,
     required this.borderColor,
     required this.textColor,
     required this.mutedColor,
@@ -22,9 +23,11 @@ class WidgetPreviewPalette {
     required this.onPhoto,
     required this.photoProvider,
     required this.photoScrimAlpha,
+    required this.isLightPhotoOverlay,
   });
 
   final Color bgColor;
+  final Color fallbackBgColor;
   final Color borderColor;
   final Color textColor;
   final Color mutedColor;
@@ -36,6 +39,7 @@ class WidgetPreviewPalette {
   final bool onPhoto;
   final ImageProvider<Object>? photoProvider;
   final double photoScrimAlpha;
+  final bool isLightPhotoOverlay;
 
   static Color parseHex(String hex, Color fallback) {
     try {
@@ -73,55 +77,100 @@ class WidgetPreviewPalette {
       _ => null,
     };
     final onPhoto = photo != null;
+    final isLightOverlay = style.isLightPhotoOverlay;
     final isGlass = !onPhoto && style.themePreset == WidgetThemePresetKeys.glass;
     final isBlack = !onPhoto && style.themePreset == WidgetThemePresetKeys.black;
+    final isCustomSolid =
+        !onPhoto && style.themePreset == WidgetThemePresetKeys.customColor;
     final isCategoryBg = !onPhoto &&
         (style.themePreset == WidgetThemePresetKeys.categoryColor ||
-            style.themePreset == WidgetThemePresetKeys.categoryPhoto);
+            style.themePreset == WidgetThemePresetKeys.categoryPhoto ||
+            (style.themePreset == WidgetThemePresetKeys.photo &&
+                style.categoryBackgroundColorHex != null));
     final alpha = style.opacity.clamp(0.0, 1.0);
     final isTranslucent = !onPhoto && (isGlass || alpha < 0.99);
 
+    final fallbackBgColor = style.categoryBackgroundColorHex != null
+        ? parseHex(style.effectiveCategoryColorHex, Colors.white)
+        : Colors.white;
+
     final Color bgColor;
     if (onPhoto) {
-      bgColor = const Color(0xFF181A20);
+      bgColor = isLightOverlay ? Colors.white : const Color(0xFF181A20);
     } else if (isGlass) {
       bgColor = Colors.white.withValues(alpha: alpha);
     } else if (isBlack) {
       bgColor = const Color(0xFF181A20).withValues(alpha: alpha);
+    } else if (isCustomSolid) {
+      final base = parseHex(
+        style.effectiveCustomBackgroundColorHex,
+        const Color(0xFFF2F4F8),
+      );
+      bgColor = base.withValues(alpha: alpha);
     } else if (isCategoryBg) {
-      final base = parseHex(style.effectiveCategoryColorHex, const Color(0xFFF7E4E6));
+      final base =
+          parseHex(style.effectiveCategoryColorHex, const Color(0xFFF7E4E6));
       bgColor = base.withValues(alpha: alpha);
     } else {
       bgColor = Colors.white.withValues(alpha: alpha);
     }
 
-    final isDarkSurface = onPhoto ||
-        style.isDarkEffectiveBackground ||
-        (isCategoryBg && isDarkWidgetHexColor(style.effectiveCategoryColorHex));
-
-    final borderColor = onPhoto
-        ? Colors.white.withValues(alpha: 0.22)
-        : (isGlass
-            ? Colors.white.withValues(alpha: alpha <= 0.05 ? 0.28 : 0.72)
-            : (isBlack
-                ? const Color(0xFF2D313A)
+    final isDarkSurface = onPhoto
+        ? !isLightOverlay
+        : (isBlack
+            ? true
+            : (isCustomSolid
+                ? (alpha < 0.35 ||
+                    isDarkWidgetHexColor(
+                      style.effectiveCustomBackgroundColorHex,
+                    ))
                 : (isCategoryBg
-                    ? (isDarkSurface
-                        ? Colors.white.withValues(alpha: 0.18)
-                        : Colors.black.withValues(alpha: 0.08))
-                    : const Color(0xFFE5E8EB)
-                        .withValues(alpha: alpha.clamp(0.25, 1.0)))));
+                    ? (alpha < 0.35 ||
+                        isDarkWidgetHexColor(style.effectiveCategoryColorHex))
+                    : (alpha < 0.35))));
 
-    final textColor = parseHex(
-      style.resolvedTextColorHex(),
-      isDarkSurface ? Colors.white : const Color(0xFF191F28),
-    );
-    final mutedColor = parseHex(
-      style.resolvedMutedTextColorHex(),
-      isDarkSurface
-          ? Colors.white.withValues(alpha: 0.80)
-          : const Color(0xFF5B6472),
-    );
+    final Color borderColor;
+    if (onPhoto) {
+      borderColor = isLightOverlay
+          ? Colors.black.withValues(alpha: 0.10)
+          : Colors.white.withValues(alpha: 0.24);
+    } else if (isGlass) {
+      borderColor = Colors.white.withValues(alpha: alpha <= 0.05 ? 0.30 : 0.75);
+    } else if (isBlack) {
+      borderColor = const Color(0xFF2D313A);
+    } else if (isCategoryBg && style.categoryBorderColorHex != null) {
+      borderColor = parseHex(
+        style.categoryBorderColorHex!,
+        const Color(0xFFE5E8EB),
+      ).withValues(alpha: alpha.clamp(0.35, 1.0));
+    } else if (isCustomSolid || isCategoryBg) {
+      borderColor = isDarkSurface
+          ? Colors.white.withValues(alpha: 0.18)
+          : Colors.black.withValues(alpha: 0.08);
+    } else {
+      borderColor =
+          const Color(0xFFE5E8EB).withValues(alpha: alpha.clamp(0.25, 1.0));
+    }
+
+    final Color textColor;
+    final Color mutedColor;
+    if (style.textColorMode == WidgetTextColorModes.auto) {
+      textColor = isDarkSurface ? Colors.white : const Color(0xFF191F28);
+      mutedColor = isDarkSurface
+          ? Colors.white.withValues(alpha: 0.82)
+          : const Color(0xFF5B6472);
+    } else {
+      textColor = parseHex(
+        style.resolvedTextColorHex(),
+        isDarkSurface ? Colors.white : const Color(0xFF191F28),
+      );
+      mutedColor = parseHex(
+        style.resolvedMutedTextColorHex(),
+        isDarkSurface
+            ? Colors.white.withValues(alpha: 0.80)
+            : const Color(0xFF5B6472),
+      );
+    }
 
     Color accentColor;
     if (style.textColorMode == WidgetTextColorModes.accent) {
@@ -130,17 +179,26 @@ class WidgetPreviewPalette {
       accentColor = Colors.white;
     } else if (style.textColorMode == WidgetTextColorModes.black) {
       accentColor = const Color(0xFF191F28);
-    } else if (onPhoto || isDarkSurface) {
+    } else if (isDarkSurface) {
       accentColor = isBlack ? const Color(0xFF93C5FD) : Colors.white;
+    } else if (isCategoryBg && style.categoryAccentTextColorHex != null) {
+      accentColor = parseHex(
+        style.categoryAccentTextColorHex!,
+        const Color(0xFF1E293B),
+      );
     } else {
       accentColor = parseHex(
-        itemAccentHex ?? style.accentColorHex,
+        itemAccentHex ??
+            style.categoryAccentTextColorHex ??
+            style.accentColorHex,
         const Color(0xFF1E293B),
       );
     }
 
     final chipBg = onPhoto
-        ? Colors.white.withValues(alpha: 0.18)
+        ? (isLightOverlay
+            ? Colors.black.withValues(alpha: 0.07)
+            : Colors.white.withValues(alpha: 0.18))
         : (isDarkSurface
             ? Colors.white.withValues(alpha: 0.12)
             : (isGlass
@@ -149,6 +207,7 @@ class WidgetPreviewPalette {
 
     return WidgetPreviewPalette(
       bgColor: bgColor,
+      fallbackBgColor: fallbackBgColor,
       borderColor: borderColor,
       textColor: textColor,
       mutedColor: mutedColor,
@@ -159,7 +218,8 @@ class WidgetPreviewPalette {
       isDark: isDarkSurface,
       onPhoto: onPhoto,
       photoProvider: photo,
-      photoScrimAlpha: style.opacity.clamp(0.0, 0.85),
+      photoScrimAlpha: style.opacity.clamp(0.0, 0.90),
+      isLightPhotoOverlay: isLightOverlay,
     );
   }
 }
@@ -264,7 +324,13 @@ class WidgetLivePreviewStage extends StatelessWidget {
   }
 }
 
-/// 카드 공통 컨테이너 (화이트 / 블랙 / 글래스 / 사진 배경 + 투명도 오버레이)
+/// 고정 높이 위젯 프리뷰 카드 내부 텍스트 최대 배율 (큰 글씨 1.3x+ 오버플로 방어)
+const double _kWidgetPreviewMaxTextScale = 1.15;
+
+/// 카드 공통 컨테이너 (화이트 / 블랙 / 글래스 / 카테고리 테마색 / 사용자 단색 / 사진 배경 + 어두운·밝은 오버레이)
+///
+/// 사진 배경이 깨지거나 파일이 삭제된 경우에도 [Image.errorBuilder]로 안전하게
+/// `cardTintColor` 또는 화이트 배경으로 폴백된다.
 class _PreviewSurface extends StatelessWidget {
   const _PreviewSurface({
     super.key,
@@ -287,49 +353,73 @@ class _PreviewSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: width,
-      height: height,
-      constraints: constraints,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: palette.bgColor,
-        borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: palette.borderColor, width: 1),
-        boxShadow: palette.isTranslucent
-            ? null
-            : const [
-                BoxShadow(
-                  color: Color(0x0D000000),
-                  blurRadius: 12,
-                  offset: Offset(0, 3),
-                ),
-              ],
-        image: palette.onPhoto && palette.photoProvider != null
-            ? DecorationImage(
-                image: palette.photoProvider!,
-                fit: BoxFit.cover,
-              )
-            : null,
-      ),
+    final scrimColor =
+        palette.isLightPhotoOverlay ? Colors.white : Colors.black;
+
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: _kWidgetPreviewMaxTextScale,
       child: Container(
-        decoration: palette.onPhoto
-            ? BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.black.withValues(alpha: palette.photoScrimAlpha * 0.4),
-                    Colors.black.withValues(alpha: palette.photoScrimAlpha * 0.72),
-                    Colors.black.withValues(
-                      alpha: (palette.photoScrimAlpha + 0.18).clamp(0.25, 0.92),
-                    ),
-                  ],
+        width: width,
+        height: height,
+        constraints: constraints,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: palette.bgColor,
+          borderRadius: BorderRadius.circular(radius),
+          border: Border.all(color: palette.borderColor, width: 1),
+          boxShadow: palette.isTranslucent
+              ? null
+              : const [
+                  BoxShadow(
+                    color: Color(0x12000000),
+                    blurRadius: 14,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+        ),
+        child: Stack(
+          fit: StackFit.passthrough,
+          children: [
+            if (palette.onPhoto && palette.photoProvider != null)
+              Positioned.fill(
+                child: Image(
+                  image: palette.photoProvider!,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) =>
+                      ColoredBox(color: palette.fallbackBgColor),
                 ),
-              )
-            : null,
-        padding: padding,
-        child: child,
+              ),
+            if (palette.onPhoto)
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        scrimColor.withValues(
+                          alpha:
+                              (palette.photoScrimAlpha * 0.45).clamp(0.0, 0.92),
+                        ),
+                        scrimColor.withValues(
+                          alpha:
+                              (palette.photoScrimAlpha * 0.72).clamp(0.0, 0.92),
+                        ),
+                        scrimColor.withValues(
+                          alpha:
+                              (palette.photoScrimAlpha * 0.95).clamp(0.0, 0.95),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            Padding(
+              padding: padding,
+              child: child,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -725,15 +815,19 @@ class _TodayMiniCalendarPreview extends StatelessWidget {
                       shape: BoxShape.circle,
                     )
                   : null),
-          child: Text(
-            '$dayNum',
-            style: TextStyle(
-              fontSize: 8,
-              fontWeight:
-                  isToday || hasEvent ? FontWeight.w800 : FontWeight.w500,
-              color: isToday
-                  ? (palette.isDark ? const Color(0xFF181A20) : Colors.white)
-                  : defaultColor,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              '$dayNum',
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 8,
+                fontWeight:
+                    isToday || hasEvent ? FontWeight.w800 : FontWeight.w500,
+                color: isToday
+                    ? (palette.isDark ? const Color(0xFF181A20) : Colors.white)
+                    : defaultColor,
+              ),
             ),
           ),
         ),
@@ -1099,137 +1193,140 @@ class _LockScreenPreview extends StatelessWidget {
         .replaceAll('D+', '+')
         .replaceAll('일', '');
 
-    return Container(
-      key: const Key('widget-lockscreen-preview'),
-      width: double.infinity,
-      constraints: const BoxConstraints(maxWidth: 332),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF2B2D36), Color(0xFF1A1C23)],
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: _kWidgetPreviewMaxTextScale,
+      child: Container(
+        key: const Key('widget-lockscreen-preview'),
+        width: double.infinity,
+        constraints: const BoxConstraints(maxWidth: 332),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF2B2D36), Color(0xFF1A1C23)],
+          ),
+          borderRadius: BorderRadius.circular(20),
         ),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Column(
-        children: [
-          Text(
-            formatWidgetTodayLabel(now),
-            style: const TextStyle(
-              color: Color(0xFFD1D5DB),
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
+        child: Column(
+          children: [
+            Text(
+              formatWidgetTodayLabel(now),
+              style: const TextStyle(
+                color: Color(0xFFD1D5DB),
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-          ),
-          const SizedBox(height: 2),
-          const Text(
-            '09:41',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 34,
-              fontWeight: FontWeight.w300,
-              letterSpacing: -1,
-              height: 1.05,
+            const SizedBox(height: 2),
+            const Text(
+              '09:41',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 34,
+                fontWeight: FontWeight.w300,
+                letterSpacing: -1,
+                height: 1.05,
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              // iOS accessoryRectangular 스타일
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 9,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.2),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                // iOS accessoryRectangular 스타일
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 9,
                     ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.2),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        dday,
-                        maxLines: 1,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 19,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      if (style.showDate && targetDateLabel.isNotEmpty)
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text(
-                          targetDateLabel,
+                          title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            color: Color(0xFFD1D5DB),
-                            fontSize: 10,
-                            fontWeight: FontWeight.w500,
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              // iOS accessoryCircular 스타일
-              Container(
-                width: 58,
-                height: 58,
-                alignment: Alignment.center,
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.14),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.22),
-                  ),
-                ),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        pinnedItem?.categoryName ?? 'D-Day',
-                        style: const TextStyle(
-                          color: Color(0xFFD1D5DB),
-                          fontSize: 9,
-                          fontWeight: FontWeight.w600,
+                        const SizedBox(height: 2),
+                        Text(
+                          dday,
+                          maxLines: 1,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 19,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
-                      ),
-                      Text(
-                        compactNum.isEmpty ? '-' : compactNum,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
+                        if (style.showDate && targetDateLabel.isNotEmpty)
+                          Text(
+                            targetDateLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Color(0xFFD1D5DB),
+                              fontSize: 10,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
-        ],
+                const SizedBox(width: 10),
+                // iOS accessoryCircular 스타일
+                Container(
+                  width: 58,
+                  height: 58,
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.14),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.22),
+                    ),
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          pinnedItem?.categoryName ?? 'D-Day',
+                          style: const TextStyle(
+                            color: Color(0xFFD1D5DB),
+                            fontSize: 9,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          compactNum.isEmpty ? '-' : compactNum,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1301,6 +1398,1102 @@ class _EventPillRow extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 실제 스마트폰 홈/잠금화면 비율을 재현한 실시간 위젯 프리뷰 프레임.
+///
+/// - 밝은 배경 / 어두운 배경 전환 토글 제공 (투명도·글자 가독성 사전 검증)
+/// - 5가지 크기 규격(`1×1`, `2×1`, `2×2`, `4×1`, `4×2`)을 실제 등록 데이터로 실시간 렌더링
+class WidgetPhonePreviewFrame extends StatelessWidget {
+  const WidgetPhonePreviewFrame({
+    super.key,
+    required this.sizeKey,
+    required this.displayMode,
+    required this.pinnedItem,
+    required this.upcomingItems,
+    required this.calendarPayload,
+    required this.snapshot,
+    required this.style,
+    required this.now,
+    required this.isDarkWallpaper,
+    required this.onWallpaperChanged,
+    this.selectedCategoryName,
+  });
+
+  final String sizeKey;
+  final String displayMode;
+  final WidgetDdayItem? pinnedItem;
+  final List<WidgetDdayItem> upcomingItems;
+  final WidgetCalendarPayload? calendarPayload;
+  final HomeWidgetSnapshot snapshot;
+  final WidgetStyleConfig style;
+  final DateTime now;
+  final bool isDarkWallpaper;
+  final ValueChanged<bool> onWallpaperChanged;
+  final String? selectedCategoryName;
+
+  @override
+  Widget build(BuildContext context) {
+    final normalizedSize = WidgetSizeKeys.normalize(sizeKey);
+    final palette = WidgetPreviewPalette.resolve(
+      style: style,
+      photoKey: snapshot.photoKey,
+      itemAccentHex: pinnedItem?.accentColorHex,
+    );
+    final filteredEvents = calendarPayload?.filteredEvents(
+          filterCategoryId: displayMode == WidgetDisplayModes.calendar
+              ? style.selectedCategoryId
+              : null,
+        ) ??
+        const <WidgetCalendarEventItem>[];
+
+    final statusFg = isDarkWallpaper
+        ? Colors.white.withValues(alpha: 0.90)
+        : const Color(0xFF1F2937);
+    final wallpaperColors = isDarkWallpaper
+        ? const [Color(0xFF0F172A), Color(0xFF1E293B), Color(0xFF312E81)]
+        : const [Color(0xFFE0ECFF), Color(0xFFF3E8FF), Color(0xFFFDE8E8)];
+
+    final Widget widgetCard = switch (normalizedSize) {
+      WidgetSizeKeys.size1x1 => _Size1x1PreviewCard(
+          pinnedItem: pinnedItem,
+          snapshot: snapshot,
+          style: style,
+          palette: palette,
+        ),
+      WidgetSizeKeys.size2x1 => _Size2x1PreviewCard(
+          pinnedItem: pinnedItem,
+          snapshot: snapshot,
+          style: style,
+          palette: palette,
+        ),
+      WidgetSizeKeys.size4x1 => _Size4x1WideListPreviewCard(
+          displayMode: displayMode,
+          pinnedItem: pinnedItem,
+          upcomingItems: upcomingItems,
+          snapshot: snapshot,
+          style: style,
+          palette: palette,
+          selectedCategoryName: selectedCategoryName,
+        ),
+      WidgetSizeKeys.size4x2 => _Size4x2CalendarSummaryPreviewCard(
+          now: now,
+          displayMode: displayMode,
+          events: filteredEvents,
+          upcomingItems: upcomingItems,
+          pinnedItem: pinnedItem,
+          style: style,
+          palette: palette,
+          selectedCategoryName: selectedCategoryName,
+        ),
+      WidgetSizeKeys.size2x2 || _ => _Size2x2AestheticPreviewCard(
+          pinnedItem: pinnedItem,
+          snapshot: snapshot,
+          style: style,
+          palette: palette,
+        ),
+    };
+
+    return Container(
+      key: const Key('widget-phone-preview-frame'),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: const Color(0xFFE5E8EB)),
+      ),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // 프리뷰 상단 헤더: 크기 배지 + 밝은/어두운 폰 배경 전환 토글
+          Row(
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      '${WidgetSizeKeys.labelFor(normalizedSize)} ${WidgetSizeKeys.subtitleFor(normalizedSize)}',
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF191F28),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF2F4F6),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Text(
+                        '실데이터 미리보기',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF4E5968),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              _WallpaperToneToggle(
+                isDark: isDarkWallpaper,
+                onChanged: onWallpaperChanged,
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+
+          // 실제 폰 홈 화면 비율 프레임
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: wallpaperColors,
+              ),
+              borderRadius: BorderRadius.circular(26),
+              border: Border.all(
+                color: isDarkWallpaper
+                    ? Colors.white.withValues(alpha: 0.14)
+                    : Colors.black.withValues(alpha: 0.08),
+                width: 1.5,
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x14000000),
+                  blurRadius: 16,
+                  offset: Offset(0, 6),
+                ),
+              ],
+            ),
+            child: Column(
+              children: [
+                // 상태바 시뮬레이션
+                Row(
+                  children: [
+                    Text(
+                      '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: statusFg,
+                      ),
+                    ),
+                    const Spacer(),
+                    Icon(Icons.signal_cellular_alt_rounded,
+                        size: 13, color: statusFg),
+                    const SizedBox(width: 4),
+                    Icon(Icons.wifi_rounded, size: 13, color: statusFg),
+                    const SizedBox(width: 4),
+                    Icon(Icons.battery_full_rounded, size: 14, color: statusFg),
+                  ],
+                ),
+                const SizedBox(height: 14),
+
+                // 실제 비율 위젯 렌더링 영역
+                Center(
+                  child: KeyedSubtree(
+                    key: const Key('widget-preview'),
+                    child: widgetCard,
+                  ),
+                ),
+                const SizedBox(height: 14),
+
+                // 하단 홈 화면 앱 아이콘 실루엣 (크기 비율 체감용)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: List.generate(
+                    4,
+                    (_) => Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: isDarkWallpaper
+                            ? Colors.white.withValues(alpha: 0.14)
+                            : Colors.white.withValues(alpha: 0.60),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  width: 72,
+                  height: 3.5,
+                  decoration: BoxDecoration(
+                    color: statusFg.withValues(alpha: 0.35),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WallpaperToneToggle extends StatelessWidget {
+  const _WallpaperToneToggle({
+    required this.isDark,
+    required this.onChanged,
+  });
+
+  final bool isDark;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF2F4F6),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _toneButton(
+            key: const Key('preview-wallpaper-light'),
+            icon: Icons.light_mode_rounded,
+            label: '밝게',
+            selected: !isDark,
+            onTap: () => onChanged(false),
+          ),
+          _toneButton(
+            key: const Key('preview-wallpaper-dark'),
+            icon: Icons.dark_mode_rounded,
+            label: '어둡게',
+            selected: isDark,
+            onTap: () => onChanged(true),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _toneButton({
+    required Key key,
+    required IconData icon,
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      key: key,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xFF191F28) : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 12,
+              color: selected ? Colors.white : const Color(0xFF6B7684),
+            ),
+            const SizedBox(width: 3),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                color: selected ? Colors.white : const Color(0xFF6B7684),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String _resolveDisplayTitle(
+  WidgetStyleConfig style,
+  WidgetDdayItem? pinnedItem,
+  HomeWidgetSnapshot snapshot,
+) {
+  final custom = style.customTitle?.trim();
+  if (custom != null && custom.isNotEmpty) return custom;
+  return pinnedItem?.title ?? snapshot.main?.title ?? '등록된 D-Day가 없어요';
+}
+
+String _resolveDisplayDday(
+  WidgetDdayItem? pinnedItem,
+  HomeWidgetSnapshot snapshot,
+) {
+  if (pinnedItem != null && pinnedItem.ddayText.isNotEmpty) {
+    return pinnedItem.ddayText;
+  }
+  final fallback = homeWidgetLabel(snapshot.main);
+  return fallback.isNotEmpty ? fallback : 'D-Day';
+}
+
+String _resolveDisplayDate(
+  WidgetDdayItem? pinnedItem,
+  HomeWidgetSnapshot snapshot,
+) {
+  if (pinnedItem != null && pinnedItem.targetDateIso.isNotEmpty) {
+    return pinnedItem.formattedDateWithWeekday;
+  }
+  if (snapshot.main != null) {
+    return formatWidgetTargetDateWithWeekday(snapshot.main!.isoDate);
+  }
+  return '';
+}
+
+/// 1) 1×1 잠금화면 / 초소형 (핵심 D-Day 숫자 + 아이콘)
+class _Size1x1PreviewCard extends StatelessWidget {
+  const _Size1x1PreviewCard({
+    required this.pinnedItem,
+    required this.snapshot,
+    required this.style,
+    required this.palette,
+  });
+
+  final WidgetDdayItem? pinnedItem;
+  final HomeWidgetSnapshot snapshot;
+  final WidgetStyleConfig style;
+  final WidgetPreviewPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = _resolveDisplayTitle(style, pinnedItem, snapshot);
+    final dday = _resolveDisplayDday(pinnedItem, snapshot);
+    return _PreviewSurface(
+      key: const Key('widget-size-preview-1x1'),
+      palette: palette,
+      radius: style.cardRadius,
+      width: 112,
+      height: 112,
+      padding: const EdgeInsets.all(11),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              HaruChipIconViewer(
+                iconKey: snapshot.iconKey,
+                size: 20,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              const Spacer(),
+              if (pinnedItem != null)
+                Flexible(
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: palette.chipBgColor,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      pinnedItem!.categoryName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 8.5,
+                        fontWeight: FontWeight.w700,
+                        color: palette.textColor,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              dday,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 25,
+                height: 1.05,
+                fontWeight: FontWeight.w900,
+                letterSpacing: -0.6,
+                color: palette.accentColor,
+              ),
+            ),
+          ),
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: palette.mutedColor,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 2) 2×1 미니 가로형 (카테고리 제목 + D-Day + 한 줄 요약)
+class _Size2x1PreviewCard extends StatelessWidget {
+  const _Size2x1PreviewCard({
+    required this.pinnedItem,
+    required this.snapshot,
+    required this.style,
+    required this.palette,
+  });
+
+  final WidgetDdayItem? pinnedItem;
+  final HomeWidgetSnapshot snapshot;
+  final WidgetStyleConfig style;
+  final WidgetPreviewPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = _resolveDisplayTitle(style, pinnedItem, snapshot);
+    final dday = _resolveDisplayDday(pinnedItem, snapshot);
+    final date = _resolveDisplayDate(pinnedItem, snapshot);
+    final summary = pinnedItem?.subtitle?.trim().isNotEmpty == true
+        ? pinnedItem!.subtitle!
+        : (style.showDate && date.isNotEmpty
+            ? date
+            : (pinnedItem?.categoryName ?? '하루칩'));
+
+    return _PreviewSurface(
+      key: const Key('widget-size-preview-2x1'),
+      palette: palette,
+      radius: style.cardRadius,
+      width: double.infinity,
+      constraints: const BoxConstraints(maxWidth: 236, minHeight: 84),
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+      child: Row(
+        children: [
+          HaruChipIconViewer(
+            iconKey: snapshot.iconKey,
+            size: 28,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: palette.textColor,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  summary,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w500,
+                    color: palette.mutedColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 76),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                dday,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 21,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -0.5,
+                  color: palette.accentColor,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 3) 2×2 정사각 감성형 (카테고리 아이콘/배지 + D-Day + 다음 기념일/진행률 바)
+class _Size2x2AestheticPreviewCard extends StatelessWidget {
+  const _Size2x2AestheticPreviewCard({
+    required this.pinnedItem,
+    required this.snapshot,
+    required this.style,
+    required this.palette,
+  });
+
+  final WidgetDdayItem? pinnedItem;
+  final HomeWidgetSnapshot snapshot;
+  final WidgetStyleConfig style;
+  final WidgetPreviewPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = _resolveDisplayTitle(style, pinnedItem, snapshot);
+    final dday = _resolveDisplayDday(pinnedItem, snapshot);
+    final date = _resolveDisplayDate(pinnedItem, snapshot);
+    final subtitle = pinnedItem?.subtitle;
+    final progress = pinnedItem?.progressRatio;
+
+    return _PreviewSurface(
+      key: const Key('widget-size-preview-2x2'),
+      palette: palette,
+      radius: style.cardRadius,
+      width: 174,
+      height: 174,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            children: [
+              HaruChipIconViewer(
+                iconKey: snapshot.iconKey,
+                size: 24,
+                borderRadius: BorderRadius.circular(7),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: palette.chipBgColor,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      pinnedItem?.categoryName ?? 'D-Day',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: palette.textColor,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: palette.textColor,
+                ),
+              ),
+              const SizedBox(height: 3),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  dday,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 30,
+                    height: 1.05,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.8,
+                    color: palette.accentColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (progress != null) ...[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: LinearProgressIndicator(
+                    value: progress.clamp(0.0, 1.0),
+                    minHeight: 5,
+                    backgroundColor: palette.isDark
+                        ? Colors.white.withValues(alpha: 0.22)
+                        : Colors.black.withValues(alpha: 0.08),
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      palette.accentColor,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 5),
+              ],
+              Text(
+                subtitle != null && subtitle.isNotEmpty
+                    ? subtitle
+                    : (style.showDate && date.isNotEmpty
+                        ? date
+                        : '일정을 추가해 보세요'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                  color: palette.mutedColor,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 4) 4×1 와이드 리스트형 (다가오는 D-Day 2~3개 가로 요약 또는 선택 카테고리 핵심 수치)
+class _Size4x1WideListPreviewCard extends StatelessWidget {
+  const _Size4x1WideListPreviewCard({
+    required this.displayMode,
+    required this.pinnedItem,
+    required this.upcomingItems,
+    required this.snapshot,
+    required this.style,
+    required this.palette,
+    this.selectedCategoryName,
+  });
+
+  final String displayMode;
+  final WidgetDdayItem? pinnedItem;
+  final List<WidgetDdayItem> upcomingItems;
+  final HomeWidgetSnapshot snapshot;
+  final WidgetStyleConfig style;
+  final WidgetPreviewPalette palette;
+  final String? selectedCategoryName;
+
+  @override
+  Widget build(BuildContext context) {
+    final displayList = <WidgetDdayItem>[];
+    if (pinnedItem != null) {
+      displayList.add(pinnedItem!);
+    }
+    for (final item in upcomingItems) {
+      if (displayList.length >= 3) break;
+      if (displayList.any((e) => e.id == item.id)) continue;
+      displayList.add(item);
+    }
+
+    return _PreviewSurface(
+      key: const Key('widget-size-preview-4x1'),
+      palette: palette,
+      radius: style.cardRadius,
+      width: double.infinity,
+      constraints: const BoxConstraints(maxWidth: 320, minHeight: 88),
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+      child: displayList.isEmpty
+          ? Center(
+              child: Text(
+                '등록된 D-Day가 없어요',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: palette.mutedColor,
+                ),
+              ),
+            )
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    HaruChipIconViewer(
+                      iconKey: snapshot.iconKey,
+                      size: 16,
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        displayMode == WidgetDisplayModes.category &&
+                                selectedCategoryName != null
+                            ? '$selectedCategoryName 핵심 D-Day'
+                            : '다가오는 D-Day',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: palette.mutedColor,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    for (int i = 0; i < displayList.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 7),
+                      Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: palette.chipBgColor,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                displayList[i].title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  color: palette.textColor,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  displayList[i].ddayText,
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w900,
+                                    color: i == 0
+                                        ? palette.accentColor
+                                        : palette.textColor,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+/// 5) 4×2 캘린더 / 종합형 (월간 미니 캘린더 + 선택 카테고리·전체 다가오는 D-Day 목록)
+class _Size4x2CalendarSummaryPreviewCard extends StatelessWidget {
+  const _Size4x2CalendarSummaryPreviewCard({
+    required this.now,
+    required this.displayMode,
+    required this.events,
+    required this.upcomingItems,
+    required this.pinnedItem,
+    required this.style,
+    required this.palette,
+    this.selectedCategoryName,
+  });
+
+  final DateTime now;
+  final String displayMode;
+  final List<WidgetCalendarEventItem> events;
+  final List<WidgetDdayItem> upcomingItems;
+  final WidgetDdayItem? pinnedItem;
+  final WidgetStyleConfig style;
+  final WidgetPreviewPalette palette;
+  final String? selectedCategoryName;
+
+  @override
+  Widget build(BuildContext context) {
+    final firstDay = DateTime(now.year, now.month, 1);
+    final daysInMonth = DateTime(now.year, now.month + 1, 0).day;
+    final leadingBlanks = firstDay.weekday % 7;
+    final eventDays = <int>{};
+    for (int d = 1; d <= daysInMonth; d++) {
+      final iso = formatIsoDate(DateTime(now.year, now.month, d));
+      if (events.any((e) => e.occursOnIso(iso))) eventDays.add(d);
+    }
+
+    final rightItems = <WidgetDdayItem>[];
+    if (pinnedItem != null && displayMode == WidgetDisplayModes.category) {
+      rightItems.add(pinnedItem!);
+    }
+    for (final item in upcomingItems) {
+      if (rightItems.length >= 3) break;
+      if (rightItems.any((e) => e.id == item.id)) continue;
+      rightItems.add(item);
+    }
+
+    return _PreviewSurface(
+      key: const Key('widget-size-preview-4x2'),
+      palette: palette,
+      radius: style.cardRadius,
+      width: double.infinity,
+      constraints: const BoxConstraints(maxWidth: 320, minHeight: 164),
+      padding: const EdgeInsets.all(13),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // 좌측: 실제 월간 미니 캘린더
+          Expanded(
+            flex: 10,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '${now.year}.${now.month.toString().padLeft(2, '0')}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: palette.textColor,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Row(
+                  children: [
+                    for (final entry in const [
+                      ('일', Color(0xFFE11D48)),
+                      ('월', null),
+                      ('화', null),
+                      ('수', null),
+                      ('목', null),
+                      ('금', null),
+                      ('토', Color(0xFF2563EB)),
+                    ])
+                      Expanded(
+                        child: Center(
+                          child: Text(
+                            entry.$1,
+                            style: TextStyle(
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.w700,
+                              color: entry.$2 ?? palette.mutedColor,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                for (int row = 0; row < 6; row++)
+                  if (row * 7 - leadingBlanks < daysInMonth)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 2),
+                      child: Row(
+                        children: [
+                          for (int col = 0; col < 7; col++)
+                            Expanded(
+                              child: _buildDayCell(
+                                dayNum: row * 7 + col - leadingBlanks + 1,
+                                daysInMonth: daysInMonth,
+                                isToday:
+                                    (row * 7 + col - leadingBlanks + 1) ==
+                                        now.day,
+                                hasEvent: eventDays.contains(
+                                  row * 7 + col - leadingBlanks + 1,
+                                ),
+                                col: col,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Container(
+            width: 1,
+            height: 136,
+            color: palette.borderColor.withValues(alpha: 0.7),
+          ),
+          const SizedBox(width: 10),
+          // 우측: 선택 카테고리 또는 전체 다가오는 D-Day 목록
+          Expanded(
+            flex: 11,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  selectedCategoryName != null
+                      ? '$selectedCategoryName 일정'
+                      : '다가오는 D-Day',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: palette.mutedColor,
+                  ),
+                ),
+                const SizedBox(height: 7),
+                if (rightItems.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 18),
+                    child: Text(
+                      '등록된 일정이 없어요',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        color: palette.mutedColor,
+                      ),
+                    ),
+                  )
+                else
+                  for (final item in rightItems) ...[
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: palette.chipBgColor,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 5,
+                            height: 5,
+                            decoration: BoxDecoration(
+                              color: WidgetPreviewPalette.parseHex(
+                                item.accentColorHex,
+                                palette.accentColor,
+                              ),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              item.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: palette.textColor,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 44),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: Text(
+                                item.ddayText,
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: palette.accentColor,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDayCell({
+    required int dayNum,
+    required int daysInMonth,
+    required bool isToday,
+    required bool hasEvent,
+    required int col,
+  }) {
+    if (dayNum < 1 || dayNum > daysInMonth) {
+      return const SizedBox(height: 15);
+    }
+    final defaultColor = col == 0
+        ? const Color(0xFFE11D48)
+        : (col == 6 ? const Color(0xFF2563EB) : palette.textColor);
+    return SizedBox(
+      height: 15,
+      child: Center(
+        child: Container(
+          width: 14,
+          height: 14,
+          alignment: Alignment.center,
+          decoration: isToday
+              ? BoxDecoration(
+                  color: palette.accentColor,
+                  shape: BoxShape.circle,
+                )
+              : (hasEvent
+                  ? BoxDecoration(
+                      color: palette.accentColor.withValues(alpha: 0.18),
+                      shape: BoxShape.circle,
+                    )
+                  : null),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              '$dayNum',
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 8,
+                fontWeight:
+                    isToday || hasEvent ? FontWeight.w800 : FontWeight.w500,
+                color: isToday
+                    ? (palette.isDark ? const Color(0xFF181A20) : Colors.white)
+                    : defaultColor,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

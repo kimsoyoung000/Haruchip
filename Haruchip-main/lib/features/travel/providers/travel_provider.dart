@@ -1,14 +1,122 @@
+import 'dart:convert';
+import 'dart:developer' as developer;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../services/storage/local_store.dart';
 import '../../categories/providers/category_provider.dart';
 import '../data/travel_default_data.dart';
 import '../models/inter_trip_plan.dart';
 import '../models/trip_item.dart';
 
-/// 여행 목록 상태 관리 Notifier
+const String _kLegacyTravelBucket = '__legacy__';
+
+String _travelBucketKey(String? categoryId) {
+  final trimmed = categoryId?.trim();
+  return (trimmed == null || trimmed.isEmpty) ? _kLegacyTravelBucket : trimmed;
+}
+
+List<String>? _readStringListSafe(LocalStore store, String key) {
+  final raw = store.readString(key);
+  if (raw == null || raw.trim().isEmpty) return null;
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is! List) return null;
+    return decoded
+        .whereType<String>()
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+  } catch (e) {
+    developer.log('corrupt index in $key: $e', name: 'Haruchip.TravelStore');
+    return null;
+  }
+}
+
+/// 여행 목록 상태 관리 Notifier (`category_id` 단위 로컬 JSON 영속 저장·복원)
 class TravelTripListNotifier extends StateNotifier<List<TripItem>> {
-  TravelTripListNotifier([List<TripItem>? initial])
-      : super(initial ?? getInitialMockTrips());
+  TravelTripListNotifier([List<TripItem>? initial, this._store])
+      : _persistedBuckets = initial != null
+            ? {for (final t in initial) _travelBucketKey(t.categoryId)}
+            : _discoverBuckets(_store),
+        super(initial ?? _loadInitialTrips(_store));
+
+  final LocalStore? _store;
+  final Set<String> _persistedBuckets;
+
+  static Set<String> _discoverBuckets(LocalStore? store) {
+    if (store == null) return <String>{};
+    final index = _readStringListSafe(store, LocalStoreKeys.travelTripsIndex);
+    return index != null ? index.toSet() : <String>{};
+  }
+
+  static List<TripItem> _loadInitialTrips(LocalStore? store) {
+    if (store == null) return getInitialMockTrips();
+    final rawIndex = store.readString(LocalStoreKeys.travelTripsIndex);
+    if (rawIndex == null) {
+      // 최초 실행: 저장 키 자체가 없을 때만 기본 목업 시드 반환
+      return getInitialMockTrips();
+    }
+    final buckets = _readStringListSafe(store, LocalStoreKeys.travelTripsIndex);
+    if (buckets == null) {
+      // 인덱스 JSON 손상 시 크래시 방지 → 안전한 빈 리스트 폴백
+      return const <TripItem>[];
+    }
+    final restored = <TripItem>[];
+    for (final bucket in buckets) {
+      final key = LocalStoreKeys.travelTripsForCategory(bucket);
+      final list = readJsonList<TripItem>(store, key, TripItem.fromJson);
+      if (list != null) {
+        restored.addAll(list);
+      }
+    }
+    restored.sort((a, b) => a.startDate.compareTo(b.startDate));
+    return restored;
+  }
+
+  @override
+  set state(List<TripItem> value) {
+    super.state = value;
+    _persistByCategory(value);
+  }
+
+  void _persistByCategory(List<TripItem> trips) {
+    final store = _store;
+    if (store == null) return;
+    try {
+      final grouped = <String, List<TripItem>>{};
+      for (final trip in trips) {
+        final bucket = _travelBucketKey(trip.categoryId);
+        grouped.putIfAbsent(bucket, () => <TripItem>[]).add(trip);
+      }
+
+      // 비워진 기존 버킷 키 정리
+      for (final oldBucket in _persistedBuckets) {
+        if (!grouped.containsKey(oldBucket)) {
+          store.remove(LocalStoreKeys.travelTripsForCategory(oldBucket));
+        }
+      }
+
+      for (final entry in grouped.entries) {
+        writeJsonList<TripItem>(
+          store,
+          LocalStoreKeys.travelTripsForCategory(entry.key),
+          entry.value,
+          (t) => t.toJson(),
+        );
+      }
+
+      _persistedBuckets
+        ..clear()
+        ..addAll(grouped.keys);
+      store.writeString(
+        LocalStoreKeys.travelTripsIndex,
+        jsonEncode(grouped.keys.toList()..sort()),
+      );
+    } catch (e) {
+      developer.log('failed to persist trips: $e', name: 'Haruchip.TravelStore');
+    }
+  }
 
   /// 새 여행 추가
   void addTrip(TripItem trip) {
@@ -389,10 +497,11 @@ class TravelTripListNotifier extends StateNotifier<List<TripItem>> {
   }
 }
 
-/// 여행 목록 StateNotifierProvider
+/// 여행 목록 StateNotifierProvider (`localStoreProvider` 연결)
 final travelTripListProvider =
     StateNotifierProvider<TravelTripListNotifier, List<TripItem>>((ref) {
-  return TravelTripListNotifier();
+  final store = ref.watch(localStoreProvider);
+  return TravelTripListNotifier(null, store);
 });
 
 /// 예정 또는 진행 중인 활성 여행 목록
@@ -411,10 +520,39 @@ final archivedTripsProvider = Provider<List<TripItem>>((ref) {
     ..sort((a, b) => b.endDate.compareTo(a.endDate));
 });
 
-/// 여행 사이사이 계획 Notifier (레거시 호환 유지)
+/// 여행 사이사이 계획 Notifier (레거시 호환 유지 + 로컬 영속화)
 class InterTripPlanNotifier extends StateNotifier<List<InterTripPlan>> {
-  InterTripPlanNotifier([List<InterTripPlan>? initial])
-      : super(initial ?? getInitialMockInterPlans());
+  InterTripPlanNotifier([List<InterTripPlan>? initial, this._store])
+      : super(initial ?? _loadInitial(_store));
+
+  final LocalStore? _store;
+
+  static List<InterTripPlan> _loadInitial(LocalStore? store) {
+    if (store == null) return getInitialMockInterPlans();
+    final raw = store.readString(LocalStoreKeys.travelInterPlans);
+    if (raw == null) return getInitialMockInterPlans();
+    return readJsonList<InterTripPlan>(
+          store,
+          LocalStoreKeys.travelInterPlans,
+          InterTripPlan.fromJson,
+        ) ??
+        const <InterTripPlan>[];
+  }
+
+  @override
+  set state(List<InterTripPlan> value) {
+    super.state = value;
+    final store = _store;
+    if (store == null) return;
+    try {
+      writeJsonList<InterTripPlan>(
+        store,
+        LocalStoreKeys.travelInterPlans,
+        value,
+        (p) => p.toJson(),
+      );
+    } catch (_) {}
+  }
 
   void addPlan(InterTripPlan plan) {
     final next = [...state, plan]..sort((a, b) => a.date.compareTo(b.date));
@@ -441,10 +579,11 @@ class InterTripPlanNotifier extends StateNotifier<List<InterTripPlan>> {
   }
 }
 
-/// 여행 사이사이 계획 StateNotifierProvider
+/// 여행 사이사이 계획 StateNotifierProvider (`localStoreProvider` 연결)
 final interTripPlanListProvider =
     StateNotifierProvider<InterTripPlanNotifier, List<InterTripPlan>>((ref) {
-  return InterTripPlanNotifier();
+  final store = ref.watch(localStoreProvider);
+  return InterTripPlanNotifier(null, store);
 });
 
 /// 현재 진행 중이거나 가장 임박한 여행(Next Trip) 계산 Provider

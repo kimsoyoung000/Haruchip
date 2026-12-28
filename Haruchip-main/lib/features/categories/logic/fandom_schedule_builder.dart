@@ -50,7 +50,7 @@ class FandomScheduleEntry {
 }
 
 /// 윤년(2/29) 안전 처리 포함 연간 반복 날짜 계산
-DateTime _safeDateForYear(int year, int month, int day) {
+DateTime safeDateForYear(int year, int month, int day) {
   final lastDayOfMonth = DateTime(year, month + 1, 0).day;
   final safeDay = day > lastDayOfMonth ? lastDayOfMonth : day;
   return DateTime(year, month, safeDay);
@@ -59,13 +59,13 @@ DateTime _safeDateForYear(int year, int month, int day) {
 /// [today] 이후(당일 포함) 가장 가까운 연간 기념일/생일 날짜 반환
 DateTime nextAnnualOccurrence(DateTime today, DateTime originalDate) {
   final normalizedToday = DateTime(today.year, today.month, today.day);
-  var candidate = _safeDateForYear(
+  var candidate = safeDateForYear(
     normalizedToday.year,
     originalDate.month,
     originalDate.day,
   );
   if (candidate.isBefore(normalizedToday)) {
-    candidate = _safeDateForYear(
+    candidate = safeDateForYear(
       normalizedToday.year + 1,
       originalDate.month,
       originalDate.day,

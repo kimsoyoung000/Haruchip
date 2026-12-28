@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/category_theme_repository.dart';
 import '../../../design_system/colors.dart';
+import '../../categories/providers/category_provider.dart';
 import '../../friends/providers/friend_system_provider.dart';
 import '../../shared/widgets/haru_calendar_picker.dart';
 import '../../shared/widgets/inline_friend_invite_sheet.dart';
@@ -180,12 +181,26 @@ Future<bool> showCoupleRelationshipSetupSheet(
                               ),
                               const SizedBox(height: 14),
 
-                              // 섹션 0: 함께하는 연인 인라인 친구 검색·초대
+                              // 섹션 0: 함께하는 연인 인라인 친구 검색·초대 (`categoryId` 우선 분리)
                               Consumer(
                                 builder: (consumerCtx, cRef, _) {
+                                  final hasCatId =
+                                      categoryId != null && categoryId.isNotEmpty;
+                                  final allowLegacy = !hasCatId ||
+                                      cRef.watch(
+                                        isPrimaryLegacyCategoryProvider((
+                                          categoryId: categoryId,
+                                          categoryKey: 'couple',
+                                        )),
+                                      );
                                   final link = cRef.watch(
-                                    friendSystemProvider
-                                        .select((s) => s.partnerFor('couple')),
+                                    friendSystemProvider.select(
+                                      (s) => s.partnerForCategory(
+                                        categoryId: categoryId,
+                                        categoryKey: 'couple',
+                                        allowLegacyKeyFallback: allowLegacy,
+                                      ),
+                                    ),
                                   );
                                   return Container(
                                     padding: const EdgeInsets.symmetric(
@@ -256,15 +271,32 @@ Future<bool> showCoupleRelationshipSetupSheet(
                                                     .notifier)
                                                 .connectCategoryPartner(
                                                   categoryKey: 'couple',
+                                                  categoryId: categoryId,
                                                   partner: partner,
                                                 );
-                                            cRef
-                                                .read(coupleProvider.notifier)
-                                                .updatePartner(
-                                                  partnerName: partner.nickname,
-                                                  partnerIcon:
-                                                      partner.avatarIcon,
-                                                );
+                                            if (hasCatId) {
+                                              cRef
+                                                  .read(
+                                                    coupleByCategoryProvider(
+                                                      categoryId,
+                                                    ).notifier,
+                                                  )
+                                                  .updatePartner(
+                                                    partnerName:
+                                                        partner.nickname,
+                                                    partnerIcon:
+                                                        partner.avatarIcon,
+                                                  );
+                                            } else {
+                                              cRef
+                                                  .read(coupleProvider.notifier)
+                                                  .updatePartner(
+                                                    partnerName:
+                                                        partner.nickname,
+                                                    partnerIcon:
+                                                        partner.avatarIcon,
+                                                  );
+                                            }
                                             if (consumerCtx.mounted) {
                                               ScaffoldMessenger.of(consumerCtx)
                                                   .showSnackBar(

@@ -352,7 +352,9 @@ HomeWidgetSyncPayload buildHomeWidgetSyncPayload({
       return c != 0 ? c : a.title.compareTo(b.title);
     });
 
-  // 고정 D-Day 선택: 설정된 pinnedItemId/planId → 다가오는 첫 일정 → 전체 첫 항목
+  final baseStyle = settings.effectiveStyle;
+
+  // 고정 D-Day 선택: 설정된 pinnedItemId/planId → 선택된 category_id → 다가오는 첫 일정 → 전체 첫 항목
   final preferredId = settings.planId ?? settings.themeConfig.pinnedItemId;
   WidgetDdayItem? pinnedItem;
   if (preferredId != null) {
@@ -362,13 +364,38 @@ HomeWidgetSyncPayload buildHomeWidgetSyncPayload({
         break;
       }
     }
+    // 레거시 단일 ID(`couple:together`, `military:discharge`) 하위 호환 매핑
+    if (pinnedItem == null && preferredId == 'couple:together') {
+      for (final item in allDdays) {
+        if (item.id.startsWith('couple:') && item.id.endsWith(':together')) {
+          pinnedItem = item;
+          break;
+        }
+      }
+    }
+    if (pinnedItem == null && preferredId == 'military:discharge') {
+      for (final item in allDdays) {
+        if (item.id.startsWith('military:') && item.id.endsWith(':discharge')) {
+          pinnedItem = item;
+          break;
+        }
+      }
+    }
   }
-  if (pinnedItem == null && settings.themeConfig.pinnedCategoryId != null) {
-    final targetCat = settings.themeConfig.pinnedCategoryId;
-    for (final item in allDdays) {
-      if (item.categoryId == targetCat || item.categoryKey == targetCat) {
-        pinnedItem = item;
-        break;
+  final targetCat =
+      baseStyle.selectedCategoryId ?? settings.themeConfig.pinnedCategoryId;
+  if (pinnedItem == null && targetCat != null && targetCat.isNotEmpty) {
+    final catMatches = allDdays
+        .where((item) => item.categoryId == targetCat)
+        .toList();
+    if (catMatches.isNotEmpty) {
+      pinnedItem = catMatches.first;
+    } else {
+      for (final item in allDdays) {
+        if (item.categoryKey == targetCat) {
+          pinnedItem = item;
+          break;
+        }
       }
     }
   }
@@ -393,7 +420,6 @@ HomeWidgetSyncPayload buildHomeWidgetSyncPayload({
           ? settings.photoKey
           : null;
 
-  final baseStyle = settings.effectiveStyle;
   final resolvedPreset = safePhotoKey != null &&
           (baseStyle.themePreset == WidgetThemePresetKeys.photo ||
               settings.styleConfig == null)
@@ -406,6 +432,11 @@ HomeWidgetSyncPayload buildHomeWidgetSyncPayload({
 
   final resolvedCategoryBgHex =
       pinnedItem?.categoryBgColorHex ?? baseStyle.categoryBackgroundColorHex;
+  final resolvedCategoryBorderHex =
+      pinnedItem?.categoryBorderColorHex ?? baseStyle.categoryBorderColorHex;
+  final resolvedCategoryAccentHex =
+      pinnedItem?.categoryAccentTextColorHex ??
+      baseStyle.categoryAccentTextColorHex;
   final resolvedCategoryBgPhoto =
       pinnedItem?.categoryBgPhotoKey ?? baseStyle.categoryBackgroundPhotoPath;
 
@@ -416,6 +447,10 @@ HomeWidgetSyncPayload buildHomeWidgetSyncPayload({
         safePhotoKey == null && baseStyle.backgroundImagePath == null,
     categoryBackgroundColorHex: resolvedCategoryBgHex,
     clearCategoryBackgroundColorHex: resolvedCategoryBgHex == null,
+    categoryBorderColorHex: resolvedCategoryBorderHex,
+    clearCategoryBorderColorHex: resolvedCategoryBorderHex == null,
+    categoryAccentTextColorHex: resolvedCategoryAccentHex,
+    clearCategoryAccentTextColorHex: resolvedCategoryAccentHex == null,
     categoryBackgroundPhotoPath: resolvedCategoryBgPhoto,
     clearCategoryBackgroundPhotoPath: resolvedCategoryBgPhoto == null,
   );
@@ -423,8 +458,9 @@ HomeWidgetSyncPayload buildHomeWidgetSyncPayload({
   final normalizedTheme = settings.themeConfig.copyWith(
     pinnedItemId: pinnedItem?.id,
     clearPinnedItemId: pinnedItem == null,
-    pinnedCategoryId:
-        pinnedItem?.categoryId ?? settings.themeConfig.pinnedCategoryId,
+    pinnedCategoryId: baseStyle.selectedCategoryId ??
+        pinnedItem?.categoryId ??
+        settings.themeConfig.pinnedCategoryId,
     backgroundImagePath: resolvedPreset == WidgetThemePresetKeys.categoryPhoto
         ? resolvedCategoryBgPhoto
         : (safePhotoKey ?? settings.themeConfig.backgroundImagePath),
@@ -436,6 +472,7 @@ HomeWidgetSyncPayload buildHomeWidgetSyncPayload({
       WidgetThemePresetKeys.glass => WidgetBackgroundTypes.glass,
       WidgetThemePresetKeys.categoryColor => WidgetBackgroundTypes.categoryColor,
       WidgetThemePresetKeys.categoryPhoto => WidgetBackgroundTypes.categoryPhoto,
+      WidgetThemePresetKeys.customColor => WidgetBackgroundTypes.solid,
       _ => WidgetBackgroundTypes.solid,
     },
     backgroundColorHex: normalizedStyle.resolvedBackgroundColorHex(),
@@ -468,6 +505,7 @@ HomeWidgetSyncPayload buildHomeWidgetSyncPayload({
               : null,
           timeLabel: _formatPlanTimeRange(p),
           isAllDay: p.isAllDay,
+          categoryId: p.categoryInstanceId,
           categoryKey: p.categoryKey,
           accentColorHex: '#1E293B',
           isPersonal: !isShared,

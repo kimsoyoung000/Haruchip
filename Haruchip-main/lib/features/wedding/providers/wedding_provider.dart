@@ -1,11 +1,92 @@
+import 'dart:convert';
+import 'dart:developer' as developer;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../services/storage/local_store.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../plan/models/plan_item.dart';
 import '../../plan/providers/plan_provider.dart';
 import '../data/wedding_standard_items.dart';
 import '../logic/wedding_scheduler_engine.dart';
 import '../models/wedding_item.dart';
+
+/// 저장된 결혼 준비 JSON 페이로드(`{ weddingDate, items }`) 안전 복원.
+///
+/// - 저장 키가 아예 없으면 `null` 반환 (최초 실행 판별용)
+/// - JSON이 손상되었거나 형식이 다르면 크래시 없이 빈 항목 리스트로 폴백
+({DateTime? weddingDate, List<WeddingItem> items})? _readWeddingPayload(
+  LocalStore store,
+  String key,
+) {
+  final raw = store.readString(key);
+  if (raw == null) return null;
+  if (raw.trim().isEmpty) {
+    return (weddingDate: null, items: const <WeddingItem>[]);
+  }
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is Map) {
+      final rawDate = decoded['weddingDate'];
+      final parsedDate =
+          rawDate is String && rawDate.isNotEmpty ? DateTime.tryParse(rawDate) : null;
+      final rawItems = decoded['items'];
+      final items = <WeddingItem>[];
+      if (rawItems is List) {
+        for (final entry in rawItems) {
+          if (entry is! Map) continue;
+          try {
+            items.add(WeddingItem.fromJson(Map<String, dynamic>.from(entry)));
+          } catch (e) {
+            developer.log(
+              'skip corrupt wedding item in $key: $e',
+              name: 'Haruchip.WeddingStore',
+            );
+          }
+        }
+      }
+      items.sort(compareWeddingItemsByCloseness);
+      return (weddingDate: parsedDate, items: items);
+    }
+    if (decoded is List) {
+      final items = <WeddingItem>[];
+      for (final entry in decoded) {
+        if (entry is! Map) continue;
+        try {
+          items.add(WeddingItem.fromJson(Map<String, dynamic>.from(entry)));
+        } catch (_) {}
+      }
+      items.sort(compareWeddingItemsByCloseness);
+      return (weddingDate: null, items: items);
+    }
+  } catch (e) {
+    developer.log(
+      'corrupt wedding payload in $key: $e',
+      name: 'Haruchip.WeddingStore',
+    );
+  }
+  return (weddingDate: null, items: const <WeddingItem>[]);
+}
+
+void _writeWeddingPayload(
+  LocalStore store,
+  String key, {
+  required DateTime? weddingDate,
+  required List<WeddingItem> items,
+}) {
+  try {
+    final encoded = jsonEncode({
+      if (weddingDate != null) 'weddingDate': weddingDate.toIso8601String(),
+      'items': items.map((i) => i.toJson()).toList(),
+    });
+    store.writeString(key, encoded);
+  } catch (e) {
+    developer.log(
+      'failed to persist wedding payload in $key: $e',
+      name: 'Haruchip.WeddingStore',
+    );
+  }
+}
 
 /// 초기에 메인 화면에 간결하게 노출할 스타터 핵심 마일스톤 5개
 List<WeddingItem> createStarterWeddingItems() {
@@ -20,7 +101,7 @@ List<WeddingItem> createStarterWeddingItems() {
   return all.where((i) => starterIds.contains(i.id)).toList();
 }
 
-/// 결혼 준비 전용 상태 및 개별 항목 관리 Notifier
+/// 결혼 준비 전용 상태 및 개별 항목 관리 Notifier (`localStoreProvider` 영속화)
 class WeddingNotifier extends Notifier<List<WeddingItem>> {
   DateTime? _weddingDate;
 
@@ -28,7 +109,24 @@ class WeddingNotifier extends Notifier<List<WeddingItem>> {
 
   @override
   List<WeddingItem> build() {
+    final store = ref.watch(localStoreProvider);
+    listenSelf((_, next) {
+      _writeWeddingPayload(
+        store,
+        LocalStoreKeys.weddingItems,
+        weddingDate: _weddingDate,
+        items: next,
+      );
+    });
+
+    final restored = _readWeddingPayload(store, LocalStoreKeys.weddingItems);
+    if (restored != null) {
+      _weddingDate = restored.weddingDate;
+      return restored.items;
+    }
+
     // 57개 항목이 한꺼번에 펼쳐지지 않도록 스타터 5개 핵심 일정으로 시작
+    _weddingDate = null;
     final list = createStarterWeddingItems();
     list.sort(compareWeddingItemsByCloseness);
     return list;
@@ -36,6 +134,13 @@ class WeddingNotifier extends Notifier<List<WeddingItem>> {
 
   void setWeddingDate(DateTime date) {
     _weddingDate = date;
+    final store = ref.read(localStoreProvider);
+    _writeWeddingPayload(
+      store,
+      LocalStoreKeys.weddingItems,
+      weddingDate: _weddingDate,
+      items: state,
+    );
   }
 
   /// 템플릿 매니저로부터 선택된 템플릿 ID 목록과 신규 추가 항목들을 일괄 동기화
@@ -258,6 +363,8 @@ class ScopedWeddingNotifier extends FamilyNotifier<List<WeddingItem>, String> {
 
   DateTime? get weddingDate => _weddingDate;
 
+  String get _scopedKey => LocalStoreKeys.weddingItemsForCategory(arg);
+
   bool get _isPrimaryLegacy => ref.read(
         isPrimaryLegacyCategoryProvider((
           categoryId: arg,
@@ -267,6 +374,7 @@ class ScopedWeddingNotifier extends FamilyNotifier<List<WeddingItem>, String> {
 
   @override
   List<WeddingItem> build(String arg) {
+    final store = ref.watch(localStoreProvider);
     final isPrimary = ref.watch(
       isPrimaryLegacyCategoryProvider((
         categoryId: arg,
@@ -274,9 +382,27 @@ class ScopedWeddingNotifier extends FamilyNotifier<List<WeddingItem>, String> {
       )),
     );
     if (isPrimary) {
+      final list = ref.watch(weddingListProvider);
       _weddingDate = ref.read(weddingDateProvider);
-      return ref.watch(weddingListProvider);
+      return list;
     }
+
+    listenSelf((_, next) {
+      _writeWeddingPayload(
+        store,
+        _scopedKey,
+        weddingDate: _weddingDate,
+        items: next,
+      );
+    });
+
+    final restored = _readWeddingPayload(store, _scopedKey);
+    if (restored != null) {
+      _weddingDate = restored.weddingDate;
+      return restored.items;
+    }
+
+    _weddingDate = null;
     return const <WeddingItem>[];
   }
 
@@ -284,7 +410,15 @@ class ScopedWeddingNotifier extends FamilyNotifier<List<WeddingItem>, String> {
     _weddingDate = date;
     if (_isPrimaryLegacy) {
       ref.read(weddingListProvider.notifier).setWeddingDate(date);
+      return;
     }
+    final store = ref.read(localStoreProvider);
+    _writeWeddingPayload(
+      store,
+      _scopedKey,
+      weddingDate: _weddingDate,
+      items: state,
+    );
   }
 
   void toggleItemCompletion(String id) {

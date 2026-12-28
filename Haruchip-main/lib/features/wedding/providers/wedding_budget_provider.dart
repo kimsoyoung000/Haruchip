@@ -34,6 +34,33 @@ final weddingTargetBudgetProvider =
   WeddingTargetBudgetNotifier.new,
 );
 
+/// 고유 `categoryId`별 독립 결혼 목표 예산 Notifier (`.family(categoryId)`)
+class ScopedWeddingTargetBudgetNotifier extends FamilyNotifier<int, String> {
+  String get _storeKey => LocalStoreKeys.weddingTargetBudgetForCategory(arg);
+
+  @override
+  int build(String arg) {
+    final store = ref.watch(localStoreProvider);
+    listenSelf((_, next) {
+      store.writeString(_storeKey, next.toString());
+    });
+    final raw = store.readString(_storeKey);
+    final parsed = raw != null ? int.tryParse(raw) : null;
+    return (parsed != null && parsed > 0) ? parsed : kDefaultWeddingTargetBudget;
+  }
+
+  void setTargetBudget(int amount) {
+    if (amount >= 0) {
+      state = amount;
+    }
+  }
+}
+
+final weddingTargetBudgetByCategoryProvider =
+    NotifierProvider.family<ScopedWeddingTargetBudgetNotifier, int, String>(
+  ScopedWeddingTargetBudgetNotifier.new,
+);
+
 /// 표준 한국 결혼 예산 기본 초기 템플릿 항목
 List<WeddingBudgetItem> createDefaultWeddingBudgetItems() {
   return [
@@ -189,9 +216,45 @@ List<WeddingBudgetItem> createDefaultWeddingBudgetItems() {
 }
 
 class WeddingBudgetNotifier extends StateNotifier<List<WeddingBudgetItem>> {
-  WeddingBudgetNotifier(this._ref) : super(createDefaultWeddingBudgetItems());
+  WeddingBudgetNotifier(this._ref, [LocalStore? store, String? storageKey])
+      : _store = store,
+        _storageKey = storageKey ?? LocalStoreKeys.weddingBudgetItems,
+        super(_loadInitial(store, storageKey ?? LocalStoreKeys.weddingBudgetItems));
 
   final Ref _ref;
+  final LocalStore? _store;
+  final String _storageKey;
+
+  static List<WeddingBudgetItem> _loadInitial(LocalStore? store, String key) {
+    if (store == null) return createDefaultWeddingBudgetItems();
+    final raw = store.readString(key);
+    if (raw == null) {
+      return key == LocalStoreKeys.weddingBudgetItems
+          ? createDefaultWeddingBudgetItems()
+          : const <WeddingBudgetItem>[];
+    }
+    return readJsonList<WeddingBudgetItem>(
+          store,
+          key,
+          WeddingBudgetItem.fromJson,
+        ) ??
+        const <WeddingBudgetItem>[];
+  }
+
+  @override
+  set state(List<WeddingBudgetItem> value) {
+    super.state = value;
+    final store = _store;
+    if (store == null) return;
+    try {
+      writeJsonList<WeddingBudgetItem>(
+        store,
+        _storageKey,
+        value,
+        (i) => i.toJson(),
+      );
+    } catch (_) {}
+  }
 
   void addItem(WeddingBudgetItem item) {
     final synced = _syncBalanceDueDateToCalendar(item);
@@ -266,11 +329,23 @@ class WeddingBudgetNotifier extends StateNotifier<List<WeddingBudgetItem>> {
 
 final weddingBudgetListProvider =
     StateNotifierProvider<WeddingBudgetNotifier, List<WeddingBudgetItem>>((ref) {
-  return WeddingBudgetNotifier(ref);
+  final store = ref.watch(localStoreProvider);
+  return WeddingBudgetNotifier(ref, store, LocalStoreKeys.weddingBudgetItems);
+});
+
+/// 고유 `categoryId`별 독립 결혼 예산표 프로바이더 (`.family(categoryId)`)
+final weddingBudgetListByCategoryProvider = StateNotifierProvider.family<
+    WeddingBudgetNotifier, List<WeddingBudgetItem>, String>((ref, categoryId) {
+  final store = ref.watch(localStoreProvider);
+  return WeddingBudgetNotifier(
+    ref,
+    store,
+    LocalStoreKeys.weddingBudgetItemsForCategory(categoryId),
+  );
 });
 
 /// 예산 총계 및 목표 예산 대비 절감/초과, 기지불/잔금, 부담자별 요약 정보
-final weddingBudgetSummaryProvider = Provider<({
+({
   int targetBudget,
   int totalEstimated,
   int totalActual,
@@ -280,10 +355,7 @@ final weddingBudgetSummaryProvider = Provider<({
   int groomShare,
   int brideShare,
   int jointShare,
-})>((ref) {
-  final targetBudget = ref.watch(weddingTargetBudgetProvider);
-  final items = ref.watch(weddingBudgetListProvider);
-
+}) _computeWeddingBudgetSummary(int targetBudget, List<WeddingBudgetItem> items) {
   int totalEstimated = 0;
   int totalActual = 0;
   int totalPaid = 0;
@@ -323,4 +395,38 @@ final weddingBudgetSummaryProvider = Provider<({
     brideShare: brideShare,
     jointShare: jointShare,
   );
+}
+
+final weddingBudgetSummaryProvider = Provider<({
+  int targetBudget,
+  int totalEstimated,
+  int totalActual,
+  int budgetDiff,
+  int totalPaid,
+  int remainingBalance,
+  int groomShare,
+  int brideShare,
+  int jointShare,
+})>((ref) {
+  final targetBudget = ref.watch(weddingTargetBudgetProvider);
+  final items = ref.watch(weddingBudgetListProvider);
+  return _computeWeddingBudgetSummary(targetBudget, items);
+});
+
+/// 고유 `categoryId`별 독립 예산 요약 프로바이더 (`.family(categoryId)`)
+final weddingBudgetSummaryByCategoryProvider = Provider.family<({
+  int targetBudget,
+  int totalEstimated,
+  int totalActual,
+  int budgetDiff,
+  int totalPaid,
+  int remainingBalance,
+  int groomShare,
+  int brideShare,
+  int jointShare,
+}), String>((ref, categoryId) {
+  final targetBudget =
+      ref.watch(weddingTargetBudgetByCategoryProvider(categoryId));
+  final items = ref.watch(weddingBudgetListByCategoryProvider(categoryId));
+  return _computeWeddingBudgetSummary(targetBudget, items);
 });

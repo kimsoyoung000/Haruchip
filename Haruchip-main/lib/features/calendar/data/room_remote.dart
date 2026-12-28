@@ -104,6 +104,13 @@ abstract class RoomRemote {
 
   Future<void> revokeInviteCode({required String roomId});
 
+  /// 친구 목록 다중 초대 / 모임 나가기 / 모임 영구 삭제
+  Future<void> inviteFriends({required String roomId, required List<String> friendUids});
+
+  Future<void> leaveRoom({required String roomId});
+
+  Future<void> deleteRoom({required String roomId});
+
   Stream<List<ScheduleRoom>> watchMyRooms(String uid);
 }
 
@@ -277,6 +284,37 @@ class ApiRoomRemote implements RoomRemote {
   @override
   Future<void> revokeInviteCode({required String roomId}) async {
     await _api.delete<void>('/api/rooms/$roomId/invite-code');
+    _changed();
+  }
+
+  @override
+  Future<void> inviteFriends({
+    required String roomId,
+    required List<String> friendUids,
+  }) async {
+    if (friendUids.isEmpty) return;
+    try {
+      await _api.post<void>(
+        '/api/rooms/$roomId/invites',
+        data: {'friendUids': friendUids},
+      );
+      _changed();
+    } on ApiException catch (e) {
+      // 백엔드에 직접 초대 엔드포인트가 아직 배포되지 않은 경우(404/405) 로컬 동작 유지
+      if (e.status == 404 || e.status == 405) return;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> leaveRoom({required String roomId}) async {
+    await _api.delete<void>('/api/rooms/$roomId/members/me');
+    _changed();
+  }
+
+  @override
+  Future<void> deleteRoom({required String roomId}) async {
+    await _api.delete<void>('/api/rooms/$roomId');
     _changed();
   }
 

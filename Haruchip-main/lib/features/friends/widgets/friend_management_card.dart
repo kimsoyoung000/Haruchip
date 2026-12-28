@@ -439,9 +439,20 @@ class _FriendManagementCardState extends ConsumerState<FriendManagementCard> {
                       ),
                     ),
                     TextButton(
-                      onPressed: () => ref
-                          .read(friendSystemProvider.notifier)
-                          .rejectFriendRequest(req.id),
+                      onPressed: () async {
+                        final res = await ref
+                            .read(friendSystemProvider.notifier)
+                            .rejectFriendRequest(req.id);
+                        if (!context.mounted) return;
+                        if (!res.ok && res.error != null) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(res.error!),
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        }
+                      },
                       style: TextButton.styleFrom(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 8, vertical: 4),
@@ -459,9 +470,20 @@ class _FriendManagementCardState extends ConsumerState<FriendManagementCard> {
                     ),
                     const SizedBox(width: 4),
                     ElevatedButton(
-                      onPressed: () => ref
-                          .read(friendSystemProvider.notifier)
-                          .acceptFriendRequest(req.id),
+                      onPressed: () async {
+                        final res = await ref
+                            .read(friendSystemProvider.notifier)
+                            .acceptFriendRequest(req.id);
+                        if (!context.mounted) return;
+                        if (!res.ok && res.error != null) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(res.error!),
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        }
+                      },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.chipYellowBg,
                         foregroundColor: AppColors.chipYellowText,
@@ -479,6 +501,88 @@ class _FriendManagementCardState extends ConsumerState<FriendManagementCard> {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+
+          // 2-b) 보낸 친구 요청 (요청 취소 지원)
+          if (state.pendingRelationships.isNotEmpty) ...[
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Divider(height: 1, color: Color(0xFFF3F4F6)),
+            ),
+            Text(
+              '보낸 친구 요청 (${state.pendingRelationships.length})',
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w800,
+                color: AppColors.protoHeading,
+              ),
+            ),
+            const SizedBox(height: 8),
+            for (final rel in state.pendingRelationships)
+              Container(
+                margin: const EdgeInsets.only(bottom: 6),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: AppColors.cleanCanvasBg,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    HaruChipIconViewer(
+                      iconKey: rel.targetUser.avatarIcon,
+                      size: 26,
+                      circular: true,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        rel.targetUser.fullHandle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.protoHeading,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      key: Key('friend_cancel_request_${rel.targetUser.id}'),
+                      onPressed: () async {
+                        final res = await ref
+                            .read(friendSystemProvider.notifier)
+                            .cancelFriendRequest(rel.targetUser.id);
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              res.ok
+                                  ? '${rel.targetUser.fullHandle}님에게 보낸 요청을 취소했습니다.'
+                                  : (res.error ?? '친구 요청을 취소하지 못했어요.'),
+                            ),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                      },
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: const Text(
+                        '요청 취소',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF6B7280),
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
@@ -742,13 +846,52 @@ class _FriendManagementCardState extends ConsumerState<FriendManagementCard> {
               ),
             )
           else if (alreadySent)
-            const Text(
-              '요청 완료',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF9CA3AF),
-              ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  '요청 완료',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF9CA3AF),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                TextButton(
+                  key: Key('friend_search_cancel_request_${user.uid}'),
+                  onPressed: () async {
+                    final res = await ref
+                        .read(friendSystemProvider.notifier)
+                        .cancelFriendRequest(user.uid);
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          res.ok
+                              ? '${user.fullHandle}님에게 보낸 요청을 취소했습니다.'
+                              : (res.error ?? '친구 요청을 취소하지 못했어요.'),
+                        ),
+                        behavior: SnackBarBehavior.floating,
+                      ),
+                    );
+                  },
+                  style: TextButton.styleFrom(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text(
+                    '요청 취소',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF6B7280),
+                    ),
+                  ),
+                ),
+              ],
             )
           else
             ElevatedButton(

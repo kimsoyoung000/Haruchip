@@ -1,31 +1,116 @@
+import 'dart:convert';
+import 'dart:developer' as developer;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../models/group/group_room.dart';
+import '../../../services/storage/local_store.dart';
 import '../../calendar/providers/schedule_room_provider.dart';
 import '../../categories/providers/category_provider.dart';
 import '../data/group_default_data.dart';
 import '../models/group_category_item.dart';
 
-/// 복수 모임 목록 관리 노티파이어
+const String _kDefaultGroupCategoryBucket = 'default';
+
+List<String>? _readStringIndex(LocalStore store, String key) {
+  final raw = store.readString(key);
+  if (raw == null || raw.trim().isEmpty) return null;
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is! List) return null;
+    return decoded
+        .map((e) => e.toString().trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+  } catch (e) {
+    developer.log('corrupt group index in $key: $e', name: 'Haruchip.GroupStore');
+    return null;
+  }
+}
+
+/// 복수 모임 목록 관리 노티파이어 (`category_id` 단위 독립 버킷 영속화)
 class GroupListNotifier extends StateNotifier<List<GroupCategoryItem>> {
-  GroupListNotifier([List<GroupCategoryItem>? initial])
-      : super(initial ?? kDefaultGroupCategories);
+  GroupListNotifier([
+    List<GroupCategoryItem>? initial,
+    this._store,
+  ]) : super(initial ?? _loadFromStore(_store) ?? kDefaultGroupCategories);
+
+  final LocalStore? _store;
+
+  static String _bucketOf(GroupCategoryItem item) {
+    final cid = item.categoryId?.trim();
+    return (cid != null && cid.isNotEmpty) ? cid : _kDefaultGroupCategoryBucket;
+  }
+
+  static List<GroupCategoryItem>? _loadFromStore(LocalStore? store) {
+    if (store == null) return null;
+    final buckets = _readStringIndex(store, LocalStoreKeys.groupItemsIndex);
+    if (buckets == null) return null;
+
+    final restored = <GroupCategoryItem>[];
+    for (final bucket in buckets) {
+      final list = readJsonList(
+        store,
+        LocalStoreKeys.groupItemsForCategory(bucket),
+        GroupCategoryItem.fromJson,
+      );
+      if (list != null) {
+        restored.addAll(list);
+      }
+    }
+    return restored;
+  }
+
+  void _persist() {
+    final store = _store;
+    if (store == null) return;
+    try {
+      final prevBuckets =
+          (_readStringIndex(store, LocalStoreKeys.groupItemsIndex) ?? const [])
+              .toSet();
+      final byBucket = <String, List<GroupCategoryItem>>{};
+      for (final g in state) {
+        byBucket.putIfAbsent(_bucketOf(g), () => <GroupCategoryItem>[]).add(g);
+      }
+      for (final entry in byBucket.entries) {
+        writeJsonList(
+          store,
+          LocalStoreKeys.groupItemsForCategory(entry.key),
+          entry.value,
+          (g) => g.toJson(),
+        );
+      }
+      for (final removed in prevBuckets.difference(byBucket.keys.toSet())) {
+        store.remove(LocalStoreKeys.groupItemsForCategory(removed));
+      }
+      store.writeString(
+        LocalStoreKeys.groupItemsIndex,
+        jsonEncode(byBucket.keys.toList()..sort()),
+      );
+    } catch (e) {
+      developer.log('failed to persist groups: $e', name: 'Haruchip.GroupStore');
+    }
+  }
 
   void addGroup(GroupCategoryItem item) {
     state = [...state, item];
+    _persist();
   }
 
   void updateGroup(GroupCategoryItem item) {
     state = state.map((g) => g.id == item.id ? item : g).toList();
+    _persist();
   }
 
   void deleteGroup(String id) {
     state = state.where((g) => g.id != id).toList();
+    _persist();
   }
 }
 
 final groupListProvider =
     StateNotifierProvider<GroupListNotifier, List<GroupCategoryItem>>((ref) {
-  return GroupListNotifier();
+  final store = ref.watch(localStoreProvider);
+  return GroupListNotifier(null, store);
 });
 
 /// 현재 선택된 모임 ID 프로바이더
@@ -37,30 +122,99 @@ final selectedGroupIdProvider = StateProvider<String?>((ref) {
 /// 현재 선택된 모임 객체 프로바이더
 final selectedGroupProvider = Provider<GroupCategoryItem?>((ref) {
   final groups = ref.watch(groupListProvider);
+  if (groups.isEmpty) return null;
   final selectedId = ref.watch(selectedGroupIdProvider);
-  if (selectedId == null) return groups.isNotEmpty ? groups.first : null;
-  return groups.firstWhere(
-    (g) => g.id == selectedId,
-    orElse: () => groups.first,
-  );
+  if (selectedId == null) return groups.first;
+  for (final g in groups) {
+    if (g.id == selectedId) return g;
+  }
+  return groups.first;
 });
 
-/// 모임 세부 D-Day 일정 관리 노티파이어
+/// 모임 세부 D-Day 일정 관리 노티파이어 (`groupId` 단위 독립 버킷 영속화)
 class GroupScheduleListNotifier
     extends StateNotifier<List<GroupMeetingScheduleItem>> {
-  GroupScheduleListNotifier([List<GroupMeetingScheduleItem>? initial])
-      : super(initial ?? kDefaultGroupMeetingSchedules);
+  GroupScheduleListNotifier([
+    List<GroupMeetingScheduleItem>? initial,
+    this._store,
+  ]) : super(
+          initial ??
+              _loadFromStore(_store) ??
+              kDefaultGroupMeetingSchedules,
+        );
+
+  final LocalStore? _store;
+
+  static List<GroupMeetingScheduleItem>? _loadFromStore(LocalStore? store) {
+    if (store == null) return null;
+    final groupIds =
+        _readStringIndex(store, LocalStoreKeys.groupSchedulesIndex);
+    if (groupIds == null) return null;
+
+    final restored = <GroupMeetingScheduleItem>[];
+    for (final gid in groupIds) {
+      final list = readJsonList(
+        store,
+        LocalStoreKeys.groupSchedulesForGroup(gid),
+        GroupMeetingScheduleItem.fromJson,
+      );
+      if (list != null) {
+        restored.addAll(list);
+      }
+    }
+    return restored;
+  }
+
+  void _persist() {
+    final store = _store;
+    if (store == null) return;
+    try {
+      final prevGroups =
+          (_readStringIndex(store, LocalStoreKeys.groupSchedulesIndex) ??
+                  const [])
+              .toSet();
+      final byGroup = <String, List<GroupMeetingScheduleItem>>{};
+      for (final s in state) {
+        byGroup
+            .putIfAbsent(s.groupId, () => <GroupMeetingScheduleItem>[])
+            .add(s);
+      }
+      for (final entry in byGroup.entries) {
+        writeJsonList(
+          store,
+          LocalStoreKeys.groupSchedulesForGroup(entry.key),
+          entry.value,
+          (s) => s.toJson(),
+        );
+      }
+      for (final removed in prevGroups.difference(byGroup.keys.toSet())) {
+        store.remove(LocalStoreKeys.groupSchedulesForGroup(removed));
+      }
+      store.writeString(
+        LocalStoreKeys.groupSchedulesIndex,
+        jsonEncode(byGroup.keys.toList()..sort()),
+      );
+    } catch (e) {
+      developer.log(
+        'failed to persist group schedules: $e',
+        name: 'Haruchip.GroupStore',
+      );
+    }
+  }
 
   void addSchedule(GroupMeetingScheduleItem item) {
     state = [...state, item];
+    _persist();
   }
 
   void updateSchedule(GroupMeetingScheduleItem item) {
     state = state.map((s) => s.id == item.id ? item : s).toList();
+    _persist();
   }
 
   void deleteSchedule(String id) {
     state = state.where((s) => s.id != id).toList();
+    _persist();
   }
 
   /// 참석 여부 원터치 토글 (true: 참석, false: 불참, 동일 값 재터치 시 미정 해제)
@@ -77,6 +231,7 @@ class GroupScheduleListNotifier
       }
       return s;
     }).toList();
+    _persist();
   }
 
   /// 정기 모임 주기 경과 시 다음 회차 D-Day 자동 생성/갱신 로직
@@ -149,13 +304,15 @@ class GroupScheduleListNotifier
 
     if (changed) {
       state = updatedList;
+      _persist();
     }
   }
 }
 
 final groupScheduleListProvider = StateNotifierProvider<
     GroupScheduleListNotifier, List<GroupMeetingScheduleItem>>((ref) {
-  final notifier = GroupScheduleListNotifier();
+  final store = ref.watch(localStoreProvider);
+  final notifier = GroupScheduleListNotifier(null, store);
   notifier.checkAndRenewRecurringMeetings();
   return notifier;
 });

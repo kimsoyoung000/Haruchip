@@ -1,12 +1,115 @@
+import 'dart:convert';
+import 'dart:developer' as developer;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../services/storage/local_store.dart';
 import '../../categories/providers/category_provider.dart';
 import '../data/hobby_default_data.dart';
 import '../models/hobby_item.dart';
 
-/// 복수 취미 목록 상태 관리 Notifier
+const String _kLegacyHobbyBucket = '__legacy__';
+
+String _hobbyCategoryBucket(String? categoryId) {
+  final trimmed = categoryId?.trim();
+  return (trimmed == null || trimmed.isEmpty) ? _kLegacyHobbyBucket : trimmed;
+}
+
+List<String>? _readHobbyIndexSafe(LocalStore store, String key) {
+  final raw = store.readString(key);
+  if (raw == null || raw.trim().isEmpty) return null;
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is! List) return null;
+    return decoded
+        .whereType<String>()
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+  } catch (e) {
+    developer.log('corrupt index in $key: $e', name: 'Haruchip.HobbyStore');
+    return null;
+  }
+}
+
+/// 복수 취미 목록 상태 관리 Notifier (`category_id` 단위 로컬 JSON 영속 저장·복원)
 class HobbyListNotifier extends StateNotifier<List<HobbyItem>> {
-  HobbyListNotifier() : super(getInitialHobbies());
+  HobbyListNotifier([this._store])
+      : _persistedBuckets = _discoverBuckets(_store),
+        super(_loadInitialHobbies(_store));
+
+  final LocalStore? _store;
+  final Set<String> _persistedBuckets;
+
+  static Set<String> _discoverBuckets(LocalStore? store) {
+    if (store == null) return <String>{};
+    final index = _readHobbyIndexSafe(store, LocalStoreKeys.hobbyItemsIndex);
+    return index != null ? index.toSet() : <String>{};
+  }
+
+  static List<HobbyItem> _loadInitialHobbies(LocalStore? store) {
+    if (store == null) return getInitialHobbies();
+    final rawIndex = store.readString(LocalStoreKeys.hobbyItemsIndex);
+    if (rawIndex == null) {
+      return getInitialHobbies();
+    }
+    final buckets = _readHobbyIndexSafe(store, LocalStoreKeys.hobbyItemsIndex);
+    if (buckets == null) {
+      return const <HobbyItem>[];
+    }
+    final restored = <HobbyItem>[];
+    for (final bucket in buckets) {
+      final list = readJsonList<HobbyItem>(
+        store,
+        LocalStoreKeys.hobbyItemsForCategory(bucket),
+        HobbyItem.fromJson,
+      );
+      if (list != null) {
+        restored.addAll(list);
+      }
+    }
+    return restored;
+  }
+
+  @override
+  set state(List<HobbyItem> value) {
+    super.state = value;
+    _persistByCategory(value);
+  }
+
+  void _persistByCategory(List<HobbyItem> items) {
+    final store = _store;
+    if (store == null) return;
+    try {
+      final grouped = <String, List<HobbyItem>>{};
+      for (final h in items) {
+        final bucket = _hobbyCategoryBucket(h.categoryId);
+        grouped.putIfAbsent(bucket, () => <HobbyItem>[]).add(h);
+      }
+      for (final oldBucket in _persistedBuckets) {
+        if (!grouped.containsKey(oldBucket)) {
+          store.remove(LocalStoreKeys.hobbyItemsForCategory(oldBucket));
+        }
+      }
+      for (final entry in grouped.entries) {
+        writeJsonList<HobbyItem>(
+          store,
+          LocalStoreKeys.hobbyItemsForCategory(entry.key),
+          entry.value,
+          (h) => h.toJson(),
+        );
+      }
+      _persistedBuckets
+        ..clear()
+        ..addAll(grouped.keys);
+      store.writeString(
+        LocalStoreKeys.hobbyItemsIndex,
+        jsonEncode(grouped.keys.toList()..sort()),
+      );
+    } catch (e) {
+      developer.log('failed to persist hobbies: $e', name: 'Haruchip.HobbyStore');
+    }
+  }
 
   void addHobby(HobbyItem hobby) {
     state = [...state, hobby];
@@ -24,9 +127,11 @@ class HobbyListNotifier extends StateNotifier<List<HobbyItem>> {
   }
 }
 
-/// 복수 취미 목록 프로바이더
-final hobbyListProvider = StateNotifierProvider<HobbyListNotifier, List<HobbyItem>>((ref) {
-  return HobbyListNotifier();
+/// 복수 취미 목록 프로바이더 (`localStoreProvider` 연결)
+final hobbyListProvider =
+    StateNotifierProvider<HobbyListNotifier, List<HobbyItem>>((ref) {
+  final store = ref.watch(localStoreProvider);
+  return HobbyListNotifier(store);
 });
 
 /// 현재 화면에서 선택된 활성 취미 ID 프로바이더
@@ -47,9 +152,89 @@ final selectedHobbyProvider = Provider<HobbyItem?>((ref) {
   );
 });
 
-/// 취미 세부 일정(스케줄러) 상태 관리 Notifier
+/// 취미 세부 일정(스케줄러) 상태 관리 Notifier (`hobbyId` 단위 로컬 JSON 영속 저장·복원)
 class HobbyScheduleNotifier extends StateNotifier<List<HobbyScheduleItem>> {
-  HobbyScheduleNotifier() : super(getInitialHobbySchedules());
+  HobbyScheduleNotifier([this._store])
+      : _persistedHobbyIds = _discoverHobbyIds(_store),
+        super(_loadInitialSchedules(_store));
+
+  final LocalStore? _store;
+  final Set<String> _persistedHobbyIds;
+
+  static Set<String> _discoverHobbyIds(LocalStore? store) {
+    if (store == null) return <String>{};
+    final index =
+        _readHobbyIndexSafe(store, LocalStoreKeys.hobbySchedulesIndex);
+    return index != null ? index.toSet() : <String>{};
+  }
+
+  static List<HobbyScheduleItem> _loadInitialSchedules(LocalStore? store) {
+    if (store == null) return getInitialHobbySchedules();
+    final rawIndex = store.readString(LocalStoreKeys.hobbySchedulesIndex);
+    if (rawIndex == null) {
+      return getInitialHobbySchedules();
+    }
+    final hobbyIds =
+        _readHobbyIndexSafe(store, LocalStoreKeys.hobbySchedulesIndex);
+    if (hobbyIds == null) {
+      return const <HobbyScheduleItem>[];
+    }
+    final restored = <HobbyScheduleItem>[];
+    for (final hobbyId in hobbyIds) {
+      final list = readJsonList<HobbyScheduleItem>(
+        store,
+        LocalStoreKeys.hobbySchedulesForHobby(hobbyId),
+        HobbyScheduleItem.fromJson,
+      );
+      if (list != null) {
+        restored.addAll(list);
+      }
+    }
+    return restored;
+  }
+
+  @override
+  set state(List<HobbyScheduleItem> value) {
+    super.state = value;
+    _persistByHobbyId(value);
+  }
+
+  void _persistByHobbyId(List<HobbyScheduleItem> schedules) {
+    final store = _store;
+    if (store == null) return;
+    try {
+      final grouped = <String, List<HobbyScheduleItem>>{};
+      for (final s in schedules) {
+        final key = s.hobbyId.trim().isEmpty ? _kLegacyHobbyBucket : s.hobbyId.trim();
+        grouped.putIfAbsent(key, () => <HobbyScheduleItem>[]).add(s);
+      }
+      for (final oldId in _persistedHobbyIds) {
+        if (!grouped.containsKey(oldId)) {
+          store.remove(LocalStoreKeys.hobbySchedulesForHobby(oldId));
+        }
+      }
+      for (final entry in grouped.entries) {
+        writeJsonList<HobbyScheduleItem>(
+          store,
+          LocalStoreKeys.hobbySchedulesForHobby(entry.key),
+          entry.value,
+          (s) => s.toJson(),
+        );
+      }
+      _persistedHobbyIds
+        ..clear()
+        ..addAll(grouped.keys);
+      store.writeString(
+        LocalStoreKeys.hobbySchedulesIndex,
+        jsonEncode(grouped.keys.toList()..sort()),
+      );
+    } catch (e) {
+      developer.log(
+        'failed to persist hobby schedules: $e',
+        name: 'Haruchip.HobbyStore',
+      );
+    }
+  }
 
   void addSchedule(HobbyScheduleItem schedule) {
     state = [...state, schedule];
@@ -74,10 +259,12 @@ class HobbyScheduleNotifier extends StateNotifier<List<HobbyScheduleItem>> {
   }
 }
 
-/// 취미 세부 일정 전체 목록 프로바이더
+/// 취미 세부 일정 전체 목록 프로바이더 (`localStoreProvider` 연결)
 final hobbyScheduleListProvider =
-    StateNotifierProvider<HobbyScheduleNotifier, List<HobbyScheduleItem>>((ref) {
-  return HobbyScheduleNotifier();
+    StateNotifierProvider<HobbyScheduleNotifier, List<HobbyScheduleItem>>(
+        (ref) {
+  final store = ref.watch(localStoreProvider);
+  return HobbyScheduleNotifier(store);
 });
 
 /// 특정 취미에 속한 일정 목록 프로바이더

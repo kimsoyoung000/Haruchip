@@ -1,7 +1,5 @@
 import '../../../services/api/protected_image.dart';
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -145,45 +143,6 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
     ),
   };
 
-  List<String>? _legacyBabySectionOrder;
-  Set<String>? _legacyBabyHiddenSections;
-
-  Future<void> _loadLegacyBabySectionsAsync() async {
-    if (_category.categoryKey != 'baby') return;
-    final meta = _category.metadata;
-    if (meta?['babySectionOrder'] is List && meta?['babyHiddenSections'] is List) {
-      return;
-    }
-    try {
-      final file = File('haruchip_baby_sections.json');
-      if (!await file.exists()) return;
-      final content = await file.readAsString();
-      final map = jsonDecode(content);
-      if (map is! Map || !mounted) return;
-      List<String>? loadedOrder;
-      Set<String>? loadedHidden;
-      if (map['order'] is List) {
-        final list = (map['order'] as List).map((e) => e.toString()).toList();
-        final existing = list.toSet();
-        for (final sec in kDefaultBabySectionOrder) {
-          if (!existing.contains(sec)) {
-            list.add(sec);
-          }
-        }
-        loadedOrder = list;
-      }
-      if (map['hidden'] is List) {
-        loadedHidden = (map['hidden'] as List).map((e) => e.toString()).toSet();
-      }
-      if ((loadedOrder != null || loadedHidden != null) && mounted) {
-        setState(() {
-          _legacyBabySectionOrder = loadedOrder;
-          _legacyBabyHiddenSections = loadedHidden;
-        });
-      }
-    } catch (_) {}
-  }
-
   List<String> _getBabySectionOrder() {
     final meta = _category.metadata;
     if (meta?['babySectionOrder'] is List) {
@@ -196,9 +155,6 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
       }
       return list;
     }
-    if (_legacyBabySectionOrder != null) {
-      return List<String>.from(_legacyBabySectionOrder!);
-    }
     return List.from(kDefaultBabySectionOrder);
   }
 
@@ -206,9 +162,6 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
     final meta = _category.metadata;
     if (meta?['babyHiddenSections'] is List) {
       return (meta!['babyHiddenSections'] as List).map((e) => e.toString()).toSet();
-    }
-    if (_legacyBabyHiddenSections != null) {
-      return Set<String>.from(_legacyBabyHiddenSections!);
     }
     return {};
   }
@@ -223,21 +176,8 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
     final updated = _category.copyWith(metadata: currentMeta);
     setState(() {
       _category = updated;
-      _legacyBabySectionOrder = List<String>.from(order);
-      _legacyBabyHiddenSections = Set<String>.from(hidden);
     });
     ref.read(categoryListProvider.notifier).updateCategory(updated);
-
-    final payload = jsonEncode({
-      'order': order,
-      'hidden': hidden.toList(),
-      'updatedAt': DateTime.now().toIso8601String(),
-    });
-    unawaited(
-      File('haruchip_baby_sections.json')
-          .writeAsString(payload)
-          .catchError((_) => File('haruchip_baby_sections.json')),
-    );
   }
 
   void _openBabySectionManagementModal({bool isInitialGuide = false}) {
@@ -517,7 +457,6 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
   void initState() {
     super.initState();
     _category = widget.category;
-    unawaited(_loadLegacyBabySectionsAsync());
     _countdownTicker = Timer.periodic(const Duration(seconds: 10), (_) {
       if (!mounted) return;
       // 바텀시트·모달이 위에 열려 있을 때는 배경 화면 전체 리빌드를 건너뛴다.
@@ -1535,12 +1474,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     for (final item in items) {
       DateTime targetDate = item.date;
       if (_category.categoryKey == 'pet' && (item.title.contains('생일') || item.repeat)) {
-        final thisYear = DateTime(todayOnly.year, item.date.month, item.date.day);
-        if (thisYear.isBefore(todayOnly)) {
-          targetDate = DateTime(todayOnly.year + 1, item.date.month, item.date.day);
-        } else {
-          targetDate = thisYear;
-        }
+        targetDate = nextAnnualOccurrence(todayOnly, item.date);
       }
 
       final targetOnly = DateTime(targetDate.year, targetDate.month, targetDate.day);
@@ -1575,12 +1509,10 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
       DateTime dateB = b.date;
       if (_category.categoryKey == 'pet') {
         if (a.title.contains('생일') || a.repeat) {
-          final tA = DateTime(todayOnly.year, a.date.month, a.date.day);
-          dateA = tA.isBefore(todayOnly) ? DateTime(todayOnly.year + 1, a.date.month, a.date.day) : tA;
+          dateA = nextAnnualOccurrence(todayOnly, a.date);
         }
         if (b.title.contains('생일') || b.repeat) {
-          final tB = DateTime(todayOnly.year, b.date.month, b.date.day);
-          dateB = tB.isBefore(todayOnly) ? DateTime(todayOnly.year + 1, b.date.month, b.date.day) : tB;
+          dateB = nextAnnualOccurrence(todayOnly, b.date);
         }
       }
       final compDate = dateA.compareTo(dateB);
@@ -1724,7 +1656,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                 size: 20,
                 color: AppColors.protoHeading,
               ),
-              tooltip: '공식 시험 DB',
+              tooltip: '공식 시험 일정',
             )
           else if (_category.categoryKey == 'travel')
             Builder(
@@ -1888,7 +1820,11 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                     categoryId: _category.id,
                   );
                 } else {
-                  showWeddingSectionManagementModal(context, ref);
+                  showWeddingSectionManagementModal(
+                    context,
+                    ref,
+                    categoryId: _category.id,
+                  );
                 }
               },
               padding: EdgeInsets.zero,
@@ -1922,18 +1858,21 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                     padding: AppLayoutTokens.detailScreenPadding,
                     child: _category.categoryKey == 'goal'
                   ? GoalCategoryView(
+                      categoryId: _category.id,
                       goals: _getGoals(),
                       onGoalsChanged: (updated) => _saveGoals(updated),
                       onOpenAddModal: () => _openAddGoalModal(),
                     )
                   : _category.categoryKey == 'plan'
                       ? AppointmentCategoryView(
+                          categoryId: _category.id,
                           appointments: _getAppointments(),
                           onAppointmentsChanged: (updated) => _saveAppointments(updated),
                           onOpenAddModal: () => _openAddAppointmentModal(),
                         )
                       : _category.categoryKey == 'routine'
                           ? RoutineCategoryView(
+                              categoryId: _category.id,
                               routines: _getRoutines(),
                               onRoutinesChanged: (updated) => _saveRoutines(updated),
                               onOpenAddModal: () => _openAddRoutineModal(),
@@ -2770,10 +2709,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
         (item.title.contains('생일') || item.title.contains('데뷔') || item.repeat)) {
       final now = DateTime.now();
       final todayOnly = DateTime(now.year, now.month, now.day);
-      var nextDate = DateTime(todayOnly.year, item.date.month, item.date.day);
-      if (nextDate.isBefore(todayOnly)) {
-        nextDate = DateTime(todayOnly.year + 1, item.date.month, item.date.day);
-      }
+      final nextDate = nextAnnualOccurrence(todayOnly, item.date);
       final diff = nextDate.difference(todayOnly).inDays;
       if (diff == 0) {
         dDayLabel = 'D-Day';

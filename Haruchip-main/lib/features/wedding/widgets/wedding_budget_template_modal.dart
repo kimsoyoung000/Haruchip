@@ -17,14 +17,16 @@ String _formatWon(int amount) {
 
 /// 60개 표준 마스터 템플릿 기반 예산 항목 추가 및 커스텀 추가 바텀시트 모달
 class WeddingBudgetTemplateModal extends ConsumerStatefulWidget {
-  const WeddingBudgetTemplateModal({super.key});
+  const WeddingBudgetTemplateModal({super.key, this.categoryId});
 
-  static Future<void> show(BuildContext context) {
+  final String? categoryId;
+
+  static Future<void> show(BuildContext context, {String? categoryId}) {
     return showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => const WeddingBudgetTemplateModal(),
+      builder: (_) => WeddingBudgetTemplateModal(categoryId: categoryId),
     );
   }
 
@@ -35,11 +37,15 @@ class WeddingBudgetTemplateModal extends ConsumerStatefulWidget {
 
 class _WeddingBudgetTemplateModalState
     extends ConsumerState<WeddingBudgetTemplateModal> {
-  CategoryThemeTokens get _tokens =>
-      CategoryThemeRegistry.instance.activeTokensForKey('wedding');
+  CategoryThemeTokens _resolvedTokens =
+      CategoryThemeTokens.forCategoryKey('wedding');
+  CategoryThemeTokens get _tokens => _resolvedTokens;
   Color get _butterYellow => _tokens.borderAndBadgeColor;
   Color get _deepBrown => _tokens.accentTextColor;
   static const Color _softGray = Color(0xFFF8F9FA);
+
+  bool get _hasCategoryId =>
+      widget.categoryId != null && widget.categoryId!.isNotEmpty;
 
   late final List<WeddingBudgetMasterTemplate> _allTemplates;
   WeddingBudgetCategory? _selectedCategoryFilter;
@@ -60,7 +66,15 @@ class _WeddingBudgetTemplateModalState
 
   @override
   Widget build(BuildContext context) {
-    final addedItems = ref.watch(weddingBudgetListProvider);
+    _resolvedTokens = ref.watch(
+      categoryThemeTokensByIdProvider((
+        categoryId: widget.categoryId,
+        categoryKey: 'wedding',
+      )),
+    );
+    final addedItems = _hasCategoryId
+        ? ref.watch(weddingBudgetListByCategoryProvider(widget.categoryId!))
+        : ref.watch(weddingBudgetListProvider);
     final addedTitles = addedItems.map((i) => i.title).toSet();
 
     final filtered = _allTemplates.where((tpl) {
@@ -130,7 +144,11 @@ class _WeddingBudgetTemplateModalState
                         ElevatedButton.icon(
                           onPressed: () {
                             Navigator.pop(context);
-                            WeddingBudgetEditModal.show(context);
+                            WeddingBudgetEditModal.show(
+                              context,
+                              null,
+                              widget.categoryId,
+                            );
                           },
                           icon: const Icon(Icons.edit_note_rounded, size: 15),
                           label: const Text(
@@ -346,9 +364,19 @@ class _WeddingBudgetTemplateModalState
                             else
                               ElevatedButton(
                                 onPressed: () {
-                                  ref
-                                      .read(weddingBudgetListProvider.notifier)
-                                      .addTemplateItem(tpl);
+                                  if (_hasCategoryId) {
+                                    ref
+                                        .read(
+                                          weddingBudgetListByCategoryProvider(
+                                            widget.categoryId!,
+                                          ).notifier,
+                                        )
+                                        .addTemplateItem(tpl);
+                                  } else {
+                                    ref
+                                        .read(weddingBudgetListProvider.notifier)
+                                        .addTemplateItem(tpl);
+                                  }
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
                                       content: Text(

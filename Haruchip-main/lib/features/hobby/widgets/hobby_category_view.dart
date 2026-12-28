@@ -12,14 +12,7 @@ import '../providers/hobby_provider.dart';
 import 'add_hobby_modal.dart';
 import 'add_hobby_schedule_modal.dart';
 
-CategoryThemeTokens get _hobbyTokens =>
-    CategoryThemeRegistry.instance.activeTokensForKey('hobby');
-Color get _kSageBg => _hobbyTokens.borderAndBadgeColor;
-Color get _kSageSoft => _hobbyTokens.cardTintColor;
-Color get _kSageAccent => _hobbyTokens.accentTextColor;
-Color get _kSageBorder => _hobbyTokens.borderColor;
-
-/// 취미(Hobby) 카테고리 슬림 뷰: 톤다운 세이지 팔레트 + 취미 기록 보관함 + 개별 수정/삭제 액션
+/// 취미(Hobby) 카테고리 슬림 뷰: 고유 `categoryId` 테마 토큰 + 취미 기록 보관함 + 개별 수정/삭제 액션
 class HobbyCategoryView extends ConsumerStatefulWidget {
   const HobbyCategoryView({super.key, this.categoryId});
 
@@ -31,20 +24,22 @@ class HobbyCategoryView extends ConsumerStatefulWidget {
 
 class _HobbyCategoryViewState extends ConsumerState<HobbyCategoryView> {
   bool _isArchiveExpanded = false;
+  CategoryThemeTokens _hobbyTokens = CategoryThemeTokens.forCategoryKey('hobby');
+
+  Color get _kSageBg => _hobbyTokens.borderAndBadgeColor;
+  Color get _kSageSoft => _hobbyTokens.cardTintColor;
+  Color get _kSageAccent => _hobbyTokens.accentTextColor;
+  Color get _kSageBorder => _hobbyTokens.borderColor;
 
   @override
   Widget build(BuildContext context) {
     final categoryId = widget.categoryId;
-    if (categoryId != null && categoryId.isNotEmpty) {
-      ref.watch(
-        categoryThemeTokensByIdProvider((
-          categoryId: categoryId,
-          categoryKey: 'hobby',
-        )),
-      );
-    } else {
-      ref.watch(categoryThemeTokensByKeyProvider('hobby'));
-    }
+    _hobbyTokens = ref.watch(
+      categoryThemeTokensByIdProvider((
+        categoryId: categoryId,
+        categoryKey: 'hobby',
+      )),
+    );
     final hobbies = categoryId != null && categoryId.isNotEmpty
         ? ref.watch(hobbiesForCategoryProvider(categoryId))
         : ref.watch(hobbyListProvider);

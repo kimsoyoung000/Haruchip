@@ -47,7 +47,9 @@ String _formatManWon(int amount) {
 ///    - 부담 주체별 실시간 소계 미니 칩 (신랑 | 신부 | 공동)
 /// 2) 8대 대분류 필터 + 컴팩트 무테두리 모바일 엑셀 지출 카드
 class WeddingBudgetSectionWidget extends ConsumerStatefulWidget {
-  const WeddingBudgetSectionWidget({super.key});
+  const WeddingBudgetSectionWidget({super.key, this.categoryId});
+
+  final String? categoryId;
 
   @override
   ConsumerState<WeddingBudgetSectionWidget> createState() =>
@@ -56,12 +58,16 @@ class WeddingBudgetSectionWidget extends ConsumerStatefulWidget {
 
 class _WeddingBudgetSectionWidgetState
     extends ConsumerState<WeddingBudgetSectionWidget> {
-  CategoryThemeTokens get _tokens =>
-      CategoryThemeRegistry.instance.activeTokensForKey('wedding');
+  CategoryThemeTokens _resolvedTokens =
+      CategoryThemeTokens.forCategoryKey('wedding');
+  CategoryThemeTokens get _tokens => _resolvedTokens;
   Color get _butterYellow => _tokens.borderAndBadgeColor;
   Color get _chipGold => _tokens.accentColor;
   Color get _deepBrown => _tokens.accentTextColor;
   static const Color _softGray = Color(0xFFF8F9FA);
+
+  bool get _hasCategoryId =>
+      widget.categoryId != null && widget.categoryId!.isNotEmpty;
 
   WeddingExpensePhase? _selectedPhaseFilter;
   WeddingBudgetCategory? _selectedCategoryFilter;
@@ -182,9 +188,19 @@ class _WeddingBudgetSectionWidgetState
                           int.tryParse(ctrl.text.replaceAll(',', '').trim()) ??
                               0;
                       if (man > 0) {
-                        ref
-                            .read(weddingTargetBudgetProvider.notifier)
-                            .setTargetBudget(man * 10000);
+                        if (_hasCategoryId) {
+                          ref
+                              .read(
+                                weddingTargetBudgetByCategoryProvider(
+                                  widget.categoryId!,
+                                ).notifier,
+                              )
+                              .setTargetBudget(man * 10000);
+                        } else {
+                          ref
+                              .read(weddingTargetBudgetProvider.notifier)
+                              .setTargetBudget(man * 10000);
+                        }
                       }
                       Navigator.pop(ctx);
                     },
@@ -216,8 +232,12 @@ class _WeddingBudgetSectionWidgetState
 
   @override
   Widget build(BuildContext context) {
-    final items = ref.watch(weddingBudgetListProvider);
-    final summary = ref.watch(weddingBudgetSummaryProvider);
+    final items = _hasCategoryId
+        ? ref.watch(weddingBudgetListByCategoryProvider(widget.categoryId!))
+        : ref.watch(weddingBudgetListProvider);
+    final summary = _hasCategoryId
+        ? ref.watch(weddingBudgetSummaryByCategoryProvider(widget.categoryId!))
+        : ref.watch(weddingBudgetSummaryProvider);
 
     final phaseItems = _selectedPhaseFilter == null
         ? items
@@ -234,7 +254,13 @@ class _WeddingBudgetSectionWidgetState
         ? (summary.totalPaid / totalFlow).clamp(0.0, 1.0)
         : 0.0;
 
-    final tokens = ref.watch(categoryThemeTokensByKeyProvider('wedding'));
+    final tokens = ref.watch(
+      categoryThemeTokensByIdProvider((
+        categoryId: widget.categoryId,
+        categoryKey: 'wedding',
+      )),
+    );
+    _resolvedTokens = tokens;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -281,7 +307,10 @@ class _WeddingBudgetSectionWidgetState
               key: const Key('wedding_budget_template_add_btn'),
               tooltip: '예산 항목 추가',
               borderRadius: BorderRadius.circular(999),
-              onTap: () => WeddingBudgetTemplateModal.show(context),
+              onTap: () => WeddingBudgetTemplateModal.show(
+                context,
+                categoryId: widget.categoryId,
+              ),
               child: Container(
                 width: 32,
                 height: 32,
@@ -637,7 +666,11 @@ class _WeddingBudgetSectionWidgetState
         borderRadius: BorderRadius.circular(15),
         child: InkWell(
           key: Key('wedding_budget_card_${item.id}'),
-          onTap: () => WeddingBudgetEditModal.show(context, item),
+          onTap: () => WeddingBudgetEditModal.show(
+            context,
+            item,
+            widget.categoryId,
+          ),
           borderRadius: BorderRadius.circular(15),
           child: Container(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),

@@ -7,6 +7,8 @@ import '../../../core/security/input_sanitizer.dart';
 import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
+import '../../categories/models/category.dart';
+import '../../categories/widgets/unified_category_create_sheet.dart';
 import '../../friends/models/battle_tag_user.dart';
 import '../../friends/providers/friend_system_provider.dart';
 import '../../shared/widgets/inline_friend_invite_sheet.dart';
@@ -38,6 +40,7 @@ class _CreateRoomDialogState extends ConsumerState<_CreateRoomDialog> {
   String _selectedColor = kPreset50PastelColors[0];
   String _selectedCategory = '동창/동문';
   bool _isCustomCategory = false;
+  Category? _linkedCategory;
   bool _useCustomRoomProfile = false; // false: 기본 하루칩 프로필, true: 이 모임 전용 프로필
   List<BattleTagUser> _invitedFriends = const [];
 
@@ -73,12 +76,14 @@ class _CreateRoomDialogState extends ConsumerState<_CreateRoomDialog> {
       return;
     }
 
-    final resolvedCategory = _isCustomCategory
-        ? (HaruInputSanitizer.sanitizeText(_customCategoryController.text)
-                .isNotEmpty
-            ? HaruInputSanitizer.sanitizeText(_customCategoryController.text)
-            : '기타 모임')
-        : _selectedCategory;
+    final resolvedCategory = _linkedCategory != null
+        ? _linkedCategory!.name
+        : (_isCustomCategory
+            ? (HaruInputSanitizer.sanitizeText(_customCategoryController.text)
+                    .isNotEmpty
+                ? HaruInputSanitizer.sanitizeText(_customCategoryController.text)
+                : '기타 모임')
+            : _selectedCategory);
 
     final myBattleProfile = ref.read(friendSystemProvider).myProfile;
     final nickname = _useCustomRoomProfile
@@ -228,18 +233,41 @@ class _CreateRoomDialogState extends ConsumerState<_CreateRoomDialog> {
                 for (final cat in _categories)
                   _buildCategoryChip(
                     label: cat,
-                    selected: !_isCustomCategory && _selectedCategory == cat,
+                    selected: !_isCustomCategory &&
+                        _linkedCategory == null &&
+                        _selectedCategory == cat,
                     onTap: () => setState(() {
+                      _linkedCategory = null;
                       _isCustomCategory = false;
                       _selectedCategory = cat;
                     }),
                   ),
                 _buildCategoryChip(
                   label: '목적 직접선택',
-                  selected: _isCustomCategory,
+                  selected: _isCustomCategory && _linkedCategory == null,
                   onTap: () => setState(() {
+                    _linkedCategory = null;
                     _isCustomCategory = true;
                   }),
+                ),
+                _buildCategoryChip(
+                  label: _linkedCategory != null
+                      ? '연결됨: ${_linkedCategory!.name}'
+                      : '+ 내 카테고리 연결/추가',
+                  selected: _linkedCategory != null,
+                  onTap: () async {
+                    final res = await showUnifiedCategoryCreateSheet(
+                      context,
+                      creationContext: CategoryCreationContext.groupRoom,
+                      initialCategoryId: _linkedCategory?.id,
+                    );
+                    if (res != null && mounted) {
+                      setState(() {
+                        _linkedCategory = res.category;
+                        _isCustomCategory = false;
+                      });
+                    }
+                  },
                 ),
               ],
             ),

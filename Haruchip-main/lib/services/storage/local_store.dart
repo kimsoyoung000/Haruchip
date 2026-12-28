@@ -70,6 +70,78 @@ abstract final class LocalStoreKeys {
   static const calendarDisplaySettings = 'haruchip.calendarDisplaySettings.v1';
   static const appFontSettings = 'haruchip.appFontSettings.v1';
 
+  // 기기 로컬 전용 확장 키 (서버 API 스키마 변경 없이 category_id / roomId 단위 영속화)
+  static const travelTripsIndex = 'haruchip.travel.trips.index.v1';
+  static const travelTripsPrefix = 'haruchip.travel.trips.v1';
+  static const travelInterPlans = 'haruchip.travel.interPlans.v1';
+
+  static const hobbyItemsIndex = 'haruchip.hobby.items.index.v1';
+  static const hobbyItemsPrefix = 'haruchip.hobby.items.v1';
+  static const hobbySchedulesIndex = 'haruchip.hobby.schedules.index.v1';
+  static const hobbySchedulesPrefix = 'haruchip.hobby.schedules.v1';
+
+  static const weddingItems = 'haruchip.wedding.items.v1';
+  static const weddingBudgetItems = 'haruchip.wedding.budgetItems.v1';
+  static const weddingTargetBudget = 'haruchip.wedding.target_budget.v1';
+  static const weddingExtras = 'haruchip.wedding.extras.v1';
+  static const militaryService = 'haruchip.military.service.v2';
+  static const y2kDiaryPrefix = 'haruchip.couple.y2kDiary.v1';
+
+  static const groupItemsIndex = 'haruchip.group.items.index.v1';
+  static const groupItemsPrefix = 'haruchip.group.items.v1';
+  static const groupSchedulesIndex = 'haruchip.group.schedules.index.v1';
+  static const groupSchedulesPrefix = 'haruchip.group.schedules.v1';
+
+  static const customTagsIndex = 'haruchip.categories.customTags.index.v1';
+  static const customTagsPrefix = 'haruchip.categories.customTags.v1';
+  static const dashboardViewMode = 'haruchip.dashboard.viewMode.v1';
+  static const calendarIntegration = 'haruchip.calendar.integration.v1';
+  static const notifications = 'haruchip.notifications.v1';
+
+  static const roomExtrasPrefix = 'haruchip.room.extras.v1';
+
+  static String travelTripsForCategory(String bucket) =>
+      '$travelTripsPrefix.$bucket';
+  static String hobbyItemsForCategory(String bucket) =>
+      '$hobbyItemsPrefix.$bucket';
+  static String hobbySchedulesForHobby(String hobbyId) =>
+      '$hobbySchedulesPrefix.$hobbyId';
+  static String weddingItemsForCategory(String categoryId) =>
+      '$weddingItems.$categoryId';
+  static String weddingBudgetItemsForCategory(String categoryId) =>
+      '$weddingBudgetItems.$categoryId';
+  static String weddingTargetBudgetForCategory(String categoryId) =>
+      '$weddingTargetBudget.$categoryId';
+  static String weddingExtrasForCategory(String categoryId) =>
+      '$weddingExtras.$categoryId';
+  static String coupleForCategory(String categoryId) => '$couple.$categoryId';
+  static String y2kDiaryForCategory(String bucket) =>
+      '$y2kDiaryPrefix.$bucket';
+  static String militaryServiceForCategory(String categoryId) =>
+      '$militaryService.$categoryId';
+  static String groupItemsForCategory(String bucket) =>
+      '$groupItemsPrefix.$bucket';
+  static String groupSchedulesForGroup(String groupId) =>
+      '$groupSchedulesPrefix.$groupId';
+  static String customTagsForCategory(String bucket) =>
+      '$customTagsPrefix.$bucket';
+  static String roomExtrasForRoom(String roomId) => '$roomExtrasPrefix.$roomId';
+
+  /// 특정 `categoryId`에 귀속된 도메인별 로컬 저장 버킷 키 전체 목록
+  static List<String> allCategoryScopedKeys(String categoryId) => [
+        travelTripsForCategory(categoryId),
+        hobbyItemsForCategory(categoryId),
+        weddingItemsForCategory(categoryId),
+        weddingBudgetItemsForCategory(categoryId),
+        weddingTargetBudgetForCategory(categoryId),
+        weddingExtrasForCategory(categoryId),
+        coupleForCategory(categoryId),
+        y2kDiaryForCategory(categoryId),
+        militaryServiceForCategory(categoryId),
+        groupItemsForCategory(categoryId),
+        customTagsForCategory(categoryId),
+      ];
+
   /// 계정에 붙여 보관(동기화)하는 모든 키.
   static const all = [
     categories,

@@ -323,6 +323,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             .toList();
 
     final isBoxGrid = viewMode == 'box' || viewMode == 'grid';
+    final gridCardHeight =
+        CategorySummaryDashboardCard.scaledGridCardHeight(context);
 
     return Scaffold(
       backgroundColor: const Color(0xFFF7F8FA),
@@ -334,17 +336,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 화이트 미니멀 카테고리 요약 카드 (그리드 모드 고정 높이 / 리스트 모드 콘텐츠 맞춤 높이)
+              // 화이트 미니멀 카테고리 요약 카드 (그리드 모드 텍스트 배율 보정 높이 / 리스트 모드 콘텐츠 맞춤 높이)
               if (isBoxGrid) ...[
                 GridView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 2,
                     mainAxisSpacing: AppLayoutTokens.cardVerticalGap,
                     crossAxisSpacing: AppLayoutTokens.cardVerticalGap,
-                    mainAxisExtent:
-                        CategorySummaryDashboardCard.kFixedCardHeight,
+                    mainAxisExtent: gridCardHeight,
                   ),
                   itemCount: displayedCategories.length,
                   itemBuilder: (context, index) {

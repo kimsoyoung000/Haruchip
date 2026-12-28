@@ -163,8 +163,18 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
     this.isWideList = false,
   });
 
-  /// 2열 그리드 모드 카드의 고정 세로 높이
+  /// 2열 그리드 모드 카드의 기본 고정 세로 높이 (1.0x 기준)
   static const double kFixedCardHeight = 154.0;
+
+  /// 텍스트 배율(예: 큰 글씨 1.3x)을 반영한 2열 그리드 카드 세로 높이.
+  /// - 1.0x 이하: 기존 [kFixedCardHeight] (154.0) 유지
+  /// - 1.0x 초과: 텍스트 스케일 팩터에 연동해 세로 높이를 안전하게 확장
+  static double scaledGridCardHeight(BuildContext context) {
+    final scaleFactor =
+        (MediaQuery.textScalerOf(context).scale(14.0) / 14.0).clamp(1.0, 1.5);
+    if (scaleFactor <= 1.0) return kFixedCardHeight;
+    return kFixedCardHeight + (scaleFactor - 1.0) * 96.0;
+  }
 
   static const Color _kTitleColor = Color(0xFF191F28);
   static const Color _kMutedIconColor = Color(0xFF94A3B8);
@@ -370,6 +380,8 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
         ? const EdgeInsets.fromLTRB(16, 14, 16, 14)
         : AppLayoutTokens.cardInternalPadding;
 
+    final gridCardHeight = scaledGridCardHeight(context);
+
     // 사용자가 배경 사진을 직접 설정한 경우: 사진 + 가독성 소프트 틴트 오버레이 + 1px 테마 보더
     if (skinTheme != null && hasPhotoBackground) {
       final photoCard = InkWell(
@@ -395,7 +407,7 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
       );
       return isWideList
           ? photoCard
-          : SizedBox(height: kFixedCardHeight, child: photoCard);
+          : SizedBox(height: gridCardHeight, child: photoCard);
     }
 
     // 모든 카테고리 대시보드 카드: 60% 은은한 파스텔 틴트(cardTintColor) + 30% 1px 보더(borderColor) + 10% 포인트(accentTextColor)
@@ -430,7 +442,7 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
 
     return isWideList
         ? themedCard
-        : SizedBox(height: kFixedCardHeight, child: themedCard);
+        : SizedBox(height: gridCardHeight, child: themedCard);
   }
 
   /// 그룹 1: [커플, 솔로, 덕질, 아기, 반려동물, 직접 설정한 새 카테고리들]
@@ -682,6 +694,8 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
                       ),
                       child: Text(
                         label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: isWideList ? 11.5 : 10.5,
                           fontWeight: FontWeight.w700,

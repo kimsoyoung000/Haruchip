@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/icons/haruchip_icon_registry.dart';
 import '../../../models/calendar/unified_schedule_item.dart';
 import '../../categories/data/category_types.dart' as cat_types;
+import '../../categories/models/category.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../hobby/providers/hobby_provider.dart';
 import '../../plan/providers/plan_provider.dart';
@@ -126,23 +127,35 @@ final selectedDateProvider = Provider<DateTime?>(
 /// 캘린더 뷰와 D-Day 위젯은 이 프로바이더에서 직접 필요한 데이터를 파생(Projection)한다.
 final allUnifiedSchedulesProvider = Provider<List<UnifiedScheduleItem>>((ref) {
   final planItems = ref.watch(planListProvider);
-  final categories = ref.watch(categoryListProvider);
+  final allCategories = ref.watch(categoryListProvider);
+  final activeCategories = allCategories.where((c) => !c.isDeleted).toList();
+  final activeById = <String, Category>{
+    for (final c in activeCategories) c.id: c,
+  };
+  final deletedIds = <String>{
+    for (final c in allCategories)
+      if (c.isDeleted) c.id,
+  };
   final travelTrips = ref.watch(travelTripListProvider);
   final hobbyList = ref.watch(hobbyListProvider);
   final hobbySchedules = ref.watch(hobbyScheduleListProvider);
 
-  String resolveCategoryColor(String categoryKey, String fallbackHex) {
-    final matches = categories.where(
-      (c) => !c.isDeleted && (c.categoryKey == categoryKey || c.id == categoryKey),
-    );
-    return matches.isNotEmpty ? matches.first.colorHex : fallbackHex;
-  }
-
-  bool resolveCategoryFillBg(String categoryKey) {
-    final matches = categories.where(
-      (c) => !c.isDeleted && (c.categoryKey == categoryKey || c.id == categoryKey),
-    );
-    return matches.isNotEmpty ? matches.first.fillCalendarLabelBg : false;
+  Category? resolveCategory({
+    String? instanceId,
+    required String categoryKey,
+  }) {
+    final trimmedId = instanceId?.trim();
+    if (trimmedId != null && trimmedId.isNotEmpty) {
+      final exact = activeById[trimmedId];
+      if (exact != null) return exact;
+      if (deletedIds.contains(trimmedId)) return null;
+    }
+    for (final c in activeCategories) {
+      if (c.categoryKey == categoryKey || c.id == categoryKey) {
+        return c;
+      }
+    }
+    return null;
   }
 
   String safeInlineEmoji(String raw) {
@@ -156,33 +169,54 @@ final allUnifiedSchedulesProvider = Provider<List<UnifiedScheduleItem>>((ref) {
     return '$trimmed ';
   }
 
-  final dynamicSchedules = planItems.map((item) {
-    final colorHex = resolveCategoryColor(
-      item.categoryKey,
-      getCategoryColorHex(item.categoryKey),
+  final dynamicSchedules = <UnifiedScheduleItem>[];
+  for (final item in planItems) {
+    final instanceId = item.categoryInstanceId?.trim();
+    if (instanceId != null &&
+        instanceId.isNotEmpty &&
+        deletedIds.contains(instanceId)) {
+      // 휴지통에 버려진 카테고리 인스턴스 소속 일정은 캘린더 노출 차단
+      continue;
+    }
+    final matchedCat = resolveCategory(
+      instanceId: instanceId,
+      categoryKey: item.categoryKey,
     );
-    final fillBg = resolveCategoryFillBg(item.categoryKey);
-    return UnifiedScheduleItem.fromPlanItem(
-      item,
-      labelColorHex: colorHex,
-      fillLabelBackground: fillBg,
+    final colorHex = matchedCat?.colorHex ?? getCategoryColorHex(item.categoryKey);
+    final fillBg = matchedCat?.fillCalendarLabelBg ?? false;
+    final resolvedCategoryId = matchedCat?.id ??
+        (instanceId != null && instanceId.isNotEmpty ? instanceId : null);
+    dynamicSchedules.add(
+      UnifiedScheduleItem.fromPlanItem(
+        item,
+        labelColorHex: colorHex,
+        fillLabelBackground: fillBg,
+      ).copyWith(categoryId: resolvedCategoryId),
     );
-  }).toList();
+  }
 
-  final travelColorHex = resolveCategoryColor('travel', '#0284C7');
-  final travelFillBg = resolveCategoryFillBg('travel');
   final travelSchedules = <UnifiedScheduleItem>[];
   // 메인 전역 캘린더에는 여행 전체 기간(여행명 D-Day) 1건만 연동하고,
   // Day별 세부 일정 및 사이 계획은 여행 탭 내부에서만 조회되도록 차단한다.
   for (final trip in travelTrips) {
+    final tripCatId = trip.categoryId?.trim();
+    if (tripCatId != null &&
+        tripCatId.isNotEmpty &&
+        deletedIds.contains(tripCatId)) {
+      continue;
+    }
+    final matchedCat = resolveCategory(
+      instanceId: tripCatId,
+      categoryKey: 'travel',
+    );
     final s = _dateOnly(trip.startDate);
     final e = _dateOnly(trip.endDate);
-    final hasCustomTravelCat =
-        categories.any((c) => !c.isDeleted && c.categoryKey == 'travel');
-    final tripColor = hasCustomTravelCat ? travelColorHex : trip.themeColorHex;
+    final tripColor = matchedCat?.colorHex ?? trip.themeColorHex;
+    final tripFillBg = matchedCat?.fillCalendarLabelBg ?? false;
     travelSchedules.add(UnifiedScheduleItem(
       id: 'cal-trip-${trip.id}',
-      categoryId: null,
+      categoryId: matchedCat?.id ??
+          (tripCatId != null && tripCatId.isNotEmpty ? tripCatId : null),
       title: trip.destination,
       startDate: s,
       endDate: e.isBefore(s) ? s : e,
@@ -191,36 +225,47 @@ final allUnifiedSchedulesProvider = Provider<List<UnifiedScheduleItem>>((ref) {
       ddayType: 'countdown',
       categoryKey: 'travel',
       source: 'personal',
-      fillLabelBackground: travelFillBg || e.isAfter(s),
+      fillLabelBackground: tripFillBg || e.isAfter(s),
     ));
   }
 
-  final hobbyColorHex = resolveCategoryColor('hobby', '#354235');
-  final hobbyFillBg = resolveCategoryFillBg('hobby');
   final hobbyUnified = <UnifiedScheduleItem>[];
   for (final sched in hobbySchedules) {
     final matching = hobbyList.where((h) => h.id == sched.hobbyId);
     final hobby = matching.isNotEmpty ? matching.first : null;
+    final hobbyCatId = hobby?.categoryId?.trim();
+    if (hobbyCatId != null &&
+        hobbyCatId.isNotEmpty &&
+        deletedIds.contains(hobbyCatId)) {
+      continue;
+    }
+    final matchedCat = resolveCategory(
+      instanceId: hobbyCatId,
+      categoryKey: 'hobby',
+    );
     final prefix = safeInlineEmoji(hobby?.icon ?? '🎨');
     hobbyUnified.add(UnifiedScheduleItem(
       id: 'cal-hobby-${sched.id}',
-      categoryId: null,
+      categoryId: matchedCat?.id ??
+          (hobbyCatId != null && hobbyCatId.isNotEmpty ? hobbyCatId : null),
       title: '$prefix${sched.title}',
       startDate: sched.date,
       endDate: sched.date,
       isAllDay: !sched.hasTime,
-      labelColorHex: hobbyColorHex,
+      labelColorHex: matchedCat?.colorHex ?? '#354235',
       ddayType: 'countdown',
       categoryKey: 'hobby',
       source: 'personal',
-      fillLabelBackground: hobbyFillBg,
+      fillLabelBackground: matchedCat?.fillCalendarLabelBg ?? false,
     ));
   }
 
   final syncedMockSchedules = mockCalendarEvents.map((ev) {
-    final resolvedHex = resolveCategoryColor(ev.categoryKey, ev.colorHex);
-    final fillBg = resolveCategoryFillBg(ev.categoryKey);
+    final matchedCat = resolveCategory(categoryKey: ev.categoryKey);
+    final resolvedHex = matchedCat?.colorHex ?? ev.colorHex;
+    final fillBg = matchedCat?.fillCalendarLabelBg ?? false;
     return UnifiedScheduleItem.fromCalendarEvent(ev).copyWith(
+      categoryId: matchedCat?.id,
       labelColorHex: resolvedHex,
       fillLabelBackground: fillBg,
     );
@@ -235,16 +280,39 @@ final allUnifiedSchedulesProvider = Provider<List<UnifiedScheduleItem>>((ref) {
 });
 
 /// 카테고리 필터가 적용된 단일 표준 일정 프로바이더 (`UnifiedScheduleItem`)
+///
+/// - `calendarSelectedCategoriesProvider`에 고유 `category_id`가 들어오면
+///   동일 `categoryKey`를 가진 다른 인스턴스와 완전히 독립적으로 필터링한다.
+/// - 레거시 `categoryKey` 문자열 필터와도 하위 호환을 유지한다.
 final filteredUnifiedSchedulesProvider = Provider<List<UnifiedScheduleItem>>((ref) {
   final all = ref.watch(allUnifiedSchedulesProvider);
   final legacyFilter = ref.watch(calendarCategoryFilterProvider);
   final selectedCategories = ref.watch(calendarSelectedCategoriesProvider);
+  final activeCategories =
+      ref.watch(categoryListProvider).where((c) => !c.isDeleted).toList();
+  final activeById = <String, Category>{
+    for (final c in activeCategories) c.id: c,
+  };
 
   if (selectedCategories.isNotEmpty) {
-    return all.where((e) => selectedCategories.contains(e.categoryKey)).toList();
+    final selectedKeysFromIds = <String>{
+      for (final token in selectedCategories)
+        if (activeById[token] != null) activeById[token]!.categoryKey,
+    };
+    return all.where((e) {
+      final cid = e.categoryId;
+      if (cid != null && cid.isNotEmpty) {
+        if (selectedCategories.contains(cid)) return true;
+        // 동일 타입(categoryKey)의 다른 인스턴스 ID로 필터링 중이면 엄격 분리
+        if (selectedKeysFromIds.contains(e.categoryKey)) return false;
+      }
+      return selectedCategories.contains(e.categoryKey);
+    }).toList();
   }
   if (legacyFilter != null) {
-    return all.where((e) => e.categoryKey == legacyFilter).toList();
+    return all
+        .where((e) => e.categoryId == legacyFilter || e.categoryKey == legacyFilter)
+        .toList();
   }
   return all;
 });

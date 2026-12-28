@@ -449,10 +449,23 @@ final militaryDischargeDdayProvider = Provider<String>((ref) {
   return dDayLabel(service.effectiveDischargeDate);
 });
 
-/// 가장 가까운 다음 휴가 날짜(DateTime?) — 등록된 출타 리스트 + 군대 플랜 항목 + nextLeaveDate 통합
+/// 가장 가까운 다음 휴가 날짜(DateTime?) — 1번째 레거시 군대 인스턴스(`categoryId`)의 일정만 독립 조회
 final militaryNextLeaveDateProvider = Provider<DateTime?>((ref) {
+  final categories = ref.watch(categoryListProvider);
+  final primaryCat = categories
+      .where((c) => !c.isDeleted && c.categoryKey == 'military')
+      .firstOrNull;
+  if (primaryCat != null) {
+    return ref.watch(militaryNextLeaveDateByCategoryProvider(primaryCat.id));
+  }
+
   final service = ref.watch(militaryServiceProvider);
-  final militaryItems = ref.watch(planItemsByCategoryProvider('military'));
+  final militaryItems = ref
+      .watch(planItemsByCategoryProvider('military'))
+      .where(
+        (p) => p.categoryInstanceId == null || p.categoryInstanceId!.isEmpty,
+      )
+      .toList();
   final today = _dateOnly(DateTime.now());
 
   final upcomingDates = <DateTime>[];
@@ -785,6 +798,36 @@ class ScopedMilitaryServiceNotifier
       leaves: state.leaves.where((l) => l.id != leaveId).toList(),
     );
     ref.read(planListProvider.notifier).removeItem('mil-leave-$arg-$leaveId');
+  }
+
+  String ensureShareCode() {
+    if (_isPrimaryLegacy) {
+      return ref.read(militaryServiceProvider.notifier).ensureShareCode();
+    }
+    if (state.shareCode != null && state.shareCode!.isNotEmpty) {
+      return state.shareCode!;
+    }
+    final code = generateMilitaryInviteCode();
+    state = state.copyWith(shareCode: code);
+    return code;
+  }
+
+  Future<void> connectPartnerRoom(String rawCode) async {
+    if (_isPrimaryLegacy) {
+      await ref.read(militaryServiceProvider.notifier).connectPartnerRoom(rawCode);
+      return;
+    }
+    final normalized = rawCode.trim().toUpperCase();
+    if (normalized.isEmpty) return;
+    state = state.copyWith(connectedPartnerCode: normalized);
+  }
+
+  void disconnectPartnerRoom() {
+    if (_isPrimaryLegacy) {
+      ref.read(militaryServiceProvider.notifier).disconnectPartnerRoom();
+      return;
+    }
+    state = state.copyWith(clearConnectedPartnerCode: true);
   }
 }
 

@@ -348,7 +348,11 @@ class HomeWidgetSyncService {
       iconKey: item.iconKey,
       localPhotoPath: item.localPhotoPath,
       categoryBgColorHex: item.categoryBgColorHex,
+      categoryBorderColorHex: item.categoryBorderColorHex,
+      categoryAccentTextColorHex: item.categoryAccentTextColorHex,
       categoryBgPhotoKey: replacement,
+      subtitle: item.subtitle,
+      progressRatio: item.progressRatio,
     );
   }
 
@@ -412,9 +416,22 @@ class HomeWidgetSyncService {
       final isUserPhotoPreset =
           payload.effectiveStyle.themePreset == WidgetThemePresetKeys.photo;
 
+      final hasCategoryTintFallback =
+          payload.effectiveStyle.categoryBackgroundColorHex != null &&
+              payload.effectiveStyle.categoryBackgroundColorHex!
+                  .trim()
+                  .isNotEmpty;
+
+      // 사진 파일이 삭제되었거나 유실된 경우 크래시 없이 카테고리 틴트색 또는 화이트로 안전 폴백
       final resolvedPreset = isUserPhotoPreset && resolvedUserPhotoPath == null
-          ? WidgetThemePresetKeys.white
-          : payload.effectiveStyle.themePreset;
+          ? (hasCategoryTintFallback
+              ? WidgetThemePresetKeys.categoryColor
+              : WidgetThemePresetKeys.white)
+          : (isCategoryPhotoPreset && resolvedCategoryPhotoPath == null
+              ? (hasCategoryTintFallback
+                  ? WidgetThemePresetKeys.categoryColor
+                  : WidgetThemePresetKeys.white)
+              : payload.effectiveStyle.themePreset);
 
       final activePhotoPath = isCategoryPhotoPreset
           ? resolvedCategoryPhotoPath
@@ -443,6 +460,7 @@ class HomeWidgetSyncService {
           WidgetThemePresetKeys.categoryColor =>
             WidgetBackgroundTypes.categoryColor,
           WidgetThemePresetKeys.glass => WidgetBackgroundTypes.glass,
+          WidgetThemePresetKeys.customColor => WidgetBackgroundTypes.solid,
           _ => WidgetBackgroundTypes.solid,
         },
         backgroundColorHex: resolvedStyle.resolvedBackgroundColorHex(),

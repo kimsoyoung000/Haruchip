@@ -21,16 +21,27 @@ String _fmtDateWithWd(DateTime d) {
 /// 1) 보증인원 카운터 대시보드: 계약 보증인원 | 현재 확정 하객 | 차이(±N명)
 /// 2) 청첩장 모임(청모) 리스트: 모임명, 날짜/장소, 소속(신랑/신부/공동), 인원, 1인당 식대, 완료 토글
 class WeddingInvitationMeetingSection extends ConsumerWidget {
-  const WeddingInvitationMeetingSection({super.key});
+  const WeddingInvitationMeetingSection({super.key, this.categoryId});
+
+  final String? categoryId;
 
   static const Color _butterYellow = AppColors.chipYellowBg; // #FFE699
   static const Color _deepBrown = AppColors.chipYellowText; // #3A2E1A
   static const Color _softGray = Color(0xFFF8F9FA);
 
+  bool get _hasCategoryId => categoryId != null && categoryId!.isNotEmpty;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = ref.watch(categoryThemeTokensByKeyProvider('wedding'));
-    final extras = ref.watch(weddingExtrasProvider);
+    final tokens = ref.watch(
+      categoryThemeTokensByIdProvider((
+        categoryId: categoryId,
+        categoryKey: 'wedding',
+      )),
+    );
+    final extras = _hasCategoryId
+        ? ref.watch(weddingExtrasByCategoryProvider(categoryId!))
+        : ref.watch(weddingExtrasProvider);
     final diff = extras.guestDiff;
     final diffText = diff == 0 ? '0명' : (diff > 0 ? '+$diff명' : '$diff명');
     final sortedMeetings = List<WeddingInvitationMeeting>.from(extras.meetings)
@@ -277,9 +288,20 @@ class WeddingInvitationMeetingSection extends ConsumerWidget {
               children: [
                 InkWell(
                   key: Key('wedding_meeting_check_${meeting.id}'),
-                  onTap: () => ref
-                      .read(weddingExtrasProvider.notifier)
-                      .toggleMeetingCompleted(meeting.id),
+                  onTap: () {
+                    if (_hasCategoryId) {
+                      ref
+                          .read(
+                            weddingExtrasByCategoryProvider(categoryId!)
+                                .notifier,
+                          )
+                          .toggleMeetingCompleted(meeting.id);
+                    } else {
+                      ref
+                          .read(weddingExtrasProvider.notifier)
+                          .toggleMeetingCompleted(meeting.id);
+                    }
+                  },
                   borderRadius: BorderRadius.circular(6),
                   child: Container(
                     width: 19,
@@ -460,10 +482,22 @@ class WeddingInvitationMeetingSection extends ConsumerWidget {
                           extras.guaranteedGuests;
                       final e = int.tryParse(extraCtrl.text.trim()) ??
                           extras.extraConfirmedGuests;
-                      ref.read(weddingExtrasProvider.notifier).setGuestCounts(
-                            guaranteedGuests: g,
-                            extraConfirmedGuests: e,
-                          );
+                      if (_hasCategoryId) {
+                        ref
+                            .read(
+                              weddingExtrasByCategoryProvider(categoryId!)
+                                  .notifier,
+                            )
+                            .setGuestCounts(
+                              guaranteedGuests: g,
+                              extraConfirmedGuests: e,
+                            );
+                      } else {
+                        ref.read(weddingExtrasProvider.notifier).setGuestCounts(
+                              guaranteedGuests: g,
+                              extraConfirmedGuests: e,
+                            );
+                      }
                       Navigator.pop(ctx);
                     },
                     style: ElevatedButton.styleFrom(
@@ -685,9 +719,19 @@ class WeddingInvitationMeetingSection extends ConsumerWidget {
                         if (existing != null) ...[
                           TextButton(
                             onPressed: () {
-                              ref
-                                  .read(weddingExtrasProvider.notifier)
-                                  .deleteMeeting(existing.id);
+                              if (_hasCategoryId) {
+                                ref
+                                    .read(
+                                      weddingExtrasByCategoryProvider(
+                                        categoryId!,
+                                      ).notifier,
+                                    )
+                                    .deleteMeeting(existing.id);
+                              } else {
+                                ref
+                                    .read(weddingExtrasProvider.notifier)
+                                    .deleteMeeting(existing.id);
+                              }
                               Navigator.pop(ctx);
                             },
                             style: TextButton.styleFrom(
@@ -713,32 +757,52 @@ class WeddingInvitationMeetingSection extends ConsumerWidget {
                                 final meal = int.tryParse(
                                         mealCtrl.text.replaceAll(',', '').trim()) ??
                                     0;
-                                final notifier =
-                                    ref.read(weddingExtrasProvider.notifier);
                                 if (existing != null) {
-                                  notifier.updateMeeting(
-                                    existing.copyWith(
-                                      title: title,
-                                      location: locCtrl.text.trim(),
-                                      meetingDate: selectedDate,
-                                      clearMeetingDate: selectedDate == null,
-                                      affiliation: affiliation,
-                                      attendeeCount: count,
-                                      mealCostPerPerson: meal,
-                                    ),
+                                  final updated = existing.copyWith(
+                                    title: title,
+                                    location: locCtrl.text.trim(),
+                                    meetingDate: selectedDate,
+                                    clearMeetingDate: selectedDate == null,
+                                    affiliation: affiliation,
+                                    attendeeCount: count,
+                                    mealCostPerPerson: meal,
                                   );
+                                  if (_hasCategoryId) {
+                                    ref
+                                        .read(
+                                          weddingExtrasByCategoryProvider(
+                                            categoryId!,
+                                          ).notifier,
+                                        )
+                                        .updateMeeting(updated);
+                                  } else {
+                                    ref
+                                        .read(weddingExtrasProvider.notifier)
+                                        .updateMeeting(updated);
+                                  }
                                 } else {
-                                  notifier.addMeeting(
-                                    WeddingInvitationMeeting(
-                                      id: 'meeting-${DateTime.now().microsecondsSinceEpoch}',
-                                      title: title,
-                                      location: locCtrl.text.trim(),
-                                      meetingDate: selectedDate,
-                                      affiliation: affiliation,
-                                      attendeeCount: count,
-                                      mealCostPerPerson: meal,
-                                    ),
+                                  final created = WeddingInvitationMeeting(
+                                    id: 'meeting-${DateTime.now().microsecondsSinceEpoch}',
+                                    title: title,
+                                    location: locCtrl.text.trim(),
+                                    meetingDate: selectedDate,
+                                    affiliation: affiliation,
+                                    attendeeCount: count,
+                                    mealCostPerPerson: meal,
                                   );
+                                  if (_hasCategoryId) {
+                                    ref
+                                        .read(
+                                          weddingExtrasByCategoryProvider(
+                                            categoryId!,
+                                          ).notifier,
+                                        )
+                                        .addMeeting(created);
+                                  } else {
+                                    ref
+                                        .read(weddingExtrasProvider.notifier)
+                                        .addMeeting(created);
+                                  }
                                 }
                                 Navigator.pop(ctx);
                               },

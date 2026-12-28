@@ -36,11 +36,14 @@ class CategoryListNotifier extends Notifier<List<Category>> {
           final sourceHex = (rawSkinBg != null && rawSkinBg.trim().isNotEmpty)
               ? rawSkinBg
               : c.colorHex;
-          final resolvedHex = registry.resolveCategorySeedHex(
-            categoryKey: c.categoryKey,
-            storedHex: sourceHex,
-            storedPaletteKey: c.metadata?['paletteKey'] as String?,
-          );
+          final isCustomCategory = c.categoryKey.startsWith('custom');
+          final resolvedHex = isCustomCategory && sourceHex.trim().isNotEmpty
+              ? normalizeCategoryHex(sourceHex)
+              : registry.resolveCategorySeedHex(
+                  categoryKey: c.categoryKey,
+                  storedHex: sourceHex,
+                  storedPaletteKey: c.metadata?['paletteKey'] as String?,
+                );
           final matchedSwatch = registry.config.swatchByHex(resolvedHex);
           final needsColorUpgrade =
               normalizeCategoryHex(c.colorHex) != resolvedHex;
@@ -88,6 +91,7 @@ class CategoryListNotifier extends Notifier<List<Category>> {
     required String colorHex,
     String? backgroundImageUrl,
     bool fillCalendarLabelBg = false,
+    bool isDashboardHidden = false,
   }) {
     final category = newDraft(
       categoryKey: categoryKey,
@@ -96,6 +100,7 @@ class CategoryListNotifier extends Notifier<List<Category>> {
       colorHex: colorHex,
       backgroundImageUrl: backgroundImageUrl,
       fillCalendarLabelBg: fillCalendarLabelBg,
+      isDashboardHidden: isDashboardHidden,
     );
     state = [...state, category];
     return category;
@@ -103,8 +108,9 @@ class CategoryListNotifier extends Notifier<List<Category>> {
 
   /// 아직 목록에 넣지 않은 카테고리를 만든다 — 내용 입력 시트에서 저장을
   /// 눌렀을 때 [upsertCategory]로 비로소 추가된다(빈 카테고리 방지).
-  /// 신규 카테고리는 [CategoryThemeRegistry.enforcePaletteHexForNewCategory]를 거쳐
-  /// 반드시 6×6 팔레트 내부 색상으로 초기화된다.
+  /// 템플릿 카테고리는 [CategoryThemeRegistry.enforcePaletteHexForNewCategory]로
+  /// 6×6 팔레트 내부 색상을 보장하며, `custom_*` 사용자 정의 카테고리는
+  /// 사용자가 고른 색상이 재실행 시 변형되지 않도록 원색 HEX를 그대로 보존한다.
   Category newDraft({
     required String categoryKey,
     required String name,
@@ -112,12 +118,16 @@ class CategoryListNotifier extends Notifier<List<Category>> {
     required String colorHex,
     String? backgroundImageUrl,
     bool fillCalendarLabelBg = false,
+    bool isDashboardHidden = false,
   }) {
     final registry = CategoryThemeRegistry.instance;
-    final paletteHex = registry.enforcePaletteHexForNewCategory(
-      categoryKey: categoryKey,
-      requestedHex: colorHex,
-    );
+    final isCustomCategory = categoryKey.startsWith('custom');
+    final paletteHex = isCustomCategory && colorHex.trim().isNotEmpty
+        ? normalizeCategoryHex(colorHex)
+        : registry.enforcePaletteHexForNewCategory(
+            categoryKey: categoryKey,
+            requestedHex: colorHex,
+          );
     final swatch = registry.config.swatchByHex(paletteHex);
     // 동일 타입 카테고리가 이미 존재(삭제 포함)하면 레거시 미귀속 데이터 승계를 원천 차단
     final hasExistingSameKey = state.any((c) => c.categoryKey == categoryKey);
@@ -127,13 +137,16 @@ class CategoryListNotifier extends Notifier<List<Category>> {
       if (hasExistingSameKey) 'isolatedInstance': true,
     };
 
+    final now = DateTime.now();
     return Category(
-      id: 'cat-${DateTime.now().microsecondsSinceEpoch}-${++_idCounter}',
+      id: 'cat-${now.microsecondsSinceEpoch}-${++_idCounter}',
       categoryKey: categoryKey,
       name: name,
       emoji: emoji,
       colorHex: paletteHex,
-      createdAt: DateTime.now(),
+      createdAt: now,
+      isDashboardHidden: isDashboardHidden,
+      hiddenAt: isDashboardHidden ? now : null,
       backgroundImageUrl: backgroundImageUrl,
       metadata: meta.isEmpty ? null : meta,
     );

@@ -61,11 +61,17 @@ class CalendarOAuthSyncService {
     return _permissionAdapter.request('calendar');
   }
 
-  /// 2) 구글 / 네이버 OAuth 2.0 인증 URL 생성
+  static const String _kGoogleCalendarClientId =
+      String.fromEnvironment('GOOGLE_CALENDAR_CLIENT_ID');
+  static const String _kNaverCalendarClientId =
+      String.fromEnvironment('NAVER_CLIENT_ID');
+
+  /// 2) 구글 / 네이버 OAuth 2.0 인증 URL 생성 (클라이언트 ID는 빌드 환경변수로 주입)
   Uri buildOAuthAuthorizationUri(String providerKey) {
     if (providerKey == 'google') {
       return Uri.https('accounts.google.com', '/o/oauth2/v2/auth', {
-        'client_id': 'haruchip-google-calendar-oauth-client',
+        if (_kGoogleCalendarClientId.isNotEmpty)
+          'client_id': _kGoogleCalendarClientId,
         'redirect_uri': 'com.haruchip.app:/oauth2redirect/google',
         'response_type': 'code',
         'access_type': 'offline',
@@ -74,7 +80,8 @@ class CalendarOAuthSyncService {
       });
     }
     return Uri.https('nid.naver.com', '/oauth2.0/authorize', {
-      'client_id': 'haruchip-naver-calendar-oauth-client',
+      if (_kNaverCalendarClientId.isNotEmpty)
+        'client_id': _kNaverCalendarClientId,
       'redirect_uri': 'com.haruchip.app:/oauth2redirect/naver',
       'response_type': 'code',
       'state': 'haruchip_naver_cal_sync',
@@ -91,7 +98,7 @@ class CalendarOAuthSyncService {
       launched: launched,
       authorizationUri: uri,
       message: launched
-          ? '$label OAuth 2.0 로그인 화면으로 이동했습니다. 인증 완료 후 캘린더 API 동기화가 활성화됩니다.'
+          ? '$label 로그인 화면으로 이동했습니다. 인증 완료 후 캘린더 동기화가 활성화됩니다.'
           : '$label 로그인 브라우저를 열 수 없습니다. 잠시 후 다시 시도해 주세요.',
     );
   }

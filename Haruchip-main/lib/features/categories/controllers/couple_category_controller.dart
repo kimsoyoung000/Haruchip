@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import '../logic/fandom_schedule_builder.dart';
 import '../models/dday_model.dart';
 
 /// 이별 / 재회 공백기 단락
@@ -94,9 +95,9 @@ class CoupleCategoryController {
       }
     }
 
-    // 주년 단위 (1주년 ~ 50주년)
+    // 주년 단위 (1주년 ~ 50주년, 윤년 2/29 안전 처리)
     for (var years = 1; years <= 50; years++) {
-      final target = DateTime(start.year + years, start.month, start.day);
+      final target = safeDateForYear(start.year + years, start.month, start.day);
       if (!target.isBefore(today)) {
         result.add(
           DDayModel(

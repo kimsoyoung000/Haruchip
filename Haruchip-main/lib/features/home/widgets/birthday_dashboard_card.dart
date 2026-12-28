@@ -34,16 +34,29 @@ String _formatYmd(DateTime date) {
 class BirthdayDashboardCard extends ConsumerWidget {
   const BirthdayDashboardCard({
     super.key,
+    this.categoryId,
     required this.items,
     required this.onAdd,
   });
 
+  final String? categoryId;
   final List<PlanItem> items;
   final VoidCallback onAdd;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = ref.watch(categoryThemeTokensByKeyProvider('birthday'));
+    final resolvedCategoryId = (categoryId != null && categoryId!.isNotEmpty)
+        ? categoryId
+        : items
+            .map((e) => e.categoryInstanceId)
+            .where((id) => id != null && id.isNotEmpty)
+            .firstOrNull;
+    final tokens = ref.watch(
+      categoryThemeTokensByIdProvider((
+        categoryId: resolvedCategoryId,
+        categoryKey: 'birthday',
+      )),
+    );
     final categories = ref.watch(categoryListProvider);
     Category? categoryFor(PlanItem item) {
       final instanceId = item.categoryInstanceId;

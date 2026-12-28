@@ -508,7 +508,7 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
     final appUser = ref.watch(currentAppUserProvider);
     final userEmail = appUser.email.isNotEmpty
         ? appUser.email
-        : 'haruchip_user@gmail.com';
+        : '이메일 미등록';
     final providerId =
         appUser.provider == 'local' ? null : appUser.provider;
     final providerBadgeLabel = _resolveProviderLabel(providerId);

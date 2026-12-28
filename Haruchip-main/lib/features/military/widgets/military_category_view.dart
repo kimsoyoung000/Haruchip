@@ -10,6 +10,7 @@ import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
+import '../../categories/providers/category_provider.dart';
 import '../../friends/providers/friend_system_provider.dart';
 import '../../plan/models/plan_item.dart';
 import '../../plan/providers/plan_provider.dart'
@@ -2120,18 +2121,21 @@ class _MilitaryLeaveModalSheetState
 /// 곰신-군인 실시간 공유 초대 바텀시트
 Future<void> showMilitaryGomshinShareModal(
   BuildContext context,
-  WidgetRef ref,
-) {
+  WidgetRef ref, {
+  String? categoryId,
+}) {
   return showAppModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (_) => const _MilitaryGomshinShareModalSheet(),
+    builder: (_) => _MilitaryGomshinShareModalSheet(categoryId: categoryId),
   );
 }
 
 class _MilitaryGomshinShareModalSheet extends ConsumerStatefulWidget {
-  const _MilitaryGomshinShareModalSheet();
+  const _MilitaryGomshinShareModalSheet({this.categoryId});
+
+  final String? categoryId;
 
   @override
   ConsumerState<_MilitaryGomshinShareModalSheet> createState() =>
@@ -2144,10 +2148,17 @@ class _MilitaryGomshinShareModalSheetState
   late final TextEditingController _codeCtrl;
   late final FocusNode _codeFocusNode;
 
+  bool get _hasCategoryId =>
+      widget.categoryId != null && widget.categoryId!.isNotEmpty;
+
   @override
   void initState() {
     super.initState();
-    _myCode = ref.read(militaryServiceProvider.notifier).ensureShareCode();
+    _myCode = _hasCategoryId
+        ? ref
+            .read(militaryServiceByCategoryProvider(widget.categoryId!).notifier)
+            .ensureShareCode()
+        : ref.read(militaryServiceProvider.notifier).ensureShareCode();
     _codeCtrl = TextEditingController();
     _codeFocusNode = FocusNode();
   }
@@ -2177,7 +2188,13 @@ class _MilitaryGomshinShareModalSheetState
     if (input.isEmpty) return;
     _unfocusAll();
     final messenger = ScaffoldMessenger.of(context);
-    await ref.read(militaryServiceProvider.notifier).connectPartnerRoom(input);
+    if (_hasCategoryId) {
+      await ref
+          .read(militaryServiceByCategoryProvider(widget.categoryId!).notifier)
+          .connectPartnerRoom(input);
+    } else {
+      await ref.read(militaryServiceProvider.notifier).connectPartnerRoom(input);
+    }
     if (!mounted) return;
     Navigator.of(context).pop();
     messenger.showSnackBar(
@@ -2203,11 +2220,18 @@ class _MilitaryGomshinShareModalSheetState
     final messenger = ScaffoldMessenger.of(context);
     await ref.read(friendSystemProvider.notifier).connectCategoryPartner(
           categoryKey: 'military',
+          categoryId: widget.categoryId,
           partner: partner,
         );
-    await ref
-        .read(militaryServiceProvider.notifier)
-        .connectPartnerRoom(partner.fullHandle);
+    if (_hasCategoryId) {
+      await ref
+          .read(militaryServiceByCategoryProvider(widget.categoryId!).notifier)
+          .connectPartnerRoom(partner.fullHandle);
+    } else {
+      await ref
+          .read(militaryServiceProvider.notifier)
+          .connectPartnerRoom(partner.fullHandle);
+    }
     if (!mounted) return;
     Navigator.of(context).pop();
     messenger.showSnackBar(
@@ -2220,9 +2244,24 @@ class _MilitaryGomshinShareModalSheetState
 
   @override
   Widget build(BuildContext context) {
-    final service = ref.watch(militaryServiceProvider);
+    final service = _hasCategoryId
+        ? ref.watch(militaryServiceByCategoryProvider(widget.categoryId!))
+        : ref.watch(militaryServiceProvider);
+    final allowLegacy = !_hasCategoryId ||
+        ref.watch(
+          isPrimaryLegacyCategoryProvider((
+            categoryId: widget.categoryId!,
+            categoryKey: 'military',
+          )),
+        );
     final linkedPartner = ref.watch(
-      friendSystemProvider.select((s) => s.partnerFor('military')),
+      friendSystemProvider.select(
+        (s) => s.partnerForCategory(
+          categoryId: widget.categoryId,
+          categoryKey: 'military',
+          allowLegacyKeyFallback: allowLegacy,
+        ),
+      ),
     );
     final connectedDisplay =
         linkedPartner?.partner.fullHandle ?? service.connectedPartnerCode;
@@ -2279,8 +2318,12 @@ class _MilitaryGomshinShareModalSheetState
                 // 내 친구에서 바로 검색 · 추가 후 초대 (단일 선택)
                 Builder(
                   builder: (_) {
-                    final tokens =
-                        ref.watch(categoryThemeTokensByKeyProvider('military'));
+                    final tokens = ref.watch(
+                      categoryThemeTokensByIdProvider((
+                        categoryId: widget.categoryId,
+                        categoryKey: 'military',
+                      )),
+                    );
                     return Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2413,10 +2456,23 @@ class _MilitaryGomshinShareModalSheetState
                                   onPressed: () {
                                     ref
                                         .read(friendSystemProvider.notifier)
-                                        .disconnectCategoryPartner('military');
-                                    ref
-                                        .read(militaryServiceProvider.notifier)
-                                        .disconnectPartnerRoom();
+                                        .disconnectCategoryPartner(
+                                          'military',
+                                          categoryId: widget.categoryId,
+                                        );
+                                    if (_hasCategoryId) {
+                                      ref
+                                          .read(
+                                            militaryServiceByCategoryProvider(
+                                              widget.categoryId!,
+                                            ).notifier,
+                                          )
+                                          .disconnectPartnerRoom();
+                                    } else {
+                                      ref
+                                          .read(militaryServiceProvider.notifier)
+                                          .disconnectPartnerRoom();
+                                    }
                                   },
                                   child: Text(
                                     '해제',

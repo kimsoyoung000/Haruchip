@@ -287,10 +287,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             const SizedBox(height: 8),
             _buildQuickNavCard(
               title: '모바일 홈/잠금화면 위젯 시뮬레이터',
-              subtitle: '잠금화면 미니 위젯, 2x2 감성 위젯, 4x2 스마트 캘린더 미리보기',
+              subtitle: '1×1·2×1·2×2·4×1·4×2 실데이터 미리보기 및 배경 꾸미기',
               icon: Icons.widgets_outlined,
               iconColor: const Color(0xFF8B5CF6),
-              badgeText: '3가지 규격',
+              badgeText: '5가지 규격',
               onTap: () {
                 Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const WidgetSimulatorScreen()),

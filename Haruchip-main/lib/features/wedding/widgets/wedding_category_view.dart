@@ -55,7 +55,9 @@ class _WeddingCategoryViewState extends ConsumerState<WeddingCategoryView> {
     final stats = categoryId != null && categoryId.isNotEmpty
         ? ref.watch(weddingStatsByCategoryProvider(categoryId))
         : ref.watch(weddingStatsProvider);
-    final extras = ref.watch(weddingExtrasProvider);
+    final extras = categoryId != null && categoryId.isNotEmpty
+        ? ref.watch(weddingExtrasByCategoryProvider(categoryId))
+        : ref.watch(weddingExtrasProvider);
 
     final order = extras.sectionOrder.isNotEmpty
         ? extras.sectionOrder
@@ -70,10 +72,10 @@ class _WeddingCategoryViewState extends ConsumerState<WeddingCategoryView> {
           section = _buildChronologicalChecklistSection(tokens, items, stats);
           break;
         case 'invitationMeetings':
-          section = const WeddingInvitationMeetingSection();
+          section = WeddingInvitationMeetingSection(categoryId: categoryId);
           break;
         case 'budget':
-          section = const WeddingBudgetSectionWidget();
+          section = WeddingBudgetSectionWidget(categoryId: categoryId);
           break;
       }
       if (section != null) {
@@ -435,10 +437,19 @@ class _WeddingCategoryViewState extends ConsumerState<WeddingCategoryView> {
 /// 결혼 준비 카테고리 3대 메인 섹션 순서 변경 & 숨김 관리 바텀시트
 Future<void> showWeddingSectionManagementModal(
   BuildContext context,
-  WidgetRef ref,
-) async {
-  final tokens = ref.read(categoryThemeTokensByKeyProvider('wedding'));
-  final current = ref.read(weddingExtrasProvider);
+  WidgetRef ref, {
+  String? categoryId,
+}) async {
+  final hasCategoryId = categoryId != null && categoryId.isNotEmpty;
+  final tokens = ref.read(
+    categoryThemeTokensByIdProvider((
+      categoryId: categoryId,
+      categoryKey: 'wedding',
+    )),
+  );
+  final current = hasCategoryId
+      ? ref.read(weddingExtrasByCategoryProvider(categoryId))
+      : ref.read(weddingExtrasProvider);
   final order = List<String>.from(
     current.sectionOrder.isNotEmpty
         ? current.sectionOrder
@@ -608,9 +619,17 @@ Future<void> showWeddingSectionManagementModal(
                     ),
                   ),
                   onPressed: () {
-                    ref
-                        .read(weddingExtrasProvider.notifier)
-                        .updateSectionConfig(order: order, hidden: hidden);
+                    if (hasCategoryId) {
+                      ref
+                          .read(
+                            weddingExtrasByCategoryProvider(categoryId).notifier,
+                          )
+                          .updateSectionConfig(order: order, hidden: hidden);
+                    } else {
+                      ref
+                          .read(weddingExtrasProvider.notifier)
+                          .updateSectionConfig(order: order, hidden: hidden);
+                    }
                     Navigator.pop(ctx);
                   },
                   child: const Text(

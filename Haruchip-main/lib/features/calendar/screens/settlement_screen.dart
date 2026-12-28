@@ -16,6 +16,16 @@ import '../providers/schedule_room_provider.dart';
 import 'settlement_transfer_screen.dart';
 import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
+/// 정산 금액 입력 문자열을 검증해 1원 이상의 양수 정수로 반환한다.
+/// 음수, 0, 빈 문자열, 비숫자 입력은 null을 반환한다.
+int? parsePositiveSettlementAmount(String raw) {
+  final cleaned = raw.replaceAll(',', '').trim();
+  if (cleaned.isEmpty) return null;
+  final value = int.tryParse(cleaned);
+  if (value == null || value <= 0) return null;
+  return value;
+}
+
 /// 다차수 & 예외 공제 스마트 정산 화면
 class SettlementScreen extends ConsumerStatefulWidget {
   const SettlementScreen({super.key, required this.roomId});
@@ -167,6 +177,8 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
     final tempExceptions = <SettlementException>[...?existing?.exceptions];
     bool readingReceipt = false;
     String? receiptMessage;
+    String? exceptionError;
+    String? roundValidationError;
 
     showAppModalBottomSheet<void>(
       context: context,
@@ -357,20 +369,35 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                               const Text('특정 항목 예외 공제 (술값 등)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF64748B))),
                               TextButton.icon(
                                 onPressed: () {
-                                  if (exceptionNameController.text.trim().isNotEmpty &&
-                                      int.tryParse(exceptionAmountController.text) != null) {
+                                  final title = exceptionNameController.text.trim();
+                                  final parsedAmount = parsePositiveSettlementAmount(
+                                    exceptionAmountController.text,
+                                  );
+                                  if (title.isEmpty) {
                                     setModalState(() {
-                                      tempExceptions.add(SettlementException(
-                                        id: 'exp-${DateTime.now().microsecondsSinceEpoch}',
-                                        title: exceptionNameController.text.trim(),
-                                        amount: int.parse(exceptionAmountController.text),
-                                        exemptMemberUids: exemptMembers.toList(),
-                                      ));
-                                      exceptionNameController.clear();
-                                      exceptionAmountController.clear();
-                                      exemptMembers.clear();
+                                      exceptionError = '예외 항목명을 입력해 주세요.';
                                     });
+                                    return;
                                   }
+                                  if (parsedAmount == null) {
+                                    setModalState(() {
+                                      exceptionError =
+                                          '예외 공제 금액은 1원 이상의 양수로 입력해 주세요.';
+                                    });
+                                    return;
+                                  }
+                                  setModalState(() {
+                                    exceptionError = null;
+                                    tempExceptions.add(SettlementException(
+                                      id: 'exp-${DateTime.now().microsecondsSinceEpoch}',
+                                      title: title,
+                                      amount: parsedAmount,
+                                      exemptMemberUids: exemptMembers.toList(),
+                                    ));
+                                    exceptionNameController.clear();
+                                    exceptionAmountController.clear();
+                                    exemptMembers.clear();
+                                  });
                                 },
                                 icon: const Icon(Icons.add, size: 14),
                                 label: const Text('예외 추가', style: TextStyle(fontSize: 12)),
@@ -409,6 +436,17 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                               ),
                             ],
                           ),
+                          if (exceptionError != null) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              exceptionError!,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFFDC2626),
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 6),
                           const Text('비참여(미부담) 멤버 선택:', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
                           Wrap(
@@ -465,41 +503,85 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                   ),
                   Container(
                     padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: readingReceipt ? null : () {
-                          final totalAmt = int.tryParse(amountController.text) ?? 0;
-                          if (titleController.text.trim().isEmpty || totalAmt <= 0) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('⚠️ 차수 이름과 유효한 금액을 입력해주세요.')),
-                            );
-                            return;
-                          }
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (roundValidationError != null) ...[
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Text(
+                              roundValidationError!,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFFDC2626),
+                              ),
+                            ),
+                          ),
+                        ],
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton(
+                            onPressed: readingReceipt ? null : () {
+                              final title = titleController.text.trim();
+                              final totalAmt = parsePositiveSettlementAmount(
+                                amountController.text,
+                              );
+                              if (title.isEmpty) {
+                                setModalState(() {
+                                  roundValidationError = '차수 이름을 입력해 주세요.';
+                                });
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('⚠️ 차수 이름을 입력해 주세요.')),
+                                );
+                                return;
+                              }
+                              if (totalAmt == null) {
+                                setModalState(() {
+                                  roundValidationError =
+                                      '총 결제 금액은 1원 이상의 양수로 입력해 주세요.';
+                                });
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('⚠️ 총 결제 금액은 1원 이상의 양수로 입력해 주세요.'),
+                                  ),
+                                );
+                                return;
+                              }
+                              if (tempExceptions.any((e) => e.amount <= 0)) {
+                                setModalState(() {
+                                  roundValidationError =
+                                      '예외 공제 금액은 1원 이상의 양수여야 합니다.';
+                                });
+                                return;
+                              }
 
-                          final newRound = SettlementRound(
-                            id: existing?.id ?? 'round-${DateTime.now().microsecondsSinceEpoch}',
-                            roundNumber: existing?.roundNumber ?? room.rounds.length + 1,
-                            title: titleController.text.trim(),
-                            payerUid: selectedPayerUid,
-                            totalAmount: totalAmt,
-                            attendeeUids: selectedAttendees.toList(),
-                            exceptions: tempExceptions,
-                          );
+                              final newRound = SettlementRound(
+                                id: existing?.id ?? 'round-${DateTime.now().microsecondsSinceEpoch}',
+                                roundNumber: existing?.roundNumber ?? room.rounds.length + 1,
+                                title: title,
+                                payerUid: selectedPayerUid,
+                                totalAmount: totalAmt,
+                                attendeeUids: selectedAttendees.toList(),
+                                exceptions: tempExceptions,
+                              );
 
-                          final updatedRounds = existing == null ? [...room.rounds, newRound] : [for (final r in room.rounds) if (r.id == existing.id) newRound else r];
-                          ref.read(scheduleRoomsProvider.notifier).saveMultiRoundSettlement(room.id, updatedRounds);
-                          Navigator.of(modalCtx).pop();
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.chipYellowBg,
-                          foregroundColor: AppColors.chipYellowText,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                          elevation: 0,
+                              final updatedRounds = existing == null ? [...room.rounds, newRound] : [for (final r in room.rounds) if (r.id == existing.id) newRound else r];
+                              ref.read(scheduleRoomsProvider.notifier).saveMultiRoundSettlement(room.id, updatedRounds);
+                              Navigator.of(modalCtx).pop();
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.chipYellowBg,
+                              foregroundColor: AppColors.chipYellowText,
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              elevation: 0,
+                            ),
+                            child: const Text('차수 저장하기', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                          ),
                         ),
-                        child: const Text('차수 저장하기', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-                      ),
+                      ],
                     ),
                   ),
                 ],

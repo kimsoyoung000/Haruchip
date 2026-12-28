@@ -14,6 +14,7 @@ import '../../../services/api/protected_image.dart';
 import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
 import '../data/fandom_catalog_repository.dart';
+import '../logic/fandom_schedule_builder.dart';
 import '../models/fandom_catalog_spec.dart';
 import '../models/fandom_profile.dart';
 
@@ -520,12 +521,7 @@ class _FandomMemberListWidgetState extends State<FandomMemberListWidget> {
   Widget _buildMemberCard(BuildContext context, FandomMember member) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    var nextBirthday =
-        DateTime(now.year, member.birthDate.month, member.birthDate.day);
-    if (nextBirthday.isBefore(today)) {
-      nextBirthday =
-          DateTime(now.year + 1, member.birthDate.month, member.birthDate.day);
-    }
+    final nextBirthday = nextAnnualOccurrence(today, member.birthDate);
     final daysUntilBirthday = nextBirthday.difference(today).inDays;
     final isBirthdayToday = daysUntilBirthday == 0;
 

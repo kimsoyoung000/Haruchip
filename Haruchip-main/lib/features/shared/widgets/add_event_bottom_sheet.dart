@@ -1,19 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/icons/haruchip_icon_picker.dart';
 import '../../../core/icons/haruchip_icon_viewer.dart';
 import '../../../design_system/app_spacing.dart';
 import '../../../design_system/app_typography.dart';
 import '../../calendar/logic/smart_time_shift.dart';
-import '../../calendar/models/calendar_event.dart';
 import '../../calendar/models/schedule_room.dart';
 import '../../calendar/providers/schedule_room_provider.dart';
 import '../../calendar/widgets/themed_color_palette_sheet.dart';
+import '../../categories/logic/fandom_schedule_builder.dart';
 import '../../categories/logic/repeat_rule.dart';
 import '../../categories/models/category.dart';
 import '../../categories/models/pet_profile.dart';
 import '../../categories/providers/category_provider.dart';
+import '../../categories/widgets/unified_category_create_sheet.dart';
 import '../../plan/models/plan_item.dart';
 import '../../plan/providers/plan_provider.dart';
 import '../../../services/calendar/external_calendar_push_service.dart';
@@ -50,6 +50,19 @@ typedef EventCategoryOption = ({
 
 const List<String> _kWeekdayLabels = ['일', '월', '화', '수', '목', '금', '토'];
 
+/// 반복 설정에 따라 생성되는 일정 날짜 목록을 계산한다.
+/// - `RepeatType.yearly`: 윤년(2/29) 평년 3/1 드리프트 없이 원본 월/일 기준으로 계산한다.
+List<DateTime> generateRecurringDates({
+  required DateTime startDate,
+  required RepeatConfig repeatConfig,
+  DateTime? repeatEndDate,
+}) =>
+    _generateRecurringDates(
+      startDate: startDate,
+      repeatConfig: repeatConfig,
+      repeatEndDate: repeatEndDate,
+    );
+
 List<DateTime> _generateRecurringDates({
   required DateTime startDate,
   required RepeatConfig repeatConfig,
@@ -61,12 +74,12 @@ List<DateTime> _generateRecurringDates({
   final end = repeatEndDate != null
       ? DateTime(repeatEndDate.year, repeatEndDate.month, repeatEndDate.day)
       : (repeatConfig.type == RepeatType.yearly
-          ? DateTime(start.year + 5, start.month, start.day)
+          ? safeDateForYear(start.year + 5, start.month, start.day)
           : (repeatConfig.type == RepeatType.monthly
-              ? DateTime(start.year + 2, start.month, start.day)
+              ? safeDateForYear(start.year + 2, start.month, start.day)
               : (repeatConfig.type == RepeatType.daily
                   ? DateTime(start.year, start.month + 3, start.day)
-                  : DateTime(start.year + 1, start.month, start.day))));
+                  : safeDateForYear(start.year + 1, start.month, start.day))));
 
   final results = <DateTime>[];
 
@@ -119,19 +132,23 @@ List<DateTime> _generateRecurringDates({
 
     case RepeatType.yearly:
       if (repeatConfig.daysOfYear.isEmpty) {
-        var cur = start;
-        while (!cur.isAfter(end)) {
-          results.add(cur);
-          cur = DateTime(cur.year + 1, cur.month, cur.day);
+        var y = start.year;
+        while (true) {
+          final cur = safeDateForYear(y, start.month, start.day);
+          if (cur.isAfter(end)) break;
+          if (!cur.isBefore(start)) {
+            results.add(cur);
+          }
+          y++;
         }
       } else {
         for (var y = start.year; y <= end.year; y++) {
           for (final doy in repeatConfig.daysOfYear) {
             final parts = doy.split('-');
             if (parts.length == 2) {
-              final m = int.tryParse(parts[0]) ?? 1;
-              final d = int.tryParse(parts[1]) ?? 1;
-              final date = DateTime(y, m, d);
+              final m = (int.tryParse(parts[0]) ?? 1).clamp(1, 12);
+              final d = (int.tryParse(parts[1]) ?? 1).clamp(1, 31);
+              final date = safeDateForYear(y, m, d);
               if (!date.isBefore(start) && !date.isAfter(end)) {
                 results.add(date);
               }
@@ -240,7 +257,11 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
   @override
   void initState() {
     super.initState();
-    _selectedCategoryKey = widget.categoryKey.isEmpty ? 'plan' : widget.categoryKey;
+    final rawKey = widget.categoryKey.trim();
+    _selectedCategoryKey =
+        (rawKey.isEmpty || kRemovedDdayCategoryKeys.contains(rawKey))
+            ? 'plan'
+            : rawKey;
     _selectedCategoryInstanceId =
         widget.existingItem?.categoryInstanceId ?? widget.categoryInstanceId;
     final now = DateTime.now();
@@ -348,7 +369,8 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
         ? (_selectedPetPhotoUrl ?? (_selectedPetIcon != null ? 'emoji:$_selectedPetIcon' : null))
         : widget.existingItem?.photoUrl;
 
-    final categories = ref.read(categoryListProvider);
+    final categories =
+        ref.read(categoryListProvider).where((c) => !c.isDeleted).toList();
     final catMatch = (_selectedCategoryInstanceId != null &&
             _selectedCategoryInstanceId!.isNotEmpty)
         ? categories.where((c) => c.id == _selectedCategoryInstanceId)
@@ -500,7 +522,9 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
     final mediaQuery = MediaQuery.of(context);
     final categoriesState = ref
         .watch(categoryListProvider)
-        .where((c) => !kRemovedDdayCategoryKeys.contains(c.categoryKey))
+        .where(
+          (c) => !c.isDeleted && !kRemovedDdayCategoryKeys.contains(c.categoryKey),
+        )
         .toList();
     final List<EventCategoryOption> categories = categoriesState.isNotEmpty
         ? categoriesState
@@ -752,7 +776,8 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
   Widget _buildPetTargetSection() {
     if (_selectedCategoryKey != 'pet') return const SizedBox.shrink();
 
-    final categories = ref.watch(categoryListProvider);
+    final categories =
+        ref.watch(categoryListProvider).where((c) => !c.isDeleted).toList();
     final petCategories = categories.where((c) => c.categoryKey == 'pet').toList();
     List<PetProfile> pets = [];
     if (petCategories.isNotEmpty) {
@@ -1298,22 +1323,27 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
       builder: (ctx) {
         return Consumer(
           builder: (context, modalRef, _) {
-            final liveCats = modalRef.watch(categoryListProvider);
-            final categories = initialCategories.map((opt) {
-              final match = liveCats.where(
-                (c) => c.id == opt.id || c.categoryKey == opt.key,
-              );
-              if (match.isNotEmpty) {
-                return (
-                  key: opt.key,
-                  name: match.first.name,
-                  emoji: match.first.emoji,
-                  color: colorFromHex(match.first.colorHex),
-                  id: match.first.id,
-                );
-              }
-              return opt;
-            }).toList();
+            final liveCats = modalRef
+                .watch(categoryListProvider)
+                .where(
+                  (c) =>
+                      !c.isDeleted &&
+                      !kRemovedDdayCategoryKeys.contains(c.categoryKey),
+                )
+                .toList();
+            final categories = liveCats.isNotEmpty
+                ? liveCats
+                    .map(
+                      (c) => (
+                        key: c.categoryKey,
+                        name: c.name,
+                        emoji: c.emoji,
+                        color: colorFromHex(c.colorHex),
+                        id: c.id.isNotEmpty ? c.id : c.categoryKey,
+                      ),
+                    )
+                    .toList()
+                : initialCategories;
 
             return Material(
               color: Colors.white,
@@ -1415,13 +1445,11 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                                   ),
                                   // [우측 영역]: 컬러 도트 -> 터치 시 테마별 팔레트 색상 변경 모달 호출
                                   InkWell(
-                                    key: Key('category_color_dot_${item.key}'),
+                                    key: Key('category_color_dot_${item.id.isNotEmpty ? item.id : item.key}'),
                                     onTap: () async {
-                                      final matchedCat = liveCats.where(
-                                        (c) =>
-                                            (item.id.isNotEmpty && c.id == item.id) ||
-                                            c.categoryKey == item.key,
-                                      );
+                                      final matchedCat = item.id.isNotEmpty
+                                          ? liveCats.where((c) => c.id == item.id)
+                                          : liveCats.where((c) => c.categoryKey == item.key);
                                       bool currentFillBg = matchedCat.isNotEmpty
                                           ? matchedCat.first.fillCalendarLabelBg
                                           : false;
@@ -1521,351 +1549,18 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
     );
   }
 
-  void _showAddNewCategoryDialog() {
-    final nameCtrl = TextEditingController();
-    String selectedHex = kThemedColorPaletteGroups.first.hexColors.first;
-    String selectedIcon = 'simple_star';
-    bool fillCalendarLabelBg = false;
-
-    showAppModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetCtx) {
-        return StatefulBuilder(
-          builder: (context, setSheetState) {
-            final currentColor = colorFromHex(selectedHex);
-            final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-
-            return Container(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.sizeOf(context).height * 0.86,
-              ),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-              ),
-              child: SafeArea(
-                top: false,
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    AppSpacing.lg,
-                    AppSpacing.sm,
-                    AppSpacing.lg,
-                    bottomInset + AppSpacing.lg,
-                  ),
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // 상단 드래그 핸들
-                        Center(
-                          child: Container(
-                            width: 36,
-                            height: 4,
-                            margin: const EdgeInsets.only(bottom: 12),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFD1D1D6),
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
-                        ),
-                        // 헤더
-                        Row(
-                          children: [
-                            const Text(
-                              '새 카테고리 추가',
-                              style: TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w800,
-                                color: _kLabel,
-                              ),
-                            ),
-                            const Spacer(),
-                            IconButton(
-                              icon: const Icon(
-                                Icons.close_rounded,
-                                size: 22,
-                                color: _kSubLabel,
-                              ),
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(
-                                minWidth: 32,
-                                minHeight: 32,
-                              ),
-                              onPressed: () =>
-                                  dismissBottomSheetSafely(sheetCtx),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-
-                        // 좌측 아이콘 버튼(HaruChipIconPicker 연동) + 카테고리명 입력
-                        Row(
-                          children: [
-                            InkWell(
-                              onTap: () async {
-                                final picked = await showHaruChipIconPicker(
-                                  context,
-                                  initialIconKey: selectedIcon,
-                                  title: '카테고리 아이콘 선택',
-                                );
-                                if (picked != null) {
-                                  setSheetState(() => selectedIcon = picked);
-                                }
-                              },
-                              borderRadius: BorderRadius.circular(14),
-                              child: Container(
-                                width: 46,
-                                height: 46,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFF3F4F6),
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: const Color(0xFFE5E7EB),
-                                  ),
-                                ),
-                                child: HaruChipIconViewer(
-                                  iconKey: selectedIcon,
-                                  size: 24,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: TextField(
-                                controller: nameCtrl,
-                                autofocus: true,
-                                decoration: InputDecoration(
-                                  hintText: '카테고리 이름 입력',
-                                  hintStyle: const TextStyle(
-                                    color: _kSubLabel,
-                                    fontSize: 14,
-                                  ),
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 12,
-                                  ),
-                                  filled: true,
-                                  fillColor: const Color(0xFFF9FAFB),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                    borderSide: const BorderSide(
-                                      color: Color(0xFFE5E7EB),
-                                    ),
-                                  ),
-                                  enabledBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                    borderSide: const BorderSide(
-                                      color: Color(0xFFE5E7EB),
-                                    ),
-                                  ),
-                                  focusedBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                    borderSide: const BorderSide(
-                                      color: _kBlue,
-                                      width: 1.5,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-
-                        // 캘린더 라벨 배경 채우기 토글
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF9FAFB),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: const Color(0xFFE5E7EB)),
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text(
-                                      '캘린더 라벨 배경 채우기',
-                                      style: TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: _kLabel,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
-                                        vertical: 3,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: fillCalendarLabelBg
-                                            ? resolveCalendarLabelPastelBg(
-                                                currentColor)
-                                            : Colors.transparent,
-                                        borderRadius: BorderRadius.circular(4),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Container(
-                                            width: 2.5,
-                                            height: 12,
-                                            decoration: BoxDecoration(
-                                              color: currentColor,
-                                              borderRadius:
-                                                  BorderRadius.circular(1.5),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            fillCalendarLabelBg
-                                                ? '파스텔 배경 채움 스타일'
-                                                : '투명 + 세로 컬러 바 스타일',
-                                            style: const TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w600,
-                                              color: kCalendarLabelDarkText,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Switch.adaptive(
-                                value: fillCalendarLabelBg,
-                                activeTrackColor: _kBlue,
-                                onChanged: (v) => setSheetState(
-                                  () => fillCalendarLabelBg = v,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-
-                        Row(
-                          children: [
-                            const Text(
-                              '라벨 색상',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.bold,
-                                color: _kLabel,
-                              ),
-                            ),
-                            const Spacer(),
-                            Container(
-                              width: 14,
-                              height: 14,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: currentColor,
-                                border: Border.all(
-                                  color: Colors.black.withValues(alpha: 0.12),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        ThemedColorPaletteGrid(
-                          selectedHex: selectedHex,
-                          compact: true,
-                          onColorSelected: (hex) =>
-                              setSheetState(() => selectedHex = hex),
-                        ),
-                        const SizedBox(height: 16),
-
-                        // 하단 버튼
-                        Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton(
-                                onPressed: () =>
-                                  dismissBottomSheetSafely(sheetCtx),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: _kSubLabel,
-                                  side: const BorderSide(
-                                    color: Color(0xFFE5E7EB),
-                                  ),
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 13),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                                child: const Text(
-                                  '취소',
-                                  style: TextStyle(fontWeight: FontWeight.w600),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              flex: 2,
-                              child: ElevatedButton(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: _kBlue,
-                                  foregroundColor: Colors.white,
-                                  elevation: 0,
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 13),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                                onPressed: () {
-                                  final name = nameCtrl.text.trim();
-                                  if (name.isEmpty) return;
-
-                                  final newCat = ref
-                                      .read(categoryListProvider.notifier)
-                                      .addCategory(
-                                        categoryKey:
-                                            'custom_${DateTime.now().millisecondsSinceEpoch}',
-                                        name: name,
-                                        emoji: selectedIcon,
-                                        colorHex: selectedHex,
-                                        fillCalendarLabelBg:
-                                            fillCalendarLabelBg,
-                                      );
-
-                                  setState(() {
-                                    _selectedCategoryKey = newCat.categoryKey;
-                                    _selectedCategoryInstanceId = newCat.id;
-                                  });
-                                  Navigator.pop(sheetCtx);
-                                },
-                                child: const Text(
-                                  '추가',
-                                  style: TextStyle(fontWeight: FontWeight.bold),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
+  Future<void> _showAddNewCategoryDialog() async {
+    final result = await showUnifiedCategoryCreateSheet(
+      context,
+      creationContext: CategoryCreationContext.calendar,
+      initialCategoryId: _selectedCategoryInstanceId,
+      startOnCreateTab: true,
     );
+    if (result == null || !mounted) return;
+    setState(() {
+      _selectedCategoryKey = result.category.categoryKey;
+      _selectedCategoryInstanceId = result.category.id;
+    });
   }
 
   Widget _buildReminderSection() {

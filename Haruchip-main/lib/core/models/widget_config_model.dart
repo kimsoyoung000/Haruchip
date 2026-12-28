@@ -67,7 +67,7 @@ abstract final class WidgetBackgroundTypes {
   }
 }
 
-/// 위젯 테마 프리셋 키 (화이트 / 카테고리 색상 / 카테고리 사진 / 투명·반투명 / 블랙 / 갤러리 사진)
+/// 위젯 테마 프리셋 키 (화이트 / 카테고리 색상 / 카테고리 사진 / 투명·반투명 / 사용자 단색 / 블랙 / 갤러리 사진)
 abstract final class WidgetThemePresetKeys {
   static const String white = 'white';
   static const String black = 'black';
@@ -75,6 +75,7 @@ abstract final class WidgetThemePresetKeys {
   static const String photo = 'photo';
   static const String categoryColor = 'category_color';
   static const String categoryPhoto = 'category_photo';
+  static const String customColor = 'custom_color';
 
   static const Set<String> all = {
     white,
@@ -83,11 +84,87 @@ abstract final class WidgetThemePresetKeys {
     photo,
     categoryColor,
     categoryPhoto,
+    customColor,
   };
 
   static String normalize(String? value) {
     if (value != null && all.contains(value)) return value;
     return white;
+  }
+}
+
+/// 위젯 크기 규격 키 (`1x1` | `2x1` | `2x2` | `4x1` | `4x2`)
+abstract final class WidgetSizeKeys {
+  static const String size1x1 = '1x1';
+  static const String size2x1 = '2x1';
+  static const String size2x2 = '2x2';
+  static const String size4x1 = '4x1';
+  static const String size4x2 = '4x2';
+
+  static const List<String> ordered = [
+    size1x1,
+    size2x1,
+    size2x2,
+    size4x1,
+    size4x2,
+  ];
+
+  static const Set<String> all = {
+    size1x1,
+    size2x1,
+    size2x2,
+    size4x1,
+    size4x2,
+  };
+
+  static String normalize(String? value) {
+    if (value != null && all.contains(value)) return value;
+    return size2x2;
+  }
+
+  static String labelFor(String key) => switch (normalize(key)) {
+        size1x1 => '1×1',
+        size2x1 => '2×1',
+        size2x2 => '2×2',
+        size4x1 => '4×1',
+        size4x2 => '4×2',
+        _ => '2×2',
+      };
+
+  static String subtitleFor(String key) => switch (normalize(key)) {
+        size1x1 => '잠금/초소형',
+        size2x1 => '미니 가로',
+        size2x2 => '정사각 감성',
+        size4x1 => '와이드 리스트',
+        size4x2 => '캘린더/종합',
+        _ => '정사각 감성',
+      };
+}
+
+/// 위젯 표시 대상 모드 (`all_dday` | `category` | `calendar`)
+abstract final class WidgetDisplayModes {
+  static const String allDday = 'all_dday';
+  static const String category = 'category';
+  static const String calendar = 'calendar';
+
+  static const Set<String> all = {allDday, category, calendar};
+
+  static String normalize(String? value) {
+    if (value != null && all.contains(value)) return value;
+    return allDday;
+  }
+}
+
+/// 배경 사진 위 가독성 오버레이 모드 (`dark` | `light`)
+abstract final class WidgetPhotoOverlayModes {
+  static const String dark = 'dark';
+  static const String light = 'light';
+
+  static const Set<String> all = {dark, light};
+
+  static String normalize(String? value) {
+    if (value != null && all.contains(value)) return value;
+    return dark;
   }
 }
 
@@ -176,7 +253,14 @@ class WidgetStyleConfig {
     this.accentColorHex = '#1E293B',
     this.backgroundImagePath,
     this.categoryBackgroundColorHex,
+    this.categoryBorderColorHex,
+    this.categoryAccentTextColorHex,
     this.categoryBackgroundPhotoPath,
+    this.customBackgroundColorHex,
+    this.photoOverlayMode = WidgetPhotoOverlayModes.dark,
+    this.widgetSizeKey = WidgetSizeKeys.size2x2,
+    this.displayMode = WidgetDisplayModes.allDday,
+    this.selectedCategoryId,
     this.showDate = true,
     this.myEventsOnly = false,
     this.customTitle,
@@ -184,10 +268,10 @@ class WidgetStyleConfig {
     this.cardRadius = 20.0,
   });
 
-  /// `white` | `black` | `glass` | `photo` | `category_color` | `category_photo`
+  /// `white` | `black` | `glass` | `photo` | `category_color` | `category_photo` | `custom_color`
   final String themePreset;
 
-  /// 배경 불투명도(0.0~1.0) 또는 사진 배경 위 어둡기(0.0~1.0)
+  /// 배경 불투명도(0.0~1.0) 또는 사진 배경 위 오버레이 강도(0.0~1.0)
   final double opacity;
 
   /// `auto` | `white` | `black` | `accent`
@@ -202,11 +286,32 @@ class WidgetStyleConfig {
   /// 기기 로컬 배경 사진 키(`file:<샌드박스 경로>`) 또는 네이티브 전달 절대 경로
   final String? backgroundImagePath;
 
-  /// 카테고리 꾸미기에서 설정한 카드 배경색 Hex (`category_color` / `category_photo` 폴백용)
+  /// 카테고리 테마 3단계 토큰(`cardTintColor`) 기반 카드 배경색 Hex
   final String? categoryBackgroundColorHex;
+
+  /// 카테고리 테마 3단계 토큰(`borderColor`) 기반 카드 테두리색 Hex
+  final String? categoryBorderColorHex;
+
+  /// 카테고리 테마 3단계 토큰(`accentTextColor`) 기반 강조 텍스트색 Hex
+  final String? categoryAccentTextColorHex;
 
   /// 카테고리 꾸미기에서 설정한 사진 배경 경로/URI (`category_photo`용)
   final String? categoryBackgroundPhotoPath;
+
+  /// 사용자 지정 6×6 팔레트 단색 배경 Hex (`custom_color`용)
+  final String? customBackgroundColorHex;
+
+  /// 배경 사진 위 오버레이 톤 (`dark` | `light`)
+  final String photoOverlayMode;
+
+  /// 선택된 위젯 크기 규격 (`1x1` | `2x1` | `2x2` | `4x1` | `4x2`)
+  final String widgetSizeKey;
+
+  /// 위젯 표시 대상 모드 (`all_dday` | `category` | `calendar`)
+  final String displayMode;
+
+  /// `category` 또는 `calendar` 모드에서 선택된 고유 `category_id`
+  final String? selectedCategoryId;
 
   /// 목표 날짜(YYYY.MM.DD) 표시 여부
   final bool showDate;
@@ -231,6 +336,9 @@ class WidgetStyleConfig {
       themePreset == WidgetThemePresetKeys.categoryColor;
   bool get isCategoryPhoto =>
       themePreset == WidgetThemePresetKeys.categoryPhoto;
+  bool get isCustomColor => themePreset == WidgetThemePresetKeys.customColor;
+  bool get isLightPhotoOverlay =>
+      photoOverlayMode == WidgetPhotoOverlayModes.light;
   bool get hasCategoryPhoto =>
       isCategoryPhoto &&
       categoryBackgroundPhotoPath != null &&
@@ -245,10 +353,20 @@ class WidgetStyleConfig {
   String get effectiveCategoryColorHex =>
       _normalizeHexColor(categoryBackgroundColorHex, '#F7E4E6');
 
+  /// `custom_color` 실효 단색 배경 Hex
+  String get effectiveCustomBackgroundColorHex =>
+      _normalizeHexColor(customBackgroundColorHex, '#F2F4F8');
+
   /// 현재 배경이 어두운 톤인지 판별 (자동 글자색 대비 계산용)
   bool get isDarkEffectiveBackground {
-    if (isPhoto) return true;
+    if (isPhoto) {
+      return !isLightPhotoOverlay;
+    }
     if (isBlack) return opacity >= 0.25 || opacity < 0.35;
+    if (isCustomColor) {
+      if (opacity < 0.35) return true;
+      return isDarkWidgetHexColor(effectiveCustomBackgroundColorHex);
+    }
     if (isCategoryColor || (isCategoryPhoto && !hasCategoryPhoto)) {
       if (opacity < 0.35) return true;
       return isDarkWidgetHexColor(effectiveCategoryColorHex);
@@ -284,7 +402,9 @@ class WidgetStyleConfig {
         return isDarkEffectiveBackground ? '#D9FFFFFF' : '#6B7684';
       case WidgetTextColorModes.auto:
       default:
-        if (isPhoto) return '#E0FFFFFF';
+        if (isPhoto) {
+          return isLightPhotoOverlay ? '#4B5563' : '#E0FFFFFF';
+        }
         if (isBlack) return '#B8C0CC';
         if (isDarkEffectiveBackground) return '#E0FFFFFF';
         if (isGlass) return '#333D4B';
@@ -299,14 +419,16 @@ class WidgetStyleConfig {
         return _applyOpacityToHex('#181A20', opacity);
       case WidgetThemePresetKeys.glass:
         return _applyOpacityToHex('#FFFFFF', opacity);
+      case WidgetThemePresetKeys.customColor:
+        return _applyOpacityToHex(effectiveCustomBackgroundColorHex, opacity);
       case WidgetThemePresetKeys.categoryColor:
         return _applyOpacityToHex(effectiveCategoryColorHex, opacity);
       case WidgetThemePresetKeys.categoryPhoto:
         return hasCategoryPhoto
-            ? '#181A20'
+            ? (isLightPhotoOverlay ? '#FFFFFF' : '#181A20')
             : _applyOpacityToHex(effectiveCategoryColorHex, opacity);
       case WidgetThemePresetKeys.photo:
-        return '#181A20';
+        return isLightPhotoOverlay ? '#FFFFFF' : '#181A20';
       case WidgetThemePresetKeys.white:
       default:
         return _applyOpacityToHex('#FFFFFF', opacity);
@@ -320,13 +442,21 @@ class WidgetStyleConfig {
         return '#2D313A';
       case WidgetThemePresetKeys.glass:
         return opacity <= 0.05 ? '#33FFFFFF' : '#99FFFFFF';
+      case WidgetThemePresetKeys.customColor:
+        return isDarkWidgetHexColor(effectiveCustomBackgroundColorHex)
+            ? '#33FFFFFF'
+            : '#1A000000';
       case WidgetThemePresetKeys.categoryColor:
+        if (categoryBorderColorHex != null &&
+            categoryBorderColorHex!.trim().isNotEmpty) {
+          return _normalizeHexColor(categoryBorderColorHex, '#E5E8EB');
+        }
         return isDarkWidgetHexColor(effectiveCategoryColorHex)
             ? '#33FFFFFF'
             : '#1A000000';
       case WidgetThemePresetKeys.categoryPhoto:
       case WidgetThemePresetKeys.photo:
-        return '#33FFFFFF';
+        return isLightPhotoOverlay ? '#33000000' : '#33FFFFFF';
       case WidgetThemePresetKeys.white:
       default:
         return opacity < 0.95 ? '#80E5E8EB' : '#E5E8EB';
@@ -346,6 +476,7 @@ class WidgetStyleConfig {
         WidgetBackgroundTypes.categoryColor,
       WidgetThemePresetKeys.categoryPhoto =>
         WidgetBackgroundTypes.categoryPhoto,
+      WidgetThemePresetKeys.customColor => WidgetBackgroundTypes.solid,
       _ => WidgetBackgroundTypes.solid,
     };
     final themeId = switch (themePreset) {
@@ -356,12 +487,14 @@ class WidgetStyleConfig {
         WidgetThemeConfig.kCategoryColorThemeId,
       WidgetThemePresetKeys.categoryPhoto =>
         WidgetThemeConfig.kCategoryPhotoThemeId,
+      WidgetThemePresetKeys.customColor =>
+        WidgetThemeConfig.kCustomColorThemeId,
       _ => WidgetThemeConfig.kDefaultThemeId,
     };
     return WidgetThemeConfig(
       widgetType: widgetType,
       pinnedItemId: pinnedItemId,
-      pinnedCategoryId: pinnedCategoryId,
+      pinnedCategoryId: pinnedCategoryId ?? selectedCategoryId,
       themeId: themeId,
       isPremiumTheme: false,
       backgroundType: bgType,
@@ -371,7 +504,7 @@ class WidgetStyleConfig {
       textColorHex: resolvedTextColorHex(),
       accentColorHex: textColorMode == WidgetTextColorModes.accent
           ? customTextColorHex
-          : accentColorHex,
+          : (categoryAccentTextColorHex ?? accentColorHex),
       fontStyleKey: fontStyleKey,
       showDate: showDate,
       borderColorHex: resolvedBorderColorHex(),
@@ -391,17 +524,19 @@ class WidgetStyleConfig {
         : (cfg.backgroundType == WidgetBackgroundTypes.categoryColor ||
                 cfg.themeId == WidgetThemeConfig.kCategoryColorThemeId
             ? WidgetThemePresetKeys.categoryColor
-            : (cfg.backgroundType == WidgetBackgroundTypes.photo &&
-                    cfg.backgroundImagePath != null
-                ? WidgetThemePresetKeys.photo
-                : (cfg.backgroundType == WidgetBackgroundTypes.glass ||
-                        cfg.themeId == WidgetThemeConfig.kGlassThemeId
-                    ? WidgetThemePresetKeys.glass
-                    : (cfg.themeId == WidgetThemeConfig.kDarkThemeId ||
-                            cfg.backgroundColorHex == '#181A20' ||
-                            cfg.backgroundColorHex == '#111827'
-                        ? WidgetThemePresetKeys.black
-                        : WidgetThemePresetKeys.white))));
+            : (cfg.themeId == WidgetThemeConfig.kCustomColorThemeId
+                ? WidgetThemePresetKeys.customColor
+                : (cfg.backgroundType == WidgetBackgroundTypes.photo &&
+                        cfg.backgroundImagePath != null
+                    ? WidgetThemePresetKeys.photo
+                    : (cfg.backgroundType == WidgetBackgroundTypes.glass ||
+                            cfg.themeId == WidgetThemeConfig.kGlassThemeId
+                        ? WidgetThemePresetKeys.glass
+                        : (cfg.themeId == WidgetThemeConfig.kDarkThemeId ||
+                                cfg.backgroundColorHex == '#181A20' ||
+                                cfg.backgroundColorHex == '#111827'
+                            ? WidgetThemePresetKeys.black
+                            : WidgetThemePresetKeys.white)))));
     return WidgetStyleConfig(
       themePreset: preset,
       opacity: cfg.opacity,
@@ -419,6 +554,10 @@ class WidgetStyleConfig {
       categoryBackgroundPhotoPath: preset == WidgetThemePresetKeys.categoryPhoto
           ? cfg.backgroundImagePath
           : null,
+      customBackgroundColorHex: preset == WidgetThemePresetKeys.customColor
+          ? cfg.backgroundColorHex
+          : null,
+      selectedCategoryId: cfg.pinnedCategoryId,
       showDate: cfg.showDate,
       myEventsOnly: cfg.myEventsOnly,
       customTitle: cfg.customTitle,
@@ -435,7 +574,14 @@ class WidgetStyleConfig {
     String? accentColorHex,
     String? backgroundImagePath,
     String? categoryBackgroundColorHex,
+    String? categoryBorderColorHex,
+    String? categoryAccentTextColorHex,
     String? categoryBackgroundPhotoPath,
+    String? customBackgroundColorHex,
+    String? photoOverlayMode,
+    String? widgetSizeKey,
+    String? displayMode,
+    String? selectedCategoryId,
     bool? showDate,
     bool? myEventsOnly,
     String? customTitle,
@@ -443,7 +589,11 @@ class WidgetStyleConfig {
     double? cardRadius,
     bool clearBackgroundImagePath = false,
     bool clearCategoryBackgroundColorHex = false,
+    bool clearCategoryBorderColorHex = false,
+    bool clearCategoryAccentTextColorHex = false,
     bool clearCategoryBackgroundPhotoPath = false,
+    bool clearCustomBackgroundColorHex = false,
+    bool clearSelectedCategoryId = false,
     bool clearCustomTitle = false,
   }) {
     return WidgetStyleConfig(
@@ -458,9 +608,30 @@ class WidgetStyleConfig {
       categoryBackgroundColorHex: clearCategoryBackgroundColorHex
           ? null
           : (categoryBackgroundColorHex ?? this.categoryBackgroundColorHex),
+      categoryBorderColorHex: clearCategoryBorderColorHex
+          ? null
+          : (categoryBorderColorHex ?? this.categoryBorderColorHex),
+      categoryAccentTextColorHex: clearCategoryAccentTextColorHex
+          ? null
+          : (categoryAccentTextColorHex ?? this.categoryAccentTextColorHex),
       categoryBackgroundPhotoPath: clearCategoryBackgroundPhotoPath
           ? null
           : (categoryBackgroundPhotoPath ?? this.categoryBackgroundPhotoPath),
+      customBackgroundColorHex: clearCustomBackgroundColorHex
+          ? null
+          : (customBackgroundColorHex ?? this.customBackgroundColorHex),
+      photoOverlayMode: photoOverlayMode != null
+          ? WidgetPhotoOverlayModes.normalize(photoOverlayMode)
+          : this.photoOverlayMode,
+      widgetSizeKey: widgetSizeKey != null
+          ? WidgetSizeKeys.normalize(widgetSizeKey)
+          : this.widgetSizeKey,
+      displayMode: displayMode != null
+          ? WidgetDisplayModes.normalize(displayMode)
+          : this.displayMode,
+      selectedCategoryId: clearSelectedCategoryId
+          ? null
+          : (selectedCategoryId ?? this.selectedCategoryId),
       showDate: showDate ?? this.showDate,
       myEventsOnly: myEventsOnly ?? this.myEventsOnly,
       customTitle: clearCustomTitle ? null : (customTitle ?? this.customTitle),
@@ -479,8 +650,22 @@ class WidgetStyleConfig {
           'backgroundImagePath': backgroundImagePath,
         if (categoryBackgroundColorHex != null)
           'categoryBackgroundColorHex': categoryBackgroundColorHex,
+        if (categoryBorderColorHex != null)
+          'categoryBorderColorHex': categoryBorderColorHex,
+        if (categoryAccentTextColorHex != null)
+          'categoryAccentTextColorHex': categoryAccentTextColorHex,
         if (categoryBackgroundPhotoPath != null)
           'categoryBackgroundPhotoPath': categoryBackgroundPhotoPath,
+        if (customBackgroundColorHex != null)
+          'customBackgroundColorHex': customBackgroundColorHex,
+        if (photoOverlayMode != WidgetPhotoOverlayModes.dark)
+          'photoOverlayMode': photoOverlayMode,
+        if (widgetSizeKey != WidgetSizeKeys.size2x2)
+          'widgetSizeKey': widgetSizeKey,
+        if (displayMode != WidgetDisplayModes.allDday)
+          'displayMode': displayMode,
+        if (selectedCategoryId != null)
+          'selectedCategoryId': selectedCategoryId,
         'showDate': showDate,
         'myEventsOnly': myEventsOnly,
         if (customTitle != null && customTitle!.trim().isNotEmpty)
@@ -511,7 +696,22 @@ class WidgetStyleConfig {
       categoryBackgroundColorHex: json['categoryBackgroundColorHex'] != null
           ? _normalizeHexColor(json['categoryBackgroundColorHex'], '#F7E4E6')
           : null,
+      categoryBorderColorHex: json['categoryBorderColorHex'] != null
+          ? _normalizeHexColor(json['categoryBorderColorHex'], '#E5E8EB')
+          : null,
+      categoryAccentTextColorHex: json['categoryAccentTextColorHex'] != null
+          ? _normalizeHexColor(json['categoryAccentTextColorHex'], '#1E293B')
+          : null,
       categoryBackgroundPhotoPath: _optStr(json['categoryBackgroundPhotoPath']),
+      customBackgroundColorHex: json['customBackgroundColorHex'] != null
+          ? _normalizeHexColor(json['customBackgroundColorHex'], '#F2F4F8')
+          : null,
+      photoOverlayMode: WidgetPhotoOverlayModes.normalize(
+        _optStr(json['photoOverlayMode']),
+      ),
+      widgetSizeKey: WidgetSizeKeys.normalize(_optStr(json['widgetSizeKey'])),
+      displayMode: WidgetDisplayModes.normalize(_optStr(json['displayMode'])),
+      selectedCategoryId: _optStr(json['selectedCategoryId']),
       showDate: json['showDate'] is bool ? json['showDate'] as bool : true,
       myEventsOnly: json['myEventsOnly'] == true,
       customTitle: _optStr(json['customTitle']),
@@ -545,7 +745,14 @@ class WidgetStyleConfig {
       other.accentColorHex == accentColorHex &&
       other.backgroundImagePath == backgroundImagePath &&
       other.categoryBackgroundColorHex == categoryBackgroundColorHex &&
+      other.categoryBorderColorHex == categoryBorderColorHex &&
+      other.categoryAccentTextColorHex == categoryAccentTextColorHex &&
       other.categoryBackgroundPhotoPath == categoryBackgroundPhotoPath &&
+      other.customBackgroundColorHex == customBackgroundColorHex &&
+      other.photoOverlayMode == photoOverlayMode &&
+      other.widgetSizeKey == widgetSizeKey &&
+      other.displayMode == displayMode &&
+      other.selectedCategoryId == selectedCategoryId &&
       other.showDate == showDate &&
       other.myEventsOnly == myEventsOnly &&
       other.customTitle == customTitle &&
@@ -561,7 +768,14 @@ class WidgetStyleConfig {
         accentColorHex,
         backgroundImagePath,
         categoryBackgroundColorHex,
+        categoryBorderColorHex,
+        categoryAccentTextColorHex,
         categoryBackgroundPhotoPath,
+        customBackgroundColorHex,
+        photoOverlayMode,
+        widgetSizeKey,
+        displayMode,
+        selectedCategoryId,
         showDate,
         myEventsOnly,
         customTitle,
@@ -606,6 +820,7 @@ class WidgetThemeConfig {
   static const String kPhotoThemeId = 'haruchip_photo';
   static const String kCategoryColorThemeId = 'haruchip_category_color';
   static const String kCategoryPhotoThemeId = 'haruchip_category_photo';
+  static const String kCustomColorThemeId = 'haruchip_custom_color';
 
   /// `pinned_dday` | `today_schedule` | `today_mini_calendar` | `weekly_calendar` | `monthly_calendar` | `lock_screen_dday`
   final String widgetType;
@@ -861,7 +1076,11 @@ class WidgetDdayItem {
     this.iconKey,
     this.localPhotoPath,
     this.categoryBgColorHex,
+    this.categoryBorderColorHex,
+    this.categoryAccentTextColorHex,
     this.categoryBgPhotoKey,
+    this.subtitle,
+    this.progressRatio,
   });
 
   final String id;
@@ -876,7 +1095,11 @@ class WidgetDdayItem {
   final String? iconKey;
   final String? localPhotoPath;
   final String? categoryBgColorHex;
+  final String? categoryBorderColorHex;
+  final String? categoryAccentTextColorHex;
   final String? categoryBgPhotoKey;
+  final String? subtitle;
+  final double? progressRatio;
 
   String get formattedDate {
     final parts = targetDateIso.split('-');
@@ -906,7 +1129,11 @@ class WidgetDdayItem {
     String? iconKey,
     String? localPhotoPath,
     String? categoryBgColorHex,
+    String? categoryBorderColorHex,
+    String? categoryAccentTextColorHex,
     String? categoryBgPhotoKey,
+    String? subtitle,
+    double? progressRatio,
   }) {
     return WidgetDdayItem(
       id: id ?? this.id,
@@ -921,7 +1148,13 @@ class WidgetDdayItem {
       iconKey: iconKey ?? this.iconKey,
       localPhotoPath: localPhotoPath ?? this.localPhotoPath,
       categoryBgColorHex: categoryBgColorHex ?? this.categoryBgColorHex,
+      categoryBorderColorHex:
+          categoryBorderColorHex ?? this.categoryBorderColorHex,
+      categoryAccentTextColorHex:
+          categoryAccentTextColorHex ?? this.categoryAccentTextColorHex,
       categoryBgPhotoKey: categoryBgPhotoKey ?? this.categoryBgPhotoKey,
+      subtitle: subtitle ?? this.subtitle,
+      progressRatio: progressRatio ?? this.progressRatio,
     );
   }
 
@@ -939,8 +1172,14 @@ class WidgetDdayItem {
         if (localPhotoPath != null) 'localPhotoPath': localPhotoPath,
         if (categoryBgColorHex != null)
           'categoryBgColorHex': categoryBgColorHex,
+        if (categoryBorderColorHex != null)
+          'categoryBorderColorHex': categoryBorderColorHex,
+        if (categoryAccentTextColorHex != null)
+          'categoryAccentTextColorHex': categoryAccentTextColorHex,
         if (categoryBgPhotoKey != null)
           'categoryBgPhotoKey': categoryBgPhotoKey,
+        if (subtitle != null) 'subtitle': subtitle,
+        if (progressRatio != null) 'progressRatio': progressRatio,
       };
 
   factory WidgetDdayItem.fromJson(Map<String, dynamic> json) {
@@ -957,7 +1196,14 @@ class WidgetDdayItem {
       iconKey: json['iconKey'] as String?,
       localPhotoPath: json['localPhotoPath'] as String?,
       categoryBgColorHex: json['categoryBgColorHex'] as String?,
+      categoryBorderColorHex: json['categoryBorderColorHex'] as String?,
+      categoryAccentTextColorHex:
+          json['categoryAccentTextColorHex'] as String?,
       categoryBgPhotoKey: json['categoryBgPhotoKey'] as String?,
+      subtitle: json['subtitle'] as String?,
+      progressRatio: json['progressRatio'] is num
+          ? (json['progressRatio'] as num).toDouble().clamp(0.0, 1.0)
+          : null,
     );
   }
 
@@ -976,7 +1222,11 @@ class WidgetDdayItem {
       other.iconKey == iconKey &&
       other.localPhotoPath == localPhotoPath &&
       other.categoryBgColorHex == categoryBgColorHex &&
-      other.categoryBgPhotoKey == categoryBgPhotoKey;
+      other.categoryBorderColorHex == categoryBorderColorHex &&
+      other.categoryAccentTextColorHex == categoryAccentTextColorHex &&
+      other.categoryBgPhotoKey == categoryBgPhotoKey &&
+      other.subtitle == subtitle &&
+      other.progressRatio == progressRatio;
 
   @override
   int get hashCode => Object.hash(
@@ -992,7 +1242,11 @@ class WidgetDdayItem {
         iconKey,
         localPhotoPath,
         categoryBgColorHex,
+        categoryBorderColorHex,
+        categoryAccentTextColorHex,
         categoryBgPhotoKey,
+        subtitle,
+        progressRatio,
       );
 }
 
@@ -1006,6 +1260,7 @@ class WidgetCalendarEventItem {
     this.endDateIso,
     this.timeLabel,
     this.isAllDay = true,
+    this.categoryId,
     this.categoryKey = 'plan',
     this.accentColorHex = '#1E293B',
     this.isPersonal = true,
@@ -1024,6 +1279,7 @@ class WidgetCalendarEventItem {
   final String? timeLabel;
 
   final bool isAllDay;
+  final String? categoryId;
   final String categoryKey;
   final String accentColorHex;
 
@@ -1046,6 +1302,7 @@ class WidgetCalendarEventItem {
         if (endDateIso != null) 'endDateIso': endDateIso,
         if (timeLabel != null) 'timeLabel': timeLabel,
         'isAllDay': isAllDay,
+        if (categoryId != null) 'categoryId': categoryId,
         'categoryKey': categoryKey,
         'accentColorHex': accentColorHex,
         'isPersonal': isPersonal,
@@ -1059,6 +1316,7 @@ class WidgetCalendarEventItem {
       endDateIso: _optStr(json['endDateIso']),
       timeLabel: _optStr(json['timeLabel']),
       isAllDay: json['isAllDay'] != false,
+      categoryId: _optStr(json['categoryId']),
       categoryKey: (json['categoryKey'] as String?) ?? 'plan',
       accentColorHex: _normalizeHexColor(json['accentColorHex'], '#1E293B'),
       isPersonal: json['isPersonal'] != false,
@@ -1074,6 +1332,7 @@ class WidgetCalendarEventItem {
       other.endDateIso == endDateIso &&
       other.timeLabel == timeLabel &&
       other.isAllDay == isAllDay &&
+      other.categoryId == categoryId &&
       other.categoryKey == categoryKey &&
       other.accentColorHex == accentColorHex &&
       other.isPersonal == isPersonal;
@@ -1086,6 +1345,7 @@ class WidgetCalendarEventItem {
         endDateIso,
         timeLabel,
         isAllDay,
+        categoryId,
         categoryKey,
         accentColorHex,
         isPersonal,
@@ -1115,11 +1375,26 @@ class WidgetCalendarPayload {
   final WidgetStyleConfig style;
   final String updatedAtIso;
 
-  /// `내 일정만 보기` 필터 적용 여부에 따른 이벤트 조회
-  List<WidgetCalendarEventItem> filteredEvents({bool? overrideMyEventsOnly}) {
+  /// `내 일정만 보기` 및 선택된 `category_id` 필터 적용 여부에 따른 이벤트 조회
+  List<WidgetCalendarEventItem> filteredEvents({
+    bool? overrideMyEventsOnly,
+    String? filterCategoryId,
+  }) {
     final onlyMine = overrideMyEventsOnly ?? myEventsOnly;
-    if (!onlyMine) return events;
-    return events.where((e) => e.isPersonal).toList();
+    final targetCatId = filterCategoryId ??
+        (style.displayMode == WidgetDisplayModes.calendar
+            ? style.selectedCategoryId
+            : null);
+    return events.where((e) {
+      if (onlyMine && !e.isPersonal) return false;
+      if (targetCatId != null && targetCatId.isNotEmpty) {
+        if (e.categoryId != null && e.categoryId!.isNotEmpty) {
+          return e.categoryId == targetCatId;
+        }
+        return e.categoryKey == targetCatId;
+      }
+      return true;
+    }).toList();
   }
 
   Map<String, dynamic> toJson() => {
@@ -1553,7 +1828,7 @@ class LocalWidgetThemeRepository implements WidgetThemeRepository {
       themeId: 'haruchip_category_photo',
       themePresetKey: WidgetThemePresetKeys.categoryPhoto,
       name: '카테고리 사진',
-      description: '카테고리 꾸미기 사진 그대로 (없으면 색상 폴백)',
+      description: '카테고리 꾸미기 사진 그대로 (사진이 없으면 테마 색상 적용)',
       isFree: true,
       isOwned: true,
       config: WidgetThemeConfig(

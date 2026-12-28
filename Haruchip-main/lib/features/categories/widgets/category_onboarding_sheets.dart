@@ -2269,7 +2269,7 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                             ),
                           ),
                           child: Text(
-                            '✨ K-POP 공식 DB 프리셋',
+                            '✨ K-POP 그룹 프리셋',
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: !_isManualMode ? FontWeight.bold : FontWeight.normal,

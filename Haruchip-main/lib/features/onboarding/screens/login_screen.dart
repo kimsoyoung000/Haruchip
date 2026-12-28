@@ -174,7 +174,8 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
       _goToNextStep();
     } catch (e) {
-      _showError('테스트용 시작 처리에 실패했습니다: $e');
+      debugPrint('Dev test login failed: $e');
+      _showError('테스트용 시작 처리에 실패했습니다. 잠시 후 다시 시도해 주세요.');
     } finally {
       if (mounted) setState(() => _devBypassLoading = false);
     }

@@ -12,11 +12,13 @@ import 'add_goal_modal.dart';
 class GoalCategoryView extends ConsumerStatefulWidget {
   const GoalCategoryView({
     super.key,
+    this.categoryId,
     required this.goals,
     required this.onGoalsChanged,
     required this.onOpenAddModal,
   });
 
+  final String? categoryId;
   final List<GoalItem> goals;
   final ValueChanged<List<GoalItem>> onGoalsChanged;
   final VoidCallback onOpenAddModal;
@@ -181,7 +183,12 @@ class _GoalCategoryViewState extends ConsumerState<GoalCategoryView> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = ref.watch(categoryThemeTokensByKeyProvider('goal'));
+    final tokens = ref.watch(
+      categoryThemeTokensByIdProvider((
+        categoryId: widget.categoryId,
+        categoryKey: 'goal',
+      )),
+    );
     final visibleGoals = _getVisibleGoals();
     final filteredGoals = _getFilteredGoals();
     final completedCount = visibleGoals.where((g) => g.isCompleted).length;

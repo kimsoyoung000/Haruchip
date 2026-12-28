@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'fandom_schedule_builder.dart';
+
 /// 디데이 항목의 반복 종류. 명세 §1 `DdayItem.repeat.type`
 /// (none/weekly/yearly/monthly)을 그대로 옮겼다.
 enum RepeatType { none, daily, weekly, monthly, yearly }
@@ -91,20 +93,16 @@ DateTime nextOccurrence(
 
     case RepeatType.yearly:
       if (config.daysOfYear.isEmpty) {
-        var next = DateTime(today.year, base.month, base.day);
-        if (next.isBefore(today)) {
-          next = DateTime(today.year + 1, base.month, base.day);
-        }
-        return next;
+        return nextAnnualOccurrence(today, base);
       } else {
         DateTime? closest;
         for (final doy in config.daysOfYear) {
           final parts = doy.split('-');
           if (parts.length != 2) continue;
-          final m = int.tryParse(parts[0]) ?? 1;
-          final d = int.tryParse(parts[1]) ?? 1;
-          var next = DateTime(today.year, m, d);
-          if (next.isBefore(today)) next = DateTime(today.year + 1, m, d);
+          final m = (int.tryParse(parts[0]) ?? 1).clamp(1, 12);
+          final d = (int.tryParse(parts[1]) ?? 1).clamp(1, 31);
+          var next = safeDateForYear(today.year, m, d);
+          if (next.isBefore(today)) next = safeDateForYear(today.year + 1, m, d);
           if (closest == null || next.isBefore(closest)) closest = next;
         }
         return closest ?? base;

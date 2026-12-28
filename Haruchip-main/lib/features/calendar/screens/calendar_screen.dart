@@ -8,6 +8,7 @@ import '../../../design_system/app_typography.dart';
 import '../../../design_system/colors.dart';
 import '../../../services/storage/user_session.dart';
 import '../../../shared/widgets/app_skeleton.dart';
+import 'package:haruchip/features/categories/providers/category_provider.dart';
 import 'package:haruchip/features/plan/models/plan_item.dart';
 import 'package:haruchip/features/plan/providers/plan_provider.dart';
 import 'package:haruchip/features/shared/widgets/add_event_bottom_sheet.dart';
@@ -53,8 +54,20 @@ class CalendarScreen extends ConsumerWidget {
     final notifier = ref.read(calendarSelectionProvider.notifier);
 
     final hasActiveFilter = selectedCategories.isNotEmpty;
-    final defaultAddCategoryKey =
-        selectedCategories.length == 1 ? selectedCategories.first : 'plan';
+    final activeCats =
+        ref.watch(categoryListProvider).where((c) => !c.isDeleted).toList();
+    String defaultAddCategoryKey = 'plan';
+    String? defaultAddCategoryInstanceId;
+    if (selectedCategories.length == 1) {
+      final token = selectedCategories.first;
+      final matched = activeCats.where((c) => c.id == token);
+      if (matched.isNotEmpty) {
+        defaultAddCategoryKey = matched.first.categoryKey;
+        defaultAddCategoryInstanceId = matched.first.id;
+      } else {
+        defaultAddCategoryKey = token;
+      }
+    }
 
     if (!isSessionReady) {
       return const Scaffold(
@@ -286,6 +299,8 @@ class CalendarScreen extends ConsumerWidget {
                                       onTap: () => showAddEventBottomSheet(
                                         context,
                                         categoryKey: defaultAddCategoryKey,
+                                        categoryInstanceId:
+                                            defaultAddCategoryInstanceId,
                                         initialDate: selectedDate,
                                       ),
                                       borderRadius: BorderRadius.circular(10),

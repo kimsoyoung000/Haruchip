@@ -13,11 +13,13 @@ import 'add_routine_modal.dart';
 class RoutineCategoryView extends ConsumerStatefulWidget {
   const RoutineCategoryView({
     super.key,
+    this.categoryId,
     required this.routines,
     required this.onRoutinesChanged,
     required this.onOpenAddModal,
   });
 
+  final String? categoryId;
   final List<RoutineItem> routines;
   final ValueChanged<List<RoutineItem>> onRoutinesChanged;
   final VoidCallback onOpenAddModal;
@@ -144,7 +146,11 @@ class _RoutineCategoryViewState extends ConsumerState<RoutineCategoryView> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = ref.watch(categoryThemeTokensByKeyProvider('routine'));
+    final tokens = ref.watch(
+      categoryThemeTokensByIdProvider(
+        (categoryId: widget.categoryId, categoryKey: 'routine'),
+      ),
+    );
     final closest = _getClosestUpcomingRoutine();
 
     return Column(

@@ -186,7 +186,19 @@ class _InlineFriendInviteSheetState
       final notifier = ref.read(friendSystemProvider.notifier);
       final rel = state.relationshipFor(user.uid);
       if (rel != null && rel.status == FriendStatus.incoming) {
-        notifier.acceptFriendRequest(rel.id);
+        final res = await notifier.acceptFriendRequest(rel.id);
+        if (!mounted) return;
+        if (!res.ok) {
+          if (res.error != null) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(res.error!),
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+          }
+          return;
+        }
       } else if (!state.isFriend(user.uid)) {
         await notifier.sendFriendRequest(user);
       }

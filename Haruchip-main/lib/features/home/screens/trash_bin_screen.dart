@@ -49,7 +49,7 @@ class _TrashBinScreenState extends ConsumerState<TrashBinScreen> {
           ),
           ElevatedButton(
             onPressed: () {
-              ref.read(trashBinProvider.notifier).emptyTrash();
+              ref.read(trashServiceProvider).emptyTrash();
               setState(() {
                 _selectedIds.clear();
                 _isSelectionMode = false;
@@ -89,7 +89,7 @@ class _TrashBinScreenState extends ConsumerState<TrashBinScreen> {
           ),
           ElevatedButton(
             onPressed: () {
-              ref.read(trashBinProvider.notifier).permanentlyDelete(item.id);
+              ref.read(trashServiceProvider).permanentlyDelete(item);
               setState(() {
                 _selectedIds.remove(item.id);
               });
@@ -130,8 +130,14 @@ class _TrashBinScreenState extends ConsumerState<TrashBinScreen> {
           ),
           ElevatedButton(
             onPressed: () {
-              final count = _selectedIds.length;
-              ref.read(trashBinProvider.notifier).permanentlyDeleteMultiple(_selectedIds);
+              final allTrash = ref.read(trashBinProvider);
+              final selectedItems = allTrash
+                  .where((item) => _selectedIds.contains(item.id))
+                  .toList();
+              final count = selectedItems.length;
+              ref
+                  .read(trashServiceProvider)
+                  .permanentlyDeleteMultiple(selectedItems);
               setState(() {
                 _selectedIds.clear();
                 _isSelectionMode = false;

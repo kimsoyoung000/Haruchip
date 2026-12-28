@@ -1,10 +1,15 @@
+import 'dart:convert';
+import 'dart:developer' as developer;
 import 'dart:math';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/security/input_sanitizer.dart';
 import '../../../services/api/haruchip_api.dart';
+import '../../../services/storage/local_store.dart';
 import '../../friends/models/battle_tag_user.dart';
 import '../../friends/providers/friend_system_provider.dart';
+import '../../plan/providers/plan_provider.dart';
 import '../data/calendar_mock_data.dart';
 import '../data/room_remote.dart';
 import '../models/schedule_room.dart';
@@ -77,13 +82,24 @@ final scheduleRoomsLoadingProvider = Provider<bool>((ref) {
 });
 
 /// 모임(Room) 그룹 목록 및 실시간 상태 관리 Notifier
+///
+/// 서버 미저장 영역인 공지(`notices`)·투표(`votes`)·정산(`rounds`, `settlementHistory`,
+/// `payments`, `settlementConfirmedAt`)을 고유 `roomId` 단위 키
+/// (`haruchip.room.extras.v1.<roomId>`)로 `localStoreProvider`에 영속 저장·복원한다.
 class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
   /// 서버 동기화가 켜져 있고(앱) 로그인돼 있으면 내 방들을 주기적으로 불러온다.
-  /// 그 외(테스트·로그인 전)에는 기존처럼 목업 데이터로 기기 안에서만 동작한다.
+  /// 그 외(테스트·로그인 전)에는 기존처럼 목업 데이터에 로컬 저장 공지·투표·정산을 복원해 동작한다.
   @override
   List<ScheduleRoom> build() {
+    final store = ref.watch(localStoreProvider);
     final remote = ref.watch(roomRemoteProvider);
-    if (remote == null) return mockScheduleRooms;
+
+    if (remote == null) {
+      return [
+        for (final room in mockScheduleRooms)
+          _mergePersistedExtras(store, room),
+      ];
+    }
     final user = ref.watch(roomAuthUserProvider).valueOrNull;
     if (user == null) return const [];
 
@@ -95,7 +111,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         if (!disposed) {
           ref.read(_roomsLoadedUidProvider.notifier).state = user.uid;
         }
-        state = [for (final r in remoteRooms) _keepLocalOnly(r)];
+        state = [for (final r in remoteRooms) _keepLocalOnly(r, store)];
       },
       onError: (Object e) {
         if (!disposed) {
@@ -108,19 +124,143 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
     return const [];
   }
 
-  /// 공지·투표·정산은 아직 서버에 없다 — 같은 방의 기기 로컬 값을 유지한다.
-  ScheduleRoom _keepLocalOnly(ScheduleRoom remoteRoom) {
+  /// 공지·투표·정산은 아직 서버에 없다 — 메모리 상태 또는 `localStoreProvider`의
+  /// `roomId`별 저장 값을 우선 복원한다.
+  ScheduleRoom _keepLocalOnly(ScheduleRoom remoteRoom, LocalStore store) {
     final local = state.where((r) => r.id == remoteRoom.id);
-    if (local.isEmpty) return remoteRoom;
-    final l = local.first;
-    return remoteRoom.copyWith(
-      notices: l.notices,
-      votes: l.votes,
-      rounds: l.rounds,
-      settlementHistory: l.settlementHistory,
-      payments: l.payments,
-      settlementConfirmedAt: l.settlementConfirmedAt,
-    );
+    if (local.isNotEmpty) {
+      final l = local.first;
+      return remoteRoom.copyWith(
+        notices: l.notices,
+        votes: l.votes,
+        rounds: l.rounds,
+        settlementHistory: l.settlementHistory,
+        payments: l.payments,
+        settlementConfirmedAt: l.settlementConfirmedAt,
+      );
+    }
+    return _mergePersistedExtras(store, remoteRoom);
+  }
+
+  /// 특정 `roomId`의 공지·투표·정산 로컬 JSON을 안전하게 읽어 방 객체에 병합한다.
+  /// 저장된 JSON이 비어 있거나 손상되었을 경우 크래시 없이 기존/기본값을 유지한다.
+  ScheduleRoom _mergePersistedExtras(LocalStore store, ScheduleRoom room) {
+    final key = LocalStoreKeys.roomExtrasForRoom(room.id);
+    final raw = store.readString(key);
+    if (raw == null || raw.trim().isEmpty) return room;
+
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return room;
+      final map = Map<String, dynamic>.from(decoded);
+
+      List<T> parseList<T>(
+        Object? rawList,
+        T Function(Map<String, dynamic>) fromJson,
+      ) {
+        if (rawList is! List) return <T>[];
+        final out = <T>[];
+        for (final entry in rawList) {
+          if (entry is! Map) continue;
+          try {
+            out.add(fromJson(Map<String, dynamic>.from(entry)));
+          } catch (e) {
+            developer.log(
+              'skip corrupt room extra item in $key: $e',
+              name: 'Haruchip.RoomStore',
+            );
+          }
+        }
+        return out;
+      }
+
+      final notices = map.containsKey('notices')
+          ? parseList<RoomNotice>(map['notices'], RoomNotice.fromJson)
+          : room.notices;
+      final votes = map.containsKey('votes')
+          ? parseList<RoomVote>(map['votes'], RoomVote.fromJson)
+          : room.votes;
+      final rounds = map.containsKey('rounds')
+          ? parseList<SettlementRound>(map['rounds'], SettlementRound.fromJson)
+          : room.rounds;
+      final history = map.containsKey('settlementHistory')
+          ? parseList<SettlementRecord>(
+              map['settlementHistory'],
+              SettlementRecord.fromJson,
+            )
+          : room.settlementHistory;
+
+      Map<String, int> payments = room.payments;
+      if (map.containsKey('payments')) {
+        final parsedPayments = <String, int>{};
+        final rawPayments = map['payments'];
+        if (rawPayments is Map) {
+          for (final entry in rawPayments.entries) {
+            final v = entry.value;
+            if (v is num) {
+              parsedPayments[entry.key.toString()] = v.toInt();
+            }
+          }
+        }
+        payments = parsedPayments;
+      }
+
+      DateTime? confirmedAt = room.settlementConfirmedAt;
+      if (map.containsKey('settlementConfirmedAt')) {
+        final rawTs = map['settlementConfirmedAt'];
+        confirmedAt =
+            rawTs is String && rawTs.isNotEmpty ? DateTime.tryParse(rawTs) : null;
+      }
+
+      return room.copyWith(
+        notices: notices,
+        votes: votes,
+        rounds: rounds,
+        settlementHistory: history,
+        payments: payments,
+        settlementConfirmedAt: confirmedAt,
+      );
+    } catch (e) {
+      developer.log(
+        'corrupt room extras in $key: $e',
+        name: 'Haruchip.RoomStore',
+      );
+      return room;
+    }
+  }
+
+  /// 변경된 특정 `roomId`의 공지·투표·정산 데이터를 `localStoreProvider`에 즉시 영속화한다.
+  void _persistRoomExtras(String roomId) {
+    final target = state.where((r) => r.id == roomId).firstOrNull;
+    if (target == null) return;
+    try {
+      final store = ref.read(localStoreProvider);
+      final encoded = jsonEncode({
+        'roomId': target.id,
+        'notices': target.notices.map((n) => n.toJson()).toList(),
+        'votes': target.votes.map((v) => v.toJson()).toList(),
+        'rounds': target.rounds.map((r) => r.toJson()).toList(),
+        'settlementHistory':
+            target.settlementHistory.map((r) => r.toJson()).toList(),
+        'payments': target.payments,
+        'settlementConfirmedAt':
+            target.settlementConfirmedAt?.toIso8601String(),
+      });
+      store.writeString(LocalStoreKeys.roomExtrasForRoom(roomId), encoded);
+    } catch (e) {
+      developer.log(
+        'failed to persist room extras for $roomId: $e',
+        name: 'Haruchip.RoomStore',
+      );
+    }
+  }
+
+  void _removePersistedRoomExtras(String roomId) {
+    try {
+      ref.read(localStoreProvider).remove(
+            LocalStoreKeys.roomExtrasForRoom(roomId),
+          );
+    } catch (_) {}
   }
 
   /// 원격 동기화 대상이면 (remote, 로그인 사용자) — 아니면 null.
@@ -131,9 +271,12 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
   }
 
   void _reportError(Object e) {
+    if (e is! ApiException) {
+      developer.log('room sync failed: $e', name: 'Haruchip.RoomStore');
+    }
     final msg = e is ApiException
         ? (e.status == 403 || e.status == 404 ? '권한이 없어 저장하지 못했어요: ${e.message}' : e.message)
-        : '서버와 동기화하지 못했어요: $e';
+        : '서버와 동기화하지 못했어요. 잠시 후 다시 시도해 주세요.';
     ref.read(roomSyncErrorProvider.notifier).state = msg;
   }
 
@@ -285,8 +428,9 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
     if (s != null) _push(() => s.remote.kickMember(roomId: roomId, uid: targetUid));
   }
 
-  /// 친구 목록에서 다중 선택하여 모임에 초대 (즉시 멤버 합류)
+  /// 친구 목록에서 다중 선택하여 모임에 초대 (즉시 멤버 합류 + 원격 동기화)
   void inviteFriendsToRoom(String roomId, List<BattleTagUser> friends) {
+    final addedUids = <String>[];
     state = [
       for (final room in state)
         if (room.id == roomId)
@@ -302,6 +446,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
                 orElse: () => kPreset50PastelColors.first,
               );
               takenColors.add(assignedColor.toUpperCase());
+              addedUids.add(f.uid);
               added.add(
                 RoomMember(
                   uid: f.uid,
@@ -316,6 +461,14 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    if (addedUids.isNotEmpty) {
+      final s = _sync;
+      if (s != null) {
+        _push(
+          () => s.remote.inviteFriends(roomId: roomId, friendUids: addedUids),
+        );
+      }
+    }
   }
 
   /// 모임 나가기 (방장이면서 다른 멤버가 남아 있으면 위임이 필요하므로 false 반환)
@@ -328,12 +481,42 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
       return false; // 방장 위임 선행 필요
     }
     state = state.where((r) => r.id != roomId).toList();
+    _removePersistedRoomExtras(roomId);
+    final s = _sync;
+    if (s != null) {
+      _push(() => s.remote.leaveRoom(roomId: roomId));
+    }
     return true;
   }
 
-  /// 모임 영구 삭제 (방장/부방장 전용)
+  /// 삭제된 `roomId`를 참조하고 있는 개인 일정(`PlanItem.roomLinks`)의 고아 참조를 제거한다.
+  void _removeOrphanRoomLinksFromPlans(String roomId) {
+    try {
+      final plans = ref.read(planListProvider);
+      final planNotifier = ref.read(planListProvider.notifier);
+      for (final plan in plans) {
+        if (plan.roomLinks.contains(roomId)) {
+          final cleaned = plan.roomLinks.where((id) => id != roomId).toList();
+          planNotifier.updateItem(plan.copyWith(roomLinks: cleaned));
+        }
+      }
+    } catch (e) {
+      developer.log(
+        'failed to clean orphan roomLinks for $roomId: $e',
+        name: 'Haruchip.RoomStore',
+      );
+    }
+  }
+
+  /// 모임 영구 삭제 (방장/부방장 전용 + 개인 일정 고아 `roomLinks` 정리 + 원격 동기화)
   void deleteRoom(String roomId) {
     state = state.where((r) => r.id != roomId).toList();
+    _removePersistedRoomExtras(roomId);
+    _removeOrphanRoomLinksFromPlans(roomId);
+    final s = _sync;
+    if (s != null) {
+      _push(() => s.remote.deleteRoom(roomId: roomId));
+    }
   }
 
   /// 받은 모임 초대 수락 -> 모임 방 합류
@@ -686,6 +869,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _persistRoomExtras(roomId);
   }
 
   void updateRoomNotice(String roomId, RoomNotice updatedNotice) {
@@ -698,6 +882,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _persistRoomExtras(roomId);
   }
 
   void togglePinNotice(String roomId, String noticeId) {
@@ -715,6 +900,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _persistRoomExtras(roomId);
   }
 
   void toggleNoticeRead(String roomId, String noticeId, String memberUid) {
@@ -738,6 +924,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _persistRoomExtras(roomId);
   }
 
   void addNoticeComment(String roomId, String noticeId, NoticeComment comment) {
@@ -755,6 +942,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _persistRoomExtras(roomId);
   }
 
   void deleteRoomNotice(String roomId, String noticeId) {
@@ -767,6 +955,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _persistRoomExtras(roomId);
   }
 
   /// 6. 모임 투표 생성, 수정, 참여, 재투표, 마감, 삭제
@@ -780,6 +969,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _persistRoomExtras(roomId);
   }
 
   void updateRoomVote(String roomId, RoomVote updatedVote) {
@@ -792,6 +982,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _persistRoomExtras(roomId);
   }
 
   void closeRoomVote(String roomId, String voteId) {
@@ -809,6 +1000,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _persistRoomExtras(roomId);
   }
 
   void reVote(String roomId, String voteId, String voterUid) {
@@ -830,6 +1022,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _persistRoomExtras(roomId);
   }
 
   void deleteRoomVote(String roomId, String voteId) {
@@ -842,6 +1035,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _persistRoomExtras(roomId);
   }
 
   void castVote({
@@ -878,6 +1072,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _persistRoomExtras(roomId);
   }
 
   /// 7. 정산 아카이브(누적 장부) 및 송금 상태 추적
@@ -893,6 +1088,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _persistRoomExtras(roomId);
   }
 
   void updateSettlementRecord(String roomId, SettlementRecord updatedRecord) {
@@ -907,6 +1103,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _persistRoomExtras(roomId);
   }
 
   void toggleTransferStatus(String roomId, String recordId, String memberUid) {
@@ -927,6 +1124,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _persistRoomExtras(roomId);
   }
 
   void deleteSettlementRecord(String roomId, String recordId) {
@@ -939,6 +1137,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _persistRoomExtras(roomId);
   }
 
   void restoreSettlementRecord(String roomId, SettlementRecord record) {
@@ -951,6 +1150,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _persistRoomExtras(roomId);
   }
 
   /// 과거 다차수 정산 호환용
@@ -964,6 +1164,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _persistRoomExtras(roomId);
   }
 
   /// 8. 일정 조율 토글
@@ -1040,6 +1241,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
       for (final room in state)
         if (room.id == roomId) room.copyWith(payments: payments) else room,
     ];
+    _persistRoomExtras(roomId);
   }
 
   void recordSettlementConfirmation(String roomId) {
@@ -1050,6 +1252,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _persistRoomExtras(roomId);
   }
 
   /// 모임의 '공통 모임 대표 컬러' 갱신 (2인 이상 공통 참여 일정 및 확정 모임 일정 라벨에 적용)

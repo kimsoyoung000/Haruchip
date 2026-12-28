@@ -14,7 +14,11 @@ String _fmtWon(int amount) {
 /// [본식 후 정산 & 답례 (After Wedding)] 사후 관리 체크리스트 섹션
 /// - 기본 6대 프리셋 탑재 + 체크박스 완료 토글 + 지출 금액 & 메모 입력/편집 지원
 class WeddingAfterWeddingSection extends ConsumerWidget {
-  const WeddingAfterWeddingSection({super.key});
+  const WeddingAfterWeddingSection({super.key, this.categoryId});
+
+  final String? categoryId;
+
+  bool get _hasCategoryId => categoryId != null && categoryId!.isNotEmpty;
 
   static CategoryThemeTokens get _tokens =>
       CategoryThemeRegistry.instance.activeTokensForKey('wedding');
@@ -24,8 +28,15 @@ class WeddingAfterWeddingSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = ref.watch(categoryThemeTokensByKeyProvider('wedding'));
-    final extras = ref.watch(weddingExtrasProvider);
+    final tokens = ref.watch(
+      categoryThemeTokensByIdProvider((
+        categoryId: categoryId,
+        categoryKey: 'wedding',
+      )),
+    );
+    final extras = _hasCategoryId
+        ? ref.watch(weddingExtrasByCategoryProvider(categoryId!))
+        : ref.watch(weddingExtrasProvider);
     final tasks = extras.afterWeddingTasks;
     final completed = tasks.where((t) => t.isCompleted).length;
 
@@ -152,9 +163,20 @@ class WeddingAfterWeddingSection extends ConsumerWidget {
               children: [
                 InkWell(
                   key: Key('wedding_after_task_check_${task.id}'),
-                  onTap: () => ref
-                      .read(weddingExtrasProvider.notifier)
-                      .toggleAfterTask(task.id),
+                  onTap: () {
+                    if (_hasCategoryId) {
+                      ref
+                          .read(
+                            weddingExtrasByCategoryProvider(categoryId!)
+                                .notifier,
+                          )
+                          .toggleAfterTask(task.id);
+                    } else {
+                      ref
+                          .read(weddingExtrasProvider.notifier)
+                          .toggleAfterTask(task.id);
+                    }
+                  },
                   borderRadius: BorderRadius.circular(6),
                   child: Container(
                     width: 20,
@@ -344,9 +366,18 @@ class WeddingAfterWeddingSection extends ConsumerWidget {
                     if (existing != null) ...[
                       TextButton(
                         onPressed: () {
-                          ref
-                              .read(weddingExtrasProvider.notifier)
-                              .deleteAfterTask(existing.id);
+                          if (_hasCategoryId) {
+                            ref
+                                .read(
+                                  weddingExtrasByCategoryProvider(categoryId!)
+                                      .notifier,
+                                )
+                                .deleteAfterTask(existing.id);
+                          } else {
+                            ref
+                                .read(weddingExtrasProvider.notifier)
+                                .deleteAfterTask(existing.id);
+                          }
                           Navigator.pop(ctx);
                         },
                         style: TextButton.styleFrom(
@@ -370,25 +401,45 @@ class WeddingAfterWeddingSection extends ConsumerWidget {
                             final cost = int.tryParse(
                                     costCtrl.text.replaceAll(',', '').trim()) ??
                                 0;
-                            final notifier =
-                                ref.read(weddingExtrasProvider.notifier);
                             if (existing != null) {
-                              notifier.updateAfterTask(
-                                existing.copyWith(
-                                  title: title,
-                                  costAmount: cost,
-                                  memo: memoCtrl.text.trim(),
-                                ),
+                              final updated = existing.copyWith(
+                                title: title,
+                                costAmount: cost,
+                                memo: memoCtrl.text.trim(),
                               );
+                              if (_hasCategoryId) {
+                                ref
+                                    .read(
+                                      weddingExtrasByCategoryProvider(
+                                        categoryId!,
+                                      ).notifier,
+                                    )
+                                    .updateAfterTask(updated);
+                              } else {
+                                ref
+                                    .read(weddingExtrasProvider.notifier)
+                                    .updateAfterTask(updated);
+                              }
                             } else {
-                              notifier.addAfterTask(
-                                AfterWeddingTask(
-                                  id: 'after-${DateTime.now().microsecondsSinceEpoch}',
-                                  title: title,
-                                  costAmount: cost,
-                                  memo: memoCtrl.text.trim(),
-                                ),
+                              final created = AfterWeddingTask(
+                                id: 'after-${DateTime.now().microsecondsSinceEpoch}',
+                                title: title,
+                                costAmount: cost,
+                                memo: memoCtrl.text.trim(),
                               );
+                              if (_hasCategoryId) {
+                                ref
+                                    .read(
+                                      weddingExtrasByCategoryProvider(
+                                        categoryId!,
+                                      ).notifier,
+                                    )
+                                    .addAfterTask(created);
+                              } else {
+                                ref
+                                    .read(weddingExtrasProvider.notifier)
+                                    .addAfterTask(created);
+                              }
                             }
                             Navigator.pop(ctx);
                           },

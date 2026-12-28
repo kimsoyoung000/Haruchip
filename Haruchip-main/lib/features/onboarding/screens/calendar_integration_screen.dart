@@ -203,9 +203,9 @@ class CalendarIntegrationScreen extends ConsumerWidget {
 
                     const SizedBox(height: 18),
 
-                    // 섹션 2: 클라우드 계정 연동 (OAuth 2.0 로그인 브라우저 필수)
+                    // 섹션 2: 클라우드 계정 연동 (외부 캘린더 로그인)
                     const Text(
-                      '클라우드 계정 연동 (OAuth 2.0 로그인)',
+                      '클라우드 캘린더 연동',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
@@ -214,7 +214,7 @@ class CalendarIntegrationScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 4),
                     const Text(
-                      '토글을 켜면 각 서비스의 OAuth 2.0 로그인 창이 열리며 Access Token 인증 후 API로 연동됩니다.',
+                      '토글을 켜면 각 서비스 로그인 창이 열리며 계정 인증 후 일정이 연동됩니다.',
                       style: TextStyle(
                         fontSize: 11.5,
                         color: AppColors.protoSubtitle,

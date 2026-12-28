@@ -491,7 +491,7 @@ class _ScheduleRoomDetailScreenState
                   key: const Key('room_calendar_add_event_btn'),
                   onPressed: () => showAddEventBottomSheet(
                     context,
-                    categoryKey: 'group',
+                    categoryKey: 'plan',
                     initialRoomId: room.id,
                     initialDate: _selectedCalendarDate,
                   ),

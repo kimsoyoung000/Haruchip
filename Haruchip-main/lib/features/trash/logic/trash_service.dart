@@ -1,11 +1,20 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:developer' as developer;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../services/storage/local_store.dart';
 import '../../calendar/models/schedule_room.dart';
 import '../../calendar/providers/schedule_room_provider.dart';
 import '../../categories/models/category.dart';
 import '../../categories/providers/category_provider.dart';
+import '../../friends/providers/friend_system_provider.dart';
+import '../../hobby/providers/hobby_provider.dart';
 import '../../plan/models/plan_item.dart';
 import '../../plan/providers/plan_provider.dart';
+import '../../travel/providers/travel_provider.dart';
+import '../../widgets/providers/home_widget_provider.dart';
 import '../models/trash_item.dart';
 import '../providers/trash_provider.dart';
 
@@ -172,6 +181,223 @@ class TrashService {
         .toList();
     if (mirrors.isNotEmpty) planNotifier.addItems(mirrors);
     return true;
+  }
+
+  /// 단일 휴지통 항목 영구 삭제 (카테고리인 경우 소속 일정·로컬 버킷·파트너 링크·위젯 참조까지 완전 정리)
+  void permanentlyDelete(TrashItem item) {
+    _purgeItemArtifacts(item);
+    _ref.read(trashBinProvider.notifier).permanentlyDelete(item.id);
+  }
+
+  /// 복수 휴지통 항목 영구 삭제
+  void permanentlyDeleteMultiple(Iterable<TrashItem> items) {
+    final list = items.toList();
+    for (final item in list) {
+      _purgeItemArtifacts(item);
+    }
+    _ref
+        .read(trashBinProvider.notifier)
+        .permanentlyDeleteMultiple(list.map((e) => e.id));
+  }
+
+  /// 휴지통 전체 비우기 (보관 중인 모든 항목의 연관 아티팩트까지 완전 정리)
+  void emptyTrash() {
+    final allItems = List<TrashItem>.from(_ref.read(trashBinProvider));
+    for (final item in allItems) {
+      _purgeItemArtifacts(item);
+    }
+    _ref.read(trashBinProvider.notifier).emptyTrash();
+  }
+
+  void _purgeItemArtifacts(TrashItem item) {
+    if (item.entityType != TrashEntityType.category) return;
+
+    final rawId = item.originalData['id'];
+    final categoryId = rawId is String ? rawId.trim() : '';
+    if (categoryId.isEmpty) return;
+
+    final rawKey = item.originalData['categoryKey'];
+    final categoryKey = (rawKey is String && rawKey.trim().isNotEmpty)
+        ? rawKey.trim()
+        : (item.categoryKey ?? '');
+
+    // ① categoryListProvider의 Soft Delete 레코드 실삭제
+    try {
+      _ref.read(categoryListProvider.notifier).removeCategory(categoryId);
+    } catch (e) {
+      developer.log(
+        'failed to remove category $categoryId: $e',
+        name: 'Haruchip.Trash',
+      );
+    }
+
+    // ② planListProvider의 해당 categoryInstanceId 소속 일정 정리
+    try {
+      final planNotifier = _ref.read(planListProvider.notifier);
+      final ownedPlans = _ref
+          .read(planListProvider)
+          .where((p) => p.categoryInstanceId == categoryId)
+          .toList();
+      for (final p in ownedPlans) {
+        planNotifier.removeItem(p.id);
+      }
+    } catch (e) {
+      developer.log(
+        'failed to purge plans for category $categoryId: $e',
+        name: 'Haruchip.Trash',
+      );
+    }
+
+    // ③ localStoreProvider의 도메인 버킷 및 인메모리 도메인 데이터 삭제
+    _purgeCategoryLocalStoreBuckets(categoryId);
+
+    // ④ 파트너 공유방(friendSystemProvider) 잔여 링크·타이머 정리
+    try {
+      final friendState = _ref.read(friendSystemProvider);
+      final friendNotifier = _ref.read(friendSystemProvider.notifier);
+      if (friendState.partnerLinks.containsKey(categoryId)) {
+        friendNotifier.disconnectCategoryPartner(
+          categoryKey.isNotEmpty ? categoryKey : categoryId,
+          categoryId: categoryId,
+        );
+      } else if (categoryKey.isNotEmpty &&
+          friendState.partnerLinks.containsKey(categoryKey)) {
+        final hasOtherSameKey = _ref
+            .read(categoryListProvider)
+            .any((c) => !c.isDeleted && c.categoryKey == categoryKey);
+        if (!hasOtherSameKey) {
+          friendNotifier.disconnectCategoryPartner(categoryKey);
+        }
+      }
+    } catch (e) {
+      developer.log(
+        'failed to disconnect partner link for category $categoryId: $e',
+        name: 'Haruchip.Trash',
+      );
+    }
+
+    // ⑤ 홈 위젯 selectedCategoryId / pinnedCategoryId 안전 초기화
+    try {
+      unawaited(
+        _ref
+            .read(homeWidgetSettingsProvider.notifier)
+            .clearCategoryReferenceIfMatches(categoryId),
+      );
+    } catch (e) {
+      developer.log(
+        'failed to clear widget category ref $categoryId: $e',
+        name: 'Haruchip.Trash',
+      );
+    }
+  }
+
+  void _purgeCategoryLocalStoreBuckets(String categoryId) {
+    try {
+      final store = _ref.read(localStoreProvider);
+
+      // 취미 버킷 내부의 hobbyId별 일정 버킷도 먼저 수집해 함께 삭제
+      final hobbyBucketKey = LocalStoreKeys.hobbyItemsForCategory(categoryId);
+      final rawHobbies = store.readString(hobbyBucketKey);
+      final removedHobbyIds = <String>{};
+      if (rawHobbies != null && rawHobbies.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(rawHobbies);
+          if (decoded is List) {
+            for (final entry in decoded) {
+              if (entry is Map && entry['id'] is String) {
+                final hid = (entry['id'] as String).trim();
+                if (hid.isNotEmpty) {
+                  removedHobbyIds.add(hid);
+                  unawaited(
+                    store.remove(LocalStoreKeys.hobbySchedulesForHobby(hid)),
+                  );
+                }
+              }
+            }
+          }
+        } catch (_) {}
+      }
+
+      // 카테고리 귀속 도메인 버킷 전체 삭제
+      for (final key in LocalStoreKeys.allCategoryScopedKeys(categoryId)) {
+        unawaited(store.remove(key));
+      }
+
+      // 여행/취미 인덱스 목록에서 해당 버킷 ID 제거
+      _removeFromJsonStringList(
+        store,
+        LocalStoreKeys.travelTripsIndex,
+        {categoryId},
+      );
+      _removeFromJsonStringList(
+        store,
+        LocalStoreKeys.hobbyItemsIndex,
+        {categoryId},
+      );
+      if (removedHobbyIds.isNotEmpty) {
+        _removeFromJsonStringList(
+          store,
+          LocalStoreKeys.hobbySchedulesIndex,
+          removedHobbyIds,
+        );
+      }
+    } catch (e) {
+      developer.log(
+        'failed to purge local store buckets for $categoryId: $e',
+        name: 'Haruchip.Trash',
+      );
+    }
+
+    // 인메모리 여행/취미 목록에서도 해당 categoryId 소속 항목 즉시 정리
+    try {
+      final trips = _ref
+          .read(travelTripListProvider)
+          .where((t) => t.categoryId == categoryId)
+          .toList();
+      for (final t in trips) {
+        _ref.read(travelTripListProvider.notifier).deleteTrip(t.id);
+      }
+    } catch (_) {}
+
+    try {
+      final hobbies = _ref
+          .read(hobbyListProvider)
+          .where((h) => h.categoryId == categoryId)
+          .toList();
+      final hobbyIds = hobbies.map((h) => h.id).toSet();
+      for (final h in hobbies) {
+        _ref.read(hobbyListProvider.notifier).deleteHobby(h.id);
+      }
+      if (hobbyIds.isNotEmpty) {
+        final schedules = _ref
+            .read(hobbyScheduleListProvider)
+            .where((s) => hobbyIds.contains(s.hobbyId))
+            .toList();
+        for (final s in schedules) {
+          _ref.read(hobbyScheduleListProvider.notifier).deleteSchedule(s.id);
+        }
+      }
+    } catch (_) {}
+  }
+
+  void _removeFromJsonStringList(
+    LocalStore store,
+    String indexKey,
+    Set<String> targets,
+  ) {
+    final raw = store.readString(indexKey);
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return;
+      final next = decoded
+          .map((e) => e.toString())
+          .where((id) => !targets.contains(id))
+          .toList();
+      if (next.length != decoded.length) {
+        unawaited(store.writeString(indexKey, jsonEncode(next)));
+      }
+    } catch (_) {}
   }
 }
 

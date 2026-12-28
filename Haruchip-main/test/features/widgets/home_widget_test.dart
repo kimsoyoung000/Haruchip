@@ -7,11 +7,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:haruchip/core/icons/haruchip_icon_registry.dart';
 import 'package:haruchip/core/models/widget_config_model.dart';
 import 'package:haruchip/core/services/home_widget_sync_service.dart';
+import 'package:haruchip/features/categories/models/category.dart';
+import 'package:haruchip/features/categories/providers/category_provider.dart';
 import 'package:haruchip/features/plan/models/plan_item.dart';
 import 'package:haruchip/features/plan/providers/plan_provider.dart';
+import 'package:haruchip/features/travel/providers/travel_provider.dart';
 import 'package:haruchip/features/widgets/logic/home_widget_data.dart';
 import 'package:haruchip/features/widgets/providers/home_widget_provider.dart';
 import 'package:haruchip/features/widgets/screens/home_widget_settings_screen.dart';
+import 'package:haruchip/features/widgets/widgets/widget_preview_cards.dart';
 import 'package:haruchip/services/storage/local_store.dart';
 import 'package:haruchip/services/storage/user_session.dart';
 
@@ -268,153 +272,207 @@ void main() {
     });
   });
 
-  group('HomeWidgetSettingsScreen (위젯 갤러리 + 기본 프리셋 개편)', () {
-    testWidgets('긴 라디오 리스트 대신 카테고리 필터 바텀시트·커스텀 이모지 제목·내 일정만 보기·6종 갤러리·스토어 잠금 시트가 정상 동작한다',
-        (tester) async {
-      final base = InMemoryLocalStore();
-      final container = ProviderContainer(overrides: [
-        baseLocalStoreProvider.overrideWithValue(base),
-        planListProvider.overrideWith(() => _FixedPlans([
-              _plan('a', '기말고사', DateTime.now().add(const Duration(days: 3))),
-              _plan('b', '제주도 여행', DateTime.now().add(const Duration(days: 30)),
-                  categoryKey: 'travel'),
-            ])),
-      ]);
-      addTearDown(container.dispose);
+  group('HomeWidgetSettingsScreen (3단계 카테고리 우선 개편 + 1회 적용 동기화)', () {
+    testWidgets(
+      '동일 타입 카테고리 2개를 category_id로 독립 선택하고, 슬라이더 조작 중 syncAll 미호출 · [위젯에 적용] 시 1회만 동기화된다',
+      (tester) async {
+        final base = InMemoryLocalStore();
+        final fakeBridge = _FakeBridge();
+        final fakeSync = HomeWidgetSyncService(bridge: fakeBridge);
 
-      await tester.pumpWidget(UncontrolledProviderScope(
-        container: container,
-        child: const MaterialApp(home: HomeWidgetSettingsScreen()),
-      ));
-      await tester.pumpAndSettle();
+        final travelA = Category(
+          id: 'cat-travel-a',
+          categoryKey: 'travel',
+          name: '제주 여행',
+          icon: '✈️',
+          colorHex: '#0F766E',
+          createdAt: DateTime(2026, 1, 1),
+        );
+        final travelB = Category(
+          id: 'cat-travel-b',
+          categoryKey: 'travel',
+          name: '유럽 여행',
+          icon: '🗺️',
+          colorHex: '#7C3AED',
+          createdAt: DateTime(2026, 1, 2),
+        );
 
-      // 1) 기존 평면 긴 라디오 리스트가 메인 화면에 직접 노출되지 않음을 확인
-      expect(find.byKey(const Key('widget-plan-b')), findsNothing);
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('widget-preview')),
-          matching: find.text('기말고사'),
+        final container = ProviderContainer(
+          overrides: [
+            baseLocalStoreProvider.overrideWithValue(base),
+            categoryListProvider.overrideWith(
+              () => _FixedCategories([travelA, travelB]),
+            ),
+            travelTripsForCategoryProvider.overrideWith((ref, id) => const []),
+            planListProvider.overrideWith(
+              () => _FixedPlans([
+                PlanItem(
+                  id: 'plan-a',
+                  title: '한라산 등반',
+                  date: DateTime.now().add(const Duration(days: 5)),
+                  categoryKey: 'travel',
+                  categoryInstanceId: travelA.id,
+                ),
+                PlanItem(
+                  id: 'plan-b',
+                  title: '파리 에펠탑',
+                  date: DateTime.now().add(const Duration(days: 20)),
+                  categoryKey: 'travel',
+                  categoryInstanceId: travelB.id,
+                ),
+              ]),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              home: HomeWidgetSettingsScreen(syncService: fakeSync),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // 1) 초기 진입 시 syncAll은 아직 호출되지 않음 + 실데이터 표시 확인
+        expect(fakeBridge.updates, 0);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('widget-preview')),
+            matching: find.text('한라산 등반'),
+          ),
+          findsOneWidget,
+        );
+
+        // 2) 1단계: [특정 카테고리] 선택 → 동일 타입 여행 2개가 각각 category_id 칩으로 표시됨
+        await tester.tap(find.byKey(const Key('widget-mode-category')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('widget-cat-chip-cat-travel-a')), findsOneWidget);
+        expect(find.byKey(const Key('widget-cat-chip-cat-travel-b')), findsOneWidget);
+
+        // 여행 B 선택 → 여행 B의 일정만 펼쳐지고 여행 A 일정은 섞이지 않음
+        final travelBChip = find.byKey(const Key('widget-cat-chip-cat-travel-b'));
+        await tester.scrollUntilVisible(
+          travelBChip,
+          150,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.ensureVisible(travelBChip);
+        await tester.pumpAndSettle();
+        await tester.tap(travelBChip);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('widget-cat-item-plan-b')), findsOneWidget);
+        expect(find.byKey(const Key('widget-cat-item-plan-a')), findsNothing);
+
+        // 3) 2단계: 크기 4x1 선택
+        final size4x1 = find.byKey(const Key('widget-size-4x1'));
+        await tester.scrollUntilVisible(
+          size4x1,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.tap(size4x1);
+        await tester.pumpAndSettle();
+
+        // 4) 3단계: 투명/글래스 선택 + 슬라이더 드래그 → 아직 syncAll 호출 0회 (ANR/렉 방지)
+        final glassBg = find.byKey(const Key('widget-bg-glass'));
+        await tester.scrollUntilVisible(
+          glassBg,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.tap(glassBg);
+        await tester.pumpAndSettle();
+
+        final slider = find.byKey(const Key('widget-opacity-slider'));
+        await tester.scrollUntilVisible(
+          slider,
+          150,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.drag(slider, const Offset(-60, 0));
+        await tester.pumpAndSettle();
+
+        // 사용자 단색(6x6 팔레트) 전환도 즉시 동기화하지 않음
+        final customColorBg = find.byKey(const Key('widget-bg-custom_color'));
+        await tester.scrollUntilVisible(
+          customColorBg,
+          -150,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.tap(customColorBg);
+        await tester.pumpAndSettle();
+
+        expect(fakeBridge.updates, 0, reason: '적용 전에는 네이티브 동기화가 호출되지 않아야 함');
+        expect(base.readString(kHomeWidgetSettingsKey), isNull);
+
+        // 5) 하단 [위젯에 적용] 버튼 탭 → 저장 + syncAll 정확히 1회 실행
+        await tester.tap(find.byKey(const Key('widget-apply-button')));
+        await tester.pumpAndSettle();
+
+        expect(fakeBridge.updates, 1);
+        final saved = HomeWidgetSettings.fromJsonString(
+          base.readString(kHomeWidgetSettingsKey),
+        );
+        expect(saved.planId, 'plan-b');
+        expect(saved.effectiveStyle.selectedCategoryId, 'cat-travel-b');
+        expect(saved.effectiveStyle.widgetSizeKey, WidgetSizeKeys.size4x1);
+        expect(
+          saved.effectiveStyle.themePreset,
+          WidgetThemePresetKeys.customColor,
+        );
+        expect(LocalStoreKeys.all, isNot(contains(kHomeWidgetSettingsKey)));
+      },
+    );
+
+    test('삭제된 배경 사진 경로일 때도 크래시 없이 카테고리 틴트색/화이트로 안전 폴백된다', () async {
+      final bridge = _FakeBridge();
+      final service = HomeWidgetSyncService(
+        bridge: bridge,
+        resolvePhoto: (_) async => null, // 파일 삭제됨 시뮬레이션
+      );
+
+      const itemWithTint = WidgetDdayItem(
+        id: 'p1',
+        categoryId: 'cat-1',
+        categoryKey: 'travel',
+        categoryName: '여행',
+        title: '제주 여행',
+        targetDateIso: '2026-12-20',
+        ddayText: 'D-18',
+        categoryBgColorHex: '#E8F4F8',
+      );
+      final payload = buildHomeWidgetSyncPayload(
+        allDdays: const [itemWithTint],
+        plans: const [],
+        settings: const HomeWidgetSettings(
+          planId: 'p1',
+          photoKey: 'file:/sandbox/deleted_photo.jpg',
+          styleConfig: WidgetStyleConfig(
+            themePreset: WidgetThemePresetKeys.photo,
+            backgroundImagePath: 'file:/sandbox/deleted_photo.jpg',
+          ),
         ),
-        findsOneWidget,
+        now: now,
       );
 
-      // 2) 고정할 D-Day 선택 카드 탭 → 카테고리 필터 바텀시트에서 '제주도 여행' 선택
-      final pickerTrigger = find.byKey(const Key('widget-dday-picker-trigger'));
-      await tester.scrollUntilVisible(
-        pickerTrigger,
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.ensureVisible(pickerTrigger);
-      await tester.pumpAndSettle();
-      await tester.tap(pickerTrigger);
-      await tester.pumpAndSettle();
+      await service.syncAll(payload, force: true);
 
-      expect(find.byKey(const Key('widget-dday-filter-all')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('widget-plan-b')));
-      await tester.pumpAndSettle();
+      final styleDecoded = jsonDecode(
+        bridge.saved[HomeWidgetKeys.widgetStyleConfig]!,
+      ) as Map<String, dynamic>;
+      expect(styleDecoded['themePreset'], WidgetThemePresetKeys.categoryColor);
+      expect(styleDecoded['backgroundImagePath'], isNull);
 
-      expect(
-        HomeWidgetSettings.fromJsonString(base.readString(kHomeWidgetSettingsKey)).planId,
-        'b',
+      // 프리뷰 팔레트에서도 없는 파일은 크래시 없이 안전 폴백
+      final palette = WidgetPreviewPalette.resolve(
+        style: payload.effectiveStyle,
+        photoKey: 'file:/sandbox/deleted_photo.jpg',
       );
-      expect(LocalStoreKeys.all, isNot(contains(kHomeWidgetSettingsKey)));
-
-      // 3) 위젯 표시 제목 직접 입력 (이모지 포함)
-      final titleField = find.byKey(const Key('widget-custom-title-field'));
-      await tester.scrollUntilVisible(
-        titleField,
-        150,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.enterText(titleField, '🐻♥🐰 우리 여행');
-      await tester.pumpAndSettle();
-      expect(
-        container.read(homeWidgetSettingsProvider).effectiveStyle.customTitle,
-        '🐻♥🐰 우리 여행',
-      );
-
-      // 4) 내 일정만 보기 토글
-      final myOnlySwitch = find.byKey(const Key('widget-my-events-only-switch'));
-      await tester.scrollUntilVisible(
-        myOnlySwitch,
-        150,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.tap(myOnlySwitch);
-      await tester.pumpAndSettle();
-      expect(
-        container.read(homeWidgetSettingsProvider).effectiveStyle.myEventsOnly,
-        isTrue,
-      );
-
-      // 5) 투명 글래스 테마 선택 → 불투명도 슬라이더 노출 + 글자색 화이트 선택
-      final glassTheme = find.byKey(const Key('widget-theme-haruchip_glass'));
-      await tester.scrollUntilVisible(
-        glassTheme,
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.tap(glassTheme);
-      await tester.pumpAndSettle();
-      expect(
-        container.read(homeWidgetSettingsProvider).effectiveStyle.themePreset,
-        WidgetThemePresetKeys.glass,
-      );
-      expect(find.byKey(const Key('widget-opacity-slider')), findsOneWidget);
-
-      final whiteTextChip = find.byKey(const Key('widget-text-mode-white'));
-      await tester.scrollUntilVisible(
-        whiteTextChip,
-        150,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.tap(whiteTextChip);
-      await tester.pumpAndSettle();
-      expect(
-        container.read(homeWidgetSettingsProvider).effectiveStyle.textColorMode,
-        WidgetTextColorModes.white,
-      );
-
-      // 6) 상단 위젯 갤러리로 복귀 → 오늘+미니 달력 / 잠금화면 카드 전환 및 스토어 잠금 안내 시트 확인
-      final miniCalCard =
-          find.byKey(const Key('widget-gallery-card-widget_today_mini_calendar'));
-      await tester.scrollUntilVisible(
-        miniCalCard,
-        -250,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.ensureVisible(miniCalCard);
-      await tester.pumpAndSettle();
-      await tester.tap(miniCalCard);
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('widget-today-minical-preview')),
-        -250,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.byKey(const Key('widget-today-minical-preview')), findsOneWidget);
-
-      // 스토어 탭 전환 → 잠긴 위젯 탭 시 안내 시트 노출
-      final storeTab = find.byKey(const Key('widget-gallery-tab-store'));
-      await tester.scrollUntilVisible(
-        storeTab,
-        150,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.ensureVisible(storeTab);
-      await tester.pumpAndSettle();
-      await tester.tap(storeTab);
-      await tester.pumpAndSettle();
-      final lockedCard =
-          find.byKey(const Key('widget-gallery-card-store_widget_polaroid_dday'));
-      await tester.ensureVisible(lockedCard);
-      await tester.pumpAndSettle();
-      await tester.tap(lockedCard);
-      await tester.pumpAndSettle();
-      expect(find.textContaining('추후 위젯 스토어에서 구매할 수 있어요'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('widget-store-sheet-close-btn')));
-      await tester.pumpAndSettle();
+      expect(palette.onPhoto, isFalse);
+      expect(palette.photoProvider, isNull);
     });
 
     testWidgets('소형(320px) 및 큰 글씨(1.3x) 환경에서 오버플로 없이 렌더링된다', (tester) async {
@@ -456,10 +514,13 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpAndSettle();
           container.dispose();
         }
       }
 
+      FlutterError.onError = prevHandler;
       expect(overflows, isEmpty);
     });
   });
@@ -558,4 +619,12 @@ class _FixedPlans extends PlanListNotifier {
 
   @override
   List<PlanItem> build() => _items;
+}
+
+class _FixedCategories extends CategoryListNotifier {
+  _FixedCategories(this._items);
+  final List<Category> _items;
+
+  @override
+  List<Category> build() => _items;
 }

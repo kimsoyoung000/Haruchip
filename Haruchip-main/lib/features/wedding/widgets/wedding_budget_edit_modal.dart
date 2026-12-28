@@ -15,16 +15,24 @@ import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 /// 3) 결제 수단 및 혜택 관리: [신용카드/체크카드/계좌이체/현금], 할부(일시불/3/6/12개월), 현금영수증 토글
 /// 4) 정산 주체([공동/신랑/신부]) + 진행 상황([미정/예약완료/완납]) + 상세 메모
 class WeddingBudgetEditModal extends ConsumerStatefulWidget {
-  const WeddingBudgetEditModal({super.key, this.item});
+  const WeddingBudgetEditModal({super.key, this.item, this.categoryId});
 
   final WeddingBudgetItem? item;
+  final String? categoryId;
 
-  static Future<void> show(BuildContext context, [WeddingBudgetItem? item]) {
+  static Future<void> show(
+    BuildContext context, [
+    WeddingBudgetItem? item,
+    String? categoryIdArg,
+  ]) {
     return showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => WeddingBudgetEditModal(item: item),
+      builder: (_) => WeddingBudgetEditModal(
+        item: item,
+        categoryId: categoryIdArg,
+      ),
     );
   }
 
@@ -163,7 +171,13 @@ class _WeddingBudgetEditModalState
         installmentMonths: _installmentMonths,
         cashReceiptIssued: _cashReceiptIssued,
       );
-      ref.read(weddingBudgetListProvider.notifier).updateItem(updated);
+      final budgetNotifier = (widget.categoryId != null &&
+              widget.categoryId!.isNotEmpty)
+          ? ref.read(
+              weddingBudgetListByCategoryProvider(widget.categoryId!).notifier,
+            )
+          : ref.read(weddingBudgetListProvider.notifier);
+      budgetNotifier.updateItem(updated);
     } else {
       final newItem = WeddingBudgetItem(
         id: 'budget-custom-${DateTime.now().microsecondsSinceEpoch}',
@@ -183,7 +197,13 @@ class _WeddingBudgetEditModalState
         installmentMonths: _installmentMonths,
         cashReceiptIssued: _cashReceiptIssued,
       );
-      ref.read(weddingBudgetListProvider.notifier).addItem(newItem);
+      final budgetNotifier = (widget.categoryId != null &&
+              widget.categoryId!.isNotEmpty)
+          ? ref.read(
+              weddingBudgetListByCategoryProvider(widget.categoryId!).notifier,
+            )
+          : ref.read(weddingBudgetListProvider.notifier);
+      budgetNotifier.addItem(newItem);
     }
 
     Navigator.pop(context);
@@ -200,7 +220,14 @@ class _WeddingBudgetEditModalState
 
   void _delete() {
     if (widget.item == null) return;
-    ref.read(weddingBudgetListProvider.notifier).removeItem(widget.item!.id);
+    final budgetNotifier =
+        (widget.categoryId != null && widget.categoryId!.isNotEmpty)
+            ? ref.read(
+                weddingBudgetListByCategoryProvider(widget.categoryId!)
+                    .notifier,
+              )
+            : ref.read(weddingBudgetListProvider.notifier);
+    budgetNotifier.removeItem(widget.item!.id);
     Navigator.pop(context);
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(

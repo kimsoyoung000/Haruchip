@@ -12,11 +12,13 @@ import 'add_appointment_modal.dart';
 class AppointmentCategoryView extends ConsumerStatefulWidget {
   const AppointmentCategoryView({
     super.key,
+    this.categoryId,
     required this.appointments,
     required this.onAppointmentsChanged,
     required this.onOpenAddModal,
   });
 
+  final String? categoryId;
   final List<AppointmentItem> appointments;
   final ValueChanged<List<AppointmentItem>> onAppointmentsChanged;
   final VoidCallback onOpenAddModal;
@@ -145,7 +147,12 @@ class _AppointmentCategoryViewState
 
   @override
   Widget build(BuildContext context) {
-    final tokens = ref.watch(categoryThemeTokensByKeyProvider('plan'));
+    final tokens = ref.watch(
+      categoryThemeTokensByIdProvider((
+        categoryId: widget.categoryId,
+        categoryKey: 'plan',
+      )),
+    );
     final sortedList = _getSortedAppointments();
 
     if (sortedList.isEmpty) {

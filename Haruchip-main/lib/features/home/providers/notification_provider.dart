@@ -1,11 +1,49 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../services/storage/local_store.dart';
 import '../data/notification_mock_data.dart';
 import '../models/notification_item.dart';
 
-/// 알림 센터 목록 provider. 지금은 mock을 그대로 노출하는 단순 목록이다
-/// (실시간 Firestore 구독은 이번 범위 밖 — 화면 담당자가 필요해지면
-/// StreamProvider로 교체할 수 있게 형태만 `List<NotificationItem>`로 맞췄다).
-final notificationListProvider = Provider<List<NotificationItem>>((ref) {
-  return mockNotifications;
-});
+/// 알림 센터 목록 Notifier (`localStoreProvider` JSON 영속화 + 손상 시 기본값 폴백)
+class NotificationListNotifier extends Notifier<List<NotificationItem>> {
+  @override
+  List<NotificationItem> build() {
+    final store = ref.watch(localStoreProvider);
+    listenSelf((_, next) {
+      writeJsonList(
+        store,
+        LocalStoreKeys.notifications,
+        next,
+        (item) => item.toJson(),
+      );
+    });
+    final saved = readJsonList(
+      store,
+      LocalStoreKeys.notifications,
+      NotificationItem.fromJson,
+    );
+    return saved ?? List<NotificationItem>.from(mockNotifications);
+  }
+
+  void addNotification(NotificationItem item) {
+    state = [item, ...state.where((e) => e.id != item.id)];
+  }
+
+  void removeNotification(String id) {
+    state = state.where((e) => e.id != id).toList();
+  }
+
+  void clearAll() {
+    state = const <NotificationItem>[];
+  }
+
+  void replaceAll(List<NotificationItem> items) {
+    state = List<NotificationItem>.from(items);
+  }
+}
+
+/// 알림 센터 목록 provider (앱 재실행 후에도 로컬 저장소에서 자동 복원)
+final notificationListProvider =
+    NotifierProvider<NotificationListNotifier, List<NotificationItem>>(
+  NotificationListNotifier.new,
+);

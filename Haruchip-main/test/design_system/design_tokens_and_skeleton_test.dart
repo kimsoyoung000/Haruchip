@@ -158,6 +158,18 @@ class _DelayedRoomRemote implements RoomRemote {
 
   @override
   Future<void> revokeInviteCode({required String roomId}) async {}
+
+  @override
+  Future<void> inviteFriends({
+    required String roomId,
+    required List<String> friendUids,
+  }) async {}
+
+  @override
+  Future<void> leaveRoom({required String roomId}) async {}
+
+  @override
+  Future<void> deleteRoom({required String roomId}) async {}
 }
 
 void main() {
