@@ -1,13 +1,14 @@
 import AppIntents
 import Foundation
 
-/// iOS 위젯 길게 누르기 → [위젯 편집]에서 고정할 D-Day 항목을 직접 고를 수 있는 Entity
+/// iOS 위젯 길게 누르기 / 잠금화면 탭 → [디데이 선택] 리스트 엔티티 (더데이비포 스타일)
 @available(iOS 17.0, *)
 struct DdayEntity: AppEntity {
-    static var typeDisplayRepresentation: TypeDisplayRepresentation = "하루칩 D-Day"
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "디데이"
     static var defaultQuery = DdayEntityQuery()
 
     var id: String
+    var categoryId: String
     var title: String
     var categoryName: String
     var ddaySummary: String
@@ -15,7 +16,7 @@ struct DdayEntity: AppEntity {
     var displayRepresentation: DisplayRepresentation {
         DisplayRepresentation(
             title: "\(title)",
-            subtitle: "\(categoryName) · \(ddaySummary)"
+            subtitle: "\(ddaySummary)"
         )
     }
 }
@@ -40,6 +41,7 @@ struct DdayEntityQuery: EntityQuery {
         return items.map { item in
             DdayEntity(
                 id: item.id,
+                categoryId: item.categoryId,
                 title: item.title,
                 categoryName: item.categoryName,
                 ddaySummary: item.computedDdayText()
@@ -48,16 +50,17 @@ struct DdayEntityQuery: EntityQuery {
     }
 }
 
-/// 홈 화면·잠금화면 고정 D-Day 위젯 편집용 `WidgetConfigurationIntent`
+/// 홈 화면·잠금화면 디데이 위젯 편집용 `WidgetConfigurationIntent`
+/// — 하나의 디데이를 선택하면 앱에서 꾸민 `WidgetStyleConfig`(App Group 공유)가 자동 연동된다.
 @available(iOS 17.0, *)
 struct SelectDdayIntent: WidgetConfigurationIntent {
-    static var title: LocalizedStringResource = "고정할 D-Day 설정"
-    static var description = IntentDescription("이 위젯에 표시할 하루칩 D-Day와 커스텀 제목을 설정합니다.")
+    static var title: LocalizedStringResource = "디데이 위젯"
+    static var description = IntentDescription("하나의 디데이를 하나의 위젯에서 확인할 수 있습니다.")
 
-    @Parameter(title: "표시할 D-Day")
+    @Parameter(title: "디데이 선택")
     var selectedDday: DdayEntity?
 
-    @Parameter(title: "표시 제목 직접 입력 (이모지 가능)")
+    @Parameter(title: "표시 제목 직접 입력 (선택)")
     var customTitle: String?
 }
 

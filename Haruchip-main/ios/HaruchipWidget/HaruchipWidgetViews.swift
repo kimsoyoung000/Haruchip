@@ -10,19 +10,26 @@ struct HaruchipWidgetBackgroundView: View {
     var body: some View {
         let alpha = min(1.0, max(0.0, style.opacity))
         if let image = photoImage {
+            let overlayBase: Color = style.isLightPhotoOverlay ? .white : .black
             ZStack {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
                 LinearGradient(
                     colors: [
-                        Color.black.opacity(alpha * 0.4),
-                        Color.black.opacity(alpha * 0.72),
-                        Color.black.opacity(min(0.92, alpha + 0.18)),
+                        overlayBase.opacity(alpha * 0.4),
+                        overlayBase.opacity(alpha * 0.72),
+                        overlayBase.opacity(min(0.92, alpha + 0.18)),
                     ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
+            }
+        } else if style.isCustomColor {
+            if alpha <= 0.02 {
+                Color.clear
+            } else {
+                style.effectiveCustomColor.opacity(alpha)
             }
         } else if style.isCategoryColor || style.isCategoryPhoto {
             // 카테고리 색상 (카테고리 사진 로드 실패 시에도 안전하게 색상 폴백)
@@ -518,7 +525,7 @@ struct HaruchipMonthWidgetView: View {
     }
 }
 
-// MARK: - ⑥ 잠금화면 미니 D-Day 위젯 (accessoryRectangular / accessoryCircular / accessoryInline)
+// MARK: - ⑥ 더데이비포 스타일 잠금화면 미니 D-Day 위젯 (accessoryRectangular / accessoryCircular / accessoryInline)
 
 struct HaruchipLockScreenWidgetView: View {
     @Environment(\.widgetFamily) private var family
@@ -527,6 +534,23 @@ struct HaruchipLockScreenWidgetView: View {
     let intentCustomTitle: String?
     let referenceDate: Date
 
+    private var lockScreenIconName: String {
+        switch payload.item?.categoryKey ?? "" {
+        case "couple": return "heart.fill"
+        case "wedding": return "sparkles"
+        case "travel": return "airplane"
+        case "birthday": return "gift.fill"
+        case "pet": return "pawprint.fill"
+        case "baby": return "figure.and.child.holdinghands"
+        case "exam", "study": return "book.fill"
+        case "hobby": return "paintpalette.fill"
+        case "goal": return "target"
+        case "military": return "star.circle.fill"
+        case "fandom": return "music.note"
+        default: return "calendar"
+        }
+    }
+
     var body: some View {
         let displayTitle = payload.effectiveTitle(intentCustomTitle: intentCustomTitle, style: style)
         Group {
@@ -534,35 +558,41 @@ struct HaruchipLockScreenWidgetView: View {
             case .accessoryCircular:
                 ZStack {
                     AccessoryWidgetBackground()
-                    VStack(spacing: 1) {
-                        Text(displayTitle)
-                            .font(.system(size: 8.5, weight: .semibold))
+                    VStack(spacing: 2) {
+                        Image(systemName: lockScreenIconName)
+                            .font(.system(size: 11, weight: .semibold))
+                        Text(payload.item?.compactNumber(relativeTo: referenceDate) ?? "D-Day")
+                            .font(.system(size: 15, weight: .heavy, design: .rounded))
                             .lineLimit(1)
-                            .minimumScaleFactor(0.65)
-                        Text(payload.item?.compactNumber(relativeTo: referenceDate) ?? "-")
-                            .font(.system(size: 16, weight: .heavy, design: .rounded))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.6)
+                            .minimumScaleFactor(0.55)
                     }
                     .padding(4)
                 }
 
             case .accessoryInline:
                 if let item = payload.item {
-                    Text("\(displayTitle) \(item.computedDdayText(relativeTo: referenceDate))")
+                    Label("\(displayTitle) \(item.computedDdayText(relativeTo: referenceDate))", systemImage: lockScreenIconName)
                 } else {
-                    Text(displayTitle)
+                    Label(displayTitle, systemImage: lockScreenIconName)
                 }
 
-            default: // .accessoryRectangular
+            default: // .accessoryRectangular — 더데이비포 3줄 미니멀 구조 ([아이콘] 제목 / 큰 숫자 / YYYY.MM.DD(요일))
                 VStack(alignment: .leading, spacing: 1.5) {
-                    Text(displayTitle)
-                        .font(.system(size: 12.5, weight: .bold))
-                        .lineLimit(1)
+                    // 1줄: [아이콘] 제목
+                    HStack(spacing: 4) {
+                        Image(systemName: lockScreenIconName)
+                            .font(.system(size: 10.5, weight: .semibold))
+                        Text(displayTitle)
+                            .font(.system(size: 12, weight: .bold, design: style.fontDesign))
+                            .lineLimit(1)
+                    }
+                    // 2줄: 큰 숫자 강조 (D-144 / 1370일 / D+81)
                     if let item = payload.item {
                         Text(item.computedDdayText(relativeTo: referenceDate))
-                            .font(.system(size: 18, weight: .heavy, design: .rounded))
+                            .font(.system(size: 20, weight: .heavy, design: .rounded))
+                            .minimumScaleFactor(0.65)
                             .lineLimit(1)
+                        // 3줄: 작은 보조 날짜 (2027.05.22(토))
                         if style.showDate && !item.targetDate.isEmpty {
                             Text(item.formattedDotDateWithWeekday)
                                 .font(.system(size: 10, weight: .medium))
@@ -570,9 +600,12 @@ struct HaruchipLockScreenWidgetView: View {
                                 .lineLimit(1)
                         }
                     } else {
-                        Text("예정된 일정이 없어요")
-                            .font(.system(size: 12, weight: .medium))
+                        Text("D-Day")
+                            .font(.system(size: 18, weight: .heavy, design: .rounded))
+                        Text("위젯을 탭해 디데이를 선택하세요")
+                            .font(.system(size: 9.5, weight: .medium))
                             .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

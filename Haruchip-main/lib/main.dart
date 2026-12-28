@@ -6,7 +6,9 @@ import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:home_widget/home_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/services/home_widget_sync_service.dart';
@@ -16,6 +18,7 @@ import 'features/calendar/data/room_remote.dart';
 import 'features/onboarding/screens/splash_screen.dart';
 import 'features/onboarding/screens/login_screen.dart';
 import 'features/widgets/providers/home_widget_provider.dart';
+import 'features/widgets/screens/widget_simulator_screen.dart';
 import 'services/api/haruchip_api.dart';
 import 'services/api/token_store.dart';
 import 'services/auth/auth_service.dart';
@@ -167,7 +170,70 @@ void main() async {
   runApp(UncontrolledProviderScope(container: container, child: const HaruChipApp()));
   unawaited(AuthService.instance.restoreSession(timeout: const Duration(seconds: 2)));
   unawaited(_initKakaoSafely());
-  WidgetsBinding.instance.addPostFrameCallback((_) => _startHomeWidgetSync(container));
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    _startHomeWidgetSync(container);
+    _startWidgetStudioDeepLinkListener();
+  });
+}
+
+const MethodChannel _kWidgetNavChannel =
+    MethodChannel('com.haruchip.app/widget_nav');
+
+void _openWidgetSimulatorFromDeepLink() {
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final nav = _appNavigatorKey.currentState;
+    if (nav == null) return;
+    nav.push(
+      MaterialPageRoute(builder: (_) => const WidgetSimulatorScreen()),
+    );
+  });
+}
+
+/// 위젯 설정 화면(`앱에서 더 꾸미기`) 또는 `haruchip://widget-studio` 딥링크 수신 시
+/// 모바일 위젯 시뮬레이터 화면으로 즉시 이동한다.
+void _startWidgetStudioDeepLinkListener() {
+  if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return;
+
+  bool isWidgetStudioUri(Uri? uri) =>
+      uri != null && uri.scheme == 'haruchip' && uri.host == 'widget-studio';
+
+  try {
+    HomeWidget.widgetClicked.listen((uri) {
+      if (isWidgetStudioUri(uri)) {
+        _openWidgetSimulatorFromDeepLink();
+      }
+    });
+    unawaited(
+      HomeWidget.initiallyLaunchedFromHomeWidget().then((uri) {
+        if (isWidgetStudioUri(uri)) {
+          Future<void>.delayed(
+            const Duration(milliseconds: 2100),
+            _openWidgetSimulatorFromDeepLink,
+          );
+        }
+      }).catchError((_) {}),
+    );
+  } catch (_) {}
+
+  if (Platform.isAndroid) {
+    _kWidgetNavChannel.setMethodCallHandler((call) async {
+      if (call.method == 'openRoute' && call.arguments == 'widget_studio') {
+        _openWidgetSimulatorFromDeepLink();
+      }
+    });
+    unawaited(
+      _kWidgetNavChannel
+          .invokeMethod<String>('consumePendingRoute')
+          .then((route) {
+        if (route == 'widget_studio') {
+          Future<void>.delayed(
+            const Duration(milliseconds: 2100),
+            _openWidgetSimulatorFromDeepLink,
+          );
+        }
+      }).catchError((_) {}),
+    );
+  }
 }
 
 Future<void> _initKakaoSafely() async {

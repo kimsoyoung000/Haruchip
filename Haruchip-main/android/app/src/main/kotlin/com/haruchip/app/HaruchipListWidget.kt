@@ -149,10 +149,10 @@ class HaruchipListWidget : HomeWidgetProvider() {
                     if (icon != null) {
                         setImageViewBitmap(R.id.widget_icon, icon)
                     } else {
-                        setImageViewResource(R.id.widget_icon, R.mipmap.ic_launcher)
+                        setImageViewResource(R.id.widget_icon, R.drawable.ic_haruchip_widget_mark)
                     }
                 } catch (_: Throwable) {
-                    setImageViewResource(R.id.widget_icon, R.mipmap.ic_launcher)
+                    setImageViewResource(R.id.widget_icon, R.drawable.ic_haruchip_widget_mark)
                 }
 
                 setTextViewText(R.id.widget_today_header, HaruchipWidgetSupport.todayKoreanHeader())

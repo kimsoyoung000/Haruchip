@@ -51,23 +51,32 @@ struct HaruchipPinnedIntentProvider: AppIntentTimelineProvider {
         )
     }
 
-    func snapshot(for configuration: SelectDdayIntent, in context: Context) async -> HaruchipPinnedEntry {
-        HaruchipPinnedEntry(
-            date: Date(),
-            payload: HaruchipWidgetStore.loadPinnedPayload(preferredItemId: configuration.selectedDday?.id),
-            style: HaruchipWidgetStore.loadStyleConfig(),
+    private func resolvedEntry(for configuration: SelectDdayIntent, at date: Date) -> HaruchipPinnedEntry {
+        let payload = HaruchipWidgetStore.loadPinnedPayload(preferredItemId: configuration.selectedDday?.id)
+        var style = HaruchipWidgetStore.loadStyleConfig()
+        // 위젯별로 선택한 D-Day의 고유 category_id 배경색이 있으면 카테고리 테마 자동 동기화
+        if let selected = configuration.selectedDday,
+           let item = payload.item,
+           item.id == selected.id,
+           let catBg = item.categoryBgColorHex,
+           !catBg.isEmpty {
+            style.categoryBackgroundColorHex = catBg
+        }
+        return HaruchipPinnedEntry(
+            date: date,
+            payload: payload,
+            style: style,
             intentCustomTitle: configuration.customTitle
         )
     }
 
+    func snapshot(for configuration: SelectDdayIntent, in context: Context) async -> HaruchipPinnedEntry {
+        resolvedEntry(for: configuration, at: Date())
+    }
+
     func timeline(for configuration: SelectDdayIntent, in context: Context) async -> Timeline<HaruchipPinnedEntry> {
         let now = Date()
-        let entry = HaruchipPinnedEntry(
-            date: now,
-            payload: HaruchipWidgetStore.loadPinnedPayload(preferredItemId: configuration.selectedDday?.id),
-            style: HaruchipWidgetStore.loadStyleConfig(),
-            intentCustomTitle: configuration.customTitle
-        )
+        let entry = resolvedEntry(for: configuration, at: now)
         return Timeline(entries: [entry], policy: .after(HaruchipDateHelper.nextMidnight(after: now)))
     }
 }
@@ -292,8 +301,8 @@ struct HaruchipLockScreenWidget: Widget {
                 referenceDate: entry.date
             )
         }
-        .configurationDisplayName("하루칩 잠금화면 D-Day")
-        .description("잠금화면에서 커스텀 제목(이모지)과 소중한 D-Day를 바로 확인합니다.")
+        .configurationDisplayName("디데이 잠금화면 위젯")
+        .description("하나의 디데이를 잠금화면에서 간결하게 확인할 수 있습니다.")
         .supportedFamilies([.accessoryRectangular, .accessoryCircular, .accessoryInline])
     }
 }

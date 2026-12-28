@@ -44,7 +44,7 @@
                 android:layout_height="20dp"
                 android:contentDescription="@string/haruchip_widget_icon_desc"
                 android:scaleType="fitCenter"
-                android:src="@mipmap/ic_launcher" />
+                android:src="@drawable/ic_haruchip_widget_mark" />
 
             <TextView
                 android:id="@+id/widget_title"
@@ -54,7 +54,7 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="@string/haruchip_widget_dday_empty"
+                android:text="@string/haruchip_widget_preview_title"
                 android:textColor="#191F28"
                 android:textSize="12.5sp"
                 android:textStyle="bold" />
@@ -67,7 +67,7 @@
             android:layout_marginTop="3dp"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text=""
+            android:text="@string/haruchip_widget_preview_dday"
             android:textColor="#1E293B"
             android:textSize="24sp"
             android:textStyle="bold" />
@@ -79,7 +79,7 @@
             android:layout_marginTop="1dp"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text=""
+            android:text="@string/haruchip_widget_preview_date"
             android:textColor="#5B6472"
             android:textSize="10.5sp" />
     </LinearLayout>

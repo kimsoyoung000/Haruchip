@@ -1,6 +1,8 @@
 package com.haruchip.app
 
 import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -12,10 +14,12 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
+import es.antonborri.home_widget.HomeWidgetPlugin
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -47,6 +51,11 @@ object HaruchipWidgetKeys {
     const val STYLE_PHOTO = "photo"
     const val STYLE_CATEGORY_COLOR = "category_color"
     const val STYLE_CATEGORY_PHOTO = "category_photo"
+    const val STYLE_CUSTOM_COLOR = "custom_color"
+
+    // 딥링크 경로 상수
+    const val EXTRA_HARUCHIP_ROUTE = "haruchip_route"
+    const val ROUTE_WIDGET_STUDIO = "widget_studio"
 
     fun widgetPinnedItemPrefKey(appWidgetId: Int): String =
         "haruchip_widget_item_id_$appWidgetId"
@@ -90,7 +99,7 @@ data class HaruchipWidgetCalendarEvent(
     }
 }
 
-/** 통합 위젯 스타일 설정 (화이트 / 카테고리 색상 / 카테고리 사진 / 투명·반투명 / 블랙 / 사진 + 투명도 + 글자색 + 필터) */
+/** 통합 위젯 스타일 설정 (화이트 / 카테고리 색상 / 카테고리 사진 / 사용자 단색 / 투명·반투명 / 블랙 / 사진 + 투명도 + 글자색 + 필터) */
 data class HaruchipWidgetStyle(
     val themePreset: String = HaruchipWidgetKeys.STYLE_WHITE,
     val opacity: Float = 1.0f,
@@ -100,6 +109,8 @@ data class HaruchipWidgetStyle(
     val backgroundImagePath: String? = null,
     val categoryBackgroundColorHex: String? = null,
     val categoryBackgroundPhotoPath: String? = null,
+    val customBackgroundColorHex: String? = null,
+    val photoOverlayMode: String = "dark",
     val showDate: Boolean = true,
     val myEventsOnly: Boolean = false,
     val customTitle: String? = null,
@@ -108,6 +119,8 @@ data class HaruchipWidgetStyle(
     val isBlack: Boolean get() = themePreset == HaruchipWidgetKeys.STYLE_BLACK
     val isCategoryColor: Boolean get() = themePreset == HaruchipWidgetKeys.STYLE_CATEGORY_COLOR
     val isCategoryPhoto: Boolean get() = themePreset == HaruchipWidgetKeys.STYLE_CATEGORY_PHOTO
+    val isCustomColor: Boolean get() = themePreset == HaruchipWidgetKeys.STYLE_CUSTOM_COLOR
+    val isLightPhotoOverlay: Boolean get() = photoOverlayMode == "light"
     val activePhotoPath: String?
         get() = when (themePreset) {
             HaruchipWidgetKeys.STYLE_CATEGORY_PHOTO -> categoryBackgroundPhotoPath?.ifBlank { null }
@@ -117,11 +130,15 @@ data class HaruchipWidgetStyle(
     val isPhoto: Boolean get() = !activePhotoPath.isNullOrBlank()
     val effectiveCategoryColorHex: String
         get() = categoryBackgroundColorHex?.trim()?.ifBlank { null } ?: "#F7E4E6"
+    val effectiveCustomColorHex: String
+        get() = customBackgroundColorHex?.trim()?.ifBlank { null } ?: "#F2F4F8"
 
     val isDarkEffectiveBackground: Boolean
         get() = when {
-            isPhoto -> true
+            isPhoto -> !isLightPhotoOverlay
             isBlack -> true
+            isCustomColor ->
+                opacity < 0.35f || HaruchipWidgetSupport.isDarkColorHex(effectiveCustomColorHex)
             isCategoryColor || isCategoryPhoto ->
                 opacity < 0.35f || HaruchipWidgetSupport.isDarkColorHex(effectiveCategoryColorHex)
             else -> opacity < 0.35f
@@ -245,6 +262,10 @@ object HaruchipWidgetSupport {
                         .trim().ifBlank { null },
                     categoryBackgroundPhotoPath = styleObj.optString("categoryBackgroundPhotoPath", "")
                         .trim().ifBlank { null },
+                    customBackgroundColorHex = styleObj.optString("customBackgroundColorHex", "")
+                        .trim().ifBlank { null },
+                    photoOverlayMode = styleObj.optString("photoOverlayMode", "dark")
+                        .trim().lowercase().ifBlank { "dark" },
                     showDate = styleObj.optBoolean("showDate", true),
                     myEventsOnly = styleObj.optBoolean("myEventsOnly", false),
                     customTitle = styleObj.optString("customTitle", "").trim().ifBlank { null },
@@ -329,9 +350,10 @@ object HaruchipWidgetSupport {
                     views.setImageViewBitmap(bgPhotoImageId, photoBmp)
                     views.setViewVisibility(bgPhotoImageId, View.VISIBLE)
                     if (scrimImageId != null) {
+                        val scrimRgb = if (style.isLightPhotoOverlay) 255 else 0
                         val scrimBmp = createRoundedSolidBitmap(
-                            color = Color.argb((style.opacity.coerceIn(0.0f, 0.85f) * 255).toInt(), 0, 0, 0),
-                            borderColor = 0x33FFFFFF,
+                            color = Color.argb((style.opacity.coerceIn(0.0f, 0.85f) * 255).toInt(), scrimRgb, scrimRgb, scrimRgb),
+                            borderColor = if (style.isLightPhotoOverlay) 0x26000000 else 0x33FFFFFF,
                             cornerRadius = 32f,
                         )
                         if (scrimBmp != null) {
@@ -344,6 +366,28 @@ object HaruchipWidgetSupport {
             }
 
             val alpha = (style.opacity.coerceIn(0.0f, 1.0f) * 255).toInt()
+
+            // 1.5) 사용자 지정 단색 (6x6 팔레트)
+            if (style.isCustomColor && bgPhotoImageId != null) {
+                val baseColor = parseColorSafe(style.effectiveCustomColorHex, 0xFFF2F4F8.toInt())
+                val fillColor = Color.argb(alpha, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
+                val borderCol = if (alpha <= 10 || isDarkColorHex(style.effectiveCustomColorHex)) {
+                    0x33FFFFFF
+                } else {
+                    0x1A000000
+                }
+                val bmp = createRoundedSolidBitmap(
+                    color = fillColor,
+                    borderColor = borderCol,
+                    cornerRadius = 32f,
+                )
+                if (bmp != null) {
+                    views.setInt(rootId, "setBackgroundColor", Color.TRANSPARENT)
+                    views.setImageViewBitmap(bgPhotoImageId, bmp)
+                    views.setViewVisibility(bgPhotoImageId, View.VISIBLE)
+                    return
+                }
+            }
 
             // 2) 카테고리 색상 (또는 카테고리 사진 로드 실패 시 색상 폴백)
             if ((style.isCategoryColor || style.isCategoryPhoto) && bgPhotoImageId != null) {
@@ -1082,6 +1126,78 @@ object HaruchipWidgetSupport {
             BitmapFactory.decodeFile(file.path, opts)
         } catch (_: Throwable) {
             null
+        }
+    }
+
+    /** ConfigureActivity 상단 카드에 현재 앱 시뮬레이터 스타일을 한 줄로 요약한다. */
+    fun describeStyle(style: HaruchipWidgetStyle): String {
+        val opacityPct = (style.opacity.coerceIn(0f, 1f) * 100).toInt()
+        val presetName = when (style.themePreset) {
+            HaruchipWidgetKeys.STYLE_GLASS -> "투명 글래스"
+            HaruchipWidgetKeys.STYLE_BLACK -> "다크 블랙"
+            HaruchipWidgetKeys.STYLE_CATEGORY_COLOR -> "카테고리 테마색"
+            HaruchipWidgetKeys.STYLE_CATEGORY_PHOTO -> "카테고리 배경 사진"
+            HaruchipWidgetKeys.STYLE_PHOTO -> "배경 사진"
+            HaruchipWidgetKeys.STYLE_CUSTOM_COLOR -> "사용자 단색"
+            else -> "화이트"
+        }
+        return "$presetName · 투명도 $opacityPct%"
+    }
+
+    /** `앱에서 더 꾸미기` 버튼 탭 시 앱 내 모바일 위젯 시뮬레이터로 직접 이동하는 Intent 생성 */
+    fun createWidgetStudioIntent(context: Context): Intent {
+        return Intent(Intent.ACTION_VIEW, Uri.parse("haruchip://widget-studio"), context, MainActivity::class.java).apply {
+            putExtra(HaruchipWidgetKeys.EXTRA_HARUCHIP_ROUTE, HaruchipWidgetKeys.ROUTE_WIDGET_STUDIO)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+    }
+
+    /** 앱 시뮬레이터에서 `위젯에 적용` 실행 시 설치된 모든 하루칩 홈·잠금화면 위젯을 즉시 갱신한다. */
+    fun refreshAllInstalledWidgets(context: Context) {
+        try {
+            val mgr = AppWidgetManager.getInstance(context)
+            val prefs = HomeWidgetPlugin.getData(context)
+
+            fun updateProvider(cls: Class<*>, updater: (Int) -> Unit) {
+                try {
+                    val ids = mgr.getAppWidgetIds(ComponentName(context, cls))
+                    for (id in ids) {
+                        updater(id)
+                    }
+                } catch (_: Throwable) {
+                }
+            }
+
+            updateProvider(HaruchipDdayWidget::class.java) { id ->
+                HaruchipDdayWidget.updateSingleWidget(context, mgr, id, prefs)
+            }
+            updateProvider(HaruchipLockSummaryWidget::class.java) { id ->
+                HaruchipLockSummaryWidget.updateSingleWidget(context, mgr, id, prefs)
+            }
+            updateProvider(HaruchipTodayWidget::class.java) { id ->
+                HaruchipTodayWidget.updateSingleWidget(context, mgr, id, prefs)
+            }
+            updateProvider(HaruchipTodayMiniCalWidget::class.java) { id ->
+                HaruchipTodayMiniCalWidget.updateSingleWidget(context, mgr, id, prefs)
+            }
+            updateProvider(HaruchipWeekWidget::class.java) { id ->
+                HaruchipWeekWidget.updateSingleWidget(context, mgr, id, prefs)
+            }
+            updateProvider(HaruchipMonthWidget::class.java) { id ->
+                HaruchipMonthWidget.updateSingleWidget(context, mgr, id, prefs)
+            }
+            try {
+                val listIds = mgr.getAppWidgetIds(ComponentName(context, HaruchipListWidget::class.java))
+                if (listIds.isNotEmpty()) {
+                    val broadcast = Intent(context, HaruchipListWidget::class.java).apply {
+                        action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                        putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, listIds)
+                    }
+                    context.sendBroadcast(broadcast)
+                }
+            } catch (_: Throwable) {
+            }
+        } catch (_: Throwable) {
         }
     }
 }

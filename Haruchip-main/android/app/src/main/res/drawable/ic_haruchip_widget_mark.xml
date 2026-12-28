@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 하루칩 위젯 전용 브랜드 심볼 (기본 Flutter 파란 로고 대체) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 버터 옐로우 둥근 사각 배경 -->
+    <path
+        android:fillColor="#FFE699"
+        android:pathData="M6,2 L18,2 A4,4 0 0 1 22,6 L22,18 A4,4 0 0 1 18,22 L6,22 A4,4 0 0 1 2,18 L2,6 A4,4 0 0 1 6,2 Z"
+        android:strokeColor="#E8C468"
+        android:strokeWidth="1.2" />
+    <!-- 캘린더 상단 바 -->
+    <path
+        android:fillColor="#3A2E1A"
+        android:pathData="M7,6.5 L17,6.5 A1.5,1.5 0 0 1 18.5,8 L18.5,9.5 L5.5,9.5 L5.5,8 A1.5,1.5 0 0 1 7,6.5 Z" />
+    <!-- 중앙 하트 포인트 -->
+    <path
+        android:fillColor="#E11D48"
+        android:pathData="M12,17.8 C12,17.8 8.2,15.4 8.2,13.1 C8.2,11.9 9.1,11.1 10.2,11.1 C10.9,11.1 11.6,11.5 12,12.1 C12.4,11.5 13.1,11.1 13.8,11.1 C14.9,11.1 15.8,11.9 15.8,13.1 C15.8,15.4 12,17.8 12,17.8 Z" />
+</vector>

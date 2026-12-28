@@ -8,6 +8,8 @@ import '../../../design_system/app_spacing.dart';
 import '../../../design_system/app_typography.dart';
 import '../../../design_system/colors.dart';
 import '../../../shared/widgets/app_skeleton.dart';
+import '../../categories/models/category.dart';
+import '../../categories/providers/category_provider.dart';
 import '../../plan/models/plan_item.dart';
 import '../../plan/providers/plan_provider.dart';
 import '../../shared/widgets/add_event_bottom_sheet.dart';
@@ -156,7 +158,10 @@ class _ScheduleRoomDetailScreenState
         int.parse(parts[2]),
       );
 
-      // 내 개인 캘린더 사본 — 방마다 고정 id라 재확정 시 날짜만 바뀐다.
+      // 내 개인 캘린더 사본 — 연결된 개인 카테고리가 있으면 해당 categoryId로 라우팅,
+      // 없으면 기본 'plan'으로 고정 id 재확정 시 날짜만 갱신한다.
+      final linkedCats = _linkedCategoriesForRoom(room);
+      final linkedCat = linkedCats.isNotEmpty ? linkedCats.first : null;
       final planId = 'plan-room-${room.id}-meeting';
       final plans = ref.read(planListProvider.notifier);
       final existing = ref.read(planListProvider).where((p) => p.id == planId);
@@ -165,7 +170,8 @@ class _ScheduleRoomDetailScreenState
       } else {
         plans.addItem(PlanItem(
           id: planId,
-          categoryKey: 'plan',
+          categoryKey: linkedCat?.categoryKey ?? 'plan',
+          categoryInstanceId: linkedCat?.id,
           title: '[${room.name}] 확정 모임',
           date: date,
           roomLinks: [room.id],
@@ -413,13 +419,30 @@ class _ScheduleRoomDetailScreenState
   }
 
   // 1. 공유 캘린더 탭
-  /// 메인 캘린더에서 이 방에 공유(roomLinks)한 내 일정. 모임 확정 시 자동으로
-  /// 만들어지는 개인 사본('plan-room-')이나 이미 room.events에 등록된 동일 일정은 중복 제외한다.
+  /// 이 모임방에 연결된 카테고리 목록 (`linkedRoomId` 또는 `partnerRoomId` 일치)
+  List<Category> _linkedCategoriesForRoom(ScheduleRoom room) {
+    final cats = ref.watch(categoryListProvider);
+    return cats.where((c) {
+      if (c.isDeleted) return false;
+      final meta = c.metadata;
+      if (meta == null) return false;
+      return meta['linkedRoomId']?.toString() == room.id ||
+          meta['partnerRoomId']?.toString() == room.id;
+    }).toList();
+  }
+
+  /// 메인 캘린더에서 이 방에 공유(roomLinks)했거나, 이 방에 연결된 카테고리(`category_id`)로
+  /// 등록한 내 일정. 모임 확정 시 자동으로 만들어지는 개인 사본('plan-room-')이나
+  /// 이미 room.events에 등록된 동일 일정은 중복 제외한다.
   List<RoomSharedEvent> _linkedMyEvents(ScheduleRoom room, String myUid) {
     final existingIds = room.events.map((e) => e.id).toSet();
+    final linkedCategoryIds =
+        _linkedCategoriesForRoom(room).map((c) => c.id).toSet();
     return [
       for (final p in ref.watch(planListProvider))
-        if (p.roomLinks.contains(room.id) &&
+        if ((p.roomLinks.contains(room.id) ||
+                (p.categoryInstanceId != null &&
+                    linkedCategoryIds.contains(p.categoryInstanceId))) &&
             !p.id.startsWith('plan-room-') &&
             !existingIds.contains('room-plan-${p.id}'))
           RoomSharedEvent(
@@ -489,12 +512,18 @@ class _ScheduleRoomDetailScreenState
                 ),
                 ElevatedButton.icon(
                   key: const Key('room_calendar_add_event_btn'),
-                  onPressed: () => showAddEventBottomSheet(
-                    context,
-                    categoryKey: 'plan',
-                    initialRoomId: room.id,
-                    initialDate: _selectedCalendarDate,
-                  ),
+                  onPressed: () {
+                    final linkedCats = _linkedCategoriesForRoom(room);
+                    final linkedCat =
+                        linkedCats.isNotEmpty ? linkedCats.first : null;
+                    showAddEventBottomSheet(
+                      context,
+                      categoryKey: linkedCat?.categoryKey ?? 'plan',
+                      categoryInstanceId: linkedCat?.id,
+                      initialRoomId: room.id,
+                      initialDate: _selectedCalendarDate,
+                    );
+                  },
                   icon: const Icon(Icons.add_rounded, size: 15),
                   label: const Text(
                     '일정 등록',

@@ -5,9 +5,12 @@ import '../../../models/calendar/unified_schedule_item.dart';
 import '../../categories/data/category_types.dart' as cat_types;
 import '../../categories/models/category.dart';
 import '../../categories/providers/category_provider.dart';
+import '../../group/providers/group_category_provider.dart';
 import '../../hobby/providers/hobby_provider.dart';
 import '../../plan/providers/plan_provider.dart';
+import '../../professional/models/routine_model.dart';
 import '../../travel/providers/travel_provider.dart';
+import '../../wedding/providers/wedding_provider.dart';
 import '../data/calendar_mock_data.dart';
 import '../models/calendar_event.dart';
 
@@ -139,6 +142,8 @@ final allUnifiedSchedulesProvider = Provider<List<UnifiedScheduleItem>>((ref) {
   final travelTrips = ref.watch(travelTripListProvider);
   final hobbyList = ref.watch(hobbyListProvider);
   final hobbySchedules = ref.watch(hobbyScheduleListProvider);
+  final groupList = ref.watch(groupListProvider);
+  final groupSchedules = ref.watch(groupScheduleListProvider);
 
   Category? resolveCategory({
     String? instanceId,
@@ -260,6 +265,130 @@ final allUnifiedSchedulesProvider = Provider<List<UnifiedScheduleItem>>((ref) {
     ));
   }
 
+  final groupUnified = <UnifiedScheduleItem>[];
+  for (final sched in groupSchedules) {
+    final matching = groupList.where((g) => g.id == sched.groupId);
+    final group = matching.isNotEmpty ? matching.first : null;
+    final groupCatId = group?.categoryId?.trim();
+    if (groupCatId != null &&
+        groupCatId.isNotEmpty &&
+        deletedIds.contains(groupCatId)) {
+      continue;
+    }
+    final matchedCat = resolveCategory(
+      instanceId: groupCatId,
+      categoryKey: 'group',
+    );
+    final prefix = safeInlineEmoji(group?.icon ?? '👥');
+    groupUnified.add(UnifiedScheduleItem(
+      id: 'cal-group-${sched.id}',
+      categoryId: matchedCat?.id ??
+          (groupCatId != null && groupCatId.isNotEmpty ? groupCatId : null),
+      title: '$prefix${sched.title}',
+      startDate: sched.dateTime,
+      endDate: sched.dateTime,
+      isAllDay: false,
+      labelColorHex: matchedCat?.colorHex ?? getCategoryColorHex('group'),
+      ddayType: 'countdown',
+      categoryKey: 'group',
+      source: 'personal',
+      fillLabelBackground: matchedCat?.fillCalendarLabelBg ?? false,
+    ));
+  }
+
+  final weddingUnified = <UnifiedScheduleItem>[];
+  final existingPlanIds = {for (final p in planItems) p.id};
+  for (final cat in activeCategories) {
+    if (cat.categoryKey != 'wedding') continue;
+    final weddingItems = ref.watch(weddingListByCategoryProvider(cat.id));
+    for (final item in weddingItems) {
+      if (item.isCompleted || item.targetDate == null) continue;
+      if (item.syncedPlanId != null &&
+          existingPlanIds.contains(item.syncedPlanId)) {
+        // planListProvider에 이미 미러링된 결혼 일정은 중복 노출 방지
+        continue;
+      }
+      final d = _dateOnly(item.targetDate!);
+      weddingUnified.add(UnifiedScheduleItem(
+        id: 'cal-wedding-${cat.id}-${item.id}',
+        categoryId: cat.id,
+        title: item.title,
+        startDate: d,
+        endDate: d,
+        isAllDay: true,
+        labelColorHex: cat.colorHex,
+        ddayType: 'countdown',
+        categoryKey: 'wedding',
+        source: 'personal',
+        fillLabelBackground: cat.fillCalendarLabelBg,
+      ));
+    }
+  }
+
+  // 주간 루틴(category.metadata['routines']) 동적 캘린더 프로젝션:
+  // PlanItem에 105건씩 덤프하지 않고 현재 보고 있는 월 ±1개월 범위만 가볍게 투영한다.
+  final focusedMonth = ref.watch(selectedMonthProvider);
+  final routineWindowStart =
+      DateTime(focusedMonth.year, focusedMonth.month - 1, 1);
+  final routineWindowEnd =
+      DateTime(focusedMonth.year, focusedMonth.month + 2, 0);
+  final routineUnified = <UnifiedScheduleItem>[];
+  for (final cat in activeCategories) {
+    if (cat.categoryKey != 'routine') continue;
+    final rawRoutines = cat.metadata?['routines'];
+    if (rawRoutines is! List || rawRoutines.isEmpty) continue;
+    final routines = <RoutineItem>[];
+    for (final raw in rawRoutines) {
+      if (raw is Map) {
+        try {
+          final r = RoutineItem.fromJson(Map<String, dynamic>.from(raw));
+          if (!r.isArchived && r.daysOfWeek.isNotEmpty) {
+            routines.add(r);
+          }
+        } catch (_) {}
+      }
+    }
+    if (routines.isEmpty) continue;
+
+    var cursor = routineWindowStart;
+    while (!cursor.isAfter(routineWindowEnd)) {
+      final wd = cursor.weekday;
+      final iso =
+          '${cursor.year}-${cursor.month.toString().padLeft(2, '0')}-${cursor.day.toString().padLeft(2, '0')}';
+      for (final r in routines) {
+        if (!r.daysOfWeek.contains(wd)) continue;
+        final startDt = DateTime(
+          cursor.year,
+          cursor.month,
+          cursor.day,
+          r.startTime.hour,
+          r.startTime.minute,
+        );
+        final endDt = DateTime(
+          cursor.year,
+          cursor.month,
+          cursor.day,
+          r.endTime.hour,
+          r.endTime.minute,
+        );
+        routineUnified.add(UnifiedScheduleItem(
+          id: 'cal-routine-${cat.id}-${r.id}-$iso',
+          categoryId: cat.id,
+          title: r.title,
+          startDate: startDt,
+          endDate: endDt.isAfter(startDt) ? endDt : startDt,
+          isAllDay: false,
+          labelColorHex: cat.colorHex,
+          ddayType: 'countdown',
+          categoryKey: 'routine',
+          source: 'personal',
+          fillLabelBackground: cat.fillCalendarLabelBg,
+        ));
+      }
+      cursor = cursor.add(const Duration(days: 1));
+    }
+  }
+
   final syncedMockSchedules = mockCalendarEvents.map((ev) {
     final matchedCat = resolveCategory(categoryKey: ev.categoryKey);
     final resolvedHex = matchedCat?.colorHex ?? ev.colorHex;
@@ -276,6 +405,9 @@ final allUnifiedSchedulesProvider = Provider<List<UnifiedScheduleItem>>((ref) {
     ...dynamicSchedules,
     ...travelSchedules,
     ...hobbyUnified,
+    ...groupUnified,
+    ...weddingUnified,
+    ...routineUnified,
   ];
 });
 

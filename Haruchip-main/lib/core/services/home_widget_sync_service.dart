@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:home_widget/home_widget.dart';
 
@@ -298,6 +299,16 @@ class PluginHomeWidgetBridge implements HomeWidgetBridge {
       );
       // 브로드캐스트 간 1프레임 양보해 Android 메인 스레드 ANR 방지
       await Future<void>.delayed(const Duration(milliseconds: 16));
+    }
+    // Android: 설치된 모든 홈·잠금화면 위젯 인스턴스를 AppWidgetManager로 즉시 직접 갱신
+    if (!kIsWeb && Platform.isAndroid) {
+      try {
+        await const MethodChannel('com.haruchip.app/widget_nav')
+            .invokeMethod<bool>('refreshAllWidgets')
+            .timeout(_opTimeout);
+      } catch (_) {
+        // 테스트 환경이나 채널 미등록 시 무시
+      }
     }
   }
 }

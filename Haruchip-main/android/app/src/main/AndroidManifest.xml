@@ -36,6 +36,13 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- 하루칩 위젯 설정 화면 -> 앱 내 모바일 위젯 시뮬레이터 딥링크 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="haruchip" android:host="widget-studio" />
+            </intent-filter>
         </activity>
         <!-- 카카오 로그인 리다이렉트 (kakao{네이티브 앱 키}://oauth) -->
         <activity

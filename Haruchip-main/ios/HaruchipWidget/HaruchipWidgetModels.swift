@@ -24,7 +24,7 @@ enum HaruchipWidgetKeys {
 
 /// 위젯 통합 스타일 설정 (Flutter `WidgetStyleConfig` JSON 1:1 매핑)
 struct WidgetStyleConfig: Codable, Hashable {
-    var themePreset: String = "white" // white | black | glass | photo | category_color | category_photo
+    var themePreset: String = "white" // white | black | glass | photo | category_color | category_photo | custom_color
     var opacity: Double = 1.0
     var textColorMode: String = "auto" // auto | white | black | accent
     var customTextColorHex: String = "#1E293B"
@@ -32,6 +32,8 @@ struct WidgetStyleConfig: Codable, Hashable {
     var backgroundImagePath: String? = nil
     var categoryBackgroundColorHex: String? = nil
     var categoryBackgroundPhotoPath: String? = nil
+    var customBackgroundColorHex: String? = nil
+    var photoOverlayMode: String = "dark" // dark | light
     var showDate: Bool = true
     var myEventsOnly: Bool = false
     var customTitle: String? = nil
@@ -43,6 +45,7 @@ struct WidgetStyleConfig: Codable, Hashable {
     enum CodingKeys: String, CodingKey {
         case themePreset, opacity, textColorMode, customTextColorHex, accentColorHex
         case backgroundImagePath, categoryBackgroundColorHex, categoryBackgroundPhotoPath
+        case customBackgroundColorHex, photoOverlayMode
         case showDate, myEventsOnly, customTitle, fontStyleKey, cardRadius
     }
 
@@ -55,6 +58,8 @@ struct WidgetStyleConfig: Codable, Hashable {
         backgroundImagePath: String? = nil,
         categoryBackgroundColorHex: String? = nil,
         categoryBackgroundPhotoPath: String? = nil,
+        customBackgroundColorHex: String? = nil,
+        photoOverlayMode: String = "dark",
         showDate: Bool = true,
         myEventsOnly: Bool = false,
         customTitle: String? = nil,
@@ -69,6 +74,8 @@ struct WidgetStyleConfig: Codable, Hashable {
         self.backgroundImagePath = backgroundImagePath
         self.categoryBackgroundColorHex = categoryBackgroundColorHex
         self.categoryBackgroundPhotoPath = categoryBackgroundPhotoPath
+        self.customBackgroundColorHex = customBackgroundColorHex
+        self.photoOverlayMode = photoOverlayMode
         self.showDate = showDate
         self.myEventsOnly = myEventsOnly
         self.customTitle = customTitle
@@ -86,6 +93,8 @@ struct WidgetStyleConfig: Codable, Hashable {
         self.backgroundImagePath = try? c.decodeIfPresent(String.self, forKey: .backgroundImagePath)
         self.categoryBackgroundColorHex = try? c.decodeIfPresent(String.self, forKey: .categoryBackgroundColorHex)
         self.categoryBackgroundPhotoPath = try? c.decodeIfPresent(String.self, forKey: .categoryBackgroundPhotoPath)
+        self.customBackgroundColorHex = try? c.decodeIfPresent(String.self, forKey: .customBackgroundColorHex)
+        self.photoOverlayMode = (try? c.decodeIfPresent(String.self, forKey: .photoOverlayMode)) ?? "dark"
         self.showDate = (try? c.decodeIfPresent(Bool.self, forKey: .showDate)) ?? true
         self.myEventsOnly = (try? c.decodeIfPresent(Bool.self, forKey: .myEventsOnly)) ?? false
         self.customTitle = try? c.decodeIfPresent(String.self, forKey: .customTitle)
@@ -97,12 +106,21 @@ struct WidgetStyleConfig: Codable, Hashable {
     var isBlack: Bool { themePreset == "black" }
     var isCategoryColor: Bool { themePreset == "category_color" }
     var isCategoryPhoto: Bool { themePreset == "category_photo" }
+    var isCustomColor: Bool { themePreset == "custom_color" }
+    var isLightPhotoOverlay: Bool { photoOverlayMode == "light" }
     var effectiveCategoryColorHex: String {
         let cleaned = (categoryBackgroundColorHex ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return cleaned.isEmpty ? "#F7E4E6" : cleaned
     }
     var effectiveCategoryColor: Color {
         Color(hex: effectiveCategoryColorHex) ?? Color(hex: "#F7E4E6")!
+    }
+    var effectiveCustomColorHex: String {
+        let cleaned = (customBackgroundColorHex ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? "#F2F4F8" : cleaned
+    }
+    var effectiveCustomColor: Color {
+        Color(hex: effectiveCustomColorHex) ?? Color(hex: "#F2F4F8")!
     }
     var activePhotoPath: String? {
         if isCategoryPhoto {
@@ -117,8 +135,12 @@ struct WidgetStyleConfig: Codable, Hashable {
     }
     var isPhoto: Bool { activePhotoPath != nil }
     var isDarkEffectiveBackground: Bool {
-        if isPhoto { return true }
+        if isPhoto { return !isLightPhotoOverlay }
         if isBlack { return true }
+        if isCustomColor {
+            if opacity < 0.35 { return true }
+            return UIColor(effectiveCustomColor).haruchipIsDark
+        }
         if isCategoryColor || isCategoryPhoto {
             if opacity < 0.35 { return true }
             return UIColor(effectiveCategoryColor).haruchipIsDark

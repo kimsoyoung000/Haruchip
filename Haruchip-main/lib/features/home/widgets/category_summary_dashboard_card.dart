@@ -985,30 +985,35 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
       }
     } else if (key == 'goal') {
       final rawGoals = category.metadata?['goals'] as List<dynamic>?;
-      final completedGoalIds = <String>{};
+      final completedOrArchivedIds = <String>{};
       final seenGoalIds = <String>{};
       final seenGoalKeys = <String>{};
+      final planById = {for (final p in countDownItems) p.id: p};
       if (rawGoals != null) {
         for (final r in rawGoals) {
           try {
             final goal = GoalItem.fromJson(Map<String, dynamic>.from(r as Map));
             if (goal.isCompleted || goal.isArchived) {
-              completedGoalIds.add(goal.id);
+              completedOrArchivedIds.add(goal.id);
               continue;
             }
-            if (goal.deadline == null) continue;
+            // 단일 원본(planListProvider)이 있으면 최신 제목·날짜를 우선 반영
+            final planMatch = planById[goal.id];
+            final effectiveDate = planMatch?.date ?? goal.deadline;
+            final effectiveTitle = planMatch?.title ?? goal.title;
+            if (effectiveDate == null) continue;
             final d = DateTime(
-              goal.deadline!.year,
-              goal.deadline!.month,
-              goal.deadline!.day,
+              effectiveDate.year,
+              effectiveDate.month,
+              effectiveDate.day,
             );
             if (d.isBefore(today)) continue;
             seenGoalIds.add(goal.id);
             final dedupeKey =
-                '${goal.title.toLowerCase()}|${d.year}-${d.month}-${d.day}';
+                '${effectiveTitle.toLowerCase()}|${d.year}-${d.month}-${d.day}';
             if (seenGoalKeys.add(dedupeKey)) {
               entries.add(_UpcomingDdayEntry(
-                title: goal.title,
+                title: effectiveTitle,
                 dDayBadge: _formatUpcomingDday(d, today),
                 sortDateTime: DateTime(d.year, d.month, d.day, 23, 59),
               ));
@@ -1018,7 +1023,8 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
       }
       final remainingPlans = countDownItems
           .where((p) =>
-              !completedGoalIds.contains(p.id) && !seenGoalIds.contains(p.id))
+              !completedOrArchivedIds.contains(p.id) &&
+              !seenGoalIds.contains(p.id))
           .toList();
       for (final item in _upcomingFromPlanItems(remainingPlans, now, today)) {
         final d = item.sortDateTime;
@@ -1068,8 +1074,7 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
     } else if (key == 'plan' || key == 'appointment') {
       final rawAppts = category.metadata?['appointments'] as List<dynamic>?;
       final archivedIds = <String>{};
-      final seenIds = <String>{};
-      final seenKeys = <String>{};
+      final metaAppts = <AppointmentItem>[];
       if (rawAppts != null) {
         for (final r in rawAppts) {
           try {
@@ -1078,37 +1083,47 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
             );
             if (appt.isArchived) {
               archivedIds.add(appt.id);
-              continue;
-            }
-            final d = DateTime(appt.date.year, appt.date.month, appt.date.day);
-            final effectiveTime = appt.isAllDay ? null : appt.time;
-            if (!_isUpcoming(d, effectiveTime, now, today)) continue;
-            seenIds.add(appt.id);
-            final sortDt = effectiveTime != null
-                ? DateTime(d.year, d.month, d.day, effectiveTime.hour,
-                    effectiveTime.minute)
-                : DateTime(d.year, d.month, d.day, 23, 59);
-            final dedupeKey =
-                '${appt.title.toLowerCase()}|${d.year}-${d.month}-${d.day}';
-            if (seenKeys.add(dedupeKey)) {
-              entries.add(_UpcomingDdayEntry(
-                title: appt.title,
-                dDayBadge: _formatUpcomingDday(d, today),
-                sortDateTime: sortDt,
-              ));
+            } else {
+              metaAppts.add(appt);
             }
           } catch (_) {}
         }
       }
-      final remainingPlans = countDownItems
-          .where((p) => !archivedIds.contains(p.id) && !seenIds.contains(p.id))
+      final seenIds = <String>{};
+      final seenKeys = <String>{};
+      // 1) 단일 원본(planListProvider)을 최우선으로 반영 (보관된 ID 제외)
+      final activePlans = countDownItems
+          .where((p) => !archivedIds.contains(p.id))
           .toList();
-      for (final item in _upcomingFromPlanItems(remainingPlans, now, today)) {
+      for (final p in activePlans) {
+        seenIds.add(p.id);
+      }
+      for (final item in _upcomingFromPlanItems(activePlans, now, today)) {
         final d = item.sortDateTime;
         final dedupeKey =
             '${item.title.toLowerCase()}|${d.year}-${d.month}-${d.day}';
         if (seenKeys.add(dedupeKey)) {
           entries.add(item);
+        }
+      }
+      // 2) 레거시 미러 누락 메타 항목만 보조 병합
+      for (final appt in metaAppts) {
+        if (seenIds.contains(appt.id)) continue;
+        final d = DateTime(appt.date.year, appt.date.month, appt.date.day);
+        final effectiveTime = appt.isAllDay ? null : appt.time;
+        if (!_isUpcoming(d, effectiveTime, now, today)) continue;
+        final sortDt = effectiveTime != null
+            ? DateTime(d.year, d.month, d.day, effectiveTime.hour,
+                effectiveTime.minute)
+            : DateTime(d.year, d.month, d.day, 23, 59);
+        final dedupeKey =
+            '${appt.title.toLowerCase()}|${d.year}-${d.month}-${d.day}';
+        if (seenKeys.add(dedupeKey)) {
+          entries.add(_UpcomingDdayEntry(
+            title: appt.title,
+            dDayBadge: _formatUpcomingDday(d, today),
+            sortDateTime: sortDt,
+          ));
         }
       }
     } else {

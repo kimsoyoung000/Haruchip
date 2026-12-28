@@ -37,6 +37,8 @@ PlanItem appointmentMirror(AppointmentItem a, String categoryId) {
     categoryKey: 'plan',
     categoryInstanceId: categoryId,
     repeat: false,
+    deadlineTime: a.isAllDay ? null : a.time,
+    isAllDay: a.isAllDay || a.time == null,
   );
 }
 

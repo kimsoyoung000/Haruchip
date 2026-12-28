@@ -405,9 +405,10 @@ class HaruchipMonthWidget : HomeWidgetProvider() {
 }
 
 /**
- * 위젯 ⑥: 잠금화면/소형 한 줄 디데이 요약 위젯 (4x1 / 2x1, home_screen|keyguard).
- * - iOS 잠금화면 디데이 위젯에 대응하는 Android 컴팩트 요약 바.
- * - 커스텀 이모지 제목(예: 🐻♥🐰) + D-Day 일수 + 오늘 일정 건수 표시.
+ * 위젯 ⑥: 더데이비포 스타일 잠금화면 · 미니 디데이 위젯 (2x1 · 4x1 · keyguard).
+ *
+ * - 3줄 미니멀 레이아웃: [아이콘] 제목 / 큰 숫자 D-Day(또는 N일) / YYYY.MM.DD(요일)
+ * - 위젯별 고유 D-Day(`widgetPinnedItemPrefKey`) 및 배경(`앱 설정 유지 | 화이트 | 투명`) 독립 지원
  */
 class HaruchipLockSummaryWidget : HomeWidgetProvider() {
 
@@ -422,6 +423,20 @@ class HaruchipLockSummaryWidget : HomeWidgetProvider() {
         }
     }
 
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        try {
+            val prefs = HomeWidgetPlugin.getData(context)
+            val editor = prefs.edit()
+            for (id in appWidgetIds) {
+                editor.remove(HaruchipWidgetKeys.widgetPinnedItemPrefKey(id))
+                editor.remove(HaruchipWidgetKeys.widgetStylePrefKey(id))
+            }
+            editor.apply()
+        } catch (_: Throwable) {
+        }
+    }
+
     companion object {
         fun updateSingleWidget(
             context: Context,
@@ -430,17 +445,50 @@ class HaruchipLockSummaryWidget : HomeWidgetProvider() {
             widgetData: SharedPreferences,
         ) {
             try {
-                val style = HaruchipWidgetSupport.loadStyle(widgetData)
+                val perWidgetStyle = widgetData.getString(
+                    HaruchipWidgetKeys.widgetStylePrefKey(appWidgetId),
+                    null,
+                )
+                val baseStyle = HaruchipWidgetSupport.loadStyle(widgetData, perWidgetStyle)
                 val pinnedObj = HaruchipWidgetSupport.parseJsonObjectSafe(
                     widgetData.getString(HaruchipWidgetKeys.PINNED_DDAY_PAYLOAD, null),
                 )
-                val item = HaruchipWidgetSupport.parseItem(pinnedObj?.optJSONObject("item"))
+                val allItems = HaruchipWidgetSupport.parseAllDdays(
+                    widgetData.getString(HaruchipWidgetKeys.ALL_DDAYS_PAYLOAD, null),
+                )
+                val perWidgetItemId = widgetData.getString(
+                    HaruchipWidgetKeys.widgetPinnedItemPrefKey(appWidgetId),
+                    null,
+                )
+                val perWidgetItem = if (!perWidgetItemId.isNullOrBlank()) {
+                    allItems.firstOrNull { it.id == perWidgetItemId }
+                } else {
+                    null
+                }
+                val pinnedItem = HaruchipWidgetSupport.parseItem(pinnedObj?.optJSONObject("item"))
+                val item = perWidgetItem ?: pinnedItem
+
+                // 잠금화면 위젯에서 별도 배경을 고르지 않은 기본 상태(화이트 100%)라면 깔끔한 반투명 글래스 적응형으로 표현
+                val effectiveBase = if (perWidgetStyle == null &&
+                    baseStyle.themePreset == HaruchipWidgetKeys.STYLE_WHITE &&
+                    baseStyle.opacity >= 0.99f
+                ) {
+                    baseStyle.copy(themePreset = HaruchipWidgetKeys.STYLE_GLASS, opacity = 0.78f)
+                } else {
+                    baseStyle
+                }
+                val style = if (perWidgetItem != null && !perWidgetItem.categoryBgColorHex.isNullOrBlank()) {
+                    effectiveBase.copy(categoryBackgroundColorHex = perWidgetItem.categoryBgColorHex)
+                } else {
+                    effectiveBase
+                }
+
                 val payloadCustomTitle = pinnedObj?.optString("customTitle", "")?.trim()?.ifBlank { null }
-                val title = style.customTitle
-                    ?: payloadCustomTitle
+                val useCustomTitle = perWidgetItem == null || perWidgetItem.id == pinnedItem?.id
+                val title = (if (useCustomTitle) (style.customTitle ?: payloadCustomTitle) else null)
                     ?: item?.title
                     ?: widgetData.getString(HaruchipWidgetKeys.TITLE, null)
-                    ?: "하루칩 D-Day"
+                    ?: context.getString(R.string.haruchip_widget_preview_title)
 
                 val dday = when {
                     item != null -> HaruchipWidgetSupport.ddayLabel(
@@ -452,6 +500,12 @@ class HaruchipLockSummaryWidget : HomeWidgetProvider() {
                         widgetData.getString(HaruchipWidgetKeys.DATE, null),
                     )
                 }
+
+                val icon = HaruchipWidgetSupport.resolveWidgetIconBitmap(
+                    widgetData = widgetData,
+                    item = item,
+                    isPerWidgetItem = perWidgetItem != null,
+                )
 
                 val textColor = style.resolvedTextColor()
                 val mutedColor = style.resolvedMutedColor()
@@ -468,9 +522,18 @@ class HaruchipLockSummaryWidget : HomeWidgetProvider() {
                     HaruchipWidgetSupport.createLaunchPendingIntent(context)?.let { pending ->
                         setOnClickPendingIntent(R.id.widget_root, pending)
                     }
+                    try {
+                        if (icon != null) {
+                            setImageViewBitmap(R.id.lock_icon, icon)
+                        } else {
+                            setImageViewResource(R.id.lock_icon, R.drawable.ic_haruchip_widget_mark)
+                        }
+                    } catch (_: Throwable) {
+                        setImageViewResource(R.id.lock_icon, R.drawable.ic_haruchip_widget_mark)
+                    }
                     setTextViewText(R.id.lock_title, title)
                     setTextColor(R.id.lock_title, textColor)
-                    setTextViewText(R.id.lock_dday, dday.ifBlank { "D-day" })
+                    setTextViewText(R.id.lock_dday, dday.ifBlank { "D-Day" })
                     setTextColor(R.id.lock_dday, accentColor)
                     val targetIso = item?.targetDateIso?.ifBlank { null }
                         ?: widgetData.getString(HaruchipWidgetKeys.DATE, null)

@@ -471,6 +471,14 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
   }
 
   @override
+  void didUpdateWidget(covariant CategoryDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.category.id != widget.category.id) {
+      _category = widget.category;
+    }
+  }
+
+  @override
   void dispose() {
     _countdownTicker?.cancel();
     super.dispose();
@@ -480,6 +488,16 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     final meta = _category.metadata;
     final isInitialized = meta?['isInitialized'] == true;
     if (isInitialized) return;
+    final existingPlans = ref.read(
+      planItemsForCategoryProvider((
+        categoryId: _category.id,
+        categoryKey: _category.categoryKey,
+      )),
+    );
+    if (existingPlans.isNotEmpty &&
+        kCategoryKeysWithFirstEntryForm.contains(_category.categoryKey)) {
+      return;
+    }
 
     switch (_category.categoryKey) {
       case 'military':
@@ -877,27 +895,75 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
   bool get _isProfessionalCategory =>
       ['plan', 'goal', 'routine'].contains(_category.categoryKey);
 
-  // 1. Goal methods
-  List<GoalItem> _getGoals() {
+  // 1. Goal methods (단일 원본 planListProvider + 상세 metadata 병합)
+  List<GoalItem> _getGoals([List<PlanItem>? rawItems]) {
+    final List<PlanItem> planItems = rawItems ??
+        ref.read(
+          planItemsForCategoryProvider((
+            categoryId: _category.id,
+            categoryKey: 'goal',
+          )),
+        );
     final meta = _category.metadata;
     final raw = meta?['goals'];
+    final metaList = <GoalItem>[];
     if (raw is List) {
-      final result = <GoalItem>[];
       for (final e in raw) {
         if (e is! Map) continue;
         try {
-          result.add(GoalItem.fromJson(Map<String, dynamic>.from(e)));
+          metaList.add(GoalItem.fromJson(Map<String, dynamic>.from(e)));
         } catch (_) {}
       }
-      return result;
     }
-    if (meta?['isolatedInstance'] == true) return const [];
-    return kDefaultMockGoals;
+
+    if (raw == null &&
+        meta?['isolatedInstance'] != true &&
+        meta?['isInitialized'] != true &&
+        planItems.isEmpty) {
+      return kDefaultMockGoals;
+    }
+
+    final metaById = {for (final g in metaList) g.id: g};
+    final merged = <GoalItem>[];
+    final seenIds = <String>{};
+
+    // 1) planListProvider의 단일 원본 항목을 우선 반영 (캘린더에서 추가된 목표 포함)
+    for (final p in planItems) {
+      seenIds.add(p.id);
+      final existing = metaById[p.id];
+      if (existing != null) {
+        merged.add(
+          existing.copyWith(
+            title: p.title,
+            deadline: p.date,
+            showInCalendar: true,
+          ),
+        );
+      } else {
+        merged.add(
+          GoalItem(
+            id: p.id,
+            title: p.title,
+            goalType: GoalType.yearly,
+            deadline: p.date,
+            showInCalendar: true,
+          ),
+        );
+      }
+    }
+
+    // 2) 마감일 미정 / 캘린더 미연동 / 보관된 목표 등 metadata 전용 항목 유지
+    for (final g in metaList) {
+      if (seenIds.contains(g.id)) continue;
+      merged.add(g);
+    }
+    return merged;
   }
 
   void _saveGoals(List<GoalItem> goals) {
+    final before = _getGoals();
     _trashRemoved(
-      before: _getGoals(),
+      before: before,
       after: goals,
       idOf: (g) => g.id,
       type: TrashEntityType.goal,
@@ -917,6 +983,12 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     ref.read(categoryListProvider.notifier).updateCategory(updated);
 
     final planNotifier = ref.read(planListProvider.notifier);
+    final keptIds = {for (final g in goals) g.id};
+    for (final removed in before) {
+      if (!keptIds.contains(removed.id)) {
+        planNotifier.removeItem(removed.id);
+      }
+    }
     final allPlanItems = ref.read(planListProvider);
     for (final g in goals) {
       if (g.isArchived) {
@@ -931,13 +1003,14 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
             existing.first.copyWith(
               title: g.title,
               date: g.deadline!,
+              categoryInstanceId: _category.id,
             ),
           );
         } else {
           planNotifier.addItem(mirror);
         }
       } else {
-        ref.read(planListProvider.notifier).removeItem(g.id);
+        planNotifier.removeItem(g.id);
       }
     }
   }
@@ -956,27 +1029,74 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     }
   }
 
-  // 2. Appointment methods
-  List<AppointmentItem> _getAppointments() {
+  // 2. Appointment methods (단일 원본 planListProvider + 상세 metadata 병합)
+  List<AppointmentItem> _getAppointments([List<PlanItem>? rawItems]) {
+    final List<PlanItem> planItems = rawItems ??
+        ref.read(
+          planItemsForCategoryProvider((
+            categoryId: _category.id,
+            categoryKey: 'plan',
+          )),
+        );
     final meta = _category.metadata;
     final raw = meta?['appointments'];
+    final metaList = <AppointmentItem>[];
     if (raw is List) {
-      final result = <AppointmentItem>[];
       for (final e in raw) {
         if (e is! Map) continue;
         try {
-          result.add(AppointmentItem.fromJson(Map<String, dynamic>.from(e)));
+          metaList.add(AppointmentItem.fromJson(Map<String, dynamic>.from(e)));
         } catch (_) {}
       }
-      return result;
     }
-    if (meta?['isolatedInstance'] == true) return const [];
-    return kDefaultMockAppointments;
+
+    // 캘린더/상세 어디서도 등록된 일정이 전혀 없는 최초 미초기화 상태에서만 목업 표시
+    if (raw == null &&
+        meta?['isolatedInstance'] != true &&
+        meta?['isInitialized'] != true &&
+        planItems.isEmpty) {
+      return kDefaultMockAppointments;
+    }
+
+    final metaById = {for (final a in metaList) a.id: a};
+    final merged = <AppointmentItem>[];
+    final seenIds = <String>{};
+
+    // 1) planListProvider의 단일 원본 항목을 최우선 반영 (캘린더 추가 일정 포함)
+    for (final p in planItems) {
+      seenIds.add(p.id);
+      final existing = metaById[p.id];
+      final effectiveTime =
+          p.isAllDay ? null : (p.deadlineTime ?? existing?.time);
+      final effectiveAllDay = p.isAllDay || effectiveTime == null;
+      merged.add(
+        AppointmentItem(
+          id: p.id,
+          title: p.title,
+          date: p.date,
+          time: effectiveTime,
+          isAllDay: effectiveAllDay,
+          location: existing?.location,
+          withPeople: existing?.withPeople ?? const [],
+          subTasks: existing?.subTasks ?? const [],
+          memo: existing?.memo,
+          isArchived: existing?.isArchived ?? false,
+        ),
+      );
+    }
+
+    // 2) 보관함 항목 또는 레거시 metadata 전용 항목 유지
+    for (final a in metaList) {
+      if (seenIds.contains(a.id)) continue;
+      merged.add(a);
+    }
+    return merged;
   }
 
   void _saveAppointments(List<AppointmentItem> appointments) {
+    final before = _getAppointments();
     _trashRemoved(
-      before: _getAppointments(),
+      before: before,
       after: appointments,
       idOf: (a) => a.id,
       type: TrashEntityType.appointment,
@@ -996,6 +1116,12 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     ref.read(categoryListProvider.notifier).updateCategory(updated);
 
     final planNotifier = ref.read(planListProvider.notifier);
+    final keptIds = {for (final a in appointments) a.id};
+    for (final removed in before) {
+      if (!keptIds.contains(removed.id)) {
+        planNotifier.removeItem(removed.id);
+      }
+    }
     final allPlanItems = ref.read(planListProvider);
     for (final a in appointments) {
       if (a.isArchived) {
@@ -1004,10 +1130,28 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
       }
       final existing = allPlanItems.where((p) => p.id == a.id).toList();
       if (existing.isNotEmpty) {
+        final prev = existing.first;
         planNotifier.updateItem(
-          existing.first.copyWith(
+          PlanItem(
+            id: prev.id,
             title: a.title,
             date: a.date,
+            categoryKey: 'plan',
+            categoryInstanceId: _category.id,
+            displayMode: prev.displayMode,
+            repeatConfig: prev.repeatConfig,
+            calendarSync: prev.calendarSync,
+            reminder: prev.reminder,
+            examTimeline: prev.examTimeline,
+            kanbanStatus: prev.kanbanStatus,
+            priority: prev.priority,
+            deadlineTime: a.isAllDay ? null : a.time,
+            endDate: prev.endDate,
+            endDeadlineTime: prev.endDeadlineTime,
+            isAllDay: a.isAllDay || a.time == null,
+            photoUrl: prev.photoUrl,
+            roomLinks: prev.roomLinks,
+            isPredicted: prev.isPredicted,
           ),
         );
       } else {
@@ -1859,14 +2003,14 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                     child: _category.categoryKey == 'goal'
                   ? GoalCategoryView(
                       categoryId: _category.id,
-                      goals: _getGoals(),
+                      goals: _getGoals(rawItems),
                       onGoalsChanged: (updated) => _saveGoals(updated),
                       onOpenAddModal: () => _openAddGoalModal(),
                     )
                   : _category.categoryKey == 'plan'
                       ? AppointmentCategoryView(
                           categoryId: _category.id,
-                          appointments: _getAppointments(),
+                          appointments: _getAppointments(rawItems),
                           onAppointmentsChanged: (updated) => _saveAppointments(updated),
                           onOpenAddModal: () => _openAddAppointmentModal(),
                         )
@@ -2893,9 +3037,14 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(24),
-        
-boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8, offset: const Offset(0, 2))],
-),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.03),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
         child: Column(
           children: [
             const Text('🎂', style: TextStyle(fontSize: 44)),

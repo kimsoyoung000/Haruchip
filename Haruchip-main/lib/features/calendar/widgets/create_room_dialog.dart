@@ -8,6 +8,7 @@ import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../../categories/models/category.dart';
+import '../../categories/providers/category_provider.dart';
 import '../../categories/widgets/unified_category_create_sheet.dart';
 import '../../friends/models/battle_tag_user.dart';
 import '../../friends/providers/friend_system_provider.dart';
@@ -116,6 +117,16 @@ class _CreateRoomDialogState extends ConsumerState<_CreateRoomDialog> {
             categoryTag: resolvedCategory,
             hostMember: host,
           );
+      if (_linkedCategory != null) {
+        final cats = ref.read(categoryListProvider);
+        final matched = cats.where((c) => c.id == _linkedCategory!.id);
+        final target = matched.isNotEmpty ? matched.first : _linkedCategory!;
+        final meta = Map<String, dynamic>.from(target.metadata ?? const {});
+        meta['linkedRoomId'] = newRoom.id;
+        ref
+            .read(categoryListProvider.notifier)
+            .updateCategory(target.copyWith(metadata: meta));
+      }
       if (_invitedFriends.isNotEmpty) {
         ref
             .read(scheduleRoomsProvider.notifier)
