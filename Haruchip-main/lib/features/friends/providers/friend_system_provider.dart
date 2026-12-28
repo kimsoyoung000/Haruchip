@@ -532,27 +532,31 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     );
   }
 
-  /// 커플·군대·결혼 카테고리 1:1 파트너 연결 & 양측 `partnerUid` 상호 등록 + 서버 공유방 동기화
+  /// 커플·군대·결혼 카테고리 1:1 파트너 연결 (`categoryId` 기준 독립 관리)
   Future<void> connectCategoryPartner({
     required String categoryKey,
+    String? categoryId,
     required AppUser partner,
   }) async {
+    final linkKey =
+        (categoryId != null && categoryId.isNotEmpty) ? categoryId : categoryKey;
     final uids = [state.myProfile.id, partner.id]..sort();
-    final roomId = '${categoryKey}_${uids.join('_')}';
+    final roomId = '${linkKey}_${uids.join('_')}';
     final link = CategoryPartnerLink(
-      categoryKey: categoryKey,
+      categoryKey: linkKey,
       partner: partner,
       roomId: roomId,
       connectedAt: DateTime.now(),
     );
 
     final nextLinks = Map<String, CategoryPartnerLink>.from(state.partnerLinks)
-      ..[categoryKey] = link;
+      ..[linkKey] = link;
     state = state.copyWith(partnerLinks: nextLinks);
 
-    // 로컬 카테고리 문서에 `partnerUid` 저장
+    // 로컬 카테고리 문서에 `partnerUid` 저장 (categoryId가 있으면 해당 인스턴스만!)
     _updateCategoryPartnerMetadata(
       categoryKey: categoryKey,
+      categoryId: categoryId,
       partnerUid: partner.id,
       partnerRoomId: roomId,
     );
@@ -565,24 +569,28 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
           ));
     }
 
-    _attachPartnerSyncStream(categoryKey, roomId);
+    _attachPartnerSyncStream(linkKey, roomId, categoryId: categoryId);
   }
 
-  /// 카테고리 파트너 연결 해제
-  void disconnectCategoryPartner(String categoryKey) {
-    _partnerSubs[categoryKey]?.cancel();
-    _partnerSubs.remove(categoryKey);
-    final roomId = state.partnerLinks[categoryKey]?.roomId;
+  /// 카테고리 파트너 연결 해제 (`categoryId` 지정 시 해당 인스턴스만 해제)
+  void disconnectCategoryPartner(String categoryKey, {String? categoryId}) {
+    final linkKey =
+        (categoryId != null && categoryId.isNotEmpty) ? categoryId : categoryKey;
+    _partnerSubs[linkKey]?.cancel();
+    _partnerSubs.remove(linkKey);
+    final roomId = state.partnerLinks[linkKey]?.roomId ??
+        (categoryId == null ? state.partnerLinks[categoryKey]?.roomId : null);
     if (roomId != null) {
       _server((api) => api.delete<void>('/api/shared-rooms/${Uri.encodeComponent(roomId)}/members/me'));
     }
 
     final nextLinks = Map<String, CategoryPartnerLink>.from(state.partnerLinks)
-      ..remove(categoryKey);
+      ..remove(linkKey);
     state = state.copyWith(partnerLinks: nextLinks);
 
     _updateCategoryPartnerMetadata(
       categoryKey: categoryKey,
+      categoryId: categoryId,
       partnerUid: null,
       partnerRoomId: null,
     );
@@ -590,16 +598,19 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
 
   void _updateCategoryPartnerMetadata({
     required String categoryKey,
+    String? categoryId,
     required String? partnerUid,
     required String? partnerRoomId,
   }) {
     try {
       final categories = ref.read(categoryListProvider);
-      final matching =
-          categories.where((c) => c.categoryKey == categoryKey).toList();
+      final hasId = categoryId != null && categoryId.isNotEmpty;
+      final matching = hasId
+          ? categories.where((c) => c.id == categoryId).toList()
+          : categories.where((c) => c.categoryKey == categoryKey).toList();
 
       // 상대방 수락 시 해당 카테고리(커플/군대/웨딩)가 대시보드에 없으면 자동 생성
-      if (matching.isEmpty && partnerUid != null) {
+      if (matching.isEmpty && partnerUid != null && !hasId) {
         final (name, emoji, colorHex) = switch (categoryKey) {
           'couple' => ('커플', 'simple_heart', '#FF8DA1'),
           'military' => ('군대 (곰신)', 'simple_medal', '#A3E635'),
@@ -646,9 +657,13 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
   /// 양측 공동 작업자(Co-Editor) 변경 사항을 서버 공유방으로 즉시 푸시
   Future<void> pushSharedCategoryUpdate({
     required String categoryKey,
+    String? categoryId,
     required Map<String, dynamic> sharedMetadata,
   }) async {
-    final link = state.partnerFor(categoryKey);
+    final linkKey =
+        (categoryId != null && categoryId.isNotEmpty) ? categoryId : categoryKey;
+    final link = state.partnerLinks[linkKey] ??
+        (categoryId == null ? state.partnerFor(categoryKey) : null);
     if (link == null) return;
     final res = await _server((api) => api.put<Map<String, dynamic>>(
           '/api/shared-rooms/${Uri.encodeComponent(link.roomId)}/payload',
@@ -662,7 +677,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
           },
         ));
     final v = res?['version'];
-    if (v is int) _partnerVersions[categoryKey] = v;
+    if (v is int) _partnerVersions[linkKey] = v;
   }
 
   /// 내 프로필을 서버에 반영 (닉네임·태그·아바타·사진). 다른 사람이 이미 쓰는 핸들이면 서버가 409 → 무시.
@@ -684,8 +699,12 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
   }
 
   /// 파트너 공유방을 주기적으로 불러와 상대가 바꾼 sharedMetadata 를 내 카테고리에 합친다.
-  void _attachPartnerSyncStream(String categoryKey, String roomId) {
-    _partnerSubs[categoryKey]?.cancel();
+  void _attachPartnerSyncStream(
+    String linkKey,
+    String roomId, {
+    String? categoryId,
+  }) {
+    _partnerSubs[linkKey]?.cancel();
     if (_api == null) return;
     Future<void> poll() async {
       final data = await _server((api) => api.get<Map<String, dynamic>>(
@@ -693,15 +712,20 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
           ));
       if (data == null) return;
       final version = data['version'];
-      if (version is int && _partnerVersions[categoryKey] == version) return;
-      if (version is int) _partnerVersions[categoryKey] = version;
+      if (version is int && _partnerVersions[linkKey] == version) return;
+      if (version is int) _partnerVersions[linkKey] = version;
       final payload = data['payload'];
       final remoteMeta = payload is Map ? payload['sharedMetadata'] : null;
       if (remoteMeta is Map) {
         try {
           final categories = ref.read(categoryListProvider);
+          final targetId = (categoryId != null && categoryId.isNotEmpty)
+              ? categoryId
+              : (categories.any((c) => c.id == linkKey) ? linkKey : null);
           for (final cat in categories) {
-            if (cat.categoryKey == categoryKey) {
+            final matches =
+                targetId != null ? cat.id == targetId : cat.categoryKey == linkKey;
+            if (matches) {
               final merged = Map<String, dynamic>.from(cat.metadata ?? {})
                 ..addAll(Map<String, dynamic>.from(remoteMeta));
               ref
@@ -714,7 +738,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     }
 
     poll();
-    _partnerSubs[categoryKey] = Timer.periodic(kPartnerPollInterval, (_) => poll());
+    _partnerSubs[linkKey] = Timer.periodic(kPartnerPollInterval, (_) => poll());
   }
 }
 

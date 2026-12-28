@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../categories/providers/category_provider.dart';
 import '../../plan/models/plan_item.dart';
 import '../../plan/providers/plan_provider.dart';
 import '../data/wedding_standard_items.dart';
@@ -246,4 +247,157 @@ final upcomingWeddingItemsProvider = Provider<List<WeddingItem>>((ref) {
     ..sort((a, b) => a.targetDate!.compareTo(b.targetDate!));
 
   return scheduled;
+});
+
+/// 고유 `categoryId`별 독립 결혼 준비 체크리스트 상태 Notifier (`.family(categoryId)`)
+///
+/// - 1번째 레거시 인스턴스는 기존 `weddingListProvider`와 호환 유지
+/// - 2번째 이상 신규 결혼 준비 카테고리는 기존 항목/본식일을 복사하지 않는 빈 인스턴스로 시작
+class ScopedWeddingNotifier extends FamilyNotifier<List<WeddingItem>, String> {
+  DateTime? _weddingDate;
+
+  DateTime? get weddingDate => _weddingDate;
+
+  bool get _isPrimaryLegacy => ref.read(
+        isPrimaryLegacyCategoryProvider((
+          categoryId: arg,
+          categoryKey: 'wedding',
+        )),
+      );
+
+  @override
+  List<WeddingItem> build(String arg) {
+    final isPrimary = ref.watch(
+      isPrimaryLegacyCategoryProvider((
+        categoryId: arg,
+        categoryKey: 'wedding',
+      )),
+    );
+    if (isPrimary) {
+      _weddingDate = ref.read(weddingDateProvider);
+      return ref.watch(weddingListProvider);
+    }
+    return const <WeddingItem>[];
+  }
+
+  void setWeddingDate(DateTime date) {
+    _weddingDate = date;
+    if (_isPrimaryLegacy) {
+      ref.read(weddingListProvider.notifier).setWeddingDate(date);
+    }
+  }
+
+  void toggleItemCompletion(String id) {
+    if (_isPrimaryLegacy) {
+      ref.read(weddingListProvider.notifier).toggleItemCompletion(id);
+      return;
+    }
+    state = state.map((item) {
+      if (item.id == id) {
+        final nextCompleted = !item.isCompleted;
+        return item.copyWith(
+          isCompleted: nextCompleted,
+          completedAt: nextCompleted ? DateTime.now() : null,
+        );
+      }
+      return item;
+    }).toList();
+  }
+
+  void addItem(WeddingItem newItem) {
+    if (_isPrimaryLegacy) {
+      ref.read(weddingListProvider.notifier).addItem(newItem);
+      return;
+    }
+    WeddingItem finalItem = newItem;
+    if (newItem.targetDate != null) {
+      final planId = 'plan-wedding-$arg-${newItem.id}';
+      final planItem = PlanItem(
+        id: planId,
+        title: '💍 ${newItem.title}',
+        date: newItem.targetDate!,
+        categoryKey: 'wedding',
+        categoryInstanceId: arg,
+        deadlineTime: newItem.deadlineTime,
+      );
+      ref.read(planListProvider.notifier).addItem(planItem);
+      finalItem = newItem.copyWith(syncedPlanId: planId);
+    }
+    final nextList = [...state, finalItem]..sort(compareWeddingItemsByCloseness);
+    state = nextList;
+  }
+
+  void updateItem(WeddingItem updated) {
+    if (_isPrimaryLegacy) {
+      ref.read(weddingListProvider.notifier).updateItem(updated);
+      return;
+    }
+    final planNotifier = ref.read(planListProvider.notifier);
+    WeddingItem finalItem = updated;
+    if (updated.targetDate != null) {
+      final planId = updated.syncedPlanId ?? 'plan-wedding-$arg-${updated.id}';
+      final planItem = PlanItem(
+        id: planId,
+        title: '💍 ${updated.title}',
+        date: updated.targetDate!,
+        categoryKey: 'wedding',
+        categoryInstanceId: arg,
+        deadlineTime: updated.deadlineTime,
+      );
+      if (updated.syncedPlanId != null) {
+        planNotifier.updateItem(planItem);
+      } else {
+        planNotifier.addItem(planItem);
+      }
+      finalItem = updated.copyWith(syncedPlanId: planId);
+    } else if (updated.syncedPlanId != null) {
+      planNotifier.removeItem(updated.syncedPlanId!);
+      finalItem = updated.copyWith(
+        clearDate: true,
+        clearTime: true,
+        syncedPlanId: null,
+      );
+    }
+    final nextList = state
+        .map((item) => item.id == updated.id ? finalItem : item)
+        .toList()
+      ..sort(compareWeddingItemsByCloseness);
+    state = nextList;
+  }
+
+  void removeItem(String id) {
+    if (_isPrimaryLegacy) {
+      ref.read(weddingListProvider.notifier).removeItem(id);
+      return;
+    }
+    final matches = state.where((item) => item.id == id);
+    if (matches.isNotEmpty && matches.first.syncedPlanId != null) {
+      ref.read(planListProvider.notifier).removeItem(matches.first.syncedPlanId!);
+    }
+    state = state.where((item) => item.id != id).toList();
+  }
+}
+
+final weddingListByCategoryProvider =
+    NotifierProvider.family<ScopedWeddingNotifier, List<WeddingItem>, String>(
+  ScopedWeddingNotifier.new,
+);
+
+final weddingDateByCategoryProvider =
+    Provider.family<DateTime?, String>((ref, categoryId) {
+  ref.watch(weddingListByCategoryProvider(categoryId));
+  return ref.watch(weddingListByCategoryProvider(categoryId).notifier).weddingDate;
+});
+
+final weddingStatsByCategoryProvider =
+    Provider.family<({int completed, int total, double ratio}), String>(
+        (ref, categoryId) {
+  final items = ref.watch(weddingListByCategoryProvider(categoryId));
+  if (items.isEmpty) return (completed: 0, total: 0, ratio: 0.0);
+  final completed = items.where((i) => i.isCompleted).length;
+  return (
+    completed: completed,
+    total: items.length,
+    ratio: completed / items.length,
+  );
 });

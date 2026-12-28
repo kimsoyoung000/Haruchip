@@ -13,16 +13,28 @@ import '../providers/group_category_provider.dart';
 import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 class AddGroupModal extends ConsumerStatefulWidget {
-  const AddGroupModal({super.key, this.existingGroup});
+  const AddGroupModal({
+    super.key,
+    this.existingGroup,
+    this.categoryId,
+  });
 
   final GroupCategoryItem? existingGroup;
+  final String? categoryId;
 
-  static Future<void> show(BuildContext context, {GroupCategoryItem? existingGroup}) {
+  static Future<void> show(
+    BuildContext context, {
+    GroupCategoryItem? existingGroup,
+    String? categoryId,
+  }) {
     return showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => AddGroupModal(existingGroup: existingGroup),
+      builder: (ctx) => AddGroupModal(
+        existingGroup: existingGroup,
+        categoryId: categoryId ?? existingGroup?.categoryId,
+      ),
     );
   }
 
@@ -113,9 +125,16 @@ class _AddGroupModalState extends ConsumerState<AddGroupModal> {
         createdAt: DateTime.now(),
         memberCount: _memberCount,
         invitedMemberHandles: _invitedMemberHandles,
+        categoryId: widget.categoryId,
       );
       ref.read(groupListProvider.notifier).addGroup(newGroup);
-      ref.read(selectedGroupIdProvider.notifier).state = newGroup.id;
+      if (widget.categoryId != null && widget.categoryId!.isNotEmpty) {
+        ref
+            .read(selectedGroupIdByCategoryProvider(widget.categoryId!).notifier)
+            .state = newGroup.id;
+      } else {
+        ref.read(selectedGroupIdProvider.notifier).state = newGroup.id;
+      }
     }
 
     Navigator.of(context).pop();

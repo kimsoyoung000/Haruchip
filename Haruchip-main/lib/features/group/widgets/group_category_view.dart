@@ -12,7 +12,9 @@ import 'add_group_meeting_modal.dart';
 
 /// 모임(Group) 카테고리 메인 뷰: 복수 모임 관리 & D-Day 스케줄러 & 참여/불참 체크 & 지난 일정 아카이브
 class GroupCategoryView extends ConsumerStatefulWidget {
-  const GroupCategoryView({super.key});
+  const GroupCategoryView({super.key, this.categoryId});
+
+  final String? categoryId;
 
   @override
   ConsumerState<GroupCategoryView> createState() => _GroupCategoryViewState();
@@ -24,11 +26,39 @@ class _GroupCategoryViewState extends ConsumerState<GroupCategoryView> {
 
   @override
   Widget build(BuildContext context) {
-    final groups = ref.watch(groupListProvider);
-    final selectedGroup = ref.watch(selectedGroupProvider);
-    final selectedGroupId = ref.watch(selectedGroupIdProvider);
-    final upcomingSchedules = ref.watch(upcomingSchedulesForSelectedGroupProvider);
-    final pastSchedules = ref.watch(pastSchedulesForSelectedGroupProvider);
+    final categoryId = widget.categoryId;
+    final groups = categoryId != null && categoryId.isNotEmpty
+        ? ref.watch(groupListForCategoryProvider(categoryId))
+        : ref.watch(groupListProvider);
+    final selectedGroup = categoryId != null && categoryId.isNotEmpty
+        ? ref.watch(selectedGroupByCategoryProvider(categoryId))
+        : ref.watch(selectedGroupProvider);
+    final selectedGroupId = categoryId != null && categoryId.isNotEmpty
+        ? (selectedGroup?.id ??
+            ref.watch(selectedGroupIdByCategoryProvider(categoryId)))
+        : ref.watch(selectedGroupIdProvider);
+
+    final List<GroupMeetingScheduleItem> upcomingSchedules;
+    final List<GroupMeetingScheduleItem> pastSchedules;
+    if (categoryId != null && categoryId.isNotEmpty) {
+      final allSchedules = ref.watch(groupScheduleListProvider);
+      if (selectedGroup == null) {
+        upcomingSchedules = const [];
+        pastSchedules = const [];
+      } else {
+        upcomingSchedules = allSchedules
+            .where((s) => s.groupId == selectedGroup.id && !s.isPassed)
+            .toList()
+          ..sort((a, b) => a.dateTime.compareTo(b.dateTime));
+        pastSchedules = allSchedules
+            .where((s) => s.groupId == selectedGroup.id && s.isPassed)
+            .toList()
+          ..sort((a, b) => b.dateTime.compareTo(a.dateTime));
+      }
+    } else {
+      upcomingSchedules = ref.watch(upcomingSchedulesForSelectedGroupProvider);
+      pastSchedules = ref.watch(pastSchedulesForSelectedGroupProvider);
+    }
 
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
@@ -108,7 +138,17 @@ class _GroupCategoryViewState extends ConsumerState<GroupCategoryView> {
                 selected: selectedGroupId == group.id,
                 onSelected: (selected) {
                   if (selected) {
-                    ref.read(selectedGroupIdProvider.notifier).state = group.id;
+                    final catId = widget.categoryId;
+                    if (catId != null && catId.isNotEmpty) {
+                      ref
+                          .read(
+                            selectedGroupIdByCategoryProvider(catId).notifier,
+                          )
+                          .state = group.id;
+                    } else {
+                      ref.read(selectedGroupIdProvider.notifier).state =
+                          group.id;
+                    }
                   }
                 },
                 selectedColor: const Color(0xFFFFE2D9),
@@ -140,7 +180,10 @@ class _GroupCategoryViewState extends ConsumerState<GroupCategoryView> {
             backgroundColor: const Color(0xFFFFF5F2),
             side: const BorderSide(color: Color(0xFFFFE2D9), width: 1.2),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            onPressed: () => AddGroupModal.show(context),
+            onPressed: () => AddGroupModal.show(
+              context,
+              categoryId: widget.categoryId,
+            ),
           ),
         ],
       ),
@@ -495,7 +538,10 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
           ),
           const SizedBox(height: 16),
           ElevatedButton.icon(
-            onPressed: () => AddGroupModal.show(context),
+            onPressed: () => AddGroupModal.show(
+              context,
+              categoryId: widget.categoryId,
+            ),
             icon: const Icon(Icons.add, size: 16),
             label: const Text('첫 모임 등록하기', style: TextStyle(fontWeight: FontWeight.bold)),
             style: ElevatedButton.styleFrom(

@@ -7,14 +7,55 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../services/api/haruchip_api.dart';
 import '../../../services/storage/local_store.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../categories/providers/category_provider.dart';
 import '../../plan/models/plan_item.dart';
 import '../../plan/providers/plan_provider.dart'
-    show dDayLabel, planItemsByCategoryProvider, planListProvider;
+    show dDayLabel, planItemsByCategoryProvider, planItemsForCategoryProvider, planListProvider;
 import '../data/military_mock_data.dart';
 import '../models/military_rank.dart';
 import '../models/military_service.dart';
 
 DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
+
+/// 군대 휴가·외박 요약 값을 로컬 카테고리 메타데이터에 즉시 미러링한다.
+/// 서버 미연결/테스트 환경에서도 예외 없이 안전하게 동작한다.
+void _mirrorSummaryToCategoryMetadata(
+  Ref ref,
+  MilitaryService service, {
+  String? categoryId,
+}) {
+  try {
+    final categories = ref.read(categoryListProvider);
+    final matched = categories.where((c) {
+      if (categoryId != null && categoryId.isNotEmpty) {
+        return c.id == categoryId;
+      }
+      return c.categoryKey == 'military' &&
+          !c.isDeleted &&
+          c.metadata?['isolatedInstance'] != true;
+    }).toList();
+    if (matched.isEmpty) return;
+
+    final target = matched.first;
+    final nextMeta = Map<String, dynamic>.from(target.metadata ?? const {});
+    nextMeta['totalVacationDays'] = service.totalVacationDays;
+    nextMeta['usedVacationDays'] = service.usedRegularLeaveDays;
+    nextMeta['remainingVacationDays'] = service.remainingVacationDays;
+    nextMeta['totalRewardVacationDays'] = service.totalRewardVacationDays;
+    nextMeta['remainingRewardVacationDays'] =
+        service.remainingRewardVacationDays;
+    nextMeta['overnightAndOutingCount'] = service.overnightAndOutingCount;
+    nextMeta['enlistDate'] = service.enlistDate.toIso8601String();
+    nextMeta['dischargeDate'] = service.dischargeDate.toIso8601String();
+    nextMeta['branch'] = service.branch.name;
+
+    ref
+        .read(categoryListProvider.notifier)
+        .updateCategory(target.copyWith(metadata: nextMeta));
+  } catch (_) {
+    // 오프라인/단위 테스트 환경에서 categoryListProvider 미구성 시 무시
+  }
+}
 
 const String _kMilitaryStoreKey = 'haruchip.military.service.v2';
 const String _kInviteChars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -120,10 +161,45 @@ class MilitaryServiceNotifier extends Notifier<MilitaryService> {
   }
 
   void setVacationDays({required int total, required int used}) {
-    state = state.copyWith(
-      totalVacationDays: total,
-      usedVacationDays: used,
+    updateRegularVacation(total: total, used: used);
+  }
+
+  /// 정기휴가 총 부여 일수 및 사용 일수 직접 수정 (출타 기록 존재 시에도 즉시 반영 + 음수 방지)
+  void updateRegularVacation({
+    required int total,
+    required int used,
+    String? categoryId,
+  }) {
+    final safeTotal = total.clamp(0, 999);
+    final safeUsed = used.clamp(0, 999);
+    final fromLeaves = state.regularLeaveDaysFromRecords;
+    final adjustment = fromLeaves > 0 ? safeUsed - fromLeaves : 0;
+    final next = state.copyWith(
+      totalVacationDays: safeTotal,
+      usedVacationDays: safeUsed,
+      manualRegularUsedAdjustment: adjustment,
     );
+    state = next;
+    _mirrorSummaryToCategoryMetadata(ref, next, categoryId: categoryId);
+  }
+
+  /// 남은 포상휴가 일수 직접 수정 (음수 방지, 기존 포상 출타 기록과 자동 정합)
+  void updateRemainingRewardVacation(int remainingDays, {String? categoryId}) {
+    final safeRemaining = remainingDays.clamp(0, 999);
+    final nextTotalReward =
+        (safeRemaining + state.usedRewardLeaveDays).clamp(0, 999);
+    final next = state.copyWith(totalRewardVacationDays: nextTotalReward);
+    state = next;
+    _mirrorSummaryToCategoryMetadata(ref, next, categoryId: categoryId);
+  }
+
+  /// 외박/외출 횟수 직접 수정 (음수 방지, 기존 외박/외출 출타 기록과 자동 정합)
+  void updateOvernightAndOutingCount(int targetCount, {String? categoryId}) {
+    final safeTarget = targetCount.clamp(0, 999);
+    final nextOffset = safeTarget - state.overnightAndOutingCountFromRecords;
+    final next = state.copyWith(manualOvernightAndOutingOffset: nextOffset);
+    state = next;
+    _mirrorSummaryToCategoryMetadata(ref, next, categoryId: categoryId);
   }
 
   /// 다음 호봉 승급일 직접 수정 (null 전달 시 자동 계산으로 복원)
@@ -454,4 +530,341 @@ final militaryNextRankDdayProvider = Provider<String?>((ref) {
   final milestone = ref.watch(militaryNextRankMilestoneProvider);
   if (milestone == null) return null;
   return dDayLabel(milestone.startDate);
+});
+
+/// 고유 `categoryId`별 독립 군대(곰신) 복무 상태 Notifier (`.family(categoryId)`)
+///
+/// - 1번째 레거시 인스턴스는 기존 `militaryServiceProvider`와 호환 유지
+/// - 2번째 이상 신규 인스턴스는 `haruchip.military.service.v2.$categoryId` 키에 완전 독립 저장
+class ScopedMilitaryServiceNotifier
+    extends FamilyNotifier<MilitaryService, String> {
+  String get _scopedKey => '$_kMilitaryStoreKey.$arg';
+
+  bool get _isPrimaryLegacy => ref.read(
+        isPrimaryLegacyCategoryProvider((
+          categoryId: arg,
+          categoryKey: 'military',
+        )),
+      );
+
+  @override
+  MilitaryService build(String arg) {
+    final store = ref.watch(localStoreProvider);
+    final isPrimary = ref.watch(
+      isPrimaryLegacyCategoryProvider((
+        categoryId: arg,
+        categoryKey: 'military',
+      )),
+    );
+
+    if (isPrimary) {
+      return ref.watch(militaryServiceProvider);
+    }
+
+    listenSelf((_, next) {
+      store.writeString(_scopedKey, jsonEncode(next.toJson()));
+    });
+
+    final raw = store.readString(_scopedKey);
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        return MilitaryService.fromJson(
+          Map<String, dynamic>.from(jsonDecode(raw) as Map),
+        );
+      } catch (_) {}
+    }
+
+    final today = _dateOnly(DateTime.now());
+    return MilitaryService(
+      enlistDate: today,
+      dischargeDate: DateTime(today.year + 1, today.month + 6, today.day),
+      branch: MilitaryBranch.army,
+      soldierName: '곰신',
+    );
+  }
+
+  void setService({
+    required DateTime enlistDate,
+    required DateTime dischargeDate,
+    MilitaryBranch? branch,
+    int? totalVacationDays,
+    int? usedVacationDays,
+    String? soldierName,
+    int? shortenedDays,
+    int? totalRewardVacationDays,
+  }) {
+    state = state.copyWith(
+      enlistDate: enlistDate,
+      dischargeDate: dischargeDate,
+      branch: branch,
+      totalVacationDays: totalVacationDays,
+      usedVacationDays: usedVacationDays,
+      soldierName: soldierName,
+      shortenedDays: shortenedDays,
+      totalRewardVacationDays: totalRewardVacationDays,
+    );
+    if (_isPrimaryLegacy) {
+      ref.read(militaryServiceProvider.notifier).setService(
+            enlistDate: enlistDate,
+            dischargeDate: dischargeDate,
+            branch: branch,
+            totalVacationDays: totalVacationDays,
+            usedVacationDays: usedVacationDays,
+            soldierName: soldierName,
+            shortenedDays: shortenedDays,
+            totalRewardVacationDays: totalRewardVacationDays,
+          );
+    }
+  }
+
+  void setNextLeave(DateTime? date) {
+    if (_isPrimaryLegacy) {
+      ref.read(militaryServiceProvider.notifier).setNextLeave(date);
+      return;
+    }
+    state = state.copyWith(
+      nextLeaveDate: date,
+      clearNextLeaveDate: date == null,
+    );
+  }
+
+  /// 정기휴가 총 부여 일수 및 사용 일수 직접 수정 (`categoryId` 독립 저장 + 메타데이터 미러링)
+  void updateRegularVacation({required int total, required int used}) {
+    final safeTotal = total.clamp(0, 999);
+    final safeUsed = used.clamp(0, 999);
+    if (_isPrimaryLegacy) {
+      ref.read(militaryServiceProvider.notifier).updateRegularVacation(
+            total: safeTotal,
+            used: safeUsed,
+            categoryId: arg,
+          );
+      return;
+    }
+    final fromLeaves = state.regularLeaveDaysFromRecords;
+    final adjustment = fromLeaves > 0 ? safeUsed - fromLeaves : 0;
+    final next = state.copyWith(
+      totalVacationDays: safeTotal,
+      usedVacationDays: safeUsed,
+      manualRegularUsedAdjustment: adjustment,
+    );
+    state = next;
+    _mirrorSummaryToCategoryMetadata(ref, next, categoryId: arg);
+  }
+
+  /// 남은 포상휴가 일수 직접 수정 (`categoryId` 독립 저장 + 메타데이터 미러링)
+  void updateRemainingRewardVacation(int remainingDays) {
+    final safeRemaining = remainingDays.clamp(0, 999);
+    if (_isPrimaryLegacy) {
+      ref
+          .read(militaryServiceProvider.notifier)
+          .updateRemainingRewardVacation(safeRemaining, categoryId: arg);
+      return;
+    }
+    final nextTotalReward =
+        (safeRemaining + state.usedRewardLeaveDays).clamp(0, 999);
+    final next = state.copyWith(totalRewardVacationDays: nextTotalReward);
+    state = next;
+    _mirrorSummaryToCategoryMetadata(ref, next, categoryId: arg);
+  }
+
+  /// 외박/외출 횟수 직접 수정 (`categoryId` 독립 저장 + 메타데이터 미러링)
+  void updateOvernightAndOutingCount(int targetCount) {
+    final safeTarget = targetCount.clamp(0, 999);
+    if (_isPrimaryLegacy) {
+      ref
+          .read(militaryServiceProvider.notifier)
+          .updateOvernightAndOutingCount(safeTarget, categoryId: arg);
+      return;
+    }
+    final nextOffset = safeTarget - state.overnightAndOutingCountFromRecords;
+    final next = state.copyWith(manualOvernightAndOutingOffset: nextOffset);
+    state = next;
+    _mirrorSummaryToCategoryMetadata(ref, next, categoryId: arg);
+  }
+
+  void setCustomNextHobongDate(DateTime? date) {
+    state = state.copyWith(
+      customNextHobongDate: date != null ? _dateOnly(date) : null,
+      clearCustomNextHobongDate: date == null,
+    );
+    if (_isPrimaryLegacy) {
+      ref.read(militaryServiceProvider.notifier).setCustomNextHobongDate(date);
+    }
+  }
+
+  void setCustomNextRankDate(DateTime? date) {
+    state = state.copyWith(
+      customNextRankDate: date != null ? _dateOnly(date) : null,
+      clearCustomNextRankDate: date == null,
+    );
+    if (_isPrimaryLegacy) {
+      ref.read(militaryServiceProvider.notifier).setCustomNextRankDate(date);
+    }
+  }
+
+  void updateSectionConfig({
+    required List<String> order,
+    required Set<String> hidden,
+  }) {
+    final normalizedOrder = <String>[
+      for (final key in order)
+        if (kDefaultMilitarySectionOrder.contains(key)) key,
+      for (final key in kDefaultMilitarySectionOrder)
+        if (!order.contains(key)) key,
+    ];
+    state = state.copyWith(
+      sectionOrder: normalizedOrder,
+      hiddenSections: hidden,
+    );
+    if (_isPrimaryLegacy) {
+      ref.read(militaryServiceProvider.notifier).updateSectionConfig(
+            order: order,
+            hidden: hidden,
+          );
+    }
+  }
+
+  void addLeave(MilitaryLeaveRecord record) {
+    if (_isPrimaryLegacy) {
+      ref.read(militaryServiceProvider.notifier).addLeave(record);
+      return;
+    }
+    final updatedLeaves = [...state.leaves, record]
+      ..sort((a, b) => a.startDate.compareTo(b.startDate));
+    state = state.copyWith(leaves: updatedLeaves);
+    final planId = 'mil-leave-$arg-${record.id}';
+    final plan = PlanItem(
+      id: planId,
+      title: '${record.type.emoji} ${record.summaryLabel}',
+      date: _dateOnly(record.startDate),
+      endDate: _dateOnly(record.endDate),
+      isAllDay: true,
+      categoryKey: 'military',
+      categoryInstanceId: arg,
+      displayMode: DdayDisplayMode.dday,
+    );
+    ref.read(planListProvider.notifier).addItem(plan);
+  }
+
+  void updateLeave(MilitaryLeaveRecord record) {
+    if (_isPrimaryLegacy) {
+      ref.read(militaryServiceProvider.notifier).updateLeave(record);
+      return;
+    }
+    final updatedLeaves = state.leaves
+        .map((l) => l.id == record.id ? record : l)
+        .toList()
+      ..sort((a, b) => a.startDate.compareTo(b.startDate));
+    state = state.copyWith(leaves: updatedLeaves);
+    final planId = 'mil-leave-$arg-${record.id}';
+    final plan = PlanItem(
+      id: planId,
+      title: '${record.type.emoji} ${record.summaryLabel}',
+      date: _dateOnly(record.startDate),
+      endDate: _dateOnly(record.endDate),
+      isAllDay: true,
+      categoryKey: 'military',
+      categoryInstanceId: arg,
+      displayMode: DdayDisplayMode.dday,
+    );
+    final notifier = ref.read(planListProvider.notifier);
+    final exists = ref.read(planListProvider).any((i) => i.id == planId);
+    if (exists) {
+      notifier.updateItem(plan);
+    } else {
+      notifier.addItem(plan);
+    }
+  }
+
+  void deleteLeave(String leaveId) {
+    if (_isPrimaryLegacy) {
+      ref.read(militaryServiceProvider.notifier).deleteLeave(leaveId);
+      return;
+    }
+    state = state.copyWith(
+      leaves: state.leaves.where((l) => l.id != leaveId).toList(),
+    );
+    ref.read(planListProvider.notifier).removeItem('mil-leave-$arg-$leaveId');
+  }
+}
+
+final militaryServiceByCategoryProvider =
+    NotifierProvider.family<ScopedMilitaryServiceNotifier, MilitaryService, String>(
+  ScopedMilitaryServiceNotifier.new,
+);
+
+final militaryProgressByCategoryProvider =
+    Provider.family<double, String>((ref, categoryId) {
+  final service = ref.watch(militaryServiceByCategoryProvider(categoryId));
+  final enlist = _dateOnly(service.enlistDate);
+  final discharge = _dateOnly(service.effectiveDischargeDate);
+  final today = _dateOnly(DateTime.now());
+  final totalDays = discharge.difference(enlist).inDays;
+  if (totalDays <= 0) return 0;
+  final elapsedDays = today.difference(enlist).inDays;
+  return (elapsedDays / totalDays).clamp(0.0, 1.0);
+});
+
+final militaryDischargeDdayByCategoryProvider =
+    Provider.family<String, String>((ref, categoryId) {
+  final service = ref.watch(militaryServiceByCategoryProvider(categoryId));
+  return dDayLabel(service.effectiveDischargeDate);
+});
+
+final militaryNextRankMilestoneByCategoryProvider =
+    Provider.family<RankMilestone?, String>((ref, categoryId) {
+  final service = ref.watch(militaryServiceByCategoryProvider(categoryId));
+  final auto = nextRankMilestone(service.enlistDate);
+  if (auto == null) return null;
+  if (service.customNextRankDate != null) {
+    return RankMilestone(
+      rank: auto.rank,
+      startDate: service.customNextRankDate!,
+    );
+  }
+  return auto;
+});
+
+final militaryNextLeaveDateByCategoryProvider =
+    Provider.family<DateTime?, String>((ref, categoryId) {
+  final service = ref.watch(militaryServiceByCategoryProvider(categoryId));
+  final militaryItems = ref.watch(
+    planItemsForCategoryProvider((
+      categoryId: categoryId,
+      categoryKey: 'military',
+    )),
+  );
+  final today = _dateOnly(DateTime.now());
+  final upcomingDates = <DateTime>[];
+
+  for (final leave in service.leaves) {
+    final s = _dateOnly(leave.startDate);
+    if (!s.isBefore(today)) upcomingDates.add(s);
+  }
+  for (final i in militaryItems) {
+    final title = i.title.toLowerCase();
+    final isLeave = title.contains('휴가') ||
+        title.contains('외박') ||
+        title.contains('외출') ||
+        title.contains('포상') ||
+        title.contains('정기');
+    final itemDate = _dateOnly(i.date);
+    if (isLeave && !itemDate.isBefore(today)) upcomingDates.add(itemDate);
+  }
+  if (service.nextLeaveDate != null &&
+      !_dateOnly(service.nextLeaveDate!).isBefore(today)) {
+    upcomingDates.add(_dateOnly(service.nextLeaveDate!));
+  }
+  if (upcomingDates.isNotEmpty) {
+    upcomingDates.sort((a, b) => a.compareTo(b));
+    return upcomingDates.first;
+  }
+  return service.nextLeaveDate;
+});
+
+final militaryLeaveDdayByCategoryProvider =
+    Provider.family<String?, String>((ref, categoryId) {
+  final nextDate = ref.watch(militaryNextLeaveDateByCategoryProvider(categoryId));
+  if (nextDate == null) return null;
+  return dDayLabel(nextDate);
 });

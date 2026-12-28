@@ -24,16 +24,25 @@ class AddTripModal extends ConsumerStatefulWidget {
   const AddTripModal({
     super.key,
     this.initialTrip,
+    this.categoryId,
   });
 
   final TripItem? initialTrip;
+  final String? categoryId;
 
-  static Future<void> show(BuildContext context, {TripItem? initialTrip}) {
+  static Future<void> show(
+    BuildContext context, {
+    TripItem? initialTrip,
+    String? categoryId,
+  }) {
     return showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => AddTripModal(initialTrip: initialTrip),
+      builder: (ctx) => AddTripModal(
+        initialTrip: initialTrip,
+        categoryId: categoryId ?? initialTrip?.categoryId,
+      ),
     );
   }
 
@@ -211,6 +220,7 @@ class _AddTripModalState extends ConsumerState<AddTripModal> {
         themeColorHex: '#0369A1',
         companionUserIds: _selectedFriendIds.toList(),
         companionNames: finalCompanionNames,
+        categoryId: widget.categoryId,
       );
       ref.read(travelTripListProvider.notifier).addTrip(newTrip);
       Navigator.of(context).pop();

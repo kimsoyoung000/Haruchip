@@ -426,8 +426,30 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      expect(find.byType(CategoryDetailScreen), findsOneWidget);
       expect(find.byType(TravelCategoryView), findsOneWidget);
       expect(find.text('일자별 일정'), findsOneWidget);
+      expect(find.text('짐 싸기'), findsOneWidget);
+      expect(find.text('여행 가계부'), findsOneWidget);
+
+      // 하단 '지난 여행 보관함' 아코디언 제거 & 짐 싸기 카드가 기본 탭(일자별 일정)에 펼쳐져 있지 않음
+      expect(find.byKey(const Key('travel_archive_toggle_header')), findsNothing);
+      expect(find.byKey(const Key('travel_packing_tab_section')), findsNothing);
+
+      // 2번째 '짐 싸기' 탭 전환 시에만 짐 싸기 체크리스트·직접 추가 UI 표시
+      await tester.tap(find.byKey(const Key('travel_tab_packing')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('travel_packing_tab_section')), findsOneWidget);
+      expect(find.byKey(const Key('travel_packing_direct_input')), findsOneWidget);
+
+      // 상단 AppBar 보관함 아이콘(+ 개수 뱃지) 탭 시 지난 여행 보관함 바텀시트 오픈
+      expect(find.byKey(const Key('travel_archive_appbar_button')), findsOneWidget);
+      expect(find.byKey(const Key('travel_archive_appbar_badge')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('travel_archive_appbar_button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('travel_archive_modal_sheet')), findsOneWidget);
+      expect(find.text('지난 여행 보관함'), findsOneWidget);
+      expect(find.text('경주 여행'), findsOneWidget);
     });
   });
 }

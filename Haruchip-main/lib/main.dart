@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:developer' as developer;
 import 'dart:io' show Platform;
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/gestures.dart';
@@ -67,6 +68,27 @@ class HaruAppScrollBehavior extends MaterialScrollBehavior {
 /// 서버 주소: `--dart-define=HARUCHIP_API_BASE_URL=...` (없으면 로컬 개발 서버, api_config.dart 참고)
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // 미처리 Flutter/비동기 예외로 인한 에뮬레이터·실기기 즉시 종료 방어 및 원인 로깅
+  FlutterError.onError = (FlutterErrorDetails details) {
+    developer.log(
+      'FlutterError: ${details.exceptionAsString()}',
+      name: 'Haruchip.Error',
+      error: details.exception,
+      stackTrace: details.stack,
+    );
+    if (kDebugMode) {
+      FlutterError.presentError(details);
+    }
+  };
+  PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+    developer.log(
+      'Unhandled platform error: $error',
+      name: 'Haruchip.Error',
+      error: error,
+      stackTrace: stack,
+    );
+    return true;
+  };
   // 카테고리/일정/휴지통 로컬 저장소 — Notifier.build()가 동기로 읽을 수
   // 있도록 runApp 전에 미리 로드하되, 지연/오류 시 메모리 저장소로 폴백해 부팅을 막지 않는다.
   SharedPreferences? prefs;

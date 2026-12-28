@@ -313,7 +313,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Widget build(BuildContext context) {
     final isSessionReady = ref.watch(userSessionProvider.select((s) => s.ready));
     final viewMode = ref.watch(resolvedDashboardViewModeProvider);
-    final totalDays = ref.watch(totalDaysTogetherProvider);
     final visibleCategories = ref.watch(visibleCategoriesProvider);
     final selectedKeys = ref.watch(dashboardCategoryFilterProvider);
 
@@ -351,7 +350,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   itemBuilder: (context, index) {
                     final category = displayedCategories[index];
                     final items = ref.watch(
-                        planItemsByCategoryProvider(category.categoryKey));
+                      planItemsForCategoryProvider((
+                        categoryId: category.id,
+                        categoryKey: category.categoryKey,
+                      )),
+                    );
                     final countUpItems = items
                         .where((i) => i.displayMode == DdayDisplayMode.daysCount)
                         .toList();
@@ -361,7 +364,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
                     String? customCountUp;
                     if (category.categoryKey == 'couple') {
-                      customCountUp = '함께한 지 $totalDays일째';
+                      final coupleDays = ref.watch(
+                        totalDaysTogetherByCategoryProvider(category.id),
+                      );
+                      customCountUp = '함께한 지 $coupleDays일째';
                     }
 
                     return CategorySummaryDashboardCard(
@@ -386,7 +392,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       Builder(builder: (context) {
                         final category = displayedCategories[i];
                         final items = ref.watch(
-                            planItemsByCategoryProvider(category.categoryKey));
+                          planItemsForCategoryProvider((
+                            categoryId: category.id,
+                            categoryKey: category.categoryKey,
+                          )),
+                        );
                         final countUpItems = items
                             .where((item) =>
                                 item.displayMode == DdayDisplayMode.daysCount)
@@ -398,7 +408,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
                         String? customCountUp;
                         if (category.categoryKey == 'couple') {
-                          customCountUp = '함께한 지 $totalDays일째';
+                          final coupleDays = ref.watch(
+                            totalDaysTogetherByCategoryProvider(category.id),
+                          );
+                          customCountUp = '함께한 지 $coupleDays일째';
                         }
 
                         return CategorySummaryDashboardCard(

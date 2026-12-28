@@ -119,9 +119,12 @@ class CategoryListNotifier extends Notifier<List<Category>> {
       requestedHex: colorHex,
     );
     final swatch = registry.config.swatchByHex(paletteHex);
+    // 동일 타입 카테고리가 이미 존재(삭제 포함)하면 레거시 미귀속 데이터 승계를 원천 차단
+    final hasExistingSameKey = state.any((c) => c.categoryKey == categoryKey);
     final meta = <String, dynamic>{
       if (swatch != null) 'paletteKey': swatch.paletteKey,
       if (fillCalendarLabelBg) 'fillCalendarLabelBg': true,
+      if (hasExistingSameKey) 'isolatedInstance': true,
     };
 
     return Category(
@@ -223,13 +226,14 @@ class CategoryListNotifier extends Notifier<List<Category>> {
     final normalizedHex = normalizeCategoryHex(colorHex);
     final matchedSwatch =
         CategoryThemeRegistry.instance.config.swatchByHex(normalizedHex);
+    final hasSpecificId = id != null && id.isNotEmpty;
     final hasMatch = state.any(
-      (c) => (id != null && id.isNotEmpty && c.id == id) || c.categoryKey == categoryKey,
+      (c) => hasSpecificId ? c.id == id : c.categoryKey == categoryKey,
     );
     if (hasMatch) {
       state = state.map((c) {
-        final matches = (id != null && id.isNotEmpty && c.id == id) ||
-            c.categoryKey == categoryKey;
+        final matches =
+            hasSpecificId ? c.id == id : c.categoryKey == categoryKey;
         if (!matches) return c;
         final nextMeta = Map<String, dynamic>.from(
           c.metadata ?? const <String, dynamic>{},
@@ -347,4 +351,20 @@ final categoriesOfKeyProvider =
 /// 전용 카드 노출 조건
 final hasCategoryOfKeyProvider = Provider.family<bool, String>((ref, key) {
   return ref.watch(categoriesOfKeyProvider(key)).isNotEmpty;
+});
+
+/// 단일 인스턴스 시절(`categoryInstanceId == null`) 레거시 데이터의 안전 귀속 여부를 판정한다.
+///
+/// - `metadata['isolatedInstance'] == true`로 생성된 복수 인스턴스는 절대 레거시 데이터를 승계하지 않는다.
+/// - 삭제된 카테고리까지 포함한 동일 `categoryKey` 목록 중 가장 먼저 생성된 1번째 인스턴스만 true.
+final isPrimaryLegacyCategoryProvider =
+    Provider.family<bool, ({String categoryId, String categoryKey})>((ref, args) {
+  final all = ref.watch(categoryListProvider);
+  final sameKey = all.where((c) => c.categoryKey == args.categoryKey).toList();
+  if (sameKey.isEmpty) return true;
+  final matched = sameKey.where((c) => c.id == args.categoryId);
+  if (matched.isNotEmpty && matched.first.metadata?['isolatedInstance'] == true) {
+    return false;
+  }
+  return sameKey.first.id == args.categoryId;
 });

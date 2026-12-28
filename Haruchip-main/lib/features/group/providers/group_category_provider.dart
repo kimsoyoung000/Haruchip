@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../models/group/group_room.dart';
 import '../../calendar/providers/schedule_room_provider.dart';
+import '../../categories/providers/category_provider.dart';
 import '../data/group_default_data.dart';
 import '../models/group_category_item.dart';
 
@@ -220,4 +221,53 @@ final unifiedGroupRoomsProvider = Provider<List<GroupRoom>>((ref) {
     );
   }
   return byId.values.toList(growable: false);
+});
+
+/// 고유 `categoryId` 인스턴스별 모임 목록 (`.family(categoryId)`)
+final groupListForCategoryProvider =
+    Provider.family<List<GroupCategoryItem>, String>((ref, categoryId) {
+  final all = ref.watch(groupListProvider);
+  final isPrimaryLegacy = ref.watch(
+    isPrimaryLegacyCategoryProvider((
+      categoryId: categoryId,
+      categoryKey: 'group',
+    )),
+  );
+  return all.where((g) {
+    if (g.categoryId != null && g.categoryId!.isNotEmpty) {
+      return g.categoryId == categoryId;
+    }
+    return isPrimaryLegacy;
+  }).toList();
+});
+
+/// 고유 `categoryId` 인스턴스별 모임 일정 목록
+final groupSchedulesForCategoryProvider =
+    Provider.family<List<GroupMeetingScheduleItem>, String>((ref, categoryId) {
+  final groups = ref.watch(groupListForCategoryProvider(categoryId));
+  final ownedGroupIds = groups.map((g) => g.id).toSet();
+  if (ownedGroupIds.isEmpty) return const <GroupMeetingScheduleItem>[];
+  return ref
+      .watch(groupScheduleListProvider)
+      .where((s) => ownedGroupIds.contains(s.groupId))
+      .toList();
+});
+
+/// 고유 `categoryId` 인스턴스별 선택된 모임 ID
+final selectedGroupIdByCategoryProvider =
+    StateProvider.family<String?, String>((ref, categoryId) {
+  final groups = ref.watch(groupListForCategoryProvider(categoryId));
+  return groups.isNotEmpty ? groups.first.id : null;
+});
+
+/// 고유 `categoryId` 인스턴스별 선택된 모임 객체
+final selectedGroupByCategoryProvider =
+    Provider.family<GroupCategoryItem?, String>((ref, categoryId) {
+  final groups = ref.watch(groupListForCategoryProvider(categoryId));
+  if (groups.isEmpty) return null;
+  final selectedId = ref.watch(selectedGroupIdByCategoryProvider(categoryId));
+  for (final g in groups) {
+    if (g.id == selectedId) return g;
+  }
+  return groups.first;
 });

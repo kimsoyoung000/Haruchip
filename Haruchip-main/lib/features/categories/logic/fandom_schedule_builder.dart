@@ -80,6 +80,7 @@ DateTime nextAnnualOccurrence(DateTime today, DateTime originalDate) {
 /// - 멤버 추가/수정/삭제 시 [members] 변경만으로 생일 일정이 즉시 반영된다.
 /// - 온보딩 시 자동 미러링된 레거시 `plan-fandom-*` 항목은 중복 방지를 위해 제외한다.
 List<FandomScheduleEntry> buildFandomUpcomingSchedules({
+  String? categoryId,
   required List<FandomMember> members,
   required DateTime? debutDate,
   required List<PlanItem> rawItems,
@@ -89,6 +90,8 @@ List<FandomScheduleEntry> buildFandomUpcomingSchedules({
   final today = DateTime(base.year, base.month, base.day);
   final entries = <FandomScheduleEntry>[];
   final memberBirthdayTitles = <String>{};
+  final idPrefix =
+      (categoryId != null && categoryId.isNotEmpty) ? 'fandom-$categoryId' : 'fandom';
 
   // 1. 등록된 모든 멤버 생일 D-Day 자동 연동 (60일 제한 없이 전원 표시)
   for (final member in members) {
@@ -98,7 +101,7 @@ List<FandomScheduleEntry> buildFandomUpcomingSchedules({
     memberBirthdayTitles.add(title);
     entries.add(
       FandomScheduleEntry(
-        id: 'auto-bday-${member.id}',
+        id: '$idPrefix-bday-${member.id}',
         title: title,
         date: nextBday,
         daysLeft: diff,
@@ -124,7 +127,7 @@ List<FandomScheduleEntry> buildFandomUpcomingSchedules({
     }
     entries.add(
       FandomScheduleEntry(
-        id: 'auto-debut-anniversary',
+        id: '$idPrefix-debut',
         title: title,
         date: targetDate,
         daysLeft: targetDate.difference(today).inDays,
@@ -135,10 +138,20 @@ List<FandomScheduleEntry> buildFandomUpcomingSchedules({
 
   // 3. 사용자가 직접 추가한 덕질 일정 (`rawItems`)
   for (final item in rawItems) {
+    // categoryId가 지정된 경우 타 카테고리 인스턴스의 항목은 원천 차단
+    if (categoryId != null &&
+        categoryId.isNotEmpty &&
+        item.categoryInstanceId != null &&
+        item.categoryInstanceId!.isNotEmpty &&
+        item.categoryInstanceId != categoryId) {
+      continue;
+    }
+
     // 온보딩에서 자동 미러링된 입덕일/데뷔일/멤버생일은 자동 연동 항목과 중복되므로 제외
     if (item.id.startsWith('plan-fandom-bday-') ||
         item.id.startsWith('plan-fandom-debut-') ||
-        item.id.startsWith('plan-fandom-start-')) {
+        item.id.startsWith('plan-fandom-start-') ||
+        item.id.startsWith('fandom-')) {
       continue;
     }
     final isYearlyRepeat =

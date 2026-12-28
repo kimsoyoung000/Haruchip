@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 class GroupCategoryItem {
   const GroupCategoryItem({
     required this.id,
+    this.categoryId,
     required this.name,
     this.icon = '👥',
     this.imagePath,
@@ -18,6 +19,9 @@ class GroupCategoryItem {
   });
 
   final String id;
+
+  /// 소속 모임 카테고리 인스턴스 ID (`null`이면 레거시 1번째 모임 인스턴스 전용)
+  final String? categoryId;
   final String name;
   final String icon;
   final String? imagePath;
@@ -54,6 +58,7 @@ class GroupCategoryItem {
 
   GroupCategoryItem copyWith({
     String? id,
+    String? categoryId,
     String? name,
     String? icon,
     String? imagePath,
@@ -67,6 +72,7 @@ class GroupCategoryItem {
   }) {
     return GroupCategoryItem(
       id: id ?? this.id,
+      categoryId: categoryId ?? this.categoryId,
       name: name ?? this.name,
       icon: icon ?? this.icon,
       imagePath: imagePath ?? this.imagePath,
@@ -83,6 +89,7 @@ class GroupCategoryItem {
   Map<String, dynamic> toJson() {
     return {
       'id': id,
+      if (categoryId != null) 'categoryId': categoryId,
       'name': name,
       'icon': icon,
       'imagePath': imagePath,
@@ -99,6 +106,7 @@ class GroupCategoryItem {
   factory GroupCategoryItem.fromJson(Map<String, dynamic> json) {
     return GroupCategoryItem(
       id: json['id'] as String,
+      categoryId: json['categoryId'] as String?,
       name: json['name'] as String,
       icon: (json['icon'] as String?) ?? '👥',
       imagePath: json['imagePath'] as String?,

@@ -23,8 +23,6 @@ CategoryThemeTokens get _fandomTokens =>
 Color get _kPastelLavenderBg => _fandomTokens.borderAndBadgeColor;
 Color get _kPastelLavenderBorder => _fandomTokens.borderColor;
 Color get _kPastelLavenderText => _fandomTokens.accentTextColor;
-Color get _kSoftGoldHighlightBg => _fandomTokens.subTones.milkButter.background;
-Color get _kSoftGoldHighlightBorder => _fandomTokens.subTones.milkButter.dot;
 const Color _kSilverWhiteBg = Color(0xFFF8F9FA);
 const Color _kSilverBorder = Color(0xFFE5E7EB);
 
@@ -57,6 +55,7 @@ class FandomMemberListWidget extends StatefulWidget {
     required this.onMembersChanged,
     this.groupId,
     this.catalogRepository,
+    this.themeTokens,
   });
 
   final List<FandomMember> members;
@@ -68,6 +67,9 @@ class FandomMemberListWidget extends StatefulWidget {
   /// 테스트/DI 주입용 카탈로그 저장소 (미지정 시 전역 레지스트리 사용)
   final FandomCatalogRepository? catalogRepository;
 
+  /// 현재 덕질 카테고리 인스턴스의 3단계 테마 토큰
+  final CategoryThemeTokens? themeTokens;
+
   @override
   State<FandomMemberListWidget> createState() => _FandomMemberListWidgetState();
 }
@@ -78,6 +80,8 @@ class _FandomMemberListWidgetState extends State<FandomMemberListWidget> {
 
   FandomCatalogRepository get _repo =>
       widget.catalogRepository ?? FandomCatalogRegistry.instance.repository;
+
+  CategoryThemeTokens get _tokens => widget.themeTokens ?? _fandomTokens;
 
   @override
   void dispose() {
@@ -171,7 +175,10 @@ class _FandomMemberListWidgetState extends State<FandomMemberListWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = _fandomTokens;
+    final tokens = _tokens;
+    final badgeBg = tokens.borderAndBadgeColor;
+    final badgeBorder = tokens.borderColor;
+    final badgeText = tokens.accentTextColor;
     final sorted = _sortedMembers;
     final trimmedQuery = _searchQuery.trim();
     final isSearching = trimmedQuery.isNotEmpty;
@@ -228,7 +235,7 @@ class _FandomMemberListWidgetState extends State<FandomMemberListWidget> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
                 decoration: BoxDecoration(
-                  color: _kPastelLavenderBg,
+                  color: badgeBg,
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
@@ -236,7 +243,7 @@ class _FandomMemberListWidgetState extends State<FandomMemberListWidget> {
                   style: TextStyle(
                     fontSize: 10.5,
                     fontWeight: FontWeight.w700,
-                    color: _kPastelLavenderText,
+                    color: badgeText,
                   ),
                 ),
               ),
@@ -249,7 +256,7 @@ class _FandomMemberListWidgetState extends State<FandomMemberListWidget> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
-                    color: _kPastelLavenderBg,
+                    color: badgeBg,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Row(
@@ -258,7 +265,7 @@ class _FandomMemberListWidgetState extends State<FandomMemberListWidget> {
                       Icon(
                         Icons.add_rounded,
                         size: 13,
-                        color: _kPastelLavenderText,
+                        color: badgeText,
                       ),
                       const SizedBox(width: 2),
                       Text(
@@ -266,7 +273,7 @@ class _FandomMemberListWidgetState extends State<FandomMemberListWidget> {
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: _kPastelLavenderText,
+                          color: badgeText,
                         ),
                       ),
                     ],
@@ -372,16 +379,16 @@ class _FandomMemberListWidgetState extends State<FandomMemberListWidget> {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: _kPastelLavenderBg,
+                        color: badgeBg,
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: _kPastelLavenderBorder),
+                        border: Border.all(color: badgeBorder),
                       ),
                       child: Text(
                         '멤버 등록',
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: _kPastelLavenderText,
+                          color: badgeText,
                         ),
                       ),
                     ),
@@ -522,16 +529,17 @@ class _FandomMemberListWidgetState extends State<FandomMemberListWidget> {
     final daysUntilBirthday = nextBirthday.difference(today).inDays;
     final isBirthdayToday = daysUntilBirthday == 0;
 
+    final tokens = _tokens;
     final (badgeBg, badgeText) = switch (member.biasRank) {
       BiasRank.first => (
-          _fandomTokens.subTones.milkButter.background,
-          _fandomTokens.subTones.milkButter.foreground,
+          tokens.subTones.milkButter.background,
+          tokens.subTones.milkButter.foreground,
         ),
       BiasRank.second => (
-          _fandomTokens.subTones.milkRose.background,
-          _fandomTokens.subTones.milkRose.foreground,
+          tokens.subTones.milkRose.background,
+          tokens.subTones.milkRose.foreground,
         ),
-      BiasRank.third => (_kPastelLavenderBg, _kPastelLavenderText),
+      BiasRank.third => (tokens.borderAndBadgeColor, tokens.accentTextColor),
       BiasRank.member => (const Color(0xFFF1F5F9), const Color(0xFF64748B)),
     };
 
@@ -542,11 +550,13 @@ class _FandomMemberListWidgetState extends State<FandomMemberListWidget> {
         width: 78,
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
         decoration: BoxDecoration(
-          color: isBirthdayToday ? _kSoftGoldHighlightBg : _kSilverWhiteBg,
+          color: isBirthdayToday
+              ? tokens.subTones.milkButter.background
+              : _kSilverWhiteBg,
           borderRadius: BorderRadius.circular(13),
           border: Border.all(
             color: isBirthdayToday
-                ? _kSoftGoldHighlightBorder.withValues(alpha: 0.75)
+                ? tokens.subTones.milkButter.dot.withValues(alpha: 0.75)
                 : _kSilverBorder.withValues(alpha: 0.7),
             width: isBirthdayToday ? 1.4 : 0.9,
           ),
@@ -584,7 +594,7 @@ class _FandomMemberListWidgetState extends State<FandomMemberListWidget> {
                 shape: BoxShape.circle,
                 border: Border.all(
                   color: isBirthdayToday
-                      ? _kSoftGoldHighlightBorder.withValues(alpha: 0.5)
+                      ? tokens.subTones.milkButter.dot.withValues(alpha: 0.5)
                       : _kSilverBorder,
                   width: 0.9,
                 ),
@@ -644,8 +654,8 @@ class _FandomMemberListWidgetState extends State<FandomMemberListWidget> {
                 fontSize: 9.5,
                 fontWeight: FontWeight.w700,
                 color: isBirthdayToday
-                    ? _fandomTokens.subTones.milkButter.foreground
-                    : _kPastelLavenderText,
+                    ? tokens.subTones.milkButter.foreground
+                    : tokens.accentTextColor,
                 height: 1.15,
               ),
             ),

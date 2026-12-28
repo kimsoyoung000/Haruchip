@@ -63,7 +63,7 @@ class _CoupleCategoryDetailScreenState
     final isInitialized = meta?['isInitialized'] == true;
     if (isInitialized) return;
 
-    final couple = ref.read(coupleProvider);
+    final couple = ref.read(coupleByCategoryProvider(_category.id));
     if (!isInitialized ||
         (couple.startDate.year == 2024 &&
             couple.startDate.month == 5 &&
@@ -77,6 +77,7 @@ class _CoupleCategoryDetailScreenState
     final saved = await showCoupleRelationshipSetupSheet(
       context,
       ref,
+      categoryId: _category.id,
       isInitialized: isInitialized,
     );
     if (saved && mounted) {
@@ -349,11 +350,17 @@ class _CoupleCategoryDetailScreenState
     final tokens = CategoryThemeTokens.fromCategory(_category);
     final isSessionReady =
         ref.watch(userSessionProvider.select((s) => s.ready));
-    final couple = ref.watch(coupleProvider);
-    final totalDays = ref.watch(totalDaysTogetherProvider);
-    final anniversaries = ref.watch(upcomingAnniversariesProvider);
-    final customItems =
-        ref.watch(planItemsByCategoryProvider(_category.categoryKey));
+    final couple = ref.watch(coupleByCategoryProvider(_category.id));
+    final totalDays =
+        ref.watch(totalDaysTogetherByCategoryProvider(_category.id));
+    final anniversaries =
+        ref.watch(upcomingAnniversariesByCategoryProvider(_category.id));
+    final customItems = ref.watch(
+      planItemsForCategoryProvider((
+        categoryId: _category.id,
+        categoryKey: _category.categoryKey,
+      )),
+    );
 
     final bgConfig = _category.background;
     final hasImage = bgConfig.type == BackgroundType.image &&
@@ -426,6 +433,7 @@ class _CoupleCategoryDetailScreenState
               onPressed: () => showAddEventBottomSheet(
                 context,
                 categoryKey: _category.categoryKey,
+                categoryInstanceId: _category.id,
               ),
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(
@@ -442,6 +450,7 @@ class _CoupleCategoryDetailScreenState
             PartnerSoftDropdownButton(
               categoryKey: 'couple',
               categoryName: _category.name,
+              categoryId: _category.id,
             ),
             IconButton(
               key: const Key('category_decorate_button'),

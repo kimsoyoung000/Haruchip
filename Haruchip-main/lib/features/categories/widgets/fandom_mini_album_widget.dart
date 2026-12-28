@@ -10,12 +10,9 @@ import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
 
-/// 덕질 전역 테마 토큰 동적 게터
+/// 덕질 전역 테마 토큰 동적 게터 (themeTokens 미전달 시 폴백)
 CategoryThemeTokens get _fandomTokens =>
     CategoryThemeRegistry.instance.activeTokensForKey('fandom');
-Color get _kLavenderText => _fandomTokens.accentTextColor;
-Color get _kSoftGoldBg => _fandomTokens.borderAndBadgeColor;
-Color get _kSoftGoldText => _fandomTokens.accentTextColor;
 
 /// 아티스트 D-Day & 컴팩트 미니 포토 앨범 (1~5장 슬라이더)
 ///
@@ -31,6 +28,7 @@ class FandomMiniAlbumWidget extends StatefulWidget {
     this.fandomStartDate,
     this.debutDate,
     this.onTapSettings,
+    this.themeTokens,
   });
 
   static const int maxPhotos = 5;
@@ -42,6 +40,7 @@ class FandomMiniAlbumWidget extends StatefulWidget {
   final DateTime? debutDate;
   final ValueChanged<List<String>> onPhotosChanged;
   final VoidCallback? onTapSettings;
+  final CategoryThemeTokens? themeTokens;
 
   @override
   State<FandomMiniAlbumWidget> createState() => _FandomMiniAlbumWidgetState();
@@ -51,6 +50,8 @@ class _FandomMiniAlbumWidgetState extends State<FandomMiniAlbumWidget> {
   final PageController _pageController = PageController();
   final ImagePicker _picker = ImagePicker();
   int _currentPage = 0;
+
+  CategoryThemeTokens get _tokens => widget.themeTokens ?? _fandomTokens;
 
   @override
   void dispose() {
@@ -161,9 +162,9 @@ class _FandomMiniAlbumWidgetState extends State<FandomMiniAlbumWidget> {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            _fandomTokens.cardTintColor,
-            _fandomTokens.cardTintStrongColor,
-            _fandomTokens.borderAndBadgeColor,
+            _tokens.cardTintColor,
+            _tokens.cardTintStrongColor,
+            _tokens.borderAndBadgeColor,
           ],
         ),
       ),
@@ -178,11 +179,9 @@ class _FandomMiniAlbumWidgetState extends State<FandomMiniAlbumWidget> {
     final bgColor = onPhoto
         ? Colors.black.withValues(alpha: 0.36)
         : (isAccent
-            ? _kSoftGoldBg.withValues(alpha: 0.92)
+            ? _tokens.borderAndBadgeColor.withValues(alpha: 0.92)
             : Colors.white.withValues(alpha: 0.85));
-    final fgColor = onPhoto
-        ? Colors.white
-        : (isAccent ? _kSoftGoldText : _kLavenderText);
+    final fgColor = onPhoto ? Colors.white : _tokens.accentTextColor;
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(999),
@@ -196,7 +195,7 @@ class _FandomMiniAlbumWidgetState extends State<FandomMiniAlbumWidget> {
             border: Border.all(
               color: onPhoto
                   ? Colors.white.withValues(alpha: 0.22)
-                  : _fandomTokens.borderColor,
+                  : _tokens.borderColor,
               width: 0.8,
             ),
           ),
@@ -288,7 +287,7 @@ class _FandomMiniAlbumWidgetState extends State<FandomMiniAlbumWidget> {
                       color: Colors.white.withValues(alpha: 0.88),
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                        color: _fandomTokens.borderColor,
+                        color: _tokens.borderColor,
                         width: 1,
                       ),
                     ),
@@ -298,7 +297,7 @@ class _FandomMiniAlbumWidgetState extends State<FandomMiniAlbumWidget> {
                         Icon(
                           Icons.add_photo_alternate_outlined,
                           size: 16,
-                          color: _kLavenderText,
+                          color: _tokens.accentTextColor,
                         ),
                         const SizedBox(width: 6),
                         Text(
@@ -306,7 +305,7 @@ class _FandomMiniAlbumWidgetState extends State<FandomMiniAlbumWidget> {
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            color: _kLavenderText,
+                            color: _tokens.accentTextColor,
                           ),
                         ),
                       ],
@@ -449,14 +448,14 @@ class _FandomMiniAlbumWidgetState extends State<FandomMiniAlbumWidget> {
                 border: Border.all(
                   color: onPhoto
                       ? Colors.white.withValues(alpha: 0.25)
-                      : _fandomTokens.borderColor,
+                      : _tokens.borderColor,
                   width: 0.8,
                 ),
               ),
               child: Icon(
                 icon,
                 size: 15,
-                color: onPhoto ? Colors.white : _kLavenderText,
+                color: onPhoto ? Colors.white : _tokens.accentTextColor,
               ),
             ),
           ),

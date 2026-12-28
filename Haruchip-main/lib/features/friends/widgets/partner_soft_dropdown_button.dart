@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/icons/haruchip_icon_viewer.dart';
 import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
+import '../../categories/providers/category_provider.dart';
 import '../../couple/providers/couple_provider.dart';
 import '../../shared/widgets/inline_friend_invite_sheet.dart';
 import '../models/battle_tag_user.dart';
@@ -16,10 +17,12 @@ class PartnerSoftDropdownButton extends ConsumerStatefulWidget {
     super.key,
     required this.categoryKey,
     required this.categoryName,
+    this.categoryId,
   });
 
   final String categoryKey; // 'couple' | 'military' | 'wedding'
   final String categoryName;
+  final String? categoryId;
 
   @override
   ConsumerState<PartnerSoftDropdownButton> createState() =>
@@ -106,8 +109,20 @@ class _PartnerSoftDropdownButtonState
                     color: Colors.transparent,
                     child: Consumer(
                       builder: (ctx, ref, _) {
+                        final allowLegacy = widget.categoryId == null
+                            ? true
+                            : ref.watch(
+                                isPrimaryLegacyCategoryProvider((
+                                  categoryId: widget.categoryId!,
+                                  categoryKey: widget.categoryKey,
+                                )),
+                              );
                         final state = ref.watch(friendSystemProvider);
-                        final link = state.partnerFor(widget.categoryKey);
+                        final link = state.partnerForCategory(
+                          categoryId: widget.categoryId,
+                          categoryKey: widget.categoryKey,
+                          allowLegacyKeyFallback: allowLegacy,
+                        );
                         return _buildFlyoutCard(link);
                       },
                     ),
@@ -283,13 +298,23 @@ class _PartnerSoftDropdownButtonState
     final friend = picked.first;
     await ref.read(friendSystemProvider.notifier).connectCategoryPartner(
           categoryKey: widget.categoryKey,
+          categoryId: widget.categoryId,
           partner: friend,
         );
     if (widget.categoryKey == 'couple') {
-      ref.read(coupleProvider.notifier).updatePartner(
-            partnerName: friend.nickname,
-            partnerIcon: friend.avatarIcon,
-          );
+      if (widget.categoryId != null && widget.categoryId!.isNotEmpty) {
+        ref
+            .read(coupleByCategoryProvider(widget.categoryId!).notifier)
+            .updatePartner(
+              partnerName: friend.nickname,
+              partnerIcon: friend.avatarIcon,
+            );
+      } else {
+        ref.read(coupleProvider.notifier).updatePartner(
+              partnerName: friend.nickname,
+              partnerIcon: friend.avatarIcon,
+            );
+      }
     }
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -374,7 +399,10 @@ class _PartnerSoftDropdownButtonState
                   onPressed: () {
                     ref
                         .read(friendSystemProvider.notifier)
-                        .disconnectCategoryPartner(widget.categoryKey);
+                        .disconnectCategoryPartner(
+                          widget.categoryKey,
+                          categoryId: widget.categoryId,
+                        );
                     Navigator.pop(ctx);
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
@@ -406,8 +434,22 @@ class _PartnerSoftDropdownButtonState
 
   @override
   Widget build(BuildContext context) {
+    final allowLegacy = widget.categoryId == null
+        ? true
+        : ref.watch(
+            isPrimaryLegacyCategoryProvider((
+              categoryId: widget.categoryId!,
+              categoryKey: widget.categoryKey,
+            )),
+          );
     final link = ref.watch(
-      friendSystemProvider.select((s) => s.partnerFor(widget.categoryKey)),
+      friendSystemProvider.select(
+        (s) => s.partnerForCategory(
+          categoryId: widget.categoryId,
+          categoryKey: widget.categoryKey,
+          allowLegacyKeyFallback: allowLegacy,
+        ),
+      ),
     );
 
     return CompositedTransformTarget(

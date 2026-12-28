@@ -37,6 +37,7 @@ Future<bool> collectContentAndAddCategory(
     );
     if (entry == null) return false;
     notifier.upsertCategory(draft.copyWith(metadata: {
+      ...?draft.metadata,
       'isInitialized': true,
       entry.metaKey: [entry.json],
     }));
@@ -47,9 +48,17 @@ Future<bool> collectContentAndAddCategory(
   }
 
   if (key == 'couple') {
-    final saved = await showCoupleRelationshipSetupSheet(context, ref);
+    final saved = await showCoupleRelationshipSetupSheet(
+      context,
+      ref,
+      categoryId: draft.id,
+      isInitialized: false,
+    );
     if (!saved) return false;
-    notifier.upsertCategory(draft.copyWith(metadata: {'isInitialized': true}));
+    notifier.upsertCategory(draft.copyWith(metadata: {
+      ...?draft.metadata,
+      'isInitialized': true,
+    }));
     return true;
   }
 

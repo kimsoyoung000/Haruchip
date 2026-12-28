@@ -23,19 +23,25 @@ class AddHobbyModal extends ConsumerStatefulWidget {
   const AddHobbyModal({
     super.key,
     this.initialHobby,
+    this.categoryId,
   });
 
   final HobbyItem? initialHobby;
+  final String? categoryId;
 
   static Future<void> show(
     BuildContext context, {
     HobbyItem? initialHobby,
+    String? categoryId,
   }) {
     return showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => AddHobbyModal(initialHobby: initialHobby),
+      builder: (ctx) => AddHobbyModal(
+        initialHobby: initialHobby,
+        categoryId: categoryId ?? initialHobby?.categoryId,
+      ),
     );
   }
 
@@ -107,13 +113,20 @@ class _AddHobbyModalState extends ConsumerState<AddHobbyModal> {
       memo: _memoController.text.trim().isEmpty ? null : _memoController.text.trim(),
       colorHex: '#5E8B7E',
       createdAt: widget.initialHobby?.createdAt ?? DateTime.now(),
+      categoryId: widget.categoryId ?? widget.initialHobby?.categoryId,
     );
 
     if (isEdit) {
       ref.read(hobbyListProvider.notifier).updateHobby(newHobby);
     } else {
       ref.read(hobbyListProvider.notifier).addHobby(newHobby);
-      ref.read(selectedHobbyIdProvider.notifier).state = hobbyId;
+      if (widget.categoryId != null && widget.categoryId!.isNotEmpty) {
+        ref
+            .read(selectedHobbyIdByCategoryProvider(widget.categoryId!).notifier)
+            .state = hobbyId;
+      } else {
+        ref.read(selectedHobbyIdProvider.notifier).state = hobbyId;
+      }
     }
 
     Navigator.pop(context);

@@ -19,10 +19,18 @@ import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 Future<bool> showCoupleRelationshipSetupSheet(
   BuildContext context,
   WidgetRef ref, {
+  String? categoryId,
   bool isInitialized = true,
 }) async {
-  final tokens = ref.read(categoryThemeTokensByKeyProvider('couple'));
-  final couple = ref.read(coupleProvider);
+  final tokens = ref.read(
+    categoryThemeTokensByIdProvider((
+      categoryId: categoryId,
+      categoryKey: 'couple',
+    )),
+  );
+  final couple = (categoryId != null && categoryId.isNotEmpty)
+      ? ref.read(coupleByCategoryProvider(categoryId))
+      : ref.read(coupleProvider);
   final now = DateTime.now();
   final today = DateTime(now.year, now.month, now.day);
 
@@ -33,8 +41,9 @@ Future<bool> showCoupleRelationshipSetupSheet(
           !isInitialized);
 
   DateTime tempStartDate = isLegacyMockStart ? today : couple.startDate;
-  List<ReunionPeriod> tempReunions =
-      couple.reunions.map((r) => r.copyWith()).toList();
+  List<ReunionPeriod> tempReunions = isInitialized
+      ? couple.reunions.map((r) => r.copyWith()).toList()
+      : <ReunionPeriod>[];
 
   String formatDate(DateTime d) =>
       '${d.year}.${d.month.toString().padLeft(2, '0')}.${d.day.toString().padLeft(2, '0')}';
@@ -655,12 +664,24 @@ Future<bool> showCoupleRelationshipSetupSheet(
                               ),
                             ),
                             onPressed: () {
-                              ref
-                                  .read(coupleProvider.notifier)
-                                  .updateRelationship(
-                                    startDate: tempStartDate,
-                                    reunions: tempReunions,
-                                  );
+                              if (categoryId != null && categoryId.isNotEmpty) {
+                                ref
+                                    .read(
+                                      coupleByCategoryProvider(categoryId)
+                                          .notifier,
+                                    )
+                                    .updateRelationship(
+                                      startDate: tempStartDate,
+                                      reunions: tempReunions,
+                                    );
+                              } else {
+                                ref
+                                    .read(coupleProvider.notifier)
+                                    .updateRelationship(
+                                      startDate: tempStartDate,
+                                      reunions: tempReunions,
+                                    );
+                              }
                               Navigator.pop(ctx, true);
                             },
                             child: Text(

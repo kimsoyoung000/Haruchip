@@ -21,7 +21,9 @@ Color get _kSageBorder => _hobbyTokens.borderColor;
 
 /// 취미(Hobby) 카테고리 슬림 뷰: 톤다운 세이지 팔레트 + 취미 기록 보관함 + 개별 수정/삭제 액션
 class HobbyCategoryView extends ConsumerStatefulWidget {
-  const HobbyCategoryView({super.key});
+  const HobbyCategoryView({super.key, this.categoryId});
+
+  final String? categoryId;
 
   @override
   ConsumerState<HobbyCategoryView> createState() => _HobbyCategoryViewState();
@@ -32,10 +34,26 @@ class _HobbyCategoryViewState extends ConsumerState<HobbyCategoryView> {
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(categoryThemeTokensByKeyProvider('hobby'));
-    final hobbies = ref.watch(hobbyListProvider);
-    final selectedHobby = ref.watch(selectedHobbyProvider);
-    final selectedHobbyId = ref.watch(selectedHobbyIdProvider);
+    final categoryId = widget.categoryId;
+    if (categoryId != null && categoryId.isNotEmpty) {
+      ref.watch(
+        categoryThemeTokensByIdProvider((
+          categoryId: categoryId,
+          categoryKey: 'hobby',
+        )),
+      );
+    } else {
+      ref.watch(categoryThemeTokensByKeyProvider('hobby'));
+    }
+    final hobbies = categoryId != null && categoryId.isNotEmpty
+        ? ref.watch(hobbiesForCategoryProvider(categoryId))
+        : ref.watch(hobbyListProvider);
+    final selectedHobby = categoryId != null && categoryId.isNotEmpty
+        ? ref.watch(selectedHobbyByCategoryProvider(categoryId))
+        : ref.watch(selectedHobbyProvider);
+    final selectedHobbyId = categoryId != null && categoryId.isNotEmpty
+        ? ref.watch(selectedHobbyIdByCategoryProvider(categoryId))
+        : ref.watch(selectedHobbyIdProvider);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -75,7 +93,14 @@ class _HobbyCategoryViewState extends ConsumerState<HobbyCategoryView> {
               padding: const EdgeInsets.only(right: 6),
               child: InkWell(
                 onTap: () {
-                  ref.read(selectedHobbyIdProvider.notifier).state = hobby.id;
+                  final catId = widget.categoryId;
+                  if (catId != null && catId.isNotEmpty) {
+                    ref
+                        .read(selectedHobbyIdByCategoryProvider(catId).notifier)
+                        .state = hobby.id;
+                  } else {
+                    ref.read(selectedHobbyIdProvider.notifier).state = hobby.id;
+                  }
                 },
                 borderRadius: BorderRadius.circular(18),
                 child: Container(
@@ -118,7 +143,10 @@ class _HobbyCategoryViewState extends ConsumerState<HobbyCategoryView> {
 
           // 유일한 [+ 새 취미] 액션 칩
           InkWell(
-            onTap: () => AddHobbyModal.show(context),
+            onTap: () => AddHobbyModal.show(
+              context,
+              categoryId: widget.categoryId,
+            ),
             borderRadius: BorderRadius.circular(18),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -247,7 +275,11 @@ class _HobbyCategoryViewState extends ConsumerState<HobbyCategoryView> {
               color: _kSageAccent,
             ),
             tooltip: '취미 수정',
-            onPressed: () => AddHobbyModal.show(context, initialHobby: hobby),
+            onPressed: () => AddHobbyModal.show(
+              context,
+              initialHobby: hobby,
+              categoryId: widget.categoryId,
+            ),
           ),
         ],
       ),
@@ -278,7 +310,10 @@ class _HobbyCategoryViewState extends ConsumerState<HobbyCategoryView> {
           ),
           const SizedBox(height: 10),
           ElevatedButton.icon(
-            onPressed: () => AddHobbyModal.show(context),
+            onPressed: () => AddHobbyModal.show(
+              context,
+              categoryId: widget.categoryId,
+            ),
             icon: const Icon(Icons.add_rounded, size: 16),
             label: const Text('취미 등록하기',
                 style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),

@@ -164,6 +164,20 @@ class FriendSystemState {
   CategoryPartnerLink? partnerFor(String categoryKey) =>
       partnerLinks[categoryKey];
 
+  /// 고유 `categoryId` 기준 파트너 연결 조회 (레거시 `categoryKey` 폴백은 1번째 인스턴스에만 허용)
+  CategoryPartnerLink? partnerForCategory({
+    String? categoryId,
+    required String categoryKey,
+    bool allowLegacyKeyFallback = false,
+  }) {
+    if (categoryId != null && categoryId.isNotEmpty) {
+      final byId = partnerLinks[categoryId];
+      if (byId != null) return byId;
+      if (!allowLegacyKeyFallback) return null;
+    }
+    return partnerLinks[categoryKey];
+  }
+
   String? aliasFor(String uid) {
     final v = relationshipFor(uid)?.alias?.trim();
     return (v != null && v.isNotEmpty) ? v : null;

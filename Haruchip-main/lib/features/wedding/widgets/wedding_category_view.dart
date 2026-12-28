@@ -21,7 +21,9 @@ import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 /// 3) 웨딩 예산·지출표: 본식 전 준비 지출 + 본식 당일/사후 정산 완전 통합
 /// 4) 3대 메인 섹션 순서 편집 & 독립 숨김 커스터마이징
 class WeddingCategoryView extends ConsumerStatefulWidget {
-  const WeddingCategoryView({super.key});
+  const WeddingCategoryView({super.key, this.categoryId});
+
+  final String? categoryId;
 
   @override
   ConsumerState<WeddingCategoryView> createState() =>
@@ -38,9 +40,21 @@ class _WeddingCategoryViewState extends ConsumerState<WeddingCategoryView> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = ref.watch(categoryThemeTokensByKeyProvider('wedding'));
-    final items = ref.watch(weddingListProvider);
-    final stats = ref.watch(weddingStatsProvider);
+    final categoryId = widget.categoryId;
+    final tokens = categoryId != null && categoryId.isNotEmpty
+        ? ref.watch(
+            categoryThemeTokensByIdProvider((
+              categoryId: categoryId,
+              categoryKey: 'wedding',
+            )),
+          )
+        : ref.watch(categoryThemeTokensByKeyProvider('wedding'));
+    final items = categoryId != null && categoryId.isNotEmpty
+        ? ref.watch(weddingListByCategoryProvider(categoryId))
+        : ref.watch(weddingListProvider);
+    final stats = categoryId != null && categoryId.isNotEmpty
+        ? ref.watch(weddingStatsByCategoryProvider(categoryId))
+        : ref.watch(weddingStatsProvider);
     final extras = ref.watch(weddingExtrasProvider);
 
     final order = extras.sectionOrder.isNotEmpty
@@ -299,9 +313,18 @@ class _WeddingCategoryViewState extends ConsumerState<WeddingCategoryView> {
                 // 라운드 체크박스
                 InkWell(
                   key: Key('wedding_tile_checkbox_${item.id}'),
-                  onTap: () => ref
-                      .read(weddingListProvider.notifier)
-                      .toggleItemCompletion(item.id),
+                  onTap: () {
+                    final catId = widget.categoryId;
+                    if (catId != null && catId.isNotEmpty) {
+                      ref
+                          .read(weddingListByCategoryProvider(catId).notifier)
+                          .toggleItemCompletion(item.id);
+                    } else {
+                      ref
+                          .read(weddingListProvider.notifier)
+                          .toggleItemCompletion(item.id);
+                    }
+                  },
                   borderRadius: BorderRadius.circular(6),
                   child: Container(
                     width: 19,
@@ -367,7 +390,15 @@ class _WeddingCategoryViewState extends ConsumerState<WeddingCategoryView> {
                 // 우측 날짜(요일) · D-Day 슬림 뱃지
                 Builder(
                   builder: (_) {
-                    final tokens = ref.watch(categoryThemeTokensByKeyProvider('wedding'));
+                    final catId = widget.categoryId;
+                    final tokens = catId != null && catId.isNotEmpty
+                        ? ref.watch(
+                            categoryThemeTokensByIdProvider((
+                              categoryId: catId,
+                              categoryKey: 'wedding',
+                            )),
+                          )
+                        : ref.watch(categoryThemeTokensByKeyProvider('wedding'));
                     return Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 7,

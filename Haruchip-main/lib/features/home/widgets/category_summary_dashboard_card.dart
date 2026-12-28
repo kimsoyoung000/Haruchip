@@ -12,7 +12,9 @@ import '../../categories/models/baby_profile.dart';
 import '../../categories/models/birthday_profile.dart';
 import '../../categories/models/category.dart';
 import '../../categories/logic/exam_title_formatter.dart';
+import '../../categories/logic/fandom_schedule_builder.dart';
 import '../../categories/models/exam_model.dart';
+import '../../categories/models/fandom_profile.dart';
 import '../../categories/models/pet_profile.dart';
 import '../../categories/models/solo_profile.dart';
 import '../../categories/widgets/skin_theme_card_container.dart';
@@ -447,13 +449,14 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
 
     BabyProfile? babyProfile;
     if (key == 'couple') {
-      final totalDays = ref.watch(totalDaysTogetherProvider);
+      final totalDays = ref.watch(totalDaysTogetherByCategoryProvider(category.id));
       chips.add('함께한 지 ${(totalDays < 0 ? 0 : totalDays) + 1}일째');
     } else if (key == 'baby') {
-      if (category.metadata?['babyProfile'] != null) {
+      final rawBaby = category.metadata?['babyProfile'];
+      if (rawBaby is Map) {
         try {
           babyProfile = BabyProfile.fromJson(
-            Map<String, dynamic>.from(category.metadata!['babyProfile'] as Map),
+            Map<String, dynamic>.from(rawBaby),
           );
         } catch (_) {}
       }
@@ -472,10 +475,11 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
       }
     } else if (key == 'solo') {
       SoloProfile? soloProfile;
-      if (category.metadata?['soloProfile'] != null) {
+      final rawSolo = category.metadata?['soloProfile'];
+      if (rawSolo is Map) {
         try {
           soloProfile = SoloProfile.fromJson(
-            Map<String, dynamic>.from(category.metadata!['soloProfile'] as Map),
+            Map<String, dynamic>.from(rawSolo),
           );
         } catch (_) {}
       }
@@ -492,11 +496,11 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
               : 1);
       chips.add('나에게 집중한 지 $days일째');
     } else if (key == 'fandom') {
-      final fandomStartRaw = category.metadata?['fandomStartDate'] as String?;
-      final debutRaw = category.metadata?['debutDate'] as String?;
+      final fandomStartRaw = category.metadata?['fandomStartDate'];
+      final debutRaw = category.metadata?['debutDate'];
       final fandomStart =
-          fandomStartRaw != null ? DateTime.tryParse(fandomStartRaw) : null;
-      final debutDate = debutRaw != null ? DateTime.tryParse(debutRaw) : null;
+          fandomStartRaw is String ? DateTime.tryParse(fandomStartRaw) : null;
+      final debutDate = debutRaw is String ? DateTime.tryParse(debutRaw) : null;
       if (fandomStart != null) {
         chips.add('입덕 ${_formatDaysCount(fandomStart)}');
       }
@@ -504,13 +508,14 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
         chips.add('데뷔 ${_formatDaysCount(debutDate)}');
       }
     } else if (key == 'pet') {
-      final petsRaw = category.metadata?['pets'] as List<dynamic>?;
-      if (petsRaw != null) {
+      final petsRaw = category.metadata?['pets'];
+      if (petsRaw is List) {
         for (final raw in petsRaw) {
           if (chips.length >= 3) break;
+          if (raw is! Map) continue;
           try {
             final pet = PetProfile.fromJson(
-              Map<String, dynamic>.from(raw as Map),
+              Map<String, dynamic>.from(raw),
             );
             if (pet.daysTogether > 0) {
               chips.add('${pet.name} ${pet.daysTogether}일째');
@@ -522,8 +527,9 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
       chips.add(customCountUpText!);
     }
 
-    // 아기 카드는 '태어난 지 N일째' + '생후 N개월 N일차' 핵심 2개 뱃지만 깔끔하게 노출
-    if (key != 'baby') {
+    // 아기 카드는 '태어난 지 N일째' + '생후 N개월 N일차' 핵심 2개 뱃지만,
+    // 덕질 카드는 자기 metadata 기준 입덕/데뷔 칩만 노출 (레거시 미러링 입덕일 중복 방지)
+    if (key != 'baby' && key != 'fandom') {
       for (final item in countUpItems) {
         if (chips.length >= 3) break;
         final text = '${item.title} ${_formatDaysCount(item.date)}';
@@ -535,11 +541,43 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
 
     final limitedChips = key == 'baby' ? chips.take(2).toList() : chips.take(3).toList();
     final upcomingEntries = <_UpcomingDdayEntry>[
-      ..._upcomingFromPlanItems(countDownItems, now, today),
+      if (key != 'fandom') ..._upcomingFromPlanItems(countDownItems, now, today),
     ];
 
-    if (key == 'couple') {
-      final anniversaries = ref.watch(upcomingAnniversariesProvider);
+    if (key == 'fandom') {
+      final rawMembers = category.metadata?['members'];
+      final members = rawMembers is List
+          ? rawMembers
+              .whereType<Map>()
+              .map((m) {
+                try {
+                  return FandomMember.fromJson(Map<String, dynamic>.from(m));
+                } catch (_) {
+                  return null;
+                }
+              })
+              .whereType<FandomMember>()
+              .toList()
+          : const <FandomMember>[];
+      final debutRaw = category.metadata?['debutDate'];
+      final debutDate = debutRaw is String ? DateTime.tryParse(debutRaw) : null;
+      final fandomSchedules = buildFandomUpcomingSchedules(
+        categoryId: category.id,
+        members: members,
+        debutDate: debutDate,
+        rawItems: countDownItems,
+        now: now,
+      );
+      for (final ev in fandomSchedules.take(5)) {
+        upcomingEntries.add(_UpcomingDdayEntry(
+          title: ev.title,
+          dDayBadge: ev.dDayLabel,
+          sortDateTime: DateTime(ev.date.year, ev.date.month, ev.date.day, 12, 0),
+        ));
+      }
+    } else if (key == 'couple') {
+      final anniversaries =
+          ref.watch(upcomingAnniversariesByCategoryProvider(category.id));
       for (final anniv in anniversaries.take(5)) {
         final d = DateTime(anniv.date.year, anniv.date.month, anniv.date.day);
         if (d.isBefore(today)) continue;
@@ -755,7 +793,7 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
         }
       }
     } else if (key == 'wedding') {
-      final weddingDate = ref.watch(weddingDateProvider);
+      final weddingDate = ref.watch(weddingDateByCategoryProvider(category.id));
       if (weddingDate != null) {
         final wd =
             DateTime(weddingDate.year, weddingDate.month, weddingDate.day);
@@ -767,7 +805,7 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
           ));
         }
       }
-      final weddingItems = ref.watch(weddingListProvider);
+      final weddingItems = ref.watch(weddingListByCategoryProvider(category.id));
       for (final item in weddingItems) {
         if (item.isCompleted || item.targetDate == null) continue;
         final d = DateTime(item.targetDate!.year, item.targetDate!.month,
@@ -782,7 +820,7 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
       }
       entries.addAll(_upcomingFromPlanItems(countDownItems, now, today));
     } else if (key == 'travel') {
-      final trips = ref.watch(travelTripListProvider);
+      final trips = ref.watch(travelTripsForCategoryProvider(category.id));
       final seenTravelKeys = <String>{};
       for (final trip in trips) {
         final s = DateTime(
@@ -813,7 +851,8 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
         }
       }
     } else if (key == 'group') {
-      final groupSchedules = ref.watch(groupScheduleListProvider);
+      final groupSchedules =
+          ref.watch(groupSchedulesForCategoryProvider(category.id));
       final seenGroupKeys = <String>{};
       for (final sched in groupSchedules) {
         if (sched.isPassed) continue;
@@ -846,8 +885,9 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
         }
       }
     } else if (key == 'hobby') {
-      final schedules = ref.watch(hobbyScheduleListProvider);
-      final hobbies = ref.watch(hobbyListProvider);
+      final schedules =
+          ref.watch(hobbySchedulesForCategoryProvider(category.id));
+      final hobbies = ref.watch(hobbiesForCategoryProvider(category.id));
       for (final sched in schedules) {
         final d = DateTime(sched.date.year, sched.date.month, sched.date.day);
         final t = sched.hasTime
@@ -1088,10 +1128,12 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
   ) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final service = ref.watch(militaryServiceProvider);
-    final progress = ref.watch(militaryProgressProvider);
-    final dischargeDday = ref.watch(militaryDischargeDdayProvider);
-    final nextRankMilestone = ref.watch(militaryNextRankMilestoneProvider);
+    final service = ref.watch(militaryServiceByCategoryProvider(category.id));
+    final progress = ref.watch(militaryProgressByCategoryProvider(category.id));
+    final dischargeDday =
+        ref.watch(militaryDischargeDdayByCategoryProvider(category.id));
+    final nextRankMilestone =
+        ref.watch(militaryNextRankMilestoneByCategoryProvider(category.id));
     final progressPercent = (progress * 100).toStringAsFixed(1);
 
     // 가장 가까운 다가오는 군대 D-Day 최대 2개 산출 (등록된 출타 + 진급 + 전역 + 커스텀 일정)

@@ -2,6 +2,7 @@
 class HobbyItem {
   const HobbyItem({
     required this.id,
+    this.categoryId,
     required this.name,
     this.icon = '🎨',
     this.imagePath,
@@ -12,6 +13,9 @@ class HobbyItem {
   });
 
   final String id;
+
+  /// 소속 취미 카테고리 인스턴스 ID (`null`이면 레거시 1번째 취미 인스턴스 전용)
+  final String? categoryId;
   final String name;
   final String icon;
   final String? imagePath;
@@ -45,6 +49,7 @@ class HobbyItem {
 
   HobbyItem copyWith({
     String? id,
+    String? categoryId,
     String? name,
     String? icon,
     String? imagePath,
@@ -55,6 +60,7 @@ class HobbyItem {
   }) {
     return HobbyItem(
       id: id ?? this.id,
+      categoryId: categoryId ?? this.categoryId,
       name: name ?? this.name,
       icon: icon ?? this.icon,
       imagePath: imagePath ?? this.imagePath,
@@ -68,6 +74,7 @@ class HobbyItem {
   Map<String, dynamic> toJson() {
     return {
       'id': id,
+      if (categoryId != null) 'categoryId': categoryId,
       'name': name,
       'icon': icon,
       'imagePath': imagePath,
@@ -81,6 +88,7 @@ class HobbyItem {
   factory HobbyItem.fromJson(Map<String, dynamic> json) {
     return HobbyItem(
       id: json['id'] as String,
+      categoryId: json['categoryId'] as String?,
       name: json['name'] as String,
       icon: (json['icon'] as String?) ?? '🎨',
       imagePath: json['imagePath'] as String?,

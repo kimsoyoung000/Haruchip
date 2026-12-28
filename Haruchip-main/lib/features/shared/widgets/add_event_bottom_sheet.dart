@@ -194,6 +194,7 @@ class AddEventBottomSheet extends ConsumerStatefulWidget {
 
 class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
   late String _selectedCategoryKey;
+  String? _selectedCategoryInstanceId;
   final _titleCtrl = TextEditingController();
   bool _titleError = false;
 
@@ -240,6 +241,8 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
   void initState() {
     super.initState();
     _selectedCategoryKey = widget.categoryKey.isEmpty ? 'plan' : widget.categoryKey;
+    _selectedCategoryInstanceId =
+        widget.existingItem?.categoryInstanceId ?? widget.categoryInstanceId;
     final now = DateTime.now();
     _startDate = widget.initialDate ?? DateTime(now.year, now.month, now.day);
     _endDate = _startDate;
@@ -338,15 +341,20 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
     );
 
     final effectiveInstanceId = _selectedCategoryKey == 'pet'
-        ? (_selectedPetId ?? widget.categoryInstanceId)
-        : widget.categoryInstanceId;
+        ? (_selectedPetId ?? _selectedCategoryInstanceId)
+        : _selectedCategoryInstanceId;
 
     final effectivePhotoUrl = _selectedCategoryKey == 'pet'
         ? (_selectedPetPhotoUrl ?? (_selectedPetIcon != null ? 'emoji:$_selectedPetIcon' : null))
         : widget.existingItem?.photoUrl;
 
     final categories = ref.read(categoryListProvider);
-    final catMatch = categories.where((c) => c.categoryKey == _selectedCategoryKey || c.id == _selectedCategoryKey);
+    final catMatch = (_selectedCategoryInstanceId != null &&
+            _selectedCategoryInstanceId!.isNotEmpty)
+        ? categories.where((c) => c.id == _selectedCategoryInstanceId)
+        : categories.where(
+            (c) => c.categoryKey == _selectedCategoryKey || c.id == _selectedCategoryKey,
+          );
     final selectedCatColorHex = catMatch.isNotEmpty ? catMatch.first.colorHex : null;
 
     if (widget.existingItem != null) {
@@ -519,8 +527,14 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
           ];
 
     final currentCategory = categories.firstWhere(
-      (c) => c.key == _selectedCategoryKey,
-      orElse: () => categories.first,
+      (c) => _selectedCategoryInstanceId != null &&
+              _selectedCategoryInstanceId!.isNotEmpty
+          ? c.id == _selectedCategoryInstanceId
+          : c.key == _selectedCategoryKey,
+      orElse: () => categories.firstWhere(
+        (c) => c.key == _selectedCategoryKey,
+        orElse: () => categories.first,
+      ),
     );
 
     final isEdit = widget.existingItem != null;
@@ -1345,7 +1359,10 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                             separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFFF3F4F6)),
                             itemBuilder: (context, index) {
                               final item = categories[index];
-                              final isSelected = item.key == _selectedCategoryKey;
+                              final isSelected = (_selectedCategoryInstanceId != null &&
+                                      _selectedCategoryInstanceId!.isNotEmpty)
+                                  ? item.id == _selectedCategoryInstanceId
+                                  : item.key == _selectedCategoryKey;
                               final r = (item.color.r * 255).round().toRadixString(16).padLeft(2, '0');
                               final g = (item.color.g * 255).round().toRadixString(16).padLeft(2, '0');
                               final b = (item.color.b * 255).round().toRadixString(16).padLeft(2, '0');
@@ -1359,6 +1376,7 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                                       onTap: () {
                                         setState(() {
                                           _selectedCategoryKey = item.key;
+                                          _selectedCategoryInstanceId = item.id;
                                         });
                                         Navigator.pop(ctx);
                                       },
@@ -1826,6 +1844,7 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
 
                                   setState(() {
                                     _selectedCategoryKey = newCat.categoryKey;
+                                    _selectedCategoryInstanceId = newCat.id;
                                   });
                                   Navigator.pop(sheetCtx);
                                 },

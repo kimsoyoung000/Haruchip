@@ -345,6 +345,7 @@ typedef TravelModel = TripItem;
 class TripItem {
   const TripItem({
     required this.id,
+    this.categoryId,
     required this.destination,
     this.emoji = '',
     required this.startDate,
@@ -359,6 +360,9 @@ class TripItem {
   });
 
   final String id;
+
+  /// 소속 여행 카테고리 인스턴스 ID (`null`이면 레거시 1번째 여행 카테고리 전용)
+  final String? categoryId;
   final String destination;
   final String emoji;
   final DateTime startDate;
@@ -491,6 +495,7 @@ class TripItem {
 
   TripItem copyWith({
     String? id,
+    String? categoryId,
     String? destination,
     String? emoji,
     DateTime? startDate,
@@ -505,6 +510,7 @@ class TripItem {
   }) {
     return TripItem(
       id: id ?? this.id,
+      categoryId: categoryId ?? this.categoryId,
       destination: destination ?? this.destination,
       emoji: emoji ?? this.emoji,
       startDate: startDate ?? this.startDate,
@@ -521,6 +527,7 @@ class TripItem {
 
   Map<String, dynamic> toJson() => {
         'id': id,
+        if (categoryId != null) 'categoryId': categoryId,
         'destination': destination,
         'emoji': emoji,
         'startDate': startDate.toIso8601String(),
@@ -536,6 +543,7 @@ class TripItem {
 
   factory TripItem.fromJson(Map<String, dynamic> json) => TripItem(
         id: json['id'] as String,
+        categoryId: json['categoryId'] as String?,
         destination: json['destination'] as String,
         emoji: json['emoji'] as String? ?? '',
         startDate: DateTime.parse(json['startDate'] as String),

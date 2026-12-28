@@ -66,21 +66,23 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
   void initState() {
     super.initState();
     final meta = widget.category.metadata;
-    final service = ref.read(militaryServiceProvider);
+    final service = ref.read(militaryServiceByCategoryProvider(widget.category.id));
 
-    if (meta != null && meta['enlistDate'] != null) {
+    if (meta != null && meta['enlistDate'] is String) {
       _branch = MilitaryBranch.values.firstWhere(
         (b) => b.name == meta['branch'],
         orElse: () => MilitaryBranch.army,
       );
-      _enlistDate = DateTime.parse(meta['enlistDate'] as String);
-      _dischargeDate = meta['dischargeDate'] != null
-          ? DateTime.parse(meta['dischargeDate'] as String)
+      _enlistDate =
+          DateTime.tryParse(meta['enlistDate'] as String) ?? service.enlistDate;
+      _dischargeDate = meta['dischargeDate'] is String
+          ? (DateTime.tryParse(meta['dischargeDate'] as String) ??
+              defaultDischargeDate(_enlistDate, _branch))
           : defaultDischargeDate(_enlistDate, _branch);
       _totalVacationDays = meta['totalVacationDays'] as int? ?? service.totalVacationDays;
       _usedVacationDays = meta['usedVacationDays'] as int? ?? service.usedVacationDays;
-      if (meta['nextLeaveDate'] != null) {
-        _nextLeaveDate = DateTime.parse(meta['nextLeaveDate'] as String);
+      if (meta['nextLeaveDate'] is String) {
+        _nextLeaveDate = DateTime.tryParse(meta['nextLeaveDate'] as String);
       }
     } else {
       _branch = service.branch;
@@ -112,21 +114,11 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
       '${d.year}.${d.month.toString().padLeft(2, '0')}.${d.day.toString().padLeft(2, '0')}';
 
   void _save() {
-    // 1. 군대 서비스 프로바이더 갱신
-    ref.read(militaryServiceProvider.notifier).setService(
-          enlistDate: _enlistDate,
-          dischargeDate: _dischargeDate,
-          branch: _branch,
-          totalVacationDays: _totalVacationDays,
-          usedVacationDays: _usedVacationDays,
-        );
-    if (_nextLeaveDate != null) {
-      ref.read(militaryServiceProvider.notifier).setNextLeave(_nextLeaveDate);
-    }
-
-    // 2. 카테고리 메타데이터 갱신
+    final categoryId = widget.category.id;
+    // 1. 카테고리 메타데이터 갱신 (기존 paletteKey/isolatedInstance 보존)
     final updated = widget.category.copyWith(
       metadata: {
+        ...?widget.category.metadata,
         'isInitialized': true,
         'branch': _branch.name,
         'enlistDate': _enlistDate.toIso8601String(),
@@ -138,18 +130,38 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
     );
     ref.read(categoryListProvider.notifier).upsertCategory(updated);
 
-    // 3. 플랜 아이템 자동 추가/보정
-    final existingItems = ref.read(planItemsByCategoryProvider(widget.category.categoryKey));
+    // 2. 고유 categoryId 기준 군대 서비스 프로바이더 갱신
+    final scopedMilitary =
+        ref.read(militaryServiceByCategoryProvider(categoryId).notifier);
+    scopedMilitary.setService(
+      enlistDate: _enlistDate,
+      dischargeDate: _dischargeDate,
+      branch: _branch,
+      totalVacationDays: _totalVacationDays,
+      usedVacationDays: _usedVacationDays,
+    );
+    if (_nextLeaveDate != null) {
+      scopedMilitary.setNextLeave(_nextLeaveDate);
+    }
+
+    // 3. 플랜 아이템 자동 추가/보정 (categoryId 격리)
+    final existingItems = ref.read(
+      planItemsForCategoryProvider((
+        categoryId: categoryId,
+        categoryKey: widget.category.categoryKey,
+      )),
+    );
 
     // [A] 입대일 (N일째 카운트업)
     final hasEnlist = existingItems.any((i) => i.title.contains('입대'));
     if (!hasEnlist) {
       ref.read(planListProvider.notifier).addItem(
             PlanItem(
-              id: 'plan-enlist-${DateTime.now().microsecondsSinceEpoch}',
+              id: 'mil-$categoryId-enlist-${DateTime.now().microsecondsSinceEpoch}',
               title: '입대일',
               date: _enlistDate,
               categoryKey: widget.category.categoryKey,
+              categoryInstanceId: categoryId,
               isAllDay: true,
               displayMode: DdayDisplayMode.daysCount,
             ),
@@ -164,10 +176,11 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
     if (!existingItems.any((i) => i.title.contains('일병 진급'))) {
       ref.read(planListProvider.notifier).addItem(
             PlanItem(
-              id: 'plan-pfc-${DateTime.now().microsecondsSinceEpoch}',
+              id: 'mil-$categoryId-pfc-${DateTime.now().microsecondsSinceEpoch}',
               title: '일병 진급',
               date: pfcDate,
               categoryKey: widget.category.categoryKey,
+              categoryInstanceId: categoryId,
               isAllDay: true,
               displayMode: DdayDisplayMode.dday,
             ),
@@ -177,10 +190,11 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
     if (!existingItems.any((i) => i.title.contains('상병 진급'))) {
       ref.read(planListProvider.notifier).addItem(
             PlanItem(
-              id: 'plan-corp-${DateTime.now().microsecondsSinceEpoch}',
+              id: 'mil-$categoryId-corp-${DateTime.now().microsecondsSinceEpoch}',
               title: '상병 진급',
               date: corpDate,
               categoryKey: widget.category.categoryKey,
+              categoryInstanceId: categoryId,
               isAllDay: true,
               displayMode: DdayDisplayMode.dday,
             ),
@@ -190,10 +204,11 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
     if (!existingItems.any((i) => i.title.contains('병장 진급'))) {
       ref.read(planListProvider.notifier).addItem(
             PlanItem(
-              id: 'plan-sgt-${DateTime.now().microsecondsSinceEpoch}',
+              id: 'mil-$categoryId-sgt-${DateTime.now().microsecondsSinceEpoch}',
               title: '병장 진급',
               date: sgtDate,
               categoryKey: widget.category.categoryKey,
+              categoryInstanceId: categoryId,
               isAllDay: true,
               displayMode: DdayDisplayMode.dday,
             ),
@@ -205,10 +220,11 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
     if (!hasDischarge) {
       ref.read(planListProvider.notifier).addItem(
             PlanItem(
-              id: 'plan-discharge-${DateTime.now().microsecondsSinceEpoch}',
+              id: 'mil-$categoryId-discharge-${DateTime.now().microsecondsSinceEpoch}',
               title: '전역일 (만기제대)',
               date: _dischargeDate,
               categoryKey: widget.category.categoryKey,
+              categoryInstanceId: categoryId,
               isAllDay: true,
               displayMode: DdayDisplayMode.dday,
             ),
@@ -219,10 +235,11 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
     if (_nextLeaveDate != null && !existingItems.any((i) => i.title.contains('휴가') && i.date == _nextLeaveDate)) {
       ref.read(planListProvider.notifier).addItem(
             PlanItem(
-              id: 'plan-leave-${DateTime.now().microsecondsSinceEpoch}',
+              id: 'mil-$categoryId-leave-${DateTime.now().microsecondsSinceEpoch}',
               title: '휴가 (정기/포상)',
               date: _nextLeaveDate!,
               categoryKey: widget.category.categoryKey,
+              categoryInstanceId: categoryId,
               isAllDay: true,
               displayMode: DdayDisplayMode.dday,
             ),
@@ -653,9 +670,9 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
     final meta = widget.category.metadata;
     BabyProfile? initialProfile = widget.editProfile;
 
-    if (initialProfile == null && meta?['babyProfile'] != null) {
+    if (initialProfile == null && meta?['babyProfile'] is Map) {
       try {
-        final profileMap = meta!['babyProfile'] as Map<String, dynamic>;
+        final profileMap = Map<String, dynamic>.from(meta!['babyProfile'] as Map);
         initialProfile = BabyProfile.fromJson(profileMap);
       } catch (_) {}
     }
@@ -670,9 +687,9 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
       _photoUrl = initialProfile.photoUrl;
     } else {
       _nameController = TextEditingController(text: meta?['babyName'] as String? ?? '우리 아기 👶');
-      _birthDate = meta?['birthDate'] != null
-          ? DateTime.parse(meta!['birthDate'] as String)
-          : DateTime.now().subtract(const Duration(days: 100));
+      final rawBirthDate = meta?['birthDate']?.toString();
+      _birthDate = (rawBirthDate != null ? DateTime.tryParse(rawBirthDate) : null) ??
+          DateTime.now().subtract(const Duration(days: 100));
       _birthTime = meta?['birthTime'] as String?;
       _gender = BabyGender.fromJson(meta?['gender'] as String?);
       _bloodType = meta?['bloodType'] as String?;
@@ -1021,9 +1038,11 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
           ? widget.editProfile!.checkupDoses
           : kDefaultHealthCheckupDoses;
       existingGrowthRecords = widget.editProfile!.growthRecords;
-    } else if (meta?['babyProfile'] != null) {
+    } else if (meta?['babyProfile'] is Map) {
       try {
-        final prof = BabyProfile.fromJson(meta!['babyProfile'] as Map<String, dynamic>);
+        final prof = BabyProfile.fromJson(
+          Map<String, dynamic>.from(meta!['babyProfile'] as Map),
+        );
         existingCareLogs = prof.careLogs;
         existingVaccines = prof.vaccineDoses.isNotEmpty ? prof.vaccineDoses : kDefaultVaccineDoses;
         existingCheckups = prof.checkupDoses.isNotEmpty ? prof.checkupDoses : kDefaultHealthCheckupDoses;
@@ -1067,18 +1086,25 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
     final updated = widget.category.copyWith(metadata: mergedMeta);
     ref.read(categoryListProvider.notifier).upsertCategory(updated);
 
-    // D-Day & Milestone Auto Generation
-    final existingItems = ref.read(planItemsByCategoryProvider(widget.category.categoryKey));
+    // D-Day & Milestone Auto Generation (categoryId 격리)
+    final categoryId = widget.category.id;
+    final existingItems = ref.read(
+      planItemsForCategoryProvider((
+        categoryId: categoryId,
+        categoryKey: widget.category.categoryKey,
+      )),
+    );
 
     // [1] 태어난 날 (Days Count)
     final hasBirth = existingItems.any((i) => i.title.contains('탄생') || i.title.contains('태어난'));
     if (!hasBirth) {
       ref.read(planListProvider.notifier).addItem(
             PlanItem(
-              id: 'plan-baby-${DateTime.now().microsecondsSinceEpoch}',
+              id: 'baby-$categoryId-birth-${DateTime.now().microsecondsSinceEpoch}',
               title: '$name 태어난 날',
               date: _birthDate,
               categoryKey: widget.category.categoryKey,
+              categoryInstanceId: categoryId,
               isAllDay: true,
               displayMode: DdayDisplayMode.daysCount,
             ),
@@ -1091,10 +1117,11 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
       final date100 = _birthDate.add(const Duration(days: 99));
       ref.read(planListProvider.notifier).addItem(
             PlanItem(
-              id: 'plan-baby-100-${DateTime.now().microsecondsSinceEpoch}',
+              id: 'baby-$categoryId-100-${DateTime.now().microsecondsSinceEpoch}',
               title: '100일 (백일)',
               date: date100,
               categoryKey: widget.category.categoryKey,
+              categoryInstanceId: categoryId,
               isAllDay: true,
               displayMode: DdayDisplayMode.dday,
             ),
@@ -1107,10 +1134,11 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
       final dateDol = DateTime(_birthDate.year + 1, _birthDate.month, _birthDate.day);
       ref.read(planListProvider.notifier).addItem(
             PlanItem(
-              id: 'plan-baby-dol-${DateTime.now().microsecondsSinceEpoch}',
+              id: 'baby-$categoryId-dol-${DateTime.now().microsecondsSinceEpoch}',
               title: '첫돌 (1년)',
               date: dateDol,
               categoryKey: widget.category.categoryKey,
+              categoryInstanceId: categoryId,
               isAllDay: true,
               displayMode: DdayDisplayMode.dday,
             ),
@@ -1123,10 +1151,11 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
       final dateCheckup2 = _birthDate.add(const Duration(days: 120));
       ref.read(planListProvider.notifier).addItem(
             PlanItem(
-              id: 'plan-baby-chk2-${DateTime.now().microsecondsSinceEpoch}',
+              id: 'baby-$categoryId-chk2-${DateTime.now().microsecondsSinceEpoch}',
               title: '2차 영유아 건강검진 시작',
               date: dateCheckup2,
               categoryKey: widget.category.categoryKey,
+              categoryInstanceId: categoryId,
               isAllDay: true,
               displayMode: DdayDisplayMode.dday,
             ),
@@ -1576,13 +1605,18 @@ class _SoloOnboardingSheetState extends ConsumerState<_SoloOnboardingSheet> {
     final meta = widget.category.metadata;
     final now = DateTime.now();
 
-    final profile = meta?['soloProfile'] != null
-        ? SoloProfile.fromJson(Map<String, dynamic>.from(meta!['soloProfile'] as Map))
-        : null;
+    SoloProfile? profile;
+    if (meta?['soloProfile'] is Map) {
+      try {
+        profile = SoloProfile.fromJson(
+          Map<String, dynamic>.from(meta!['soloProfile'] as Map),
+        );
+      } catch (_) {}
+    }
 
-    final legacySoloStart = meta?['soloStartDate'] != null
-        ? DateTime.parse(meta!['soloStartDate'] as String)
-        : null;
+    final rawSoloStart = meta?['soloStartDate']?.toString();
+    final legacySoloStart =
+        rawSoloStart != null ? DateTime.tryParse(rawSoloStart) : null;
 
     _mode = profile?.mode ?? SoloMode.selfCare;
     _selfCareStartDate = profile?.selfCareStartDate ?? (legacySoloStart ?? now.subtract(const Duration(days: 30)));
@@ -1608,16 +1642,23 @@ class _SoloOnboardingSheetState extends ConsumerState<_SoloOnboardingSheet> {
     final updated = widget.category.copyWith(metadata: currentMeta);
     ref.read(categoryListProvider.notifier).upsertCategory(updated);
 
-    final existingItems = ref.read(planItemsByCategoryProvider(widget.category.categoryKey));
+    final categoryId = widget.category.id;
+    final existingItems = ref.read(
+      planItemsForCategoryProvider((
+        categoryId: categoryId,
+        categoryKey: widget.category.categoryKey,
+      )),
+    );
     final hasSolo = existingItems.any((i) => i.title.contains('집중') || i.title.contains('설레') || i.title.contains('솔로'));
     if (!hasSolo) {
       final initialTitle = _mode == SoloMode.selfCare ? '나에게 집중하기 시작한 날' : '마음이 설레기 시작한 날';
       ref.read(planListProvider.notifier).addItem(
             PlanItem(
-              id: 'plan-solo-${DateTime.now().microsecondsSinceEpoch}',
+              id: 'solo-$categoryId-${DateTime.now().microsecondsSinceEpoch}',
               title: initialTitle,
               date: profile.activeStartDate,
               categoryKey: widget.category.categoryKey,
+              categoryInstanceId: categoryId,
               isAllDay: true,
               displayMode: DdayDisplayMode.daysCount,
             ),
@@ -1947,11 +1988,13 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
     _starNameController = TextEditingController(text: meta?['starName'] as String? ?? '');
     _fandomNameController = TextEditingController(text: meta?['fandomName'] as String? ?? '');
     _searchController = TextEditingController();
-    _fandomStartDate = meta?['fandomStartDate'] != null
-        ? DateTime.parse(meta!['fandomStartDate'] as String)
-        : DateTime.now().subtract(const Duration(days: 100));
-    if (meta?['debutDate'] != null) {
-      _debutDate = DateTime.tryParse(meta!['debutDate'] as String);
+    final rawFandomStart = meta?['fandomStartDate']?.toString();
+    _fandomStartDate =
+        (rawFandomStart != null ? DateTime.tryParse(rawFandomStart) : null) ??
+            DateTime.now().subtract(const Duration(days: 100));
+    final rawDebut = meta?['debutDate']?.toString();
+    if (rawDebut != null && rawDebut.isNotEmpty) {
+      _debutDate = DateTime.tryParse(rawDebut);
     }
     _initialGroupId = meta?['groupId'] as String?;
     _filteredGroups = _catalogRepo.getSyncGroups();
@@ -2067,34 +2110,42 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
     nextMeta['members'] = memberList.map((m) => m.toJson()).toList();
     nextMeta['topkku'] = topkku;
 
+    final categoryId = widget.category.id;
     final updated = widget.category.copyWith(metadata: nextMeta);
     ref.read(categoryListProvider.notifier).upsertCategory(updated);
 
-    final existingItems = ref.read(planItemsByCategoryProvider(widget.category.categoryKey));
+    final existingItems = ref.read(
+      planItemsForCategoryProvider((
+        categoryId: categoryId,
+        categoryKey: widget.category.categoryKey,
+      )),
+    );
 
-    // 1. 입덕일 (N일째 카운트업)
+    // 1. 입덕일 (N일째 카운트업) — 고유 categoryId로 완전 격리
     final hasFandom = existingItems.any((i) => i.title.contains('입덕'));
     if (!hasFandom) {
       ref.read(planListProvider.notifier).addItem(
             PlanItem(
-              id: 'plan-fandom-start-${DateTime.now().microsecondsSinceEpoch}',
+              id: 'fandom-$categoryId-start-${DateTime.now().microsecondsSinceEpoch}',
               title: '$starName 입덕일',
               date: _fandomStartDate,
               categoryKey: widget.category.categoryKey,
+              categoryInstanceId: categoryId,
               isAllDay: true,
               displayMode: DdayDisplayMode.daysCount,
             ),
           );
     }
 
-    // 2. 데뷔일 (매년 반복 D-Day)
+    // 2. 데뷔일 (매년 반복 D-Day) — 고유 categoryId로 완전 격리
     if (_debutDate != null && !existingItems.any((i) => i.title.contains('데뷔'))) {
       ref.read(planListProvider.notifier).addItem(
             PlanItem(
-              id: 'plan-fandom-debut-${DateTime.now().microsecondsSinceEpoch}',
+              id: 'fandom-$categoryId-debut-${DateTime.now().microsecondsSinceEpoch}',
               title: '$starName 데뷔 기념일',
               date: _debutDate!,
               categoryKey: widget.category.categoryKey,
+              categoryInstanceId: categoryId,
               isAllDay: true,
               repeatConfig: RepeatConfig.yearlyDefault,
               displayMode: DdayDisplayMode.dday,
@@ -2102,16 +2153,17 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
           );
     }
 
-    // 3. 멤버 생일 자동 등록
+    // 3. 멤버 생일 자동 등록 — 고유 categoryId로 완전 격리
     for (final member in memberList) {
       final title = '${member.name} 생일';
       if (!existingItems.any((i) => i.title == title)) {
         ref.read(planListProvider.notifier).addItem(
               PlanItem(
-                id: 'plan-fandom-bday-${member.id}-${DateTime.now().microsecondsSinceEpoch}',
+                id: 'fandom-$categoryId-bday-${member.id}-${DateTime.now().microsecondsSinceEpoch}',
                 title: title,
                 date: member.birthDate,
                 categoryKey: widget.category.categoryKey,
+                categoryInstanceId: categoryId,
                 isAllDay: true,
                 repeatConfig: RepeatConfig.yearlyDefault,
                 displayMode: DdayDisplayMode.dday,
@@ -2954,9 +3006,9 @@ class _CustomOnboardingSheetState extends ConsumerState<_CustomOnboardingSheet> 
     _nameController = TextEditingController(text: widget.category.name == '직접 설정하기' ? '' : widget.category.name);
     _selectedEmoji = widget.category.icon.isNotEmpty ? widget.category.icon : '✨';
     _showVisualCard = meta?['showVisualCard'] as bool? ?? true;
-    _startDate = meta?['startDate'] != null
-        ? DateTime.parse(meta!['startDate'] as String)
-        : DateTime.now();
+    final rawStart = meta?['startDate']?.toString();
+    _startDate = (rawStart != null ? DateTime.tryParse(rawStart) : null) ??
+        DateTime.now();
   }
 
   @override
@@ -2974,6 +3026,7 @@ class _CustomOnboardingSheetState extends ConsumerState<_CustomOnboardingSheet> 
       name: name,
       icon: _selectedEmoji,
       metadata: {
+        ...?widget.category.metadata,
         'isInitialized': true,
         'showVisualCard': _showVisualCard,
         'startDate': _startDate.toIso8601String(),
@@ -3271,16 +3324,21 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
   void initState() {
     super.initState();
     final meta = widget.category.metadata;
-    final petListJson = meta?['pets'] as List<dynamic>?;
+    final petListRaw = meta?['pets'];
+    final petListJson = petListRaw is List ? petListRaw : null;
 
     if (petListJson != null && petListJson.isNotEmpty) {
       for (final item in petListJson) {
-        final m = item as Map<String, dynamic>;
-        final p = PetProfile.fromJson(m);
-        _pets.add(p);
-        _selectedCategoryByPetId[p.id] = _findCategoryNameForPet(p);
+        if (item is! Map) continue;
+        try {
+          final m = Map<String, dynamic>.from(item);
+          final p = PetProfile.fromJson(m);
+          _pets.add(p);
+          _selectedCategoryByPetId[p.id] = _findCategoryNameForPet(p);
+        } catch (_) {}
       }
-    } else {
+    }
+    if (_pets.isEmpty) {
       final initialPet = PetProfile(
         id: 'pet_${DateTime.now().microsecondsSinceEpoch}',
         name: '댕댕이',
@@ -3427,15 +3485,22 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
   }
 
   void _save() {
+    final categoryId = widget.category.id;
     final updated = widget.category.copyWith(
       metadata: {
+        ...?widget.category.metadata,
         'isInitialized': true,
         'pets': _pets.map((p) => p.toJson()).toList(),
       },
     );
     ref.read(categoryListProvider.notifier).upsertCategory(updated);
 
-    final existingItems = ref.read(planItemsByCategoryProvider(widget.category.categoryKey));
+    final existingItems = ref.read(
+      planItemsForCategoryProvider((
+        categoryId: categoryId,
+        categoryKey: widget.category.categoryKey,
+      )),
+    );
 
     for (final pet in _pets) {
       // 1. N일째 리스트 자동 등록 (데려온 날)

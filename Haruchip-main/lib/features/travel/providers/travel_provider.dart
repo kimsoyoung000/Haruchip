@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../categories/providers/category_provider.dart';
 import '../data/travel_default_data.dart';
 import '../models/inter_trip_plan.dart';
 import '../models/trip_item.dart';
@@ -475,4 +476,42 @@ final nextTripProvider = Provider<TripItem?>((ref) {
   // 3. 미래 여행이 없으면 최근 다녀온 여행
   final sorted = [...trips]..sort((a, b) => b.endDate.compareTo(a.endDate));
   return sorted.first;
+});
+
+/// 고유 `categoryId` 인스턴스별 여행 목록 (`.family(categoryId)`)
+///
+/// - `trip.categoryId == categoryId` 인 여행만 해당 인스턴스에 노출
+/// - `trip.categoryId == null` 인 레거시 여행은 1번째 여행 인스턴스에만 노출되고
+///   새로 추가된 2번째 이상 여행 카테고리에는 절대 섞이지 않는다.
+final travelTripsForCategoryProvider =
+    Provider.family<List<TripItem>, String>((ref, categoryId) {
+  final all = ref.watch(travelTripListProvider);
+  final isPrimaryLegacy = ref.watch(
+    isPrimaryLegacyCategoryProvider((
+      categoryId: categoryId,
+      categoryKey: 'travel',
+    )),
+  );
+  return all.where((t) {
+    if (t.categoryId != null && t.categoryId!.isNotEmpty) {
+      return t.categoryId == categoryId;
+    }
+    return isPrimaryLegacy;
+  }).toList();
+});
+
+final activeTripsForCategoryProvider =
+    Provider.family<List<TripItem>, String>((ref, categoryId) {
+  final trips = ref.watch(travelTripsForCategoryProvider(categoryId));
+  final now = DateTime.now();
+  return trips.where((t) => !t.isArchived(now)).toList()
+    ..sort((a, b) => a.startDate.compareTo(b.startDate));
+});
+
+final archivedTripsForCategoryProvider =
+    Provider.family<List<TripItem>, String>((ref, categoryId) {
+  final trips = ref.watch(travelTripsForCategoryProvider(categoryId));
+  final now = DateTime.now();
+  return trips.where((t) => t.isArchived(now)).toList()
+    ..sort((a, b) => b.endDate.compareTo(a.endDate));
 });

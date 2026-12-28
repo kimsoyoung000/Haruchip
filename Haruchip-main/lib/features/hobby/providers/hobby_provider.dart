@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../categories/providers/category_provider.dart';
 import '../data/hobby_default_data.dart';
 import '../models/hobby_item.dart';
 
@@ -139,4 +140,54 @@ final longestRunningHobbyProvider = Provider<HobbyItem?>((ref) {
   final sorted = [...hobbies];
   sorted.sort((a, b) => a.startDate.compareTo(b.startDate));
   return sorted.first;
+});
+
+/// 고유 `categoryId` 인스턴스별 취미 목록 (`.family(categoryId)`)
+final hobbiesForCategoryProvider =
+    Provider.family<List<HobbyItem>, String>((ref, categoryId) {
+  final all = ref.watch(hobbyListProvider);
+  final isPrimaryLegacy = ref.watch(
+    isPrimaryLegacyCategoryProvider((
+      categoryId: categoryId,
+      categoryKey: 'hobby',
+    )),
+  );
+  return all.where((h) {
+    if (h.categoryId != null && h.categoryId!.isNotEmpty) {
+      return h.categoryId == categoryId;
+    }
+    return isPrimaryLegacy;
+  }).toList();
+});
+
+/// 고유 `categoryId` 인스턴스별 취미 일정 목록 (해당 인스턴스 소속 취미의 일정만 포함)
+final hobbySchedulesForCategoryProvider =
+    Provider.family<List<HobbyScheduleItem>, String>((ref, categoryId) {
+  final hobbies = ref.watch(hobbiesForCategoryProvider(categoryId));
+  final ownedHobbyIds = hobbies.map((h) => h.id).toSet();
+  if (ownedHobbyIds.isEmpty) return const <HobbyScheduleItem>[];
+  return ref
+      .watch(hobbyScheduleListProvider)
+      .where((s) => ownedHobbyIds.contains(s.hobbyId))
+      .toList();
+});
+
+/// 고유 `categoryId` 인스턴스별 선택된 취미 ID
+final selectedHobbyIdByCategoryProvider =
+    StateProvider.family<String?, String>((ref, categoryId) {
+  final hobbies = ref.watch(hobbiesForCategoryProvider(categoryId));
+  return hobbies.isNotEmpty ? hobbies.first.id : null;
+});
+
+/// 고유 `categoryId` 인스턴스별 선택된 취미 객체
+final selectedHobbyByCategoryProvider =
+    Provider.family<HobbyItem?, String>((ref, categoryId) {
+  final hobbies = ref.watch(hobbiesForCategoryProvider(categoryId));
+  if (hobbies.isEmpty) return null;
+  final selectedId = ref.watch(selectedHobbyIdByCategoryProvider(categoryId));
+  if (selectedId == null) return hobbies.first;
+  return hobbies.firstWhere(
+    (h) => h.id == selectedId,
+    orElse: () => hobbies.first,
+  );
 });

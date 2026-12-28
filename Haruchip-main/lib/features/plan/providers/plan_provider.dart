@@ -5,6 +5,7 @@ import '../../../design_system/colors.dart';
 import '../../../services/notification/local_push_notification_service.dart';
 import '../../../services/storage/local_store.dart';
 import '../../categories/logic/repeat_rule.dart';
+import '../../categories/providers/category_provider.dart';
 import '../data/plan_mock_data.dart';
 import '../models/plan_item.dart';
 
@@ -96,6 +97,49 @@ final planItemsByCategoryInstanceProvider =
       .watch(planListProvider)
       .where((item) => item.categoryInstanceId == categoryInstanceId)
       .toList();
+});
+
+/// 고유 `categoryId` 인스턴스 기준으로 일정(PlanItem)을 완전 격리 필터링한다.
+///
+/// - `item.categoryInstanceId == categoryId` 인 항목은 해당 인스턴스에만 노출된다.
+/// - `pet` 카테고리의 경우 해당 인스턴스 `metadata['pets']`에 속한 `pet.id`를
+///   `categoryInstanceId`로 가진 하위 항목도 안전하게 포함한다.
+/// - `categoryInstanceId == null` 인 레거시 단일 인스턴스 시절 항목은
+///   [isPrimaryLegacyCategoryProvider]가 true인 1번째 인스턴스에만 귀속시키며,
+///   동일 타입의 2번째 이상 신규 인스턴스에는 절대 섞이지 않는다.
+final planItemsForCategoryProvider =
+    Provider.family<List<PlanItem>, ({String categoryId, String categoryKey})>(
+        (ref, args) {
+  final allPlans = ref.watch(planListProvider);
+  final isPrimaryLegacy = ref.watch(isPrimaryLegacyCategoryProvider(args));
+
+  Set<String> ownedPetIds = const <String>{};
+  if (args.categoryKey == 'pet') {
+    final cats = ref.watch(categoryListProvider);
+    final match = cats.where((c) => c.id == args.categoryId);
+    if (match.isNotEmpty) {
+      final rawPets = match.first.metadata?['pets'];
+      if (rawPets is List) {
+        ownedPetIds = rawPets
+            .whereType<Map>()
+            .map((m) => m['id']?.toString() ?? '')
+            .where((id) => id.isNotEmpty)
+            .toSet();
+      }
+    }
+  }
+
+  return allPlans.where((item) {
+    final instId = item.categoryInstanceId;
+    if (instId != null && instId.isNotEmpty) {
+      if (instId == args.categoryId) return true;
+      if (args.categoryKey == 'pet' && ownedPetIds.contains(instId)) {
+        return true;
+      }
+      return false;
+    }
+    return isPrimaryLegacy && item.categoryKey == args.categoryKey;
+  }).toList();
 });
 
 /// "예측 리스트업" 섹션 — 디데이 추가 화면 명세 §3: `repeat.type != none`

@@ -67,6 +67,7 @@ import '../../hobby/widgets/add_hobby_modal.dart';
 import '../../hobby/widgets/hobby_category_view.dart';
 import '../../group/widgets/add_group_modal.dart';
 import '../../group/widgets/group_category_view.dart';
+import '../../travel/providers/travel_provider.dart';
 import '../../travel/widgets/add_trip_modal.dart';
 import '../../travel/widgets/travel_category_view.dart';
 import '../../wedding/widgets/wedding_category_view.dart';
@@ -686,11 +687,16 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
 
   List<FandomMember> _getFandomMembers() {
     final meta = _category.metadata;
-    if (meta != null && meta['members'] != null) {
-      final list = meta['members'] as List<dynamic>;
-      return list
-          .map((m) => FandomMember.fromJson(Map<String, dynamic>.from(m as Map)))
-          .toList();
+    final raw = meta?['members'];
+    if (raw is List) {
+      final result = <FandomMember>[];
+      for (final m in raw) {
+        if (m is! Map) continue;
+        try {
+          result.add(FandomMember.fromJson(Map<String, dynamic>.from(m)));
+        } catch (_) {}
+      }
+      return result;
     }
     return const [];
   }
@@ -714,14 +720,16 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
   SoloProfile _getSoloProfile() {
     final meta = _category.metadata;
     final now = DateTime.now();
-    if (meta?['soloProfile'] != null) {
+    if (meta?['soloProfile'] is Map) {
       try {
-        return SoloProfile.fromJson(Map<String, dynamic>.from(meta!['soloProfile'] as Map));
+        return SoloProfile.fromJson(
+          Map<String, dynamic>.from(meta!['soloProfile'] as Map),
+        );
       } catch (_) {}
     }
-    final legacySoloStart = meta?['soloStartDate'] != null
-        ? DateTime.parse(meta!['soloStartDate'] as String)
-        : null;
+    final rawSoloStart = meta?['soloStartDate']?.toString();
+    final legacySoloStart =
+        rawSoloStart != null ? DateTime.tryParse(rawSoloStart) : null;
 
     return SoloProfile(
       mode: SoloMode.selfCare,
@@ -741,10 +749,14 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     setState(() => _category = updated);
     ref.read(categoryListProvider.notifier).updateCategory(updated);
 
-    // Sync primary count-up item
+    // Sync primary count-up item (scoped strictly to this category instance)
     final planNotifier = ref.read(planListProvider.notifier);
-    final allPlanItems = ref.read(planListProvider);
-    final soloItems = allPlanItems.where((p) => p.categoryKey == 'solo').toList();
+    final soloItems = ref.read(
+      planItemsForCategoryProvider((
+        categoryId: _category.id,
+        categoryKey: 'solo',
+      )),
+    );
 
     final primaryTitle = profile.mode == SoloMode.selfCare ? '나에게 집중하기 시작한 날' : '마음이 설레기 시작한 날';
 
@@ -760,7 +772,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     } else {
       planNotifier.addItem(
         PlanItem(
-          id: 'plan-solo-${DateTime.now().microsecondsSinceEpoch}',
+          id: 'plan-solo-${_category.id}-${DateTime.now().microsecondsSinceEpoch}',
           title: primaryTitle,
           date: profile.activeStartDate,
           categoryKey: 'solo',
@@ -784,6 +796,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     showAddEventBottomSheet(
       context,
       categoryKey: 'solo',
+      categoryInstanceId: _category.id,
       initialTitle: tag,
     );
   }
@@ -811,12 +824,18 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
 
   List<BirthdayProfile> _getBirthdayFriends() {
     final meta = _category.metadata;
-    final friendsRaw = meta?['friends'] as List<dynamic>?;
-    if (friendsRaw != null) {
-      return friendsRaw
-          .map((e) => BirthdayProfile.fromJson(Map<String, dynamic>.from(e as Map)))
-          .toList();
+    final friendsRaw = meta?['friends'];
+    if (friendsRaw is List) {
+      final result = <BirthdayProfile>[];
+      for (final e in friendsRaw) {
+        if (e is! Map) continue;
+        try {
+          result.add(BirthdayProfile.fromJson(Map<String, dynamic>.from(e)));
+        } catch (_) {}
+      }
+      return result;
     }
+    if (meta?['isolatedInstance'] == true) return const [];
     return kDefaultMockBirthdayFriends;
   }
 
@@ -922,10 +941,18 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
   // 1. Goal methods
   List<GoalItem> _getGoals() {
     final meta = _category.metadata;
-    final raw = meta?['goals'] as List<dynamic>?;
-    if (raw != null) {
-      return raw.map((e) => GoalItem.fromJson(Map<String, dynamic>.from(e as Map))).toList();
+    final raw = meta?['goals'];
+    if (raw is List) {
+      final result = <GoalItem>[];
+      for (final e in raw) {
+        if (e is! Map) continue;
+        try {
+          result.add(GoalItem.fromJson(Map<String, dynamic>.from(e)));
+        } catch (_) {}
+      }
+      return result;
     }
+    if (meta?['isolatedInstance'] == true) return const [];
     return kDefaultMockGoals;
   }
 
@@ -993,10 +1020,18 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
   // 2. Appointment methods
   List<AppointmentItem> _getAppointments() {
     final meta = _category.metadata;
-    final raw = meta?['appointments'] as List<dynamic>?;
-    if (raw != null) {
-      return raw.map((e) => AppointmentItem.fromJson(Map<String, dynamic>.from(e as Map))).toList();
+    final raw = meta?['appointments'];
+    if (raw is List) {
+      final result = <AppointmentItem>[];
+      for (final e in raw) {
+        if (e is! Map) continue;
+        try {
+          result.add(AppointmentItem.fromJson(Map<String, dynamic>.from(e)));
+        } catch (_) {}
+      }
+      return result;
     }
+    if (meta?['isolatedInstance'] == true) return const [];
     return kDefaultMockAppointments;
   }
 
@@ -1059,10 +1094,18 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
   // 3. Routine methods
   List<RoutineItem> _getRoutines() {
     final meta = _category.metadata;
-    final raw = meta?['routines'] as List<dynamic>?;
-    if (raw != null) {
-      return raw.map((e) => RoutineItem.fromJson(Map<String, dynamic>.from(e as Map))).toList();
+    final raw = meta?['routines'];
+    if (raw is List) {
+      final result = <RoutineItem>[];
+      for (final e in raw) {
+        if (e is! Map) continue;
+        try {
+          result.add(RoutineItem.fromJson(Map<String, dynamic>.from(e)));
+        } catch (_) {}
+      }
+      return result;
     }
+    if (meta?['isolatedInstance'] == true) return const [];
     return kDefaultMockRoutines;
   }
 
@@ -1123,16 +1166,18 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
   // 5. Baby category methods
   BabyProfile _getBabyProfile() {
     final meta = _category.metadata;
-    if (meta?['babyProfile'] != null) {
+    if (meta?['babyProfile'] is Map) {
       try {
-        return BabyProfile.fromJson(Map<String, dynamic>.from(meta!['babyProfile'] as Map));
+        return BabyProfile.fromJson(
+          Map<String, dynamic>.from(meta!['babyProfile'] as Map),
+        );
       } catch (_) {}
     }
+    final rawBirthDate = meta?['birthDate']?.toString();
     return BabyProfile(
       name: meta?['babyName'] as String? ?? '우리 아기 👶',
-      birthDate: meta?['birthDate'] != null
-          ? DateTime.parse(meta!['birthDate'] as String)
-          : DateTime.now().subtract(const Duration(days: 100)),
+      birthDate: (rawBirthDate != null ? DateTime.tryParse(rawBirthDate) : null) ??
+          DateTime.now().subtract(const Duration(days: 100)),
       birthTime: meta?['birthTime'] as String?,
       gender: BabyGender.fromJson(meta?['gender'] as String?),
       bloodType: meta?['bloodType'] as String?,
@@ -1306,10 +1351,20 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
   // 6. Exam category methods
   List<ExamProfile> _getExams() {
     final meta = _category.metadata;
-    final raw = meta?['exams'] as List<dynamic>?;
-    if (raw != null && raw.isNotEmpty) {
-      return raw.map((e) => ExamProfile.fromJson(Map<String, dynamic>.from(e as Map))).toList();
+    final raw = meta?['exams'];
+    if (raw is List) {
+      final result = <ExamProfile>[];
+      for (final e in raw) {
+        if (e is! Map) continue;
+        try {
+          result.add(ExamProfile.fromJson(Map<String, dynamic>.from(e)));
+        } catch (_) {}
+      }
+      if (result.isNotEmpty || meta?['isolatedInstance'] == true) {
+        return result;
+      }
     }
+    if (meta?['isolatedInstance'] == true) return const [];
     // 시험이 하나도 없으면 예시 시험 1개를 보여준다.
     final now = DateTime.now();
     return [
@@ -1445,9 +1500,16 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
 
   List<PetProfile> _getPetProfiles() {
     final meta = _category.metadata;
-    final petsRaw = meta?['pets'] as List<dynamic>?;
-    if (petsRaw != null && petsRaw.isNotEmpty) {
-      return petsRaw.map((e) => PetProfile.fromJson(Map<String, dynamic>.from(e as Map))).toList();
+    final petsRaw = meta?['pets'];
+    if (petsRaw is List && petsRaw.isNotEmpty) {
+      final result = <PetProfile>[];
+      for (final e in petsRaw) {
+        if (e is! Map) continue;
+        try {
+          result.add(PetProfile.fromJson(Map<String, dynamic>.from(e)));
+        } catch (_) {}
+      }
+      return result;
     }
     return [];
   }
@@ -1549,7 +1611,12 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     final tokens = _themeTokens;
     final isSessionReady =
         ref.watch(userSessionProvider.select((s) => s.ready));
-    final rawItems = ref.watch(planItemsByCategoryProvider(_category.categoryKey));
+    final rawItems = ref.watch(
+      planItemsForCategoryProvider((
+        categoryId: _category.id,
+        categoryKey: _category.categoryKey,
+      )),
+    );
 
     final countUpItems = rawItems.where((i) => i.displayMode == DdayDisplayMode.daysCount).toList();
     final countDownRaw = rawItems.where((i) => i.displayMode != DdayDisplayMode.daysCount).toList();
@@ -1658,6 +1725,67 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                 color: AppColors.protoHeading,
               ),
               tooltip: '공식 시험 DB',
+            )
+          else if (_category.categoryKey == 'travel')
+            Builder(
+              builder: (_) {
+                final archivedCount = ref
+                    .watch(archivedTripsForCategoryProvider(_category.id))
+                    .length;
+                return IconButton(
+                  key: const Key('travel_archive_appbar_button'),
+                  onPressed: () => showTravelArchiveSheet(
+                    context,
+                    categoryId: _category.id,
+                  ),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: AppSpacing.minTouchTarget,
+                    minHeight: AppSpacing.minTouchTarget,
+                  ),
+                  tooltip: '지난 여행 보관함',
+                  icon: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      const Icon(
+                        Icons.inventory_2_outlined,
+                        size: 20,
+                        color: AppColors.protoHeading,
+                      ),
+                      if (archivedCount > 0)
+                        Positioned(
+                          right: -7,
+                          top: -6,
+                          child: Container(
+                            key: const Key('travel_archive_appbar_badge'),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4.5,
+                              vertical: 1,
+                            ),
+                            constraints: const BoxConstraints(
+                              minWidth: 16,
+                              minHeight: 16,
+                            ),
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: tokens.accentColor,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              archivedCount > 99 ? '99+' : '$archivedCount',
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w800,
+                                color: tokens.onAccentColor,
+                                height: 1.0,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                );
+              },
             ),
 
           // 1) [+] 공통 항목/일정 추가 아이콘 (결혼 준비는 섹션별 [+]로 일원화하여 상단 중복 제거)
@@ -1682,21 +1810,26 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                     _openAddExamModal();
                     break;
                   case 'travel':
-                    AddTripModal.show(context);
+                    AddTripModal.show(context, categoryId: _category.id);
                     break;
                   case 'hobby':
-                    AddHobbyModal.show(context);
+                    AddHobbyModal.show(context, categoryId: _category.id);
                     break;
                   case 'group':
-                    AddGroupModal.show(context);
+                    AddGroupModal.show(context, categoryId: _category.id);
                     break;
                   case 'military':
-                    showMilitaryAddActionSheet(context, ref);
+                    showMilitaryAddActionSheet(
+                      context,
+                      ref,
+                      categoryId: _category.id,
+                    );
                     break;
                   default:
                     showAddEventBottomSheet(
                       context,
                       categoryKey: _category.categoryKey,
+                      categoryInstanceId: _category.id,
                     );
                 }
               },
@@ -1719,6 +1852,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
             PartnerSoftDropdownButton(
               categoryKey: _category.categoryKey,
               categoryName: _category.name,
+              categoryId: _category.id,
             ),
 
           // 3) [🎨] 전 카테고리 공통 꾸미기(단일 스킨 엔진) 아이콘
@@ -1748,7 +1882,11 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                 if (_category.categoryKey == 'baby') {
                   _openBabySectionManagementModal();
                 } else if (_category.categoryKey == 'military') {
-                  showMilitarySectionManagementModal(context, ref);
+                  showMilitarySectionManagementModal(
+                    context,
+                    ref,
+                    categoryId: _category.id,
+                  );
                 } else {
                   showWeddingSectionManagementModal(context, ref);
                 }
@@ -1813,7 +1951,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                                               : _category.categoryKey == 'group'
                                                   ? _buildGroupBody()
                                                   : _category.categoryKey == 'military'
-                                                      ? const MilitaryCategoryView()
+                                                      ? MilitaryCategoryView(categoryId: _category.id)
                                                       : _category.categoryKey == 'fandom'
                                                           ? _buildFandomBody(rawItems)
                                                           : Column(
@@ -2392,6 +2530,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
               onTap: () => showAddEventBottomSheet(
                 context,
                 categoryKey: _category.categoryKey,
+                categoryInstanceId: _category.id,
                 existingItem: item,
               ),
             ),
@@ -2461,6 +2600,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
               onTap: () => showAddEventBottomSheet(
                 context,
                 categoryKey: _category.categoryKey,
+                categoryInstanceId: _category.id,
                 existingItem: item,
               ),
             ),
@@ -2902,19 +3042,19 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
   }
 
   Widget _buildWeddingBody() {
-    return const WeddingCategoryView();
+    return WeddingCategoryView(categoryId: _category.id);
   }
 
   Widget _buildTravelBody() {
-    return const TravelCategoryView();
+    return TravelCategoryView(categoryId: _category.id);
   }
 
   Widget _buildHobbyBody() {
-    return const HobbyCategoryView();
+    return HobbyCategoryView(categoryId: _category.id);
   }
 
   Widget _buildGroupBody() {
-    return const GroupCategoryView();
+    return GroupCategoryView(categoryId: _category.id);
   }
 
   /// 덕질 카테고리 슬림 뷰:
@@ -2926,14 +3066,13 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     final artistName = _category.metadata?['starName'] as String? ?? _category.name;
     final fandomName = _category.metadata?['fandomName'] as String? ?? '팬덤';
     final groupId = _category.metadata?['groupId'] as String?;
-    final debutDate = _category.metadata?['debutDate'] != null
-        ? DateTime.tryParse(_category.metadata!['debutDate'] as String)
-        : null;
-    final fandomStartDate = _category.metadata?['fandomStartDate'] != null
-        ? DateTime.tryParse(_category.metadata!['fandomStartDate'] as String)
-        : null;
+    final rawDebut = _category.metadata?['debutDate']?.toString();
+    final debutDate = rawDebut != null ? DateTime.tryParse(rawDebut) : null;
+    final rawStart = _category.metadata?['fandomStartDate']?.toString();
+    final fandomStartDate = rawStart != null ? DateTime.tryParse(rawStart) : null;
 
     final upcomingSchedules = buildFandomUpcomingSchedules(
+      categoryId: _category.id,
       members: members,
       debutDate: debutDate,
       rawItems: rawItems,
@@ -2955,6 +3094,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
           debutDate: debutDate,
           onPhotosChanged: _saveFandomAlbumPhotos,
           onTapSettings: _openCategorySpecificSettings,
+          themeTokens: tokens,
         ),
         const SizedBox(height: 10),
 
@@ -2963,6 +3103,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
           members: members,
           groupId: groupId,
           onMembersChanged: _saveFandomMembers,
+          themeTokens: tokens,
         ),
         const SizedBox(height: 10),
 
@@ -3011,6 +3152,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                     onTap: () => showAddEventBottomSheet(
                       context,
                       categoryKey: 'fandom',
+                      categoryInstanceId: _category.id,
                     ),
                     borderRadius: BorderRadius.circular(8),
                     child: Container(
@@ -3082,6 +3224,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                     onTapRow = () => showAddEventBottomSheet(
                           context,
                           categoryKey: 'fandom',
+                          categoryInstanceId: _category.id,
                           existingItem: ev.planItem,
                         );
                   } else if (ev.member != null) {
