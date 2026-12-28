@@ -33,6 +33,7 @@ class CommonDateTimePicker extends StatefulWidget {
     this.onTimeZoneChanged,
     this.minuteInterval = 1,
     this.accentColor = const Color(0xFFFF5A5F), // 소프트 오렌지/레드 포인트 컬러
+    this.externalValidationError,
     this.onDateTimeChanged,
     this.onStartChanged,
     this.onEndChanged,
@@ -53,6 +54,7 @@ class CommonDateTimePicker extends StatefulWidget {
   final ValueChanged<String>? onTimeZoneChanged;
   final int minuteInterval;
   final Color accentColor;
+  final String? externalValidationError;
 
   /// (시작일시, 종료일시, 하루종일여부) 콜백
   final void Function(DateTime start, DateTime? end, bool isAllDay)? onDateTimeChanged;
@@ -70,6 +72,7 @@ class _CommonDateTimePickerState extends State<CommonDateTimePicker> {
   late bool _isAllDay;
   late String _selectedTimeZone;
   _PickerTarget _activeTarget = _PickerTarget.none;
+  String? _inlineValidationError;
 
   late int _firstYear;
   late int _lastYear;
@@ -205,20 +208,7 @@ class _CommonDateTimePickerState extends State<CommonDateTimePicker> {
     });
   }
 
-  void _showValidationErrorToast() {
-    if (!mounted) return;
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (messenger != null) {
-      messenger.hideCurrentSnackBar();
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('종료일시는 시작일시 이후여야 합니다.'),
-          duration: Duration(seconds: 2),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    }
-  }
+  static const String _kEndBeforeStartMessage = '종료일시는 시작일시 이후여야 합니다.';
 
   void _updateActiveDate({int? year, int? month, int? day}) {
     final cur = _activeDateTime;
@@ -241,9 +231,10 @@ class _CommonDateTimePickerState extends State<CommonDateTimePicker> {
         // 사용자가 종료 일시를 직접 수정하면 시작 일시는 건드리지 않고 새 소요 시간 기준으로 갱신한다.
         if (updated.isBefore(_startDate)) {
           _endDate = _startDate;
-          _showValidationErrorToast();
+          _inlineValidationError = _kEndBeforeStartMessage;
         } else {
           _endDate = updated;
+          _inlineValidationError = null;
         }
       } else {
         final previousStart = _startDate;
@@ -260,6 +251,7 @@ class _CommonDateTimePickerState extends State<CommonDateTimePicker> {
         } else {
           _startDate = updated;
         }
+        _inlineValidationError = null;
       }
     });
     _notifyChange();
@@ -295,9 +287,10 @@ class _CommonDateTimePickerState extends State<CommonDateTimePicker> {
         // 종료 시간을 직접 수정하면 시작 시간을 되돌리지 않고 새 소요 시간을 확정한다.
         if (updated.isBefore(_startDate)) {
           _endDate = _startDate.add(Duration(minutes: widget.minuteInterval));
-          _showValidationErrorToast();
+          _inlineValidationError = _kEndBeforeStartMessage;
         } else {
           _endDate = updated;
+          _inlineValidationError = null;
         }
       } else {
         // 시작 시간 변경 시 기존 소요 시간(duration)을 자동 유지해 종료 일시도 함께 시프트한다.
@@ -318,6 +311,7 @@ class _CommonDateTimePickerState extends State<CommonDateTimePicker> {
             _endDate = _startDate.add(const Duration(hours: 1));
           }
         }
+        _inlineValidationError = null;
       }
     });
     _notifyChange();
@@ -371,6 +365,7 @@ class _CommonDateTimePickerState extends State<CommonDateTimePicker> {
                   onChanged: (val) {
                     setState(() {
                       _isAllDay = val;
+                      _inlineValidationError = null;
                       if (_isAllDay &&
                           (_activeTarget == _PickerTarget.startTime ||
                               _activeTarget == _PickerTarget.endTime)) {
@@ -513,6 +508,34 @@ class _CommonDateTimePickerState extends State<CommonDateTimePicker> {
                 ),
               ],
             ),
+
+            // [종료] 인라인 검증 안내 문구 (종료 일시 입력칸 바로 아래 즉시 표시)
+            if ((_inlineValidationError ?? widget.externalValidationError) != null &&
+                (_inlineValidationError ?? widget.externalValidationError)!.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.error_outline_rounded,
+                      size: 13.5,
+                      color: Color(0xFFE11D48),
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        _inlineValidationError ?? widget.externalValidationError!,
+                        key: const Key('date_time_inline_validation_error'),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: Color(0xFFE11D48),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
 
             // [종료] 날짜 또는 시간 인라인 피커 영역
             if (isEndDateActive) _buildInlineDatePicker(),

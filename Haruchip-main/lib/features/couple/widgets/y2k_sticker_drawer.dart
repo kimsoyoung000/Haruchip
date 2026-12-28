@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/category_theme_repository.dart';
 import '../models/y2k_diary_models.dart';
 import 'y2k_decorations.dart';
 
@@ -51,18 +52,23 @@ class _Y2KStickerDrawerContentState extends State<_Y2KStickerDrawerContent> with
   }
 
   void _showProModal(StickerItemModel sticker) {
+    final tokens = CategoryThemeRegistry.instance.activeTokensForKey('couple');
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        backgroundColor: const Color(0xFFFFFDF5),
+        backgroundColor: Colors.white,
         title: Row(
           children: [
             const Text('👑', style: TextStyle(fontSize: 24)),
             const SizedBox(width: 8),
             Text(
               'PRO 전용 스티커',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Colors.pink.shade700),
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+                color: tokens.accentTextColor,
+              ),
             ),
           ],
         ),
@@ -74,9 +80,9 @@ class _Y2KStickerDrawerContentState extends State<_Y2KStickerDrawerContent> with
               child: Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFF0F5),
+                  color: tokens.cardTintColor,
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: const Color(0xFFFFB6C1)),
+                  border: Border.all(color: tokens.borderColor),
                 ),
                 child: Text(sticker.icon, style: const TextStyle(fontSize: 48)),
               ),

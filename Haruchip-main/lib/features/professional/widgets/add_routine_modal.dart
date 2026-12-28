@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
@@ -55,14 +56,21 @@ class _AddRoutineModalState extends State<_AddRoutineModal> {
   bool _syncRoom = false;
   final List<String> _selectedRoomIds = [];
 
-  final List<String> _colorPresets = [
-    '#DBEAFE', // 블루
-    '#FEF08A', // 옐로우
-    '#DCFCE7', // 민트
-    '#FCE7F3', // 핑크
-    '#F3E8FF', // 라벤더
-    '#FFEDD5', // 살구
-  ];
+  List<String> get _colorPresets {
+    final pastelGroup = CategoryThemeRegistry.instance.config.paletteGroups
+        .where((g) => g.groupKey == 'pastel');
+    if (pastelGroup.isNotEmpty) {
+      return pastelGroup.first.swatches.map((s) => s.hex).toList();
+    }
+    return const [
+      '#F7E4E6',
+      '#F9E9DC',
+      '#F8F1DA',
+      '#E4EFE9',
+      '#E3ECF5',
+      '#ECE6F4',
+    ];
+  }
 
   @override
   void initState() {
@@ -75,7 +83,7 @@ class _AddRoutineModalState extends State<_AddRoutineModal> {
     _daysOfWeek = Set.from(item?.daysOfWeek ?? [1, 3, 5]);
     _startTime = item?.startTime ?? const TimeOfDay(hour: 18, minute: 0);
     _endTime = item?.endTime ?? const TimeOfDay(hour: 19, minute: 0);
-    _colorHex = item?.colorHex ?? '#DBEAFE';
+    _colorHex = item?.colorHex ?? _colorPresets[4];
   }
 
   @override
@@ -149,6 +157,7 @@ class _AddRoutineModalState extends State<_AddRoutineModal> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = CategoryThemeRegistry.instance.activeTokensForKey('routine');
     final isEditing = widget.existingRoutine != null;
     const dayLabels = {1: '월', 2: '화', 3: '수', 4: '목', 5: '금', 6: '토', 7: '일'};
 
@@ -259,17 +268,38 @@ class _AddRoutineModalState extends State<_AddRoutineModal> {
                           children: [
                             GestureDetector(
                               onTap: () => setState(() => _daysOfWeek = {1, 2, 3, 4, 5}),
-                              child: const Text('평일 ', style: TextStyle(fontSize: 12, color: Color(0xFF007AFF), fontWeight: FontWeight.bold)),
+                              child: Text(
+                                '평일 ',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: tokens.accentTextColor,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
                             ),
                             const Text('· ', style: TextStyle(color: Colors.grey)),
                             GestureDetector(
                               onTap: () => setState(() => _daysOfWeek = {6, 7}),
-                              child: const Text('주말 ', style: TextStyle(fontSize: 12, color: Color(0xFF007AFF), fontWeight: FontWeight.bold)),
+                              child: Text(
+                                '주말 ',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: tokens.accentTextColor,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
                             ),
                             const Text('· ', style: TextStyle(color: Colors.grey)),
                             GestureDetector(
                               onTap: () => setState(() => _daysOfWeek = {1, 2, 3, 4, 5, 6, 7}),
-                              child: const Text('매일', style: TextStyle(fontSize: 12, color: Color(0xFF007AFF), fontWeight: FontWeight.bold)),
+                              child: Text(
+                                '매일',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: tokens.accentTextColor,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
                             ),
                           ],
                         ),
@@ -294,7 +324,9 @@ class _AddRoutineModalState extends State<_AddRoutineModal> {
                             height: 40,
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
-                              color: isSelected ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
+                              color: isSelected
+                                  ? tokens.accentColor
+                                  : const Color(0xFFF1F5F9),
                               shape: BoxShape.circle,
                             ),
                             child: Text(
@@ -302,7 +334,9 @@ class _AddRoutineModalState extends State<_AddRoutineModal> {
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                                color: isSelected ? Colors.white : const Color(0xFF64748B),
+                                color: isSelected
+                                    ? tokens.onAccentColor
+                                    : const Color(0xFF64748B),
                               ),
                             ),
                           ),
@@ -508,7 +542,10 @@ class _AddRoutineModalState extends State<_AddRoutineModal> {
                         widget.onDelete?.call();
                         Navigator.of(context).pop();
                       },
-                      icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
+                      icon: Icon(
+                        Icons.delete_outline_rounded,
+                        color: tokens.subTones.statusDanger.foreground,
+                      ),
                       tooltip: '삭제하기',
                     ),
                     const SizedBox(width: 8),
@@ -517,8 +554,8 @@ class _AddRoutineModalState extends State<_AddRoutineModal> {
                     child: ElevatedButton(
                       onPressed: _save,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF0F172A),
-                        foregroundColor: Colors.white,
+                        backgroundColor: tokens.accentColor,
+                        foregroundColor: tokens.onAccentColor,
                         padding: const EdgeInsets.symmetric(vertical: 15),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                         elevation: 0,

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../models/wedding_extras_models.dart';
 import '../models/wedding_item.dart';
@@ -35,6 +37,7 @@ class _WeddingCategoryViewState extends ConsumerState<WeddingCategoryView> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ref.watch(categoryThemeTokensByKeyProvider('wedding'));
     final items = ref.watch(weddingListProvider);
     final stats = ref.watch(weddingStatsProvider);
     final extras = ref.watch(weddingExtrasProvider);
@@ -49,7 +52,7 @@ class _WeddingCategoryViewState extends ConsumerState<WeddingCategoryView> {
       Widget? section;
       switch (secKey) {
         case 'checklist':
-          section = _buildChronologicalChecklistSection(items, stats);
+          section = _buildChronologicalChecklistSection(tokens, items, stats);
           break;
         case 'invitationMeetings':
           section = const WeddingInvitationMeetingSection();
@@ -77,6 +80,7 @@ class _WeddingCategoryViewState extends ConsumerState<WeddingCategoryView> {
 
   /// 단일 D-Day 임박순(오름차순) 체크리스트 + 하단 [날짜 미정 항목 (N개)] 접기/펼치기
   Widget _buildChronologicalChecklistSection(
+    CategoryThemeTokens tokens,
     List<WeddingItem> items,
     ({int completed, int total, double ratio}) stats,
   ) {
@@ -104,7 +108,7 @@ class _WeddingCategoryViewState extends ConsumerState<WeddingCategoryView> {
                     style: TextStyle(
                       fontSize: 15.5,
                       fontWeight: FontWeight.w800,
-                      color: _deepBrown,
+                      color: AppColors.protoHeading,
                     ),
                   ),
                   const SizedBox(width: 6),
@@ -112,15 +116,15 @@ class _WeddingCategoryViewState extends ConsumerState<WeddingCategoryView> {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFFF8E1),
+                      color: tokens.borderAndBadgeColor,
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
                       '${stats.completed}/${stats.total}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
-                        color: _deepBrown,
+                        color: tokens.accentTextColor,
                       ),
                     ),
                   ),
@@ -135,15 +139,15 @@ class _WeddingCategoryViewState extends ConsumerState<WeddingCategoryView> {
               child: Container(
                 width: 32,
                 height: 32,
-                decoration: const BoxDecoration(
-                  color: _butterYellow,
+                decoration: BoxDecoration(
+                  color: tokens.borderAndBadgeColor,
                   shape: BoxShape.circle,
                 ),
                 alignment: Alignment.center,
-                child: const Icon(
+                child: Icon(
                   Icons.add_rounded,
                   size: 19,
-                  color: _deepBrown,
+                  color: tokens.accentTextColor,
                 ),
               ),
             ),
@@ -360,27 +364,32 @@ class _WeddingCategoryViewState extends ConsumerState<WeddingCategoryView> {
                 const SizedBox(width: 6),
 
                 // 우측 날짜(요일) · D-Day 슬림 뱃지
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 2.5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: item.isCompleted
-                        ? const Color(0xFFECEEF1)
-                        : (hasDate ? const Color(0xFFFFF4CC) : Colors.white),
-                    borderRadius: BorderRadius.circular(7),
-                  ),
-                  child: Text(
-                    badgeText,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w800,
-                      color: item.isCompleted
-                          ? const Color(0xFF9CA3AF)
-                          : (hasDate ? _deepBrown : const Color(0xFF9CA3AF)),
-                    ),
-                  ),
+                Builder(
+                  builder: (_) {
+                    final tokens = ref.watch(categoryThemeTokensByKeyProvider('wedding'));
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: item.isCompleted
+                            ? const Color(0xFFECEEF1)
+                            : (hasDate ? tokens.borderAndBadgeColor : Colors.white),
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      child: Text(
+                        badgeText,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          color: item.isCompleted
+                              ? const Color(0xFF9CA3AF)
+                              : (hasDate ? tokens.accentTextColor : const Color(0xFF9CA3AF)),
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ],
             ),
@@ -396,6 +405,7 @@ Future<void> showWeddingSectionManagementModal(
   BuildContext context,
   WidgetRef ref,
 ) async {
+  final tokens = ref.read(categoryThemeTokensByKeyProvider('wedding'));
   final current = ref.read(weddingExtrasProvider);
   final order = List<String>.from(
     current.sectionOrder.isNotEmpty
@@ -533,8 +543,8 @@ Future<void> showWeddingSectionManagementModal(
                           Switch.adaptive(
                             key: Key('wedding_section_toggle_$key'),
                             value: isVisible,
-                            activeTrackColor: AppColors.chipYellowBg,
-                            activeThumbColor: AppColors.chipYellowText,
+                            activeTrackColor: tokens.borderAndBadgeColor,
+                            activeThumbColor: tokens.accentColor,
                             onChanged: (val) {
                               setModalState(() {
                                 if (val) {
@@ -558,8 +568,8 @@ Future<void> showWeddingSectionManagementModal(
                 child: ElevatedButton(
                   key: const Key('wedding_section_save_button'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.chipYellowBg,
-                    foregroundColor: AppColors.chipYellowText,
+                    backgroundColor: tokens.accentColor,
+                    foregroundColor: tokens.onAccentColor,
                     elevation: 0,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(13),

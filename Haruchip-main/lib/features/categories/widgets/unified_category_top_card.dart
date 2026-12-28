@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/icons/haruchip_icon_viewer.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../core/utils/safe_image_widget.dart';
-import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
-import '../models/category_skin_theme.dart';
+import '../models/category.dart';
 import 'skin_theme_card_container.dart';
 
 /// 2D 플랫 라인 및 레트로 픽셀/미니멀 심볼 프리셋
@@ -58,6 +58,7 @@ class UnifiedCategoryTopCard extends StatelessWidget {
     this.textColor,
     this.skinTheme,
     this.backgroundImageUrl,
+    this.themeTokens,
   });
 
   final String categoryKey;
@@ -78,34 +79,27 @@ class UnifiedCategoryTopCard extends StatelessWidget {
   final Color? textColor;
   final CategorySkinTheme? skinTheme;
   final String? backgroundImageUrl;
+  final CategoryThemeTokens? themeTokens;
 
-  bool get _isCouple => categoryKey == 'couple';
+  bool get _hasPhotoBg =>
+      backgroundImageUrl != null && backgroundImageUrl!.trim().isNotEmpty;
 
-  Color get _resolvedBg {
-    if (backgroundColor != null) return backgroundColor!;
-    if (categoryKey == 'couple') return AppColors.coupleBg;
-    if (categoryKey == 'hobby') return AppColors.hobbyBg;
-    if (categoryKey == 'travel') return AppColors.travelBg;
-    if (categoryKey == 'wedding') return AppColors.weddingBg;
-    return AppColors.myCategoryBg;
+  CategoryThemeTokens get _tokens {
+    if (themeTokens != null) return themeTokens!;
+    if (skinTheme != null) {
+      return CategoryThemeTokens.fromHex(
+        skinTheme!.backgroundColor,
+        categoryKey: categoryKey,
+      );
+    }
+    return CategoryThemeTokens.forCategoryKey(categoryKey);
   }
 
-  Color get _resolvedBorder {
-    if (borderColor != null) return borderColor!;
-    if (categoryKey == 'couple') return AppColors.coupleBorder;
-    if (categoryKey == 'hobby') return AppColors.hobbyBorder;
-    if (categoryKey == 'travel') return AppColors.travelBorder;
-    if (categoryKey == 'wedding') return AppColors.weddingBorder;
-    return AppColors.myCategoryBorder;
-  }
-
-  Color get _resolvedText {
-    if (textColor != null) return textColor!;
-    if (categoryKey == 'couple') return AppColors.coupleText;
-    if (categoryKey == 'hobby') return AppColors.hobbyText;
-    if (categoryKey == 'travel') return AppColors.travelText;
-    if (categoryKey == 'wedding') return AppColors.weddingText;
-    return AppColors.myCategoryText;
+  static String _colorToHex(Color c) {
+    final r = (c.r * 255.0).round().toRadixString(16).padLeft(2, '0');
+    final g = (c.g * 255.0).round().toRadixString(16).padLeft(2, '0');
+    final b = (c.b * 255.0).round().toRadixString(16).padLeft(2, '0');
+    return '#${(r + g + b).toUpperCase()}';
   }
 
   String get _resolvedFallbackEmoji {
@@ -119,9 +113,13 @@ class UnifiedCategoryTopCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bgColor = _resolvedBg;
-    final bColor = _resolvedBorder;
-    final tColor = _resolvedText;
+    final tokens = _tokens;
+    final bgColor = backgroundColor ?? tokens.cardTintStrongColor;
+    final bColor = borderColor ?? tokens.borderColor;
+    final tColor = textColor ??
+        (_hasPhotoBg ? Colors.white : const Color(0xFF191F28));
+    final accentText = _hasPhotoBg ? Colors.white : tokens.accentTextColor;
+    final onLightChipColor = tokens.accentTextColor;
 
     final innerContent = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -185,7 +183,7 @@ class UnifiedCategoryTopCard extends StatelessWidget {
                           child: Icon(
                             Icons.edit_rounded,
                             size: 9.5,
-                            color: tColor,
+                            color: onLightChipColor,
                           ),
                         ),
                       ),
@@ -255,7 +253,7 @@ class UnifiedCategoryTopCard extends StatelessWidget {
                       child: Text(
                         coreDDayText,
                         style: AppTypography.heading1.copyWith(
-                          color: tColor,
+                          color: accentText,
                           fontSize: 18,
                           fontWeight: FontWeight.w900,
                           letterSpacing: -0.4,
@@ -295,14 +293,14 @@ class UnifiedCategoryTopCard extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.calendar_today_rounded, size: 10, color: tColor.withValues(alpha: 0.7)),
+                          Icon(Icons.calendar_today_rounded, size: 10, color: onLightChipColor.withValues(alpha: 0.7)),
                           const SizedBox(width: 3),
                           Text(
                             startDateText!,
                             style: TextStyle(
                               fontSize: 10.5,
                               fontWeight: FontWeight.w600,
-                              color: tColor,
+                              color: onLightChipColor,
                             ),
                           ),
                         ],
@@ -314,10 +312,12 @@ class UnifiedCategoryTopCard extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
                       decoration: BoxDecoration(
-                        color: _isCouple ? const Color(0xFFFFD1DC) : bColor.withValues(alpha: 0.35),
+                        color: _hasPhotoBg
+                            ? Colors.white.withValues(alpha: 0.88)
+                            : tokens.borderAndBadgeColor,
                         borderRadius: BorderRadius.circular(7),
                         border: Border.all(
-                          color: _isCouple ? const Color(0xFFFF9EAA) : bColor,
+                          color: bColor,
                           width: 1,
                         ),
                       ),
@@ -326,7 +326,7 @@ class UnifiedCategoryTopCard extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.bold,
-                          color: tColor,
+                          color: onLightChipColor,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -350,14 +350,14 @@ class UnifiedCategoryTopCard extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.tune_rounded, size: 11, color: tColor),
+                        Icon(Icons.tune_rounded, size: 11, color: onLightChipColor),
                         const SizedBox(width: 3),
                         Text(
                           manageSectionText,
                           style: TextStyle(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w700,
-                            color: tColor,
+                            color: onLightChipColor,
                           ),
                         ),
                       ],
@@ -370,13 +370,26 @@ class UnifiedCategoryTopCard extends StatelessWidget {
       );
 
     if (skinTheme != null) {
-      return SkinThemeCardContainer(
-        theme: skinTheme!,
-        width: double.infinity,
-        borderless: true,
-        backgroundImageUrl: backgroundImageUrl,
-        padding: const EdgeInsets.all(12),
-        child: innerContent,
+      final softSkin = _hasPhotoBg
+          ? skinTheme!
+          : skinTheme!.copyWith(
+              backgroundColor: _colorToHex(bgColor),
+              patternColor: _colorToHex(tokens.accentColor),
+              borderColor: _colorToHex(bColor),
+            );
+      return Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          border: _hasPhotoBg ? null : Border.all(color: bColor, width: 1.0),
+        ),
+        child: SkinThemeCardContainer(
+          theme: softSkin,
+          width: double.infinity,
+          borderless: true,
+          backgroundImageUrl: backgroundImageUrl,
+          padding: const EdgeInsets.all(12),
+          child: innerContent,
+        ),
       );
     }
 
@@ -386,6 +399,7 @@ class UnifiedCategoryTopCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: bgColor,
         borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: bColor, width: 1.0),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.03),

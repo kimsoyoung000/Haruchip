@@ -54,11 +54,7 @@ class HaruchipDdayConfigureActivity : Activity() {
             setContentView(R.layout.haruchip_widget_configure)
 
             val prefs = HomeWidgetPlugin.getData(this)
-            val appTheme = HaruchipWidgetSupport.parseTheme(
-                HaruchipWidgetSupport.parseJsonObjectSafe(
-                    prefs.getString(HaruchipWidgetKeys.WIDGET_THEME_CONFIG, null),
-                ),
-            )
+            val appStyle = HaruchipWidgetSupport.loadStyle(prefs)
             val existingStyle = prefs.getString(
                 HaruchipWidgetKeys.widgetStylePrefKey(appWidgetId),
                 null,
@@ -67,7 +63,7 @@ class HaruchipDdayConfigureActivity : Activity() {
             var isGlassSelected = when (existingStyle) {
                 HaruchipWidgetKeys.STYLE_GLASS -> true
                 HaruchipWidgetKeys.STYLE_WHITE -> false
-                else -> appTheme.isGlass
+                else -> appStyle.isGlass
             }
 
             val whiteBtn = findViewById<TextView>(R.id.style_option_white)

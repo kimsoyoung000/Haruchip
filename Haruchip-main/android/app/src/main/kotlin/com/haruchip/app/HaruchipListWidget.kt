@@ -108,31 +108,35 @@ class HaruchipListWidget : HomeWidgetProvider() {
             val payloadObj = HaruchipWidgetSupport.parseJsonObjectSafe(
                 widgetData.getString(HaruchipWidgetKeys.UPCOMING_LIST_PAYLOAD, null),
             )
-            val themeObj = payloadObj?.optJSONObject("theme")
-                ?: HaruchipWidgetSupport.parseJsonObjectSafe(
-                    widgetData.getString(HaruchipWidgetKeys.WIDGET_THEME_CONFIG, null),
-                )
-            val theme = HaruchipWidgetSupport.parseTheme(themeObj)
+            val style = HaruchipWidgetSupport.loadStyle(widgetData)
             val entries = parseUpcomingItems(
                 payloadObj,
                 widgetData.getString(HaruchipWidgetKeys.LIST, null),
             )
-            val icon = HaruchipWidgetSupport.decodeSampled(
-                widgetData.getString(HaruchipWidgetKeys.ICON_PATH, null),
-                128,
+            val icon = HaruchipWidgetSupport.resolveWidgetIconBitmap(
+                widgetData = widgetData,
+                item = entries.firstOrNull(),
+                isPerWidgetItem = false,
             )
 
-            val bgDrawableRes = HaruchipWidgetSupport.resolveBackgroundDrawable(theme.isGlass)
-            val textColor = 0xFF191F28.toInt()
-            val mutedColor = if (theme.isGlass) 0xFF333D4B.toInt() else 0xFF6B7684.toInt()
-            val defaultAccent = 0xFF1E293B.toInt()
-            val dividerColor = if (theme.isGlass) 0x66FFFFFF.toInt() else 0xFFE5E8EB.toInt()
+            val textColor = style.resolvedTextColor()
+            val mutedColor = style.resolvedMutedColor()
+            val dividerColor = if (style.isDarkEffectiveBackground) {
+                0x33FFFFFF
+            } else if (style.isGlass) {
+                0x66FFFFFF
+            } else {
+                0xFFE5E8EB.toInt()
+            }
 
             val views = RemoteViews(context.packageName, R.layout.haruchip_widget_list).apply {
-                try {
-                    setInt(R.id.widget_root, "setBackgroundResource", bgDrawableRes)
-                } catch (_: Throwable) {
-                }
+                HaruchipWidgetSupport.applyStyleBackground(
+                    views = this,
+                    style = style,
+                    rootId = R.id.widget_root,
+                    bgPhotoImageId = R.id.widget_bg_image,
+                    scrimImageId = R.id.widget_bg_scrim,
+                )
 
                 HaruchipWidgetSupport.createLaunchPendingIntent(context)?.let { pending ->
                     try {
@@ -168,10 +172,7 @@ class HaruchipListWidget : HomeWidgetProvider() {
                         setViewVisibility(rowIds[i], View.GONE)
                     } else {
                         setViewVisibility(rowIds[i], View.VISIBLE)
-                        val itemAccent = HaruchipWidgetSupport.parseColorSafe(
-                            item.accentColorHex,
-                            defaultAccent,
-                        )
+                        val itemAccent = style.resolvedAccentColor(item.accentColorHex)
                         val dotBmp = HaruchipWidgetSupport.createDotBitmap(itemAccent)
                         if (dotBmp != null) {
                             setImageViewBitmap(dotIds[i], dotBmp)
@@ -180,10 +181,10 @@ class HaruchipListWidget : HomeWidgetProvider() {
                         }
                         setTextViewText(titleIds[i], item.title)
                         setTextColor(titleIds[i], textColor)
-                        if (theme.showDate && item.targetDateIso.isNotBlank()) {
+                        if (style.showDate && item.targetDateIso.isNotBlank()) {
                             setTextViewText(
                                 dateIds[i],
-                                HaruchipWidgetSupport.formatShortMonthDay(item.targetDateIso),
+                                HaruchipWidgetSupport.formatDotDateWithWeekday(item.targetDateIso),
                             )
                             setTextColor(dateIds[i], mutedColor)
                             setViewVisibility(dateIds[i], View.VISIBLE)

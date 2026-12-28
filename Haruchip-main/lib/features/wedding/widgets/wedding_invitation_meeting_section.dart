@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
 import '../../../design_system/app_spacing.dart';
 import '../../../design_system/app_typography.dart';
 import '../../../design_system/colors.dart';
@@ -27,6 +28,7 @@ class WeddingInvitationMeetingSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = ref.watch(categoryThemeTokensByKeyProvider('wedding'));
     final extras = ref.watch(weddingExtrasProvider);
     final diff = extras.guestDiff;
     final diffText = diff == 0 ? '0명' : (diff > 0 ? '+$diff명' : '$diff명');
@@ -52,7 +54,7 @@ class WeddingInvitationMeetingSection extends ConsumerWidget {
                       style: TextStyle(
                         fontSize: 15.5,
                         fontWeight: FontWeight.w800,
-                        color: _deepBrown,
+                        color: AppColors.protoHeading,
                       ),
                     ),
                   ),
@@ -61,15 +63,15 @@ class WeddingInvitationMeetingSection extends ConsumerWidget {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFFF8E1),
+                      color: tokens.borderAndBadgeColor,
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
                       '${sortedMeetings.length}건',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
-                        color: _deepBrown,
+                        color: tokens.accentTextColor,
                       ),
                     ),
                   ),
@@ -84,15 +86,15 @@ class WeddingInvitationMeetingSection extends ConsumerWidget {
               child: Container(
                 width: 32,
                 height: 32,
-                decoration: const BoxDecoration(
-                  color: _butterYellow,
+                decoration: BoxDecoration(
+                  color: tokens.borderAndBadgeColor,
                   shape: BoxShape.circle,
                 ),
                 alignment: Alignment.center,
-                child: const Icon(
+                child: Icon(
                   Icons.add_rounded,
                   size: 19,
-                  color: _deepBrown,
+                  color: tokens.accentTextColor,
                 ),
               ),
             ),
@@ -111,12 +113,13 @@ class WeddingInvitationMeetingSection extends ConsumerWidget {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
+                gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [Color(0xFFFFFFFF), Color(0xFFFFFBF0)],
+                  colors: [tokens.cardTintColor, tokens.cardTintStrongColor],
                 ),
                 borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: tokens.borderColor),
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withValues(alpha: 0.035),
@@ -131,33 +134,33 @@ class WeddingInvitationMeetingSection extends ConsumerWidget {
                     child: _buildCounterCol(
                       '계약 보증인원',
                       '${extras.guaranteedGuests}명',
-                      _deepBrown,
+                      tokens.accentTextColor,
                     ),
                   ),
                   Container(
                     width: 1,
                     height: 24,
-                    color: const Color(0xFFEDE6D6),
+                    color: tokens.borderColor,
                   ),
                   Expanded(
                     child: _buildCounterCol(
                       '현재 확정 하객',
                       '${extras.totalConfirmedGuests}명',
-                      _deepBrown,
+                      tokens.accentTextColor,
                     ),
                   ),
                   Container(
                     width: 1,
                     height: 24,
-                    color: const Color(0xFFEDE6D6),
+                    color: tokens.borderColor,
                   ),
                   Expanded(
                     child: _buildCounterCol(
                       '차이',
                       diffText,
                       diff >= 0
-                          ? const Color(0xFF1E7B56)
-                          : const Color(0xFF8A6216),
+                          ? tokens.subTones.statusDone.foreground
+                          : tokens.subTones.statusWarning.foreground,
                     ),
                   ),
                 ],

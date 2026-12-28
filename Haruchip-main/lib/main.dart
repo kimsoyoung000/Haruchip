@@ -158,14 +158,52 @@ Future<void> _initKakaoSafely() async {
 }
 
 /// 일정·카테고리·사진·위젯 설정이 바뀔 때마다 Android/iOS 네이티브 홈·잠금화면 위젯을
-/// 안전하게 동기화한다. 갱신은 한 번에 하나씩 순서대로 진행하며, 실패 시 앱 동작에 영향이 없다.
+/// 안전하게 동기화한다. 부팅 직후 첫 프레임과 경합하지 않도록 초기 동기화를 짧게 지연하고,
+/// 연속 변경(슬라이더·입력 등)은 디바운스·병합해 최신 페이로드 1건만 순서대로 반영한다.
 void _startHomeWidgetSync(ProviderContainer container) {
   if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return;
   final service = HomeWidgetSyncService();
-  var chain = Future<void>.value();
+  Timer? debounceTimer;
+  HomeWidgetSyncPayload? pending;
+  var running = false;
+
+  Future<void> flush() async {
+    if (running) return;
+    running = true;
+    try {
+      while (pending != null) {
+        final next = pending!;
+        pending = null;
+        try {
+          await service.syncAll(next);
+        } catch (e) {
+          developer.log(
+            'home widget sync failed: $e',
+            name: 'Haruchip.HomeWidget',
+          );
+        }
+      }
+    } finally {
+      running = false;
+    }
+  }
+
+  void schedule(HomeWidgetSyncPayload payload, Duration delay) {
+    pending = payload;
+    debounceTimer?.cancel();
+    debounceTimer = Timer(delay, () {
+      unawaited(flush());
+    });
+  }
+
   container.listen<HomeWidgetSyncPayload>(
     homeWidgetSyncPayloadProvider,
-    (_, next) => chain = chain.then((_) => service.syncAll(next)),
+    (previous, next) {
+      final delay = previous == null
+          ? const Duration(milliseconds: 800)
+          : const Duration(milliseconds: 350);
+      schedule(next, delay);
+    },
     fireImmediately: true,
   );
 }

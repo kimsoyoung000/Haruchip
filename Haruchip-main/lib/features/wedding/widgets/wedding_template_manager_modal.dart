@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../design_system/colors.dart';
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../data/wedding_standard_items.dart';
 import '../models/wedding_item.dart';
 import '../providers/wedding_provider.dart';
@@ -31,9 +32,11 @@ class WeddingTemplateManagerModal extends ConsumerStatefulWidget {
 
 class _WeddingTemplateManagerModalState
     extends ConsumerState<WeddingTemplateManagerModal> {
-  static const Color _butterYellow = AppColors.chipYellowBg; // #FFE699
-  static const Color _chipGold = Color(0xFFF2B84B);
-  static const Color _deepBrown = AppColors.chipYellowText; // #3A2E1A
+  CategoryThemeTokens get _tokens =>
+      CategoryThemeRegistry.instance.activeTokensForKey('wedding');
+  Color get _butterYellow => _tokens.borderAndBadgeColor;
+  Color get _chipGold => _tokens.accentColor;
+  Color get _deepBrown => _tokens.accentTextColor;
   static const Color _softGray = Color(0xFFF8F9FA);
 
   late final List<WeddingItem> _allTemplates;
@@ -182,7 +185,7 @@ class _WeddingTemplateManagerModalState
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Column(
+                    Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
@@ -225,7 +228,7 @@ class _WeddingTemplateManagerModalState
                       child: TextField(
                         key: const Key('wedding_picker_custom_input'),
                         controller: _customTitleController,
-                        style: const TextStyle(fontSize: 13, color: _deepBrown),
+                        style: TextStyle(fontSize: 13, color: _deepBrown),
                         decoration: InputDecoration(
                           hintText: '나만의 일정 직접 입력 (예: 아이폰 스냅 예약)',
                           hintStyle: const TextStyle(
@@ -281,7 +284,7 @@ class _WeddingTemplateManagerModalState
                 TextField(
                   key: const Key('wedding_picker_search_input'),
                   controller: _searchController,
-                  style: const TextStyle(fontSize: 13, color: _deepBrown),
+                  style: TextStyle(fontSize: 13, color: _deepBrown),
                   onChanged: (v) => setState(() => _searchQuery = v),
                   decoration: InputDecoration(
                     hintText: '57종 추천 항목 검색 (예: 스냅, ㅅㄴ, 한복)',
@@ -499,7 +502,7 @@ class _WeddingTemplateManagerModalState
                   ),
                   child: Text(
                     '$selectedInGroup',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w800,
                       color: _deepBrown,
@@ -565,11 +568,11 @@ class _WeddingTemplateManagerModalState
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.add_task_rounded, size: 13, color: _chipGold),
+            Icon(Icons.add_task_rounded, size: 13, color: _chipGold),
             const SizedBox(width: 4),
             Text(
               custom.title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w800,
                 color: _deepBrown,

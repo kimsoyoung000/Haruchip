@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
 import '../models/hobby_item.dart';
 import '../providers/hobby_provider.dart';
 
-const Color _kSageBg = Color(0xFFEBF3F0);
-const Color _kSageAccent = Color(0xFF5E8B7E);
-const Color _kSageBorder = Color(0xFFD0E1DA);
+CategoryThemeTokens get _hobbyTokens =>
+    CategoryThemeRegistry.instance.activeTokensForKey('hobby');
+Color get _kSageBg => _hobbyTokens.borderAndBadgeColor;
+Color get _kSageAccent => _hobbyTokens.accentTextColor;
+Color get _kSageBorder => _hobbyTokens.borderColor;
 
 /// 취미 세부 일정 추가 및 수정 모달 (직접 입력 지원 + 파스텔 세이지)
 class AddHobbyScheduleModal extends ConsumerStatefulWidget {
@@ -164,7 +168,7 @@ class _AddHobbyScheduleModalState extends ConsumerState<AddHobbyScheduleModal> {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(11),
-          borderSide: const BorderSide(color: _kSageAccent, width: 1.3),
+          borderSide: BorderSide(color: _kSageAccent, width: 1.3),
         ),
       );
 
@@ -411,7 +415,7 @@ class _AddHobbyScheduleModalState extends ConsumerState<AddHobbyScheduleModal> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: _kSageBg,
                       foregroundColor: _kSageAccent,
-                      side: const BorderSide(color: _kSageBorder),
+                      side: BorderSide(color: _kSageBorder),
                       padding: const EdgeInsets.symmetric(vertical: 13),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),

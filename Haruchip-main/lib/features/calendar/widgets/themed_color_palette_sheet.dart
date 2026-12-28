@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/icons/haruchip_icon_viewer.dart';
+import '../../../core/theme/category_theme_config.dart';
+import '../../../core/theme/category_theme_repository.dart';
 import '../../categories/models/category.dart';
 import '../models/calendar_event.dart';
 
@@ -9,87 +11,28 @@ class ThemedColorGroup {
   const ThemedColorGroup({
     required this.label,
     required this.hexColors,
+    this.groupKey = '',
   });
 
   final String label;
   final List<String> hexColors;
+  final String groupKey;
 }
 
 /// 6대 테마 컬러 팔레트 (기본 / 단순 / 화려한 / 파스텔 / 시원한 / 세련된)
-const List<ThemedColorGroup> kThemedColorPaletteGroups = [
-  ThemedColorGroup(
-    label: '기본',
-    hexColors: [
-      '#FF4B63',
-      '#E83A78',
-      '#F7931E',
-      '#39B54A',
-      '#29ABE2',
-      '#9E7DDE',
-    ],
-  ),
-  ThemedColorGroup(
-    label: '단순',
-    hexColors: [
-      '#FF4D4F',
-      '#FADB14',
-      '#73D13D',
-      '#5CDBD3',
-      '#4096FF',
-      '#B37FEB',
-    ],
-  ),
-  ThemedColorGroup(
-    label: '화려한',
-    hexColors: [
-      '#FF8585',
-      '#FF85A2',
-      '#FFB973',
-      '#8EC5FC',
-      '#6EE7B7',
-      '#D4BBFC',
-    ],
-  ),
-  ThemedColorGroup(
-    label: '파스텔',
-    hexColors: [
-      '#FFD1D5',
-      '#FAD4F0',
-      '#FFE09E',
-      '#BAFFC9',
-      '#BAE1FF',
-      '#E8D7FF',
-    ],
-  ),
-  ThemedColorGroup(
-    label: '시원한',
-    hexColors: [
-      '#2B6CB0',
-      '#5A89A8',
-      '#8FA8B8',
-      '#6E85B7',
-      '#94A3B8',
-      '#B4B4C7',
-    ],
-  ),
-  ThemedColorGroup(
-    label: '세련된',
-    hexColors: [
-      '#8E3A4E',
-      '#9C7A5B',
-      '#7A688A',
-      '#7D7D7D',
-      '#4E6274',
-      '#1F2429',
-    ],
-  ),
-];
+/// — UI 하드코딩 대신 [CategoryThemeRegistry] (DB/API JSON 연동 대비 Repository)에서 공급한다.
+List<ThemedColorGroup> get kThemedColorPaletteGroups =>
+    CategoryThemeRegistry.instance.paletteGroups
+        .map(
+          (group) => ThemedColorGroup(
+            groupKey: group.groupKey,
+            label: group.labelKo,
+            hexColors: group.hexColors,
+          ),
+        )
+        .toList(growable: false);
 
-String _normalizeHex(String hex) {
-  final cleaned = hex.trim().toUpperCase();
-  if (cleaned.startsWith('#')) return cleaned;
-  return '#$cleaned';
-}
+String _normalizeHex(String hex) => normalizeCategoryHex(hex);
 
 String _colorToHex(Color color) {
   final r = (color.r * 255).round().toRadixString(16).padLeft(2, '0');
@@ -98,7 +41,18 @@ String _colorToHex(Color color) {
   return '#${r.toUpperCase()}${g.toUpperCase()}${b.toUpperCase()}';
 }
 
-bool _isLightColor(Color color) => color.computeLuminance() > 0.62;
+/// WCAG 2.1 명도 대비 기준으로 배경색 위에 어두운 글자(#1F2937)가 더 선명한지 판별한다.
+/// - true: 밝은 배경 (어두운 텍스트/아이콘 권장)
+/// - false: 어두운 배경 (흰색 텍스트/아이콘 권장)
+bool isLightBackgroundColor(Color color) {
+  final lum = color.computeLuminance();
+  final contrastWithWhite = (1.0 + 0.05) / (lum + 0.05);
+  const darkLum = 0.0176; // #1F2937 상대 휘도
+  final contrastWithDark = (lum + 0.05) / (darkLum + 0.05);
+  return contrastWithDark > contrastWithWhite;
+}
+
+bool _isLightColor(Color color) => isLightBackgroundColor(color);
 
 /// 타임트리 스타일 테마별 컬러 팔레트 그리드 (새 카테고리 추가 다이얼로그 및 색상 변경 모달 공용)
 class ThemedColorPaletteGrid extends StatelessWidget {
@@ -298,6 +252,10 @@ class _ColorCircleChip extends StatelessWidget {
           decoration: BoxDecoration(
             color: color,
             shape: BoxShape.circle,
+            border: Border.all(
+              color: Colors.black.withValues(alpha: 0.08),
+              width: 0.8,
+            ),
           ),
           alignment: Alignment.center,
           child: isSelected

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
 import '../../../design_system/colors.dart';
 import '../../friends/providers/friend_system_provider.dart';
 import '../../shared/widgets/haru_calendar_picker.dart';
@@ -19,6 +20,7 @@ Future<bool> showCoupleRelationshipSetupSheet(
   WidgetRef ref, {
   bool isInitialized = true,
 }) async {
+  final tokens = ref.read(categoryThemeTokensByKeyProvider('couple'));
   final couple = ref.read(coupleProvider);
   final now = DateTime.now();
   final today = DateTime(now.year, now.month, now.day);
@@ -126,39 +128,40 @@ Future<bool> showCoupleRelationshipSetupSheet(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              // 현재 연애 일수 프리뷰 카드 (컴팩트 무테두리)
+                              // 현재 연애 일수 프리뷰 카드 (전역 테마 토큰 연동)
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 14,
                                   vertical: 11,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFFFF5F7),
+                                  color: tokens.cardTintColor,
                                   borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: tokens.borderColor),
                                 ),
                                 child: Row(
                                   children: [
-                                    const Icon(
+                                    Icon(
                                       Icons.favorite_rounded,
-                                      color: Color(0xFFFF7A9C),
+                                      color: tokens.accentColor,
                                       size: 20,
                                     ),
                                     const SizedBox(width: 10),
-                                    const Text(
+                                    Text(
                                       '현재 연애 일수',
                                       style: TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.w600,
-                                        color: Color(0xFF7D6B70),
+                                        color: tokens.mutedTextColor,
                                       ),
                                     ),
                                     const Spacer(),
                                     Text(
                                       '${previewDays + 1}일',
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 18,
                                         fontWeight: FontWeight.w900,
-                                        color: Color(0xFFD6336C),
+                                        color: tokens.accentTextColor,
                                       ),
                                     ),
                                   ],
@@ -266,9 +269,9 @@ Future<bool> showCoupleRelationshipSetupSheet(
                                           },
                                           style: ElevatedButton.styleFrom(
                                             backgroundColor:
-                                                AppColors.chipYellowBg,
+                                                tokens.borderAndBadgeColor,
                                             foregroundColor:
-                                                AppColors.chipYellowText,
+                                                tokens.accentTextColor,
                                             elevation: 0,
                                             padding: const EdgeInsets.symmetric(
                                               horizontal: 10,
@@ -343,10 +346,10 @@ Future<bool> showCoupleRelationshipSetupSheet(
                                           color: AppColors.protoHeading,
                                         ),
                                       ),
-                                      const Icon(
+                                      Icon(
                                         Icons.calendar_today_rounded,
                                         size: 16,
-                                        color: AppColors.chipYellowText,
+                                        color: tokens.accentTextColor,
                                       ),
                                     ],
                                   ),
@@ -388,14 +391,14 @@ Future<bool> showCoupleRelationshipSetupSheet(
                                       minimumSize: Size.zero,
                                       tapTargetSize:
                                           MaterialTapTargetSize.shrinkWrap,
-                                      foregroundColor: AppColors.chipYellowText,
+                                      foregroundColor: tokens.accentTextColor,
                                     ),
-                                    child: const Text(
+                                    child: Text(
                                       '+ 재회 추가',
                                       style: TextStyle(
                                         fontWeight: FontWeight.w800,
                                         fontSize: 12.5,
-                                        color: AppColors.chipYellowText,
+                                        color: tokens.accentTextColor,
                                       ),
                                     ),
                                   ),
@@ -457,9 +460,9 @@ Future<bool> showCoupleRelationshipSetupSheet(
                                               padding: EdgeInsets.zero,
                                               constraints:
                                                   const BoxConstraints(),
-                                              icon: const Icon(
+                                              icon: Icon(
                                                 Icons.close_rounded,
-                                                color: Color(0xFFEF4444),
+                                                color: tokens.subTones.statusDanger.foreground,
                                                 size: 16,
                                               ),
                                               onPressed: () {
@@ -633,7 +636,7 @@ Future<bool> showCoupleRelationshipSetupSheet(
                           ),
                         ),
                       ),
-                      // 하단 설정 완료 버튼 (하루칩 시그니처 웜 파스텔 옐로우 #FFE699 + 다크 브라운 #3A2E1A)
+                      // 하단 설정 완료 버튼 (전역 테마 토큰 연동)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(18, 6, 18, 12),
                         child: SizedBox(
@@ -641,8 +644,8 @@ Future<bool> showCoupleRelationshipSetupSheet(
                           child: ElevatedButton(
                             key: const Key('couple_setup_submit_button'),
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.chipYellowBg,
-                              foregroundColor: AppColors.chipYellowText,
+                              backgroundColor: tokens.accentColor,
+                              foregroundColor: tokens.onAccentColor,
                               elevation: 0,
                               padding: const EdgeInsets.symmetric(vertical: 13),
                               shape: RoundedRectangleBorder(
@@ -658,12 +661,12 @@ Future<bool> showCoupleRelationshipSetupSheet(
                                   );
                               Navigator.pop(ctx, true);
                             },
-                            child: const Text(
+                            child: Text(
                               '설정 완료',
                               style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w800,
-                                color: AppColors.chipYellowText,
+                                color: tokens.onAccentColor,
                               ),
                             ),
                           ),

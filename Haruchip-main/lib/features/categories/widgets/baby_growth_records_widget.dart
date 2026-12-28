@@ -1,20 +1,23 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../models/baby_profile.dart';
 
-/// 독립된 아기 신체 성장 기록 카드 위젯 (간략히 보기/펼치기 아코디언 + 하루칩 옐로우 기록 추가 버튼)
+/// 독립된 아기 신체 성장 기록 카드 위젯 (전역 테마 토큰 + 저채도 밀크 파스텔 배지)
 class BabyGrowthRecordsWidget extends StatefulWidget {
   const BabyGrowthRecordsWidget({
     super.key,
     required this.profile,
     required this.onOpenAddGrowthRecord,
     required this.onEditGrowthRecord,
+    this.themeTokens,
   });
 
   final BabyProfile profile;
   final VoidCallback onOpenAddGrowthRecord;
   final ValueChanged<GrowthRecord> onEditGrowthRecord;
+  final CategoryThemeTokens? themeTokens;
 
   @override
   State<BabyGrowthRecordsWidget> createState() =>
@@ -24,11 +27,15 @@ class BabyGrowthRecordsWidget extends StatefulWidget {
 class _BabyGrowthRecordsWidgetState extends State<BabyGrowthRecordsWidget> {
   bool _isExpanded = false; // 기본값: 간략히 보기
 
+  CategoryThemeTokens get _tokens =>
+      widget.themeTokens ?? CategoryThemeTokens.forCategoryKey('baby');
+
   String _formatDate(DateTime d) =>
       '${d.year}.${d.month.toString().padLeft(2, '0')}.${d.day.toString().padLeft(2, '0')}';
 
   @override
   Widget build(BuildContext context) {
+    final tokens = _tokens;
     final records = List<GrowthRecord>.from(widget.profile.growthRecords)
       ..sort((a, b) => b.date.compareTo(a.date));
 
@@ -51,7 +58,7 @@ class _BabyGrowthRecordsWidgetState extends State<BabyGrowthRecordsWidget> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 1. 헤더 (타이틀 + [기록 추가] 옐로우 버튼 + [펼치기/간략히 보기] 토글)
+          // 1. 헤더 (타이틀 + [기록 추가] 버튼 + [펼치기/간략히 보기] 토글)
           Row(
             children: [
               const Text('📏', style: TextStyle(fontSize: 16)),
@@ -77,8 +84,8 @@ class _BabyGrowthRecordsWidgetState extends State<BabyGrowthRecordsWidget> {
                   style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
                 ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.chipYellowBg,
-                  foregroundColor: AppColors.chipYellowText,
+                  backgroundColor: tokens.borderAndBadgeColor,
+                  foregroundColor: tokens.accentTextColor,
                   padding:
                       const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                   minimumSize: Size.zero,
@@ -98,14 +105,14 @@ class _BabyGrowthRecordsWidgetState extends State<BabyGrowthRecordsWidget> {
                         const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
                     minimumSize: Size.zero,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    foregroundColor: AppColors.chipYellowText,
+                    foregroundColor: tokens.accentTextColor,
                   ),
                   child: Text(
                     _isExpanded ? '간략히 보기' : '펼치기',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w800,
-                      color: AppColors.chipYellowText,
+                      color: tokens.accentTextColor,
                     ),
                   ),
                 ),
@@ -180,15 +187,15 @@ class _BabyGrowthRecordsWidgetState extends State<BabyGrowthRecordsWidget> {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE0F2FE),
+                      color: _tokens.subTones.milkSky.background,
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
                       '키 ${record.heightCm}cm',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF0284C7),
+                        color: _tokens.subTones.milkSky.foreground,
                       ),
                     ),
                   ),
@@ -197,15 +204,15 @@ class _BabyGrowthRecordsWidgetState extends State<BabyGrowthRecordsWidget> {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFEF3C7),
+                      color: _tokens.subTones.milkButter.background,
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
                       '${record.weightKg}kg',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFFD97706),
+                        color: _tokens.subTones.milkButter.foreground,
                       ),
                     ),
                   ),
@@ -214,15 +221,15 @@ class _BabyGrowthRecordsWidgetState extends State<BabyGrowthRecordsWidget> {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFDCFCE7),
+                      color: _tokens.subTones.milkMint.background,
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
                       '머리 ${record.headCircumferenceCm}cm',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF16A34A),
+                        color: _tokens.subTones.milkMint.foreground,
                       ),
                     ),
                   ),

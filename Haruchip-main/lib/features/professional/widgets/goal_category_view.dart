@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../models/goal_model.dart';
 import 'add_goal_modal.dart';
 
 /// 목표 / 버킷리스트 노션 스타일 카테고리 뷰
-class GoalCategoryView extends StatefulWidget {
+class GoalCategoryView extends ConsumerStatefulWidget {
   const GoalCategoryView({
     super.key,
     required this.goals,
@@ -19,10 +22,10 @@ class GoalCategoryView extends StatefulWidget {
   final VoidCallback onOpenAddModal;
 
   @override
-  State<GoalCategoryView> createState() => _GoalCategoryViewState();
+  ConsumerState<GoalCategoryView> createState() => _GoalCategoryViewState();
 }
 
-class _GoalCategoryViewState extends State<GoalCategoryView> {
+class _GoalCategoryViewState extends ConsumerState<GoalCategoryView> {
   int _selectedFilterIndex = 0; // 0=전체, 1=올해 목표, 2=매달 목표, 3=버킷리스트
   int _selectedMonth = DateTime.now().month;
   bool _isSelectionMode = false;
@@ -178,6 +181,7 @@ class _GoalCategoryViewState extends State<GoalCategoryView> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ref.watch(categoryThemeTokensByKeyProvider('goal'));
     final visibleGoals = _getVisibleGoals();
     final filteredGoals = _getFilteredGoals();
     final completedCount = visibleGoals.where((g) => g.isCompleted).length;
@@ -192,9 +196,9 @@ class _GoalCategoryViewState extends State<GoalCategoryView> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: tokens.cardTintColor,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFE5E8EB)),
+            border: Border.all(color: tokens.borderColor),
           ),
           child: Row(
             children: [
@@ -214,10 +218,10 @@ class _GoalCategoryViewState extends State<GoalCategoryView> {
                     const SizedBox(height: 1),
                     Text(
                       '$completedCount / $totalCount 달성 (${totalCount > 0 ? ((completedCount / totalCount) * 100).toInt() : 0}%)',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF475569),
+                        color: tokens.accentTextColor,
                       ),
                     ),
                   ],
@@ -235,8 +239,8 @@ class _GoalCategoryViewState extends State<GoalCategoryView> {
                     ),
                     decoration: BoxDecoration(
                       color: _isSelectionMode
-                          ? const Color(0xFF1E293B)
-                          : const Color(0xFFF3F4F6),
+                          ? tokens.accentColor
+                          : tokens.iconBadgeBgColor,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
@@ -245,8 +249,8 @@ class _GoalCategoryViewState extends State<GoalCategoryView> {
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
                         color: _isSelectionMode
-                            ? Colors.white
-                            : const Color(0xFF334155),
+                            ? tokens.onAccentColor
+                            : tokens.accentTextColor,
                       ),
                     ),
                   ),
@@ -309,9 +313,11 @@ class _GoalCategoryViewState extends State<GoalCategoryView> {
                     label: Text('$month월', style: const TextStyle(fontSize: 11)),
                     selected: isSelected,
                     onSelected: (val) => setState(() => _selectedMonth = month),
-                    selectedColor: const Color(0xFF1E293B),
+                    selectedColor: tokens.accentColor,
                     labelStyle: TextStyle(
-                      color: isSelected ? Colors.white : const Color(0xFF475569),
+                      color: isSelected
+                          ? tokens.onAccentColor
+                          : const Color(0xFF475569),
                       fontWeight:
                           isSelected ? FontWeight.bold : FontWeight.normal,
                     ),
@@ -430,7 +436,7 @@ class _GoalCategoryViewState extends State<GoalCategoryView> {
             separatorBuilder: (_, __) => const SizedBox(height: 8),
             itemBuilder: (context, index) {
               final goal = filteredGoals[index];
-              return _buildGoalRow(goal);
+              return _buildGoalRow(goal, tokens);
             },
           ),
 
@@ -438,6 +444,7 @@ class _GoalCategoryViewState extends State<GoalCategoryView> {
         if (_isSelectionMode) ...[
           const SizedBox(height: 14),
           _buildBulkActionBar(
+            tokens: tokens,
             selectedCount: _selectedIds.length,
             archiveButtonKey: const Key('goal_bulk_archive_btn'),
             deleteButtonKey: const Key('goal_bulk_delete_btn'),
@@ -450,6 +457,7 @@ class _GoalCategoryViewState extends State<GoalCategoryView> {
   }
 
   Widget _buildBulkActionBar({
+    required CategoryThemeTokens tokens,
     required int selectedCount,
     required Key archiveButtonKey,
     required Key deleteButtonKey,
@@ -498,7 +506,7 @@ class _GoalCategoryViewState extends State<GoalCategoryView> {
                     const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
               ),
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFDC2626),
+                backgroundColor: tokens.subTones.statusDanger.foreground,
                 foregroundColor: Colors.white,
                 disabledBackgroundColor: const Color(0xFFF1F5F9),
                 disabledForegroundColor: const Color(0xFF94A3B8),
@@ -515,7 +523,7 @@ class _GoalCategoryViewState extends State<GoalCategoryView> {
     );
   }
 
-  Widget _buildGoalRow(GoalItem goal) {
+  Widget _buildGoalRow(GoalItem goal, CategoryThemeTokens tokens) {
     final isSelected = _selectedIds.contains(goal.id);
 
     return InkWell(
@@ -527,13 +535,13 @@ class _GoalCategoryViewState extends State<GoalCategoryView> {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
         decoration: BoxDecoration(
           color: _isSelectionMode && isSelected
-              ? const Color(0xFFF2F5F9)
+              ? tokens.cardTintStrongColor
               : Colors.white,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: _isSelectionMode && isSelected
-                ? const Color(0xFF1E293B)
-                : const Color(0xFFE5E8EB),
+                ? tokens.accentColor
+                : tokens.borderColor,
             width: _isSelectionMode && isSelected ? 1.4 : 1,
           ),
         ),
@@ -650,7 +658,9 @@ class _GoalCategoryViewState extends State<GoalCategoryView> {
                     vertical: 3.5,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF3F4F6),
+                    color: goal.status == GoalStatus.inProgress
+                        ? tokens.borderAndBadgeColor
+                        : const Color(0xFFF3F4F6),
                     borderRadius: BorderRadius.circular(7),
                   ),
                   child: Text(
@@ -659,7 +669,7 @@ class _GoalCategoryViewState extends State<GoalCategoryView> {
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                       color: goal.status == GoalStatus.inProgress
-                          ? const Color(0xFF2563EB)
+                          ? tokens.accentTextColor
                           : const Color(0xFF64748B),
                     ),
                   ),
@@ -673,7 +683,7 @@ class _GoalCategoryViewState extends State<GoalCategoryView> {
                   fontWeight: FontWeight.w700,
                   color: goal.deadline == null
                       ? const Color(0xFF94A3B8)
-                      : const Color(0xFF191F28),
+                      : tokens.accentTextColor,
                 ),
               ),
             ],

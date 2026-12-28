@@ -472,8 +472,16 @@ class HaruchipLockSummaryWidget : HomeWidgetProvider() {
                     setTextColor(R.id.lock_title, textColor)
                     setTextViewText(R.id.lock_dday, dday.ifBlank { "D-day" })
                     setTextColor(R.id.lock_dday, accentColor)
-                    setTextViewText(R.id.lock_date, HaruchipWidgetSupport.todayKoreanHeader())
-                    setTextColor(R.id.lock_date, mutedColor)
+                    val targetIso = item?.targetDateIso?.ifBlank { null }
+                        ?: widgetData.getString(HaruchipWidgetKeys.DATE, null)
+                    val targetDateLabel = HaruchipWidgetSupport.formatDotDateWithWeekday(targetIso)
+                    if (style.showDate && targetDateLabel.isNotBlank()) {
+                        setTextViewText(R.id.lock_date, targetDateLabel)
+                        setTextColor(R.id.lock_date, mutedColor)
+                        setViewVisibility(R.id.lock_date, View.VISIBLE)
+                    } else {
+                        setViewVisibility(R.id.lock_date, View.GONE)
+                    }
                 }
                 appWidgetManager.updateAppWidget(appWidgetId, views)
             } catch (_: Throwable) {

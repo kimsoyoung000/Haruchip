@@ -212,6 +212,7 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
   DateTime? _endDate;
   TimeOfDay? _endTime;
   String _selectedTimeZone = '서울';
+  String? _dateTimeError;
 
   // Repeat
   RepeatType _repeatType = RepeatType.none;
@@ -320,13 +321,11 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
         end: endCheck,
         isAllDay: _isAllDay,
       )) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(
-            content: Text('종료 시간은 시작 시간 이후여야 합니다.'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        setState(() => _dateTimeError = '종료일시는 시작일시 이후여야 합니다.');
         return;
+      }
+      if (_dateTimeError != null) {
+        setState(() => _dateTimeError = null);
       }
     }
 
@@ -952,6 +951,7 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
       showAllDayToggle: true,
       hasEndDate: true,
       timeZone: _selectedTimeZone,
+      externalValidationError: _dateTimeError,
       onTimeZoneChanged: (tz) {
         setState(() => _selectedTimeZone = tz);
       },
@@ -967,6 +967,14 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
           } else {
             _endDate = _isAllDay ? _startDate : _startDate.add(const Duration(hours: 1));
             _endTime = _isAllDay ? null : TimeOfDay(hour: (_startTime?.hour ?? 9) + 1, minute: _startTime?.minute ?? 0);
+          }
+          final effectiveEnd = end ?? _endDate!;
+          if (isValidScheduleTimeRange(
+            start: isAllDay ? _startDate : start,
+            end: isAllDay ? _endDate! : effectiveEnd,
+            isAllDay: isAllDay,
+          )) {
+            _dateTimeError = null;
           }
         });
       },

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/icons/haruchip_icon_registry.dart';
 import '../../../core/models/widget_config_model.dart';
 import '../../../core/services/home_widget_sync_service.dart';
 import '../../../services/storage/user_session.dart';
@@ -159,14 +160,22 @@ class HomeWidgetSettingsNotifier extends Notifier<HomeWidgetSettings> {
 
   /// 무료/잠금해제된 테마 프리셋 적용
   Future<void> applyThemePreset(WidgetThemePreset preset) async {
+    final double nextOpacity;
+    if (preset.themePresetKey == state.effectiveStyle.themePreset) {
+      nextOpacity = state.effectiveStyle.opacity;
+    } else if (preset.themePresetKey == WidgetThemePresetKeys.glass) {
+      nextOpacity = 0.55;
+    } else if (preset.themePresetKey == WidgetThemePresetKeys.categoryPhoto ||
+        preset.themePresetKey == WidgetThemePresetKeys.photo) {
+      nextOpacity = 0.45;
+    } else {
+      nextOpacity = 1.0;
+    }
+
     final nextStyle = state.effectiveStyle.copyWith(
       themePreset: preset.themePresetKey,
       accentColorHex: preset.config.accentColorHex,
-      opacity: preset.themePresetKey == WidgetThemePresetKeys.glass
-          ? (state.effectiveStyle.themePreset == WidgetThemePresetKeys.glass
-              ? state.effectiveStyle.opacity
-              : 0.72)
-          : state.effectiveStyle.opacity,
+      opacity: nextOpacity,
       clearBackgroundImagePath: true,
     );
     final nextTheme = preset.config.copyWith(
@@ -301,6 +310,37 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
     return colorToHex(palette.primary);
   }
 
+  String iconKeyFor(String key, Category? cat) {
+    final skinIcon = cat?.skinTheme?.accentEmoji.trim();
+    final raw = (skinIcon != null && skinIcon.isNotEmpty)
+        ? skinIcon
+        : (cat?.icon.trim() ?? '');
+    if (raw.isEmpty) {
+      return HaruChipIconRegistry.defaultIconForCategoryKey(key);
+    }
+    return HaruChipIconRegistry.upgradeLegacyCategoryIcon(key, raw);
+  }
+
+  String? categoryBgColorFor(Category? cat) {
+    final skinBg = cat?.skinTheme?.backgroundColor.trim();
+    if (skinBg != null && skinBg.isNotEmpty) return skinBg;
+    if (cat != null && cat.background.colorValues.isNotEmpty) {
+      final first = cat.background.colorValues.first.trim();
+      if (first.isNotEmpty) return first;
+    }
+    return null;
+  }
+
+  String? categoryBgPhotoFor(Category? cat) {
+    if (cat == null) return null;
+    if (cat.background.type == BackgroundType.image &&
+        cat.background.imageUrl != null &&
+        cat.background.imageUrl!.trim().isNotEmpty) {
+      return cat.background.imageUrl!.trim();
+    }
+    return null;
+  }
+
   String categoryLabelFor(String key, Category? cat) {
     if (cat != null && cat.name.trim().isNotEmpty) return cat.name.trim();
     switch (key) {
@@ -364,7 +404,9 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
         ),
         isCountUp: isCountUp,
         accentColorHex: accentHexFor(plan.categoryKey, cat),
-        iconKey: cat?.emoji,
+        iconKey: iconKeyFor(plan.categoryKey, cat),
+        categoryBgColorHex: categoryBgColorFor(cat),
+        categoryBgPhotoKey: categoryBgPhotoFor(cat),
       ),
     );
   }
@@ -373,20 +415,23 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
   final coupleCat = findCategory('couple');
   if (coupleCat != null) {
     final safeDays = (totalCoupleDays < 0 ? 0 : totalCoupleDays) + 1;
+    final partnerName = couple.partnerName.trim();
     addIfNew(
       WidgetDdayItem(
         id: 'couple:together',
         categoryId: coupleCat.id,
         categoryKey: 'couple',
         categoryName: categoryLabelFor('couple', coupleCat),
-        title: couple.partnerName.trim().isEmpty
-            ? '우리 함께한 지'
-            : '${couple.partnerName}과 함께한 지',
+        title: partnerName.isEmpty
+            ? '함께한 날'
+            : '${attachKoreanWaGwa(partnerName)} 함께한 날',
         targetDateIso: formatIsoDate(couple.startDate),
         ddayText: '$safeDays일',
         isCountUp: true,
         accentColorHex: accentHexFor('couple', coupleCat),
-        iconKey: coupleCat.emoji,
+        iconKey: iconKeyFor('couple', coupleCat),
+        categoryBgColorHex: categoryBgColorFor(coupleCat),
+        categoryBgPhotoKey: categoryBgPhotoFor(coupleCat),
       ),
     );
   }
@@ -413,7 +458,9 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
         ),
         isCountUp: false,
         accentColorHex: accentHexFor('military', militaryCat),
-        iconKey: militaryCat.emoji,
+        iconKey: iconKeyFor('military', militaryCat),
+        categoryBgColorHex: categoryBgColorFor(militaryCat),
+        categoryBgPhotoKey: categoryBgPhotoFor(militaryCat),
       ),
     );
   }
@@ -437,7 +484,7 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
             categoryId: cat.id,
             categoryKey: 'baby',
             categoryName: cat.name,
-            title: isUpcoming ? '${baby.name} 출생 예정일' : '${baby.name} 태어난 지',
+            title: isUpcoming ? '${baby.name} 출생 예정일' : '${baby.name} 태어난 날',
             targetDateIso: formatIsoDate(birth),
             ddayText: computeWidgetDdayText(
               targetDate: birth,
@@ -446,7 +493,9 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
             ),
             isCountUp: !isUpcoming,
             accentColorHex: accentHexFor('baby', cat),
-            iconKey: cat.emoji,
+            iconKey: iconKeyFor('baby', cat),
+            categoryBgColorHex: categoryBgColorFor(cat),
+            categoryBgPhotoKey: categoryBgPhotoFor(cat),
           ),
         );
       } catch (_) {}
@@ -478,7 +527,9 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
               ),
               isCountUp: false,
               accentColorHex: accentHexFor('goal', cat),
-              iconKey: cat.emoji,
+              iconKey: iconKeyFor('goal', cat),
+              categoryBgColorHex: categoryBgColorFor(cat),
+              categoryBgPhotoKey: categoryBgPhotoFor(cat),
             ),
           );
         } catch (_) {}
@@ -506,7 +557,9 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
               ),
               isCountUp: false,
               accentColorHex: accentHexFor('birthday', cat),
-              iconKey: cat.emoji,
+              iconKey: iconKeyFor('birthday', cat),
+              categoryBgColorHex: categoryBgColorFor(cat),
+              categoryBgPhotoKey: categoryBgPhotoFor(cat),
             ),
           );
         } catch (_) {}
@@ -518,18 +571,23 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
             Map<String, dynamic>.from(raw as Map),
           );
           final baseDate = pet.adoptionDate;
+          final petName = pet.name.trim();
           addIfNew(
             WidgetDdayItem(
               id: 'pet:${pet.id}',
               categoryId: cat.id,
               categoryKey: 'pet',
               categoryName: cat.name,
-              title: '${pet.name} 함께한 지',
+              title: petName.isEmpty
+                  ? '함께한 날'
+                  : '${attachKoreanWaGwa(petName)} 함께한 날',
               targetDateIso: formatIsoDate(baseDate),
               ddayText: '${pet.daysTogether}일',
               isCountUp: true,
               accentColorHex: accentHexFor('pet', cat),
-              iconKey: cat.emoji,
+              iconKey: iconKeyFor('pet', cat),
+              categoryBgColorHex: categoryBgColorFor(cat),
+              categoryBgPhotoKey: categoryBgPhotoFor(cat),
             ),
           );
         } catch (_) {}
@@ -562,7 +620,9 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
           ),
           isCountUp: false,
           accentColorHex: accentHexFor('travel', travelCat),
-          iconKey: travelCat.emoji,
+          iconKey: iconKeyFor('travel', travelCat),
+          categoryBgColorHex: categoryBgColorFor(travelCat),
+          categoryBgPhotoKey: categoryBgPhotoFor(travelCat),
         ),
       );
     }
@@ -595,7 +655,9 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
           ),
           isCountUp: false,
           accentColorHex: accentHexFor('hobby', hobbyCat),
-          iconKey: hobbyCat.emoji,
+          iconKey: iconKeyFor('hobby', hobbyCat),
+          categoryBgColorHex: categoryBgColorFor(hobbyCat),
+          categoryBgPhotoKey: categoryBgPhotoFor(hobbyCat),
         ),
       );
     }
@@ -627,7 +689,9 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
           ),
           isCountUp: false,
           accentColorHex: accentHexFor('wedding', weddingCat),
-          iconKey: weddingCat.emoji,
+          iconKey: iconKeyFor('wedding', weddingCat),
+          categoryBgColorHex: categoryBgColorFor(weddingCat),
+          categoryBgPhotoKey: categoryBgPhotoFor(weddingCat),
         ),
       );
     }

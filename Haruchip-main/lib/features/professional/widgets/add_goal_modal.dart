@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
@@ -125,6 +126,7 @@ class _AddGoalModalState extends State<_AddGoalModal> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = CategoryThemeRegistry.instance.activeTokensForKey('goal');
     final isEditing = widget.existingGoal != null;
 
     return Container(
@@ -299,8 +301,12 @@ class _AddGoalModalState extends State<_AddGoalModal> {
                             label: Text('$month월', style: TextStyle(fontSize: 12, fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
                             selected: isSelected,
                             onSelected: (val) => setState(() => _targetMonth = month),
-                            selectedColor: const Color(0xFF0F172A),
-                            labelStyle: TextStyle(color: isSelected ? Colors.white : const Color(0xFF0F172A)),
+                            selectedColor: tokens.accentColor,
+                            labelStyle: TextStyle(
+                              color: isSelected
+                                  ? tokens.onAccentColor
+                                  : const Color(0xFF0F172A),
+                            ),
                             backgroundColor: const Color(0xFFF8FAFC),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                             showCheckmark: false,
@@ -492,7 +498,10 @@ class _AddGoalModalState extends State<_AddGoalModal> {
                         widget.onDelete?.call();
                         Navigator.of(context).pop();
                       },
-                      icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
+                      icon: Icon(
+                        Icons.delete_outline_rounded,
+                        color: tokens.subTones.statusDanger.foreground,
+                      ),
                       tooltip: '삭제하기',
                     ),
                     const SizedBox(width: 8),
@@ -501,8 +510,8 @@ class _AddGoalModalState extends State<_AddGoalModal> {
                     child: ElevatedButton(
                       onPressed: _save,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF0F172A), // Minimal Slate Black
-                        foregroundColor: Colors.white,
+                        backgroundColor: tokens.accentColor,
+                        foregroundColor: tokens.onAccentColor,
                         padding: const EdgeInsets.symmetric(vertical: 15),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),

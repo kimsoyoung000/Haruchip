@@ -114,7 +114,7 @@ class _HomeWidgetSettingsScreenState
   Widget build(BuildContext context) {
     final settings = ref.watch(homeWidgetSettingsProvider);
     final payload = ref.watch(homeWidgetSyncPayloadProvider);
-    final snapshot = ref.watch(homeWidgetSnapshotProvider);
+    final snapshot = payload.legacySnapshot;
     final allDdays = ref.watch(allActiveWidgetDdaysProvider);
     final catalog = ref.watch(widgetCatalogProvider);
     final presets = ref.watch(widgetThemePresetsProvider);
@@ -132,10 +132,7 @@ class _HomeWidgetSettingsScreenState
       orElse: () => ownedCatalog.first,
     );
 
-    final showOpacitySlider =
-        style.themePreset == WidgetThemePresetKeys.glass ||
-            (style.themePreset == WidgetThemePresetKeys.photo &&
-                settings.photoKey != null);
+    const showOpacitySlider = true;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF7F8FA),
@@ -339,7 +336,7 @@ class _HomeWidgetSettingsScreenState
                           decoration: InputDecoration(
                             isDense: true,
                             counterText: '',
-                            hintText: '예: 🐻♥🐰 우리 함께한 지 (비우면 원본 제목)',
+                            hintText: '예: 🐻♥🐰 함께한 날 (비우면 원본 제목)',
                             hintStyle: AppTypography.caption.copyWith(
                               color: const Color(0xFF9CA3AF),
                             ),
@@ -504,7 +501,7 @@ class _HomeWidgetSettingsScreenState
             // 4. 위젯 스타일·배경·투명도·글자색 커스텀
             _SectionHeader(
               title: '위젯 스타일 · 배경 · 글자색',
-              subtitle: '화이트 · 블랙 · 투명 글래스 · 사진 배경을 자유롭게 조합해 보세요',
+              subtitle: '화이트 · 카테고리 색상 · 카테고리 사진 · 투명/반투명을 모든 위젯에 일괄 적용해요',
             ),
             const SizedBox(height: AppSpacing.sm),
             _CardContainer(
@@ -522,6 +519,7 @@ class _HomeWidgetSettingsScreenState
                           _ThemeStyleCard(
                             key: Key('widget-theme-${preset.themeId}'),
                             preset: preset,
+                            categoryColorHex: style.effectiveCategoryColorHex,
                             selected: preset.isUnlocked &&
                                 style.themePreset == preset.themePresetKey &&
                                 (preset.themePresetKey !=
@@ -583,16 +581,16 @@ class _HomeWidgetSettingsScreenState
                     ),
                   ],
 
-                  // 4-2) 투명도 / 어둡기 슬라이더 (글래스 & 사진 배경 전용)
+                  // 4-2) 투명도 / 어둡기 슬라이더 (모든 위젯 배경 일괄 적용)
                   if (showOpacitySlider) ...[
                     const Divider(height: AppSpacing.lg, color: Color(0xFFF2F4F6)),
                     Row(
                       children: [
                         Expanded(
                           child: Text(
-                            style.themePreset == WidgetThemePresetKeys.photo
+                            style.isPhoto
                                 ? '사진 배경 어둡기'
-                                : '글래스 불투명도',
+                                : '배경 불투명도 (투명 ↔ 진하게)',
                             style: AppTypography.body.copyWith(
                               fontWeight: FontWeight.w600,
                             ),
@@ -616,10 +614,10 @@ class _HomeWidgetSettingsScreenState
                       ),
                       child: Slider(
                         key: const Key('widget-opacity-slider'),
-                        value: style.opacity.clamp(0.15, 0.95),
-                        min: 0.15,
-                        max: 0.95,
-                        divisions: 16,
+                        value: style.opacity.clamp(0.0, 1.0),
+                        min: 0.0,
+                        max: 1.0,
+                        divisions: 20,
                         onChanged: (v) => notifier.setOpacity(v),
                       ),
                     ),
@@ -1128,24 +1126,33 @@ class _ThemeStyleCard extends StatelessWidget {
     required this.preset,
     required this.selected,
     required this.onTap,
+    this.categoryColorHex,
   });
 
   final WidgetThemePreset preset;
   final bool selected;
   final VoidCallback onTap;
+  final String? categoryColorHex;
 
   @override
   Widget build(BuildContext context) {
     final locked = !preset.isUnlocked;
     final isGlass = preset.themePresetKey == WidgetThemePresetKeys.glass;
-    final bg = WidgetPreviewPalette.parseHex(
-      preset.config.backgroundColorHex,
-      Colors.white,
-    );
-    final accent = WidgetPreviewPalette.parseHex(
-      preset.config.accentColorHex,
-      const Color(0xFF1E293B),
-    );
+    final isCatColor =
+        preset.themePresetKey == WidgetThemePresetKeys.categoryColor;
+    final isCatPhoto =
+        preset.themePresetKey == WidgetThemePresetKeys.categoryPhoto;
+    final resolvedBgHex = (isCatColor || isCatPhoto)
+        ? (categoryColorHex ?? preset.config.backgroundColorHex)
+        : preset.config.backgroundColorHex;
+    final bg = WidgetPreviewPalette.parseHex(resolvedBgHex, Colors.white);
+    final isDarkCatBg = isDarkWidgetHexColor(resolvedBgHex);
+    final accent = isCatColor
+        ? (isDarkCatBg ? Colors.white : const Color(0xFF191F28))
+        : WidgetPreviewPalette.parseHex(
+            preset.config.accentColorHex,
+            const Color(0xFF1E293B),
+          );
 
     return InkWell(
       onTap: onTap,
@@ -1188,35 +1195,43 @@ class _ThemeStyleCard extends StatelessWidget {
                       size: 16,
                       color: Color(0xFF4E5968),
                     )
-                  : (isGlass
-                      ? Container(
-                          width: 30,
-                          height: 24,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.45),
-                            borderRadius: BorderRadius.circular(7),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.8),
-                            ),
-                          ),
-                          child: const Text(
-                            'D-7',
-                            style: TextStyle(
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF191F28),
-                            ),
-                          ),
+                  : (isCatPhoto
+                      ? Icon(
+                          Icons.photo_library_outlined,
+                          size: 17,
+                          color: isDarkCatBg
+                              ? Colors.white
+                              : const Color(0xFF1E293B),
                         )
-                      : Text(
-                          'D-7',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w800,
-                            color: accent,
-                          ),
-                        )),
+                      : (isGlass
+                          ? Container(
+                              width: 30,
+                              height: 24,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.45),
+                                borderRadius: BorderRadius.circular(7),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.8),
+                                ),
+                              ),
+                              child: const Text(
+                                'D-7',
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF191F28),
+                                ),
+                              ),
+                            )
+                          : Text(
+                              'D-7',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                color: accent,
+                              ),
+                            ))),
             ),
             const SizedBox(height: 6),
             Text(

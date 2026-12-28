@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../design_system/colors.dart';
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../models/wedding_extras_models.dart';
 import '../providers/wedding_extras_provider.dart';
 
@@ -14,12 +15,15 @@ String _fmtWon(int amount) {
 class WeddingAfterWeddingSection extends ConsumerWidget {
   const WeddingAfterWeddingSection({super.key});
 
-  static const Color _butterYellow = AppColors.chipYellowBg; // #FFE699
-  static const Color _deepBrown = AppColors.chipYellowText; // #3A2E1A
+  static CategoryThemeTokens get _tokens =>
+      CategoryThemeRegistry.instance.activeTokensForKey('wedding');
+  static Color get _butterYellow => _tokens.borderAndBadgeColor;
+  static Color get _deepBrown => _tokens.accentTextColor;
   static const Color _softGray = Color(0xFFF8F9FA);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = ref.watch(categoryThemeTokensByKeyProvider('wedding'));
     final extras = ref.watch(weddingExtrasProvider);
     final tasks = extras.afterWeddingTasks;
     final completed = tasks.where((t) => t.isCompleted).length;
@@ -35,7 +39,7 @@ class WeddingAfterWeddingSection extends ConsumerWidget {
             Expanded(
               child: Row(
                 children: [
-                  const Flexible(
+                  Flexible(
                     child: Text(
                       '본식 후 정산 & 답례',
                       maxLines: 1,
@@ -43,7 +47,7 @@ class WeddingAfterWeddingSection extends ConsumerWidget {
                       style: TextStyle(
                         fontSize: 15.5,
                         fontWeight: FontWeight.w800,
-                        color: _deepBrown,
+                        color: tokens.accentTextColor,
                       ),
                     ),
                   ),
@@ -52,15 +56,15 @@ class WeddingAfterWeddingSection extends ConsumerWidget {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFFF8E1),
+                      color: tokens.cardTintStrongColor,
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
                       '$completed/${tasks.length}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
-                        color: _deepBrown,
+                        color: tokens.accentTextColor,
                       ),
                     ),
                   ),
@@ -75,15 +79,15 @@ class WeddingAfterWeddingSection extends ConsumerWidget {
               child: Container(
                 width: 32,
                 height: 32,
-                decoration: const BoxDecoration(
-                  color: _butterYellow,
+                decoration: BoxDecoration(
+                  color: tokens.borderAndBadgeColor,
                   shape: BoxShape.circle,
                 ),
                 alignment: Alignment.center,
-                child: const Icon(
+                child: Icon(
                   Icons.add_rounded,
                   size: 19,
-                  color: _deepBrown,
+                  color: tokens.accentTextColor,
                 ),
               ),
             ),
@@ -159,7 +163,7 @@ class WeddingAfterWeddingSection extends ConsumerWidget {
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: task.isCompleted
-                        ? const Icon(
+                        ? Icon(
                             Icons.check_rounded,
                             size: 14,
                             color: _deepBrown,
@@ -210,12 +214,12 @@ class WeddingAfterWeddingSection extends ConsumerWidget {
                       vertical: 2.5,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFFF4CC),
+                      color: _tokens.cardTintStrongColor,
                       borderRadius: BorderRadius.circular(7),
                     ),
                     child: Text(
                       _fmtWon(task.costAmount),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w800,
                         color: _deepBrown,
@@ -275,7 +279,7 @@ class WeddingAfterWeddingSection extends ConsumerWidget {
                 ),
                 Text(
                   existing != null ? '사후 정산 항목 수정' : '사후 정산 항목 추가',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15.5,
                     fontWeight: FontWeight.w800,
                     color: _deepBrown,
@@ -293,7 +297,7 @@ class WeddingAfterWeddingSection extends ConsumerWidget {
                 const SizedBox(height: 4),
                 TextField(
                   controller: titleCtrl,
-                  style: const TextStyle(fontSize: 13, color: _deepBrown),
+                  style: TextStyle(fontSize: 13, color: _deepBrown),
                   decoration: _dec('예: 사회자 수고비 정산'),
                 ),
                 const SizedBox(height: 8),
@@ -310,7 +314,7 @@ class WeddingAfterWeddingSection extends ConsumerWidget {
                   key: const Key('wedding_after_task_cost_input'),
                   controller: costCtrl,
                   keyboardType: TextInputType.number,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
                     color: _deepBrown,
@@ -330,7 +334,7 @@ class WeddingAfterWeddingSection extends ConsumerWidget {
                 TextField(
                   controller: memoCtrl,
                   maxLines: 2,
-                  style: const TextStyle(fontSize: 13, color: _deepBrown),
+                  style: TextStyle(fontSize: 13, color: _deepBrown),
                   decoration: _dec('송금 계좌, 전달 완료 여부 등 메모'),
                 ),
                 const SizedBox(height: 14),

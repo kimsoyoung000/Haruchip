@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
 import '../models/hobby_item.dart';
@@ -10,10 +12,12 @@ import '../providers/hobby_provider.dart';
 import 'add_hobby_modal.dart';
 import 'add_hobby_schedule_modal.dart';
 
-const Color _kSageBg = Color(0xFFEBF3F0);
-const Color _kSageSoft = Color(0xFFF5F9F7);
-const Color _kSageAccent = Color(0xFF5E8B7E);
-const Color _kSageBorder = Color(0xFFD0E1DA);
+CategoryThemeTokens get _hobbyTokens =>
+    CategoryThemeRegistry.instance.activeTokensForKey('hobby');
+Color get _kSageBg => _hobbyTokens.borderAndBadgeColor;
+Color get _kSageSoft => _hobbyTokens.cardTintColor;
+Color get _kSageAccent => _hobbyTokens.accentTextColor;
+Color get _kSageBorder => _hobbyTokens.borderColor;
 
 /// 취미(Hobby) 카테고리 슬림 뷰: 톤다운 세이지 팔레트 + 취미 기록 보관함 + 개별 수정/삭제 액션
 class HobbyCategoryView extends ConsumerStatefulWidget {
@@ -28,6 +32,7 @@ class _HobbyCategoryViewState extends ConsumerState<HobbyCategoryView> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(categoryThemeTokensByKeyProvider('hobby'));
     final hobbies = ref.watch(hobbyListProvider);
     final selectedHobby = ref.watch(selectedHobbyProvider);
     final selectedHobbyId = ref.watch(selectedHobbyIdProvider);
@@ -122,7 +127,7 @@ class _HobbyCategoryViewState extends ConsumerState<HobbyCategoryView> {
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(color: _kSageBorder),
               ),
-              child: const Row(
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(Icons.add_rounded, size: 14, color: _kSageAccent),
@@ -211,7 +216,7 @@ class _HobbyCategoryViewState extends ConsumerState<HobbyCategoryView> {
                       ),
                       child: Text(
                         hobby.daysSinceStartText(now),
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: _kSageAccent,
                           fontSize: 11,
                           fontWeight: FontWeight.w800,
@@ -236,7 +241,7 @@ class _HobbyCategoryViewState extends ConsumerState<HobbyCategoryView> {
             visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-            icon: const Icon(
+            icon: Icon(
               Icons.edit_outlined,
               size: 18,
               color: _kSageAccent,
@@ -280,7 +285,7 @@ class _HobbyCategoryViewState extends ConsumerState<HobbyCategoryView> {
             style: ElevatedButton.styleFrom(
               backgroundColor: _kSageBg,
               foregroundColor: _kSageAccent,
-              side: const BorderSide(color: _kSageBorder),
+              side: BorderSide(color: _kSageBorder),
               elevation: 0,
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(11)),
@@ -326,7 +331,7 @@ class _HobbyCategoryViewState extends ConsumerState<HobbyCategoryView> {
               ),
               child: Text(
                 '$upcomingCount',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.w700,
                   color: _kSageAccent,
@@ -346,7 +351,7 @@ class _HobbyCategoryViewState extends ConsumerState<HobbyCategoryView> {
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: _kSageBorder),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(Icons.add_rounded, size: 13, color: _kSageAccent),

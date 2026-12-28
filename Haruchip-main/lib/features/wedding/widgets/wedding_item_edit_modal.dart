@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../design_system/colors.dart';
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
 import '../models/wedding_item.dart';
 import '../providers/wedding_provider.dart';
@@ -31,8 +32,10 @@ class WeddingItemEditModal extends ConsumerStatefulWidget {
 }
 
 class _WeddingItemEditModalState extends ConsumerState<WeddingItemEditModal> {
-  static const Color _butterYellow = AppColors.chipYellowBg; // #FFE699
-  static const Color _deepBrown = AppColors.chipYellowText; // #3A2E1A
+  CategoryThemeTokens get _tokens =>
+      CategoryThemeRegistry.instance.activeTokensForKey('wedding');
+  Color get _butterYellow => _tokens.borderAndBadgeColor;
+  Color get _deepBrown => _tokens.accentTextColor;
   static const Color _softGray = Color(0xFFF8F9FA);
 
   late final TextEditingController _titleController;
@@ -187,7 +190,7 @@ class _WeddingItemEditModalState extends ConsumerState<WeddingItemEditModal> {
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: _isCompleted
-                        ? const Icon(Icons.check_rounded, size: 15, color: _deepBrown)
+                        ? Icon(Icons.check_rounded, size: 15, color: _deepBrown)
                         : null,
                   ),
                 ),
@@ -195,7 +198,7 @@ class _WeddingItemEditModalState extends ConsumerState<WeddingItemEditModal> {
                 Expanded(
                   child: Text(
                     widget.item != null ? '일정 수정' : '새 일정 추가',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
                       color: _deepBrown,
@@ -224,7 +227,7 @@ class _WeddingItemEditModalState extends ConsumerState<WeddingItemEditModal> {
             TextField(
               key: const Key('wedding_item_title_input'),
               controller: _titleController,
-              style: const TextStyle(fontSize: 13.5, color: _deepBrown),
+              style: TextStyle(fontSize: 13.5, color: _deepBrown),
               decoration: _inputDecoration('예: 드레스 투어, 스튜디오 촬영'),
             ),
             const SizedBox(height: 10),
@@ -235,7 +238,7 @@ class _WeddingItemEditModalState extends ConsumerState<WeddingItemEditModal> {
             TextField(
               key: const Key('wedding_item_location_input'),
               controller: _locationController,
-              style: const TextStyle(fontSize: 13.5, color: _deepBrown),
+              style: TextStyle(fontSize: 13.5, color: _deepBrown),
               decoration: _inputDecoration('예: 아펠가모 공덕, 로브드K'),
             ),
             const SizedBox(height: 10),
@@ -294,7 +297,7 @@ class _WeddingItemEditModalState extends ConsumerState<WeddingItemEditModal> {
               hasEndDate: false,
               isAllDay: _isAllDay,
               showAllDayToggle: true,
-              accentColor: const Color(0xFFF2B84B),
+              accentColor: _tokens.accentColor,
               onDateTimeChanged: (start, _, isAllDay) {
                 setState(() {
                   _selectedDate = DateTime(start.year, start.month, start.day);
@@ -313,7 +316,7 @@ class _WeddingItemEditModalState extends ConsumerState<WeddingItemEditModal> {
             TextField(
               controller: _memoController,
               maxLines: 2,
-              style: const TextStyle(fontSize: 13, color: _deepBrown),
+              style: TextStyle(fontSize: 13, color: _deepBrown),
               decoration: _inputDecoration('담당자 연락처, 준비물, 특이사항'),
             ),
             const SizedBox(height: 16),

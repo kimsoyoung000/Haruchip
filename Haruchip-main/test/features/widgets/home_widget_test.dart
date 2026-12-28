@@ -305,6 +305,8 @@ void main() {
         200,
         scrollable: find.byType(Scrollable).first,
       );
+      await tester.ensureVisible(pickerTrigger);
+      await tester.pumpAndSettle();
       await tester.tap(pickerTrigger);
       await tester.pumpAndSettle();
 
@@ -459,6 +461,93 @@ void main() {
       }
 
       expect(overflows, isEmpty);
+    });
+  });
+
+  group('홈 위젯 5대 개선 검증 (아이콘 매핑·조사·목표날짜·배경/투명도 일괄 적용)', () {
+    test('한국어 받침 유무에 따른 조사(와/과)가 정확하게 적용된다', () {
+      expect(attachKoreanWaGwa('민수'), '민수와');
+      expect(attachKoreanWaGwa('지훈'), '지훈과');
+      expect(attachKoreanWaGwa('서연'), '서연과');
+      expect(attachKoreanWaGwa('유리'), '유리와');
+      expect(attachKoreanWaGwa(''), '');
+    });
+
+    test('가로형 D-Day 위젯 목표 날짜 포맷이 요일을 포함해 정확히 생성된다', () {
+      expect(formatWidgetTargetDateWithWeekday('2026-12-23'), '2026.12.23 (수)');
+      const item = WidgetDdayItem(
+        id: 'dentist',
+        categoryId: 'plan',
+        categoryKey: 'plan',
+        categoryName: '일정',
+        title: '정기 치과 스케일링 검진',
+        targetDateIso: '2026-12-23',
+        ddayText: 'D-5',
+      );
+      expect(item.formattedDateWithWeekday, '2026.12.23 (수)');
+    });
+
+    test('커플 위젯 아이콘은 기본 노란 별 대신 실제 카테고리 하트 아이콘으로 동기화되고 카테고리 색상·투명도가 일괄 반영된다',
+        () async {
+      final bridge = _FakeBridge();
+      final service = HomeWidgetSyncService(bridge: bridge);
+
+      const coupleItem = WidgetDdayItem(
+        id: 'couple:together',
+        categoryId: 'cat-couple',
+        categoryKey: 'couple',
+        categoryName: '커플',
+        title: '민수와 함께한 날',
+        targetDateIso: '2024-05-14',
+        ddayText: '949일',
+        isCountUp: true,
+        accentColorHex: '#B52B50',
+        iconKey: 'simple_heart',
+        categoryBgColorHex: '#23252A',
+      );
+
+      final payload = buildHomeWidgetSyncPayload(
+        allDdays: const [coupleItem],
+        plans: const [],
+        settings: const HomeWidgetSettings(
+          planId: 'couple:together',
+          styleConfig: WidgetStyleConfig(
+            themePreset: WidgetThemePresetKeys.categoryColor,
+            opacity: 0.8,
+            textColorMode: WidgetTextColorModes.auto,
+          ),
+        ),
+        now: now,
+      );
+
+      // 카테고리 하트 아이콘 반영 (노란 별 simple_star 아님)
+      expect(payload.legacySnapshot.iconKey, 'simple_heart');
+      // 어두운 카테고리 배경(#23252A) → 자동 글자색 화이트
+      expect(payload.effectiveStyle.categoryBackgroundColorHex, '#23252A');
+      expect(payload.effectiveStyle.resolvedTextColorHex(), '#FFFFFF');
+
+      await service.syncAll(payload);
+
+      expect(bridge.rendered, contains('assets/icons/simple/heart.svg'));
+      final styleDecoded = jsonDecode(
+        bridge.saved[HomeWidgetKeys.widgetStyleConfig]!,
+      ) as Map<String, dynamic>;
+      expect(styleDecoded['themePreset'], 'category_color');
+      expect(styleDecoded['categoryBackgroundColorHex'], '#23252A');
+      expect(styleDecoded['opacity'], 0.8);
+
+      // 캘린더·다가오는 일정 페이로드에도 동일 스타일/투명도 전파 확인
+      final calendarDecoded = jsonDecode(
+        bridge.saved[HomeWidgetKeys.calendarEventsPayload]!,
+      ) as Map<String, dynamic>;
+      expect((calendarDecoded['style'] as Map)['themePreset'], 'category_color');
+      expect((calendarDecoded['style'] as Map)['opacity'], 0.8);
+
+      final upcomingDecoded = jsonDecode(
+        bridge.saved[HomeWidgetKeys.upcomingListPayload]!,
+      ) as Map<String, dynamic>;
+      expect((upcomingDecoded['theme'] as Map)['backgroundType'], 'category_color');
+      expect((upcomingDecoded['theme'] as Map)['opacity'], 0.8);
     });
   });
 }

@@ -1,13 +1,14 @@
 import SwiftUI
 import WidgetKit
 
-// MARK: - 공통 스타일 배경 렌더러 (화이트 / 블랙 / 반투명 글래스 / 사진 배경 + 투명도)
+// MARK: - 공통 스타일 배경 렌더러 (화이트 / 카테고리 색상 / 카테고리 사진 / 투명·반투명 / 블랙 / 사진 + 투명도)
 
 struct HaruchipWidgetBackgroundView: View {
     let style: WidgetStyleConfig
     let photoImage: UIImage?
 
     var body: some View {
+        let alpha = min(1.0, max(0.0, style.opacity))
         if let image = photoImage {
             ZStack {
                 Image(uiImage: image)
@@ -15,40 +16,93 @@ struct HaruchipWidgetBackgroundView: View {
                     .scaledToFill()
                 LinearGradient(
                     colors: [
-                        Color.black.opacity(style.opacity * 0.4),
-                        Color.black.opacity(style.opacity * 0.72),
-                        Color.black.opacity(min(0.92, style.opacity + 0.18)),
+                        Color.black.opacity(alpha * 0.4),
+                        Color.black.opacity(alpha * 0.72),
+                        Color.black.opacity(min(0.92, alpha + 0.18)),
                     ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
             }
+        } else if style.isCategoryColor || style.isCategoryPhoto {
+            // 카테고리 색상 (카테고리 사진 로드 실패 시에도 안전하게 색상 폴백)
+            if alpha <= 0.02 {
+                Color.clear
+            } else {
+                style.effectiveCategoryColor.opacity(alpha)
+            }
         } else if style.isGlass {
-            ZStack {
-                Rectangle().fill(.ultraThinMaterial)
-                Color.white.opacity(style.opacity * 0.45)
-                RoundedRectangle(cornerRadius: style.cardRadius, style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                Color.white.opacity(0.85),
-                                Color.white.opacity(0.25),
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 1
-                    )
+            if alpha <= 0.02 {
+                Color.clear
+            } else {
+                ZStack {
+                    Rectangle().fill(.ultraThinMaterial).opacity(min(1.0, alpha * 1.15))
+                    Color.white.opacity(alpha * 0.45)
+                    RoundedRectangle(cornerRadius: style.cardRadius, style: .continuous)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [
+                                    Color.white.opacity(0.85),
+                                    Color.white.opacity(0.25),
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 1
+                        )
+                }
             }
         } else if style.isBlack {
-            Color(hex: "#181A20")!
+            Color(hex: "#181A20")!.opacity(alpha)
         } else {
-            Color.white
+            Color.white.opacity(alpha)
         }
     }
 }
 
-// MARK: - ① 고정 D-Day 위젯 (2x2 systemSmall / 4x2 systemMedium)
+// MARK: - 위젯 실제 카테고리 아이콘 뷰 (PNG → 이모지 → 카테고리별 SF Symbol 폴백)
+
+private struct HaruchipCategoryIconView: View {
+    let item: WidgetDdayItem?
+    let tintColor: Color
+    let size: CGFloat
+
+    private var sfFallbackName: String {
+        switch item?.categoryKey ?? "" {
+        case "couple": return "heart.fill"
+        case "wedding": return "sparkles"
+        case "travel": return "airplane"
+        case "birthday": return "gift.fill"
+        case "pet": return "pawprint.fill"
+        case "baby": return "figure.and.child.holdinghands"
+        case "exam", "study": return "book.fill"
+        case "hobby": return "paintpalette.fill"
+        case "goal": return "target"
+        case "military": return "star.circle.fill"
+        default: return "calendar"
+        }
+    }
+
+    var body: some View {
+        if let img = HaruchipWidgetStore.loadIconImage(for: item?.iconKey) {
+            Image(uiImage: img)
+                .resizable()
+                .scaledToFit()
+                .frame(width: size, height: size)
+        } else if let emoji = HaruchipWidgetStore.loadIconEmoji(fallbackItemIconKey: item?.iconKey) {
+            Text(emoji)
+                .font(.system(size: size * 0.85))
+                .frame(width: size, height: size)
+        } else {
+            Image(systemName: sfFallbackName)
+                .font(.system(size: size * 0.72, weight: .semibold))
+                .foregroundColor(tintColor)
+                .frame(width: size, height: size)
+        }
+    }
+}
+
+// MARK: - ① 고정 D-Day 위젯 (컴팩트 2x2 systemSmall / 4x2 systemMedium)
 
 struct HaruchipDdayWidgetView: View {
     @Environment(\.widgetFamily) private var family
@@ -80,8 +134,8 @@ struct HaruchipDdayWidgetView: View {
                 smallBody
             }
         }
-        .padding(15)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(11)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         .haruchipContainerBackground {
             HaruchipWidgetBackgroundView(style: style, photoImage: photoImage)
         }
@@ -91,66 +145,51 @@ struct HaruchipDdayWidgetView: View {
         let displayTitle = payload.effectiveTitle(intentCustomTitle: intentCustomTitle, style: style)
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                Circle()
-                    .fill(accentColor)
-                    .frame(width: 8, height: 8)
-                Text(payload.item?.categoryName ?? "하루칩")
-                    .font(.system(size: 11.5, weight: .semibold, design: style.fontDesign))
-                    .foregroundColor(mutedColor)
+                HaruchipCategoryIconView(item: payload.item, tintColor: accentColor, size: 20)
+                Text(displayTitle)
+                    .font(.system(size: 12.5, weight: .bold, design: style.fontDesign))
+                    .foregroundColor(titleColor)
                     .lineLimit(1)
             }
 
-            Spacer(minLength: 4)
-
             if let item = payload.item {
-                Text(displayTitle)
-                    .font(.system(size: 13.5, weight: .bold, design: style.fontDesign))
-                    .foregroundColor(titleColor)
-                    .lineLimit(2)
-
                 Text(item.computedDdayText(relativeTo: referenceDate))
-                    .font(.system(size: 28, weight: .heavy, design: style.fontDesign))
+                    .font(.system(size: 26, weight: .heavy, design: style.fontDesign))
                     .foregroundColor(accentColor)
                     .minimumScaleFactor(0.65)
                     .lineLimit(1)
 
                 if style.showDate && !item.targetDate.isEmpty {
-                    Text(item.formattedDotDate)
-                        .font(.system(size: 11, weight: .medium, design: style.fontDesign))
+                    Text(item.formattedDotDateWithWeekday)
+                        .font(.system(size: 10.5, weight: .medium, design: style.fontDesign))
                         .foregroundColor(mutedColor)
                         .lineLimit(1)
                 }
             } else {
-                Text(displayTitle)
-                    .font(.system(size: 13, weight: .semibold, design: style.fontDesign))
+                Text("등록된 D-Day가 없어요")
+                    .font(.system(size: 11.5, weight: .medium, design: style.fontDesign))
                     .foregroundColor(mutedColor)
                     .lineLimit(2)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var mediumBody: some View {
         let displayTitle = payload.effectiveTitle(intentCustomTitle: intentCustomTitle, style: style)
-        return HStack(alignment: .center, spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
+        return HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
-                    Circle()
-                        .fill(accentColor)
-                        .frame(width: 8, height: 8)
-                    Text(payload.item?.categoryName ?? "하루칩")
-                        .font(.system(size: 12, weight: .semibold, design: style.fontDesign))
-                        .foregroundColor(mutedColor)
+                    HaruchipCategoryIconView(item: payload.item, tintColor: accentColor, size: 20)
+                    Text(displayTitle)
+                        .font(.system(size: 15.5, weight: .bold, design: style.fontDesign))
+                        .foregroundColor(titleColor)
                         .lineLimit(1)
                 }
 
-                Text(displayTitle)
-                    .font(.system(size: 16.5, weight: .bold, design: style.fontDesign))
-                    .foregroundColor(titleColor)
-                    .lineLimit(2)
-
                 if let item = payload.item, style.showDate && !item.targetDate.isEmpty {
-                    Text(item.formattedDotDate)
-                        .font(.system(size: 12, weight: .medium, design: style.fontDesign))
+                    Text(item.formattedDotDateWithWeekday)
+                        .font(.system(size: 11.5, weight: .medium, design: style.fontDesign))
                         .foregroundColor(mutedColor)
                 }
             }
@@ -159,7 +198,7 @@ struct HaruchipDdayWidgetView: View {
 
             if let item = payload.item {
                 Text(item.computedDdayText(relativeTo: referenceDate))
-                    .font(.system(size: 34, weight: .heavy, design: style.fontDesign))
+                    .font(.system(size: 32, weight: .heavy, design: style.fontDesign))
                     .foregroundColor(accentColor)
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
@@ -516,14 +555,20 @@ struct HaruchipLockScreenWidgetView: View {
                 }
 
             default: // .accessoryRectangular
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 1.5) {
                     Text(displayTitle)
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.system(size: 12.5, weight: .bold))
                         .lineLimit(1)
                     if let item = payload.item {
                         Text(item.computedDdayText(relativeTo: referenceDate))
-                            .font(.system(size: 20, weight: .heavy, design: .rounded))
+                            .font(.system(size: 18, weight: .heavy, design: .rounded))
                             .lineLimit(1)
+                        if style.showDate && !item.targetDate.isEmpty {
+                            Text(item.formattedDotDateWithWeekday)
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
                     } else {
                         Text("예정된 일정이 없어요")
                             .font(.system(size: 12, weight: .medium))
@@ -590,8 +635,8 @@ struct HaruchipListWidgetView: View {
                             Spacer(minLength: 4)
 
                             if style.showDate && !item.targetDate.isEmpty {
-                                Text(item.shortMonthDay)
-                                    .font(.system(size: 11, weight: .regular, design: style.fontDesign))
+                                Text(item.formattedDotDateWithWeekday)
+                                    .font(.system(size: 10.5, weight: .regular, design: style.fontDesign))
                                     .foregroundColor(style.resolvedMutedColor)
                                     .lineLimit(1)
                             }

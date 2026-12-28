@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/icons/haruchip_icon_picker.dart';
 import '../../../core/icons/haruchip_icon_registry.dart';
 import '../../../core/icons/haruchip_icon_viewer.dart';
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../../calendar/widgets/themed_color_palette_sheet.dart';
@@ -43,7 +45,8 @@ class _AddCategoryDashboardModalState
   OnboardingCategory? _selectedType;
   final _nameController = TextEditingController();
   String? _selectedIcon;
-  String _selectedColorHex = kThemedColorPaletteGroups[3].hexColors.first; // 파스텔 기본값
+  String _selectedColorHex =
+      CategoryThemeRegistry.instance.resolveDefaultHex('custom');
 
   String? _backgroundImageUrl;
   bool _uploadingBackground = false;
@@ -196,30 +199,37 @@ class _AddCategoryDashboardModalState
                 if (type == null) _buildStepA() else _buildStepB(type),
                 const SizedBox(height: 18),
                 if (type != null)
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: ElevatedButton(
-                      onPressed: () => _handleAdd(context),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.chipYellowBg,
-                        foregroundColor: AppColors.chipYellowText,
-                        overlayColor: const Color(0xFFF7D779),
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                  Builder(
+                    builder: (_) {
+                      final tokens = CategoryThemeTokens.fromHex(
+                        _selectedColorHex,
+                        categoryKey: type.key,
+                      );
+                      return SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: ElevatedButton(
+                          onPressed: () => _handleAdd(context),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: tokens.accentColor,
+                            foregroundColor: tokens.onAccentColor,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          child: Text(
+                            categoryNeedsContent(type.key)
+                                ? '다음: 내용 입력하기'
+                                : '추가하기',
+                            style: const TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
                         ),
-                      ),
-                      child: Text(
-                        categoryNeedsContent(type.key)
-                            ? '다음: 내용 입력하기'
-                            : '추가하기',
-                        style: const TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
+                      );
+                    },
                   ),
                 const SizedBox(height: 6),
                 SizedBox(
@@ -299,6 +309,10 @@ class _AddCategoryDashboardModalState
   }
 
   Widget _buildStepB(OnboardingCategory type) {
+    final tokens = CategoryThemeTokens.fromHex(
+      _selectedColorHex,
+      categoryKey: type.key,
+    );
     final currentIcon = _selectedIcon ?? type.emoji;
     final iconChoices = <String>{
       currentIcon,
@@ -339,8 +353,8 @@ class _AddCategoryDashboardModalState
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(
-                color: AppColors.chipGoldOutline,
+              borderSide: BorderSide(
+                color: tokens.accentColor,
                 width: 1.5,
               ),
             ),
@@ -376,8 +390,8 @@ class _AddCategoryDashboardModalState
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
               ),
               style: TextButton.styleFrom(
-                foregroundColor: AppColors.chipYellowText,
-                backgroundColor: const Color(0xFFFFF8E1),
+                foregroundColor: tokens.accentTextColor,
+                backgroundColor: tokens.borderAndBadgeColor,
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 minimumSize: Size.zero,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -402,12 +416,12 @@ class _AddCategoryDashboardModalState
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: currentIcon == iconKey
-                        ? AppColors.chipYellowBg
+                        ? tokens.borderAndBadgeColor
                         : AppColors.cleanCanvasBg,
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                       color: currentIcon == iconKey
-                          ? AppColors.chipGoldOutline
+                          ? tokens.accentColor
                           : Colors.transparent,
                       width: 1.6,
                     ),

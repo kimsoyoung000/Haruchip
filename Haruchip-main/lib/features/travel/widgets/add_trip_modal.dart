@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../../friends/models/battle_tag_user.dart';
@@ -10,9 +12,11 @@ import '../../shared/widgets/inline_friend_invite_sheet.dart';
 import '../models/trip_item.dart';
 import '../providers/travel_provider.dart';
 
-const Color _kSkyBg = Color(0xFFE0F2FE);
-const Color _kSkyText = Color(0xFF0369A1);
-const Color _kSkyBorder = Color(0xFFBAE6FD);
+CategoryThemeTokens get _travelTokens =>
+    CategoryThemeRegistry.instance.activeTokensForKey('travel');
+Color get _kSkyBg => _travelTokens.borderAndBadgeColor;
+Color get _kSkyText => _travelTokens.accentTextColor;
+Color get _kSkyBorder => _travelTokens.borderColor;
 
 /// 새 여행 추가 / 여행 정보 수정 모달 (심플 3필드: 여행 명칭 · 여행 기간 · 동행 친구)
 class AddTripModal extends ConsumerStatefulWidget {
@@ -306,7 +310,7 @@ class _AddTripModalState extends ConsumerState<AddTripModal> {
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: _kSkyText, width: 1.4),
+                  borderSide: BorderSide(color: _kSkyText, width: 1.4),
                 ),
               ),
             ),
@@ -339,7 +343,7 @@ class _AddTripModalState extends ConsumerState<AddTripModal> {
                   children: [
                     Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.calendar_today_rounded,
                           size: 16,
                           color: _kSkyText,
@@ -366,7 +370,7 @@ class _AddTripModalState extends ConsumerState<AddTripModal> {
                       ),
                       child: Text(
                         nights > 0 ? '$nights박 $durationDays일' : '당일치기',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
                           color: _kSkyText,
@@ -413,7 +417,7 @@ class _AddTripModalState extends ConsumerState<AddTripModal> {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.person_rounded,
                               size: 14,
                               color: _kSkyText,
@@ -421,7 +425,7 @@ class _AddTripModalState extends ConsumerState<AddTripModal> {
                             const SizedBox(width: 5),
                             Text(
                               label,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
                                 color: _kSkyText,
@@ -436,7 +440,7 @@ class _AddTripModalState extends ConsumerState<AddTripModal> {
                                 });
                               },
                               borderRadius: BorderRadius.circular(999),
-                              child: const Icon(
+                              child: Icon(
                                 Icons.close_rounded,
                                 size: 14,
                                 color: _kSkyText,
@@ -499,7 +503,7 @@ class _AddTripModalState extends ConsumerState<AddTripModal> {
                   padding: const EdgeInsets.symmetric(vertical: 13),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
-                    side: const BorderSide(color: _kSkyBorder),
+                    side: BorderSide(color: _kSkyBorder),
                   ),
                 ),
                 child: Text(

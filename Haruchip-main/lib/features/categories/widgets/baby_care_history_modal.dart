@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../models/baby_profile.dart';
 
@@ -7,19 +8,27 @@ import '../models/baby_profile.dart';
 Future<List<BabyCareLogItem>?> showBabyCareHistoryModal(
   BuildContext context, {
   required List<BabyCareLogItem> careLogs,
+  CategoryThemeTokens? themeTokens,
 }) {
   return showModalBottomSheet<List<BabyCareLogItem>>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (ctx) => _BabyCareHistorySheet(initialLogs: careLogs),
+    builder: (ctx) => _BabyCareHistorySheet(
+      initialLogs: careLogs,
+      tokens: themeTokens ?? CategoryThemeTokens.forCategoryKey('baby'),
+    ),
   );
 }
 
 class _BabyCareHistorySheet extends StatefulWidget {
-  const _BabyCareHistorySheet({required this.initialLogs});
+  const _BabyCareHistorySheet({
+    required this.initialLogs,
+    required this.tokens,
+  });
 
   final List<BabyCareLogItem> initialLogs;
+  final CategoryThemeTokens tokens;
 
   @override
   State<_BabyCareHistorySheet> createState() => _BabyCareHistorySheetState();
@@ -86,8 +95,9 @@ class _BabyCareHistorySheetState extends State<_BabyCareHistorySheet> {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFEF4444),
+              backgroundColor: widget.tokens.subTones.statusDanger.foreground,
               foregroundColor: Colors.white,
+              elevation: 0,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
@@ -166,15 +176,15 @@ class _BabyCareHistorySheetState extends State<_BabyCareHistorySheet> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE0F2FE),
+                      color: widget.tokens.borderAndBadgeColor,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
                       '총 ${_logs.length}건',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF0369A1),
+                        color: widget.tokens.accentTextColor,
                       ),
                     ),
                   ),
@@ -322,15 +332,15 @@ class _BabyCareHistorySheetState extends State<_BabyCareHistorySheet> {
                                                   Container(
                                                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
                                                     decoration: BoxDecoration(
-                                                      color: const Color(0xFFE0F2FE),
+                                                      color: widget.tokens.borderAndBadgeColor,
                                                       borderRadius: BorderRadius.circular(4),
                                                     ),
                                                     child: Text(
                                                       infoList.join(' · '),
-                                                      style: const TextStyle(
+                                                      style: TextStyle(
                                                         fontSize: 11,
                                                         fontWeight: FontWeight.w600,
-                                                        color: Color(0xFF0369A1),
+                                                        color: widget.tokens.accentTextColor,
                                                       ),
                                                     ),
                                                   ),
@@ -376,8 +386,9 @@ class _BabyCareHistorySheetState extends State<_BabyCareHistorySheet> {
           ElevatedButton(
             onPressed: () => Navigator.of(context).pop(_logs),
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF0284C7),
-              foregroundColor: Colors.white,
+              backgroundColor: widget.tokens.accentColor,
+              foregroundColor: widget.tokens.onAccentColor,
+              elevation: 0,
               minimumSize: const Size(double.infinity, 50),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             ),

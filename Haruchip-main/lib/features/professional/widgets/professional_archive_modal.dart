@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
 import '../../../design_system/colors.dart';
 import '../models/appointment_model.dart';
 import '../models/goal_model.dart';
@@ -372,6 +373,9 @@ class _ProfessionalArchiveModalState extends State<_ProfessionalArchiveModal> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = CategoryThemeRegistry.instance.activeTokensForKey(
+      widget.categoryKey,
+    );
     final query = _searchController.text.trim().toLowerCase();
 
     final int firstCount;
@@ -691,7 +695,7 @@ class _ProfessionalArchiveModalState extends State<_ProfessionalArchiveModal> {
                           ),
                         ),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFDC2626),
+                          backgroundColor: tokens.subTones.statusDanger.foreground,
                           foregroundColor: Colors.white,
                           disabledBackgroundColor: const Color(0xFFF1F5F9),
                           disabledForegroundColor: const Color(0xFF94A3B8),

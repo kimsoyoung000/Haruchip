@@ -2,11 +2,11 @@ import '../../../services/api/protected_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/icons/haruchip_icon_viewer.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/typography.dart';
 import '../../categories/models/category.dart';
 import '../../plan/models/plan_item.dart';
 import '../../plan/providers/plan_provider.dart';
-import 'category_summary_dashboard_card.dart';
 import 'package:haruchip/features/shared/widgets/add_event_bottom_sheet.dart';
 
 /// 대시보드 "범용 카테고리" 카드 — CLAUDE.md §8(대시보드 카테고리 카드).
@@ -37,15 +37,14 @@ class GenericCategoryDashboardCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette =
-        CategoryThemePalette.fromSeedColor(colorFromHex(category.colorHex));
+    final tokens = CategoryThemeTokens.fromCategory(category);
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: tokens.cardTintColor,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE5E8EB), width: 1),
+        border: Border.all(color: tokens.borderColor, width: 1),
         boxShadow: const [
           BoxShadow(
             color: Color(0x05000000),
@@ -80,7 +79,7 @@ class GenericCategoryDashboardCard extends StatelessWidget {
                 height: 28,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: palette.chipBg,
+                  color: tokens.iconBadgeBgColor,
                   shape: BoxShape.circle,
                 ),
                 child: HaruChipIconViewer(
@@ -107,19 +106,23 @@ class GenericCategoryDashboardCard extends StatelessWidget {
                   categoryInstanceId: category.id,
                 ),
                 borderRadius: BorderRadius.circular(999),
-                child: const Padding(
-                  padding: EdgeInsets.all(2),
+                child: Padding(
+                  padding: const EdgeInsets.all(2),
                   child: Icon(
                     Icons.add_circle_outline,
                     size: 19,
-                    color: Color(0xFFB0B8C1),
+                    color: tokens.accentTextColor,
                   ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 10),
-          const Divider(height: 1, thickness: 1, color: Color(0xFFF2F4F6)),
+          Divider(
+            height: 1,
+            thickness: 1,
+            color: tokens.borderColor.withValues(alpha: 0.6),
+          ),
           if (items.isEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 16, bottom: 4),
@@ -160,7 +163,7 @@ class GenericCategoryDashboardCard extends StatelessWidget {
                       displayLabel(items[i]),
                       style: AppTypography.caption.copyWith(
                         fontSize: 13.5,
-                        color: palette.primary,
+                        color: tokens.accentTextColor,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -168,10 +171,10 @@ class GenericCategoryDashboardCard extends StatelessWidget {
                 ),
               ),
               if (i < items.length - 1)
-                const Divider(
+                Divider(
                   height: 1,
                   thickness: 1,
-                  color: Color(0xFFF2F4F6),
+                  color: tokens.borderColor.withValues(alpha: 0.6),
                 ),
             ],
           ],

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
 import '../../../design_system/colors.dart';
 import '../../friends/providers/friend_system_provider.dart';
 import '../../shared/widgets/inline_friend_invite_sheet.dart';
@@ -99,6 +100,7 @@ class _WeddingCoupleShareModalState extends ConsumerState<WeddingCoupleShareModa
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ref.watch(categoryThemeTokensByKeyProvider('wedding'));
     final partnerCode = ref.watch(weddingCouplePartnerProvider);
     final linkedPartner = ref.watch(
       friendSystemProvider.select((s) => s.partnerFor('wedding')),
@@ -140,7 +142,7 @@ class _WeddingCoupleShareModalState extends ConsumerState<WeddingCoupleShareModa
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFFF1F2),
+                    color: tokens.iconBadgeBgColor,
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: const Text('💍', style: TextStyle(fontSize: 22)),
@@ -179,10 +181,14 @@ class _WeddingCoupleShareModalState extends ConsumerState<WeddingCoupleShareModa
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
-                color: connectedLabel != null ? const Color(0xFFF0FDF4) : const Color(0xFFFFF8F1),
+                color: connectedLabel != null
+                    ? tokens.subTones.statusDone.background
+                    : tokens.cardTintColor,
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                  color: connectedLabel != null ? const Color(0xFFBBF7D0) : const Color(0xFFFFEDD5),
+                  color: connectedLabel != null
+                      ? tokens.subTones.statusDone.border
+                      : tokens.borderColor,
                 ),
               ),
               child: Row(
@@ -190,7 +196,9 @@ class _WeddingCoupleShareModalState extends ConsumerState<WeddingCoupleShareModa
                   Icon(
                     connectedLabel != null ? Icons.favorite_rounded : Icons.sync_rounded,
                     size: 20,
-                    color: connectedLabel != null ? const Color(0xFF16A34A) : const Color(0xFFEA580C),
+                    color: connectedLabel != null
+                        ? tokens.subTones.statusDone.foreground
+                        : tokens.accentTextColor,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -201,7 +209,9 @@ class _WeddingCoupleShareModalState extends ConsumerState<WeddingCoupleShareModa
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
-                        color: connectedLabel != null ? const Color(0xFF15803D) : const Color(0xFFC2410C),
+                        color: connectedLabel != null
+                            ? tokens.subTones.statusDone.foreground
+                            : tokens.accentTextColor,
                       ),
                     ),
                   ),
@@ -227,8 +237,8 @@ class _WeddingCoupleShareModalState extends ConsumerState<WeddingCoupleShareModa
                   ),
                 ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.chipYellowBg,
-                  foregroundColor: AppColors.chipYellowText,
+                  backgroundColor: tokens.accentColor,
+                  foregroundColor: tokens.onAccentColor,
                   elevation: 0,
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   shape: RoundedRectangleBorder(
@@ -248,20 +258,20 @@ class _WeddingCoupleShareModalState extends ConsumerState<WeddingCoupleShareModa
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
+                color: tokens.cardTintColor,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: tokens.borderColor),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
                     _myInviteCode,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 1.2,
-                      color: Color(0xFFE53E3E),
+                      color: tokens.accentTextColor,
                     ),
                   ),
                   OutlinedButton.icon(
@@ -269,8 +279,8 @@ class _WeddingCoupleShareModalState extends ConsumerState<WeddingCoupleShareModa
                     icon: const Icon(Icons.copy_rounded, size: 14),
                     label: const Text('코드 복사', style: TextStyle(fontSize: 12.5)),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFFE53E3E),
-                      side: const BorderSide(color: Color(0xFFFECDD3)),
+                      foregroundColor: tokens.accentTextColor,
+                      side: BorderSide(color: tokens.borderColor),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     ),
@@ -307,7 +317,7 @@ class _WeddingCoupleShareModalState extends ConsumerState<WeddingCoupleShareModa
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
-                        borderSide: const BorderSide(color: Color(0xFFE53E3E), width: 1.5),
+                        borderSide: BorderSide(color: tokens.accentColor, width: 1.5),
                       ),
                     ),
                   ),
@@ -316,8 +326,8 @@ class _WeddingCoupleShareModalState extends ConsumerState<WeddingCoupleShareModa
                 ElevatedButton(
                   onPressed: _connectPartner,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFE53E3E),
-                    foregroundColor: Colors.white,
+                    backgroundColor: tokens.accentColor,
+                    foregroundColor: tokens.onAccentColor,
                     elevation: 0,
                     padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),

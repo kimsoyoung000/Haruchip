@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
@@ -296,7 +297,7 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.cake_outlined, size: 20, color: Color(0xFFDB2777)),
+                            Icon(Icons.cake_outlined, size: 20, color: CategoryThemeRegistry.instance.activeTokensForKey('birthday').accentTextColor),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
@@ -308,12 +309,12 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
                                 ),
                               ),
                             ),
-                            const Text(
+                            Text(
                               '변경',
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.bold,
-                                color: Color(0xFF007AFF),
+                                color: CategoryThemeRegistry.instance.activeTokensForKey('birthday').accentTextColor,
                               ),
                             ),
                           ],
@@ -333,10 +334,10 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                               decoration: BoxDecoration(
-                                color: !_hasYear ? const Color(0xFFFDF2F8) : const Color(0xFFF8FAFC),
+                                color: !_hasYear ? CategoryThemeRegistry.instance.activeTokensForKey('birthday').cardTintColor : const Color(0xFFF8FAFC),
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
-                                  color: !_hasYear ? const Color(0xFFDB2777) : const Color(0xFFE2E8F0),
+                                  color: !_hasYear ? CategoryThemeRegistry.instance.activeTokensForKey('birthday').accentColor : const Color(0xFFE2E8F0),
                                 ),
                               ),
                               child: Row(
@@ -345,7 +346,7 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
                                   Icon(
                                     !_hasYear ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
                                     size: 16,
-                                    color: !_hasYear ? const Color(0xFFDB2777) : Colors.grey,
+                                    color: !_hasYear ? CategoryThemeRegistry.instance.activeTokensForKey('birthday').accentTextColor : Colors.grey,
                                   ),
                                   const SizedBox(width: 6),
                                   const Flexible(
@@ -368,10 +369,10 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                               decoration: BoxDecoration(
-                                color: _isLunar ? const Color(0xFFFEF3C7) : const Color(0xFFF8FAFC),
+                                color: _isLunar ? CategoryThemeRegistry.instance.activeTokensForKey('birthday').subTones.milkButter.background : const Color(0xFFF8FAFC),
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
-                                  color: _isLunar ? const Color(0xFFD97706) : const Color(0xFFE2E8F0),
+                                  color: _isLunar ? CategoryThemeRegistry.instance.activeTokensForKey('birthday').subTones.milkButter.border : const Color(0xFFE2E8F0),
                                 ),
                               ),
                               child: Row(
@@ -380,7 +381,7 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
                                   Icon(
                                     _isLunar ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
                                     size: 16,
-                                    color: _isLunar ? const Color(0xFFD97706) : Colors.grey,
+                                    color: _isLunar ? CategoryThemeRegistry.instance.activeTokensForKey('birthday').subTones.milkButter.foreground : Colors.grey,
                                   ),
                                   const SizedBox(width: 6),
                                   const Flexible(
@@ -505,8 +506,8 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
                     child: ElevatedButton(
                       onPressed: _save,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFF472B6),
-                        foregroundColor: Colors.white,
+                        backgroundColor: CategoryThemeRegistry.instance.activeTokensForKey('birthday').accentColor,
+                        foregroundColor: CategoryThemeRegistry.instance.activeTokensForKey('birthday').onAccentColor,
                         padding: const EdgeInsets.symmetric(vertical: 13),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
@@ -529,6 +530,7 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
   }
 
   Widget _buildPhotoSection() {
+    final tokens = CategoryThemeRegistry.instance.activeTokensForKey('birthday');
     ImageProvider? imageProvider;
     if (_photoUrl != null && _photoUrl!.isNotEmpty) {
       if (_photoUrl!.startsWith('data:image')) {
@@ -548,15 +550,15 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
             width: 96,
             height: 96,
             decoration: BoxDecoration(
-              color: const Color(0xFFFDF2F8),
+              color: tokens.cardTintColor,
               shape: BoxShape.circle,
-              border: Border.all(color: const Color(0xFFFCE7F3), width: 3),
+              border: Border.all(color: tokens.borderColor, width: 3),
               image: imageProvider != null
                   ? DecorationImage(image: imageProvider, fit: BoxFit.cover)
                   : null,
             ),
             child: imageProvider == null
-                ? const Icon(Icons.person_rounded, size: 48, color: Color(0xFFDB2777))
+                ? Icon(Icons.person_rounded, size: 48, color: tokens.accentTextColor)
                 : null,
           ),
           const SizedBox(height: 12),
@@ -588,7 +590,7 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
                 const SizedBox(width: 8),
                 TextButton(
                   onPressed: () => setState(() => _photoUrl = null),
-                  child: const Text('삭제', style: TextStyle(color: Colors.redAccent, fontSize: 12)),
+                  child: Text('삭제', style: TextStyle(color: tokens.subTones.statusDanger.foreground, fontSize: 12)),
                 ),
               ],
             ],
@@ -599,6 +601,7 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
   }
 
   Widget _buildEmojiSection() {
+    final tokens = CategoryThemeRegistry.instance.activeTokensForKey('birthday');
     return Column(
       children: [
         // 선택된 이모지 미리보기
@@ -607,8 +610,8 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
             width: 76,
             height: 76,
             alignment: Alignment.center,
-            decoration: const BoxDecoration(
-              color: Color(0xFFFDF2F8),
+            decoration: BoxDecoration(
+              color: tokens.iconBadgeBgColor,
               shape: BoxShape.circle,
             ),
             child: Text(_selectedEmoji, style: const TextStyle(fontSize: 40)),
@@ -629,10 +632,18 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
                 height: 44,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: isSelected ? const Color(0xFFFCE7F3) : const Color(0xFFF8FAFC),
+                  color: isSelected
+                      ? CategoryThemeRegistry.instance
+                          .activeTokensForKey('birthday')
+                          .borderAndBadgeColor
+                      : const Color(0xFFF8FAFC),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: isSelected ? const Color(0xFFDB2777) : const Color(0xFFE2E8F0),
+                    color: isSelected
+                        ? CategoryThemeRegistry.instance
+                            .activeTokensForKey('birthday')
+                            .accentColor
+                        : const Color(0xFFE2E8F0),
                     width: isSelected ? 2 : 1,
                   ),
                 ),

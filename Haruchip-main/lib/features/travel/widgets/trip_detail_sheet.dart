@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
@@ -9,10 +11,13 @@ import '../providers/travel_provider.dart';
 import 'add_day_schedule_modal.dart';
 import 'add_trip_modal.dart';
 
-const Color _kSkyBg = Color(0xFFE0F2FE);
-const Color _kSkySoftBg = Color(0xFFF0F9FF);
-const Color _kSkyText = Color(0xFF0369A1);
-const Color _kSkyBorder = Color(0xFFBAE6FD);
+CategoryThemeTokens get _travelTokens =>
+    CategoryThemeRegistry.instance.activeTokensForKey('travel');
+Color get _kSkyBg => _travelTokens.borderAndBadgeColor;
+Color get _kSkySoftBg => _travelTokens.cardTintColor;
+Color get _kSkyText => _travelTokens.accentTextColor;
+Color get _kSkyBorder => _travelTokens.borderColor;
+Color get _kDangerText => _travelTokens.subTones.statusDanger.foreground;
 
 String _formatDetailWon(int amount) {
   final str = amount.toString();
@@ -97,7 +102,7 @@ class _TripDetailSheetState extends ConsumerState<TripDetailSheet>
               Navigator.of(context).pop();
             },
             style:
-                TextButton.styleFrom(foregroundColor: const Color(0xFFEF4444)),
+                TextButton.styleFrom(foregroundColor: _kDangerText),
             child: const Text('삭제'),
           ),
         ],
@@ -182,7 +187,7 @@ class _TripDetailSheetState extends ConsumerState<TripDetailSheet>
                       ),
                       child: Text(
                         trip.dDayBadge(),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w800,
                           color: _kSkyText,
@@ -210,8 +215,8 @@ class _TripDetailSheetState extends ConsumerState<TripDetailSheet>
                           _confirmDeleteTrip(trip);
                         }
                       },
-                      itemBuilder: (_) => const [
-                        PopupMenuItem<String>(
+                      itemBuilder: (_) => [
+                        const PopupMenuItem<String>(
                           value: 'edit',
                           height: 40,
                           child: Text(
@@ -230,7 +235,7 @@ class _TripDetailSheetState extends ConsumerState<TripDetailSheet>
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
-                              color: Color(0xFFEF4444),
+                              color: _kDangerText,
                             ),
                           ),
                         ),
@@ -323,7 +328,7 @@ class _TripDetailSheetState extends ConsumerState<TripDetailSheet>
                     ),
                     child: Text(
                       'Day $dayNumber',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
                         color: _kSkyText,
@@ -345,7 +350,7 @@ class _TripDetailSheetState extends ConsumerState<TripDetailSheet>
                       trip: trip,
                       dayNumber: dayNumber,
                     ),
-                    icon: const Icon(Icons.add_rounded,
+                    icon: Icon(Icons.add_rounded,
                         size: 18, color: _kSkyText),
                     padding: EdgeInsets.zero,
                     constraints:
@@ -384,13 +389,13 @@ class _TripDetailSheetState extends ConsumerState<TripDetailSheet>
                             width: 20,
                             height: 20,
                             alignment: Alignment.center,
-                            decoration: const BoxDecoration(
+                            decoration: BoxDecoration(
                               color: _kSkyBg,
                               shape: BoxShape.circle,
                             ),
                             child: Text(
                               '${i + 1}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w800,
                                 color: _kSkyText,
@@ -494,7 +499,7 @@ class _TripDetailSheetState extends ConsumerState<TripDetailSheet>
                       ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
-                        side: const BorderSide(color: _kSkyBorder),
+                        side: BorderSide(color: _kSkyBorder),
                       ),
                     ),
                     child: const Text(
@@ -600,7 +605,7 @@ class _TripDetailSheetState extends ConsumerState<TripDetailSheet>
                         children: [
                           Text(
                             '1인당 정산 (${trip.participantCount}명)',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
                               color: _kSkyText,
                               fontWeight: FontWeight.w600,
@@ -609,7 +614,7 @@ class _TripDetailSheetState extends ConsumerState<TripDetailSheet>
                           const SizedBox(height: 2),
                           Text(
                             _formatDetailWon(trip.perPersonExpenseAmount),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w800,
                               color: _kSkyText,
@@ -644,7 +649,7 @@ class _TripDetailSheetState extends ConsumerState<TripDetailSheet>
                           ),
                           child: Text(
                             exp.payerName,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
                               color: _kSkyText,

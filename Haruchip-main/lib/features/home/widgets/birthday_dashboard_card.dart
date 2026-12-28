@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
 import '../../../design_system/typography.dart';
 import '../../categories/models/category.dart';
 import '../../categories/providers/category_provider.dart';
@@ -42,6 +43,7 @@ class BirthdayDashboardCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = ref.watch(categoryThemeTokensByKeyProvider('birthday'));
     final categories = ref.watch(categoryListProvider);
     Category? categoryFor(PlanItem item) {
       final instanceId = item.categoryInstanceId;
@@ -55,9 +57,9 @@ class BirthdayDashboardCard extends ConsumerWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: tokens.cardTintColor,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE5E8EB), width: 1),
+        border: Border.all(color: tokens.borderColor, width: 1),
         boxShadow: const [
           BoxShadow(
             color: Color(0x05000000),
@@ -77,8 +79,8 @@ class BirthdayDashboardCard extends ConsumerWidget {
                 width: 28,
                 height: 28,
                 alignment: Alignment.center,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFFCE7F3),
+                decoration: BoxDecoration(
+                  color: tokens.iconBadgeBgColor,
                   shape: BoxShape.circle,
                 ),
                 child: const Text('🎂', style: TextStyle(fontSize: 14)),
@@ -116,13 +118,13 @@ class BirthdayDashboardCard extends ConsumerWidget {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFCE7F3),
+                    color: tokens.borderAndBadgeColor,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
                     '+ 추가',
                     style: AppTypography.caption.copyWith(
-                      color: const Color(0xFFDB2777),
+                      color: tokens.accentTextColor,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -172,7 +174,7 @@ class BirthdayDashboardCard extends ConsumerWidget {
                       dDayLabel(items[i].date),
                       style: AppTypography.caption.copyWith(
                         fontSize: 13.5,
-                        color: const Color(0xFFDB2777),
+                        color: tokens.accentTextColor,
                         fontWeight: FontWeight.w800,
                       ),
                     ),

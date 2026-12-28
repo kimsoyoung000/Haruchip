@@ -1,24 +1,26 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../core/utils/safe_image_widget.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../controllers/baby_category_controller.dart';
 import '../models/baby_profile.dart';
 
-/// 아기 성장 메인 카드 위젯 (컴팩트 슬림화: 아바타 직경 약 15% 축소 및 카드 내부 여백 압축)
-/// (원형 프로필 사진, 태어난 지 N일째, 상세 월령 N개월 N일차(N주 N일), 성별/혈액형/출생시간 뱃지)
+/// 아기 성장 메인 카드 위젯 (컴팩트 슬림화 + 전역 3단계 테마 토큰 연동)
 class BabyGrowthCardWidget extends StatelessWidget {
   const BabyGrowthCardWidget({
     super.key,
     required this.profile,
     required this.onTapEdit,
     this.onTapManageSections,
+    this.themeTokens,
   });
 
   final BabyProfile profile;
   final VoidCallback onTapEdit;
   final VoidCallback? onTapManageSections;
+  final CategoryThemeTokens? themeTokens;
 
   static const _controller = BabyCategoryController();
 
@@ -28,18 +30,23 @@ class BabyGrowthCardWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = themeTokens ?? CategoryThemeTokens.forCategoryKey('baby');
     final daysCountText = _controller.formatBabyDaysCount(profile.birthDate);
     final detailedAgeText = _controller.formatBabyAgeDetailed(profile.birthDate);
     final avatarImage = _getAvatarImage(profile.photoUrl);
 
     final isBoy = profile.gender == BabyGender.boy;
     final isGirl = profile.gender == BabyGender.girl;
+    final genderTone = isBoy
+        ? tokens.subTones.milkSky
+        : (isGirl ? tokens.subTones.milkRose : tokens.subTones.neutral);
 
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: const Color(0xFFFFFDF5),
+        color: tokens.cardTintStrongColor,
         borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: tokens.borderColor, width: 1.0),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.03),
@@ -69,18 +76,14 @@ class BabyGrowthCardWidget extends StatelessWidget {
                           height: 56,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
+                            color: tokens.iconBadgeBgColor,
                             border: Border.all(
-                              color: isBoy
-                                  ? const Color(0xFF38BDF8)
-                                  : (isGirl ? const Color(0xFFF472B6) : const Color(0xFFFB923C)),
+                              color: tokens.accentColor,
                               width: 2.0,
                             ),
                             boxShadow: [
                               BoxShadow(
-                                color: (isBoy
-                                        ? const Color(0xFF38BDF8)
-                                        : (isGirl ? const Color(0xFFF472B6) : const Color(0xFFFB923C)))
-                                    .withValues(alpha: 0.22),
+                                color: tokens.accentColor.withValues(alpha: 0.16),
                                 blurRadius: 6,
                                 offset: const Offset(0, 2),
                               ),
@@ -142,19 +145,16 @@ class BabyGrowthCardWidget extends StatelessWidget {
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                 decoration: BoxDecoration(
-                                  color: isBoy
-                                      ? const Color(0xFFE0F2FE)
-                                      : (isGirl ? const Color(0xFFFCE7F3) : const Color(0xFFFFEDD5)),
+                                  color: genderTone.background,
                                   borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(color: genderTone.border),
                                 ),
                                 child: Text(
                                   isBoy ? '남아 👦' : (isGirl ? '여아 👧' : '성별 미정'),
                                   style: TextStyle(
                                     fontSize: 10,
                                     fontWeight: FontWeight.bold,
-                                    color: isBoy
-                                        ? const Color(0xFF0369A1)
-                                        : (isGirl ? const Color(0xFFBE185D) : const Color(0xFFC2410C)),
+                                    color: genderTone.foreground,
                                   ),
                                 ),
                               ),
@@ -163,10 +163,10 @@ class BabyGrowthCardWidget extends StatelessWidget {
                           const SizedBox(height: 2),
                           Text(
                             daysCountText,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w900,
-                              color: Color(0xFF1E293B),
+                              color: tokens.accentTextColor,
                               letterSpacing: -0.4,
                             ),
                           ),
@@ -184,19 +184,19 @@ class BabyGrowthCardWidget extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: 0.9),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFFEF08A)),
+                    border: Border.all(color: tokens.borderColor),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.cake_outlined, size: 14, color: Color(0xFFCA8A04)),
+                      Icon(Icons.cake_outlined, size: 14, color: tokens.accentTextColor),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
                           detailedAgeText,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF713F12),
+                            color: tokens.accentTextColor,
                           ),
                         ),
                       ),

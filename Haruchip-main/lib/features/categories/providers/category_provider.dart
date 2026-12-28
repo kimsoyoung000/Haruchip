@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/icons/haruchip_icon_registry.dart';
+import '../../../core/theme/category_theme_config.dart';
+import '../../../core/theme/category_theme_repository.dart';
 import '../../../services/storage/local_store.dart';
 import '../data/category_types.dart';
 import '../models/category.dart';
@@ -16,21 +18,65 @@ class CategoryListNotifier extends Notifier<List<Category>> {
   List<Category> build() {
     final store = ref.watch(localStoreProvider);
     listenSelf((_, next) {
+      CategoryThemeRegistry.instance.syncActiveCategories(next);
       writeJsonList(store, LocalStoreKeys.categories, next, (c) => c.toJson());
     });
     final restored =
         readJsonList(store, LocalStoreKeys.categories, Category.fromJson) ??
             const <Category>[];
-    return restored
+    final upgradedList = restored
         .where((c) => !kRemovedDdayCategoryKeys.contains(c.categoryKey))
         .map((c) {
-          final upgraded = HaruChipIconRegistry.upgradeLegacyCategoryIcon(
+          final upgradedIcon = HaruChipIconRegistry.upgradeLegacyCategoryIcon(
             c.categoryKey,
             c.emoji,
           );
-          return upgraded == c.emoji ? c : c.copyWith(emoji: upgraded);
+          final registry = CategoryThemeRegistry.instance;
+          final rawSkinBg = c.skinTheme?.backgroundColor;
+          final sourceHex = (rawSkinBg != null && rawSkinBg.trim().isNotEmpty)
+              ? rawSkinBg
+              : c.colorHex;
+          final resolvedHex = registry.resolveCategorySeedHex(
+            categoryKey: c.categoryKey,
+            storedHex: sourceHex,
+            storedPaletteKey: c.metadata?['paletteKey'] as String?,
+          );
+          final matchedSwatch = registry.config.swatchByHex(resolvedHex);
+          final needsColorUpgrade =
+              normalizeCategoryHex(c.colorHex) != resolvedHex;
+          final currentPaletteKey = c.metadata?['paletteKey'] as String?;
+          final needsPaletteMeta = matchedSwatch != null &&
+              currentPaletteKey != matchedSwatch.paletteKey;
+
+          if (upgradedIcon == c.emoji &&
+              !needsColorUpgrade &&
+              !needsPaletteMeta) {
+            return c;
+          }
+
+          final nextMeta = Map<String, dynamic>.from(
+            c.metadata ?? const <String, dynamic>{},
+          );
+          if (matchedSwatch != null) {
+            nextMeta['paletteKey'] = matchedSwatch.paletteKey;
+          }
+          if (needsColorUpgrade && nextMeta['skinTheme'] is Map<String, dynamic>) {
+            final skinMap = Map<String, dynamic>.from(
+              nextMeta['skinTheme'] as Map<String, dynamic>,
+            );
+            skinMap['backgroundColor'] = resolvedHex;
+            nextMeta['skinTheme'] = skinMap;
+          }
+
+          return c.copyWith(
+            emoji: upgradedIcon,
+            colorHex: resolvedHex,
+            metadata: nextMeta,
+          );
         })
         .toList();
+    CategoryThemeRegistry.instance.syncActiveCategories(upgradedList);
+    return upgradedList;
   }
 
   static int _idCounter = 0;
@@ -57,6 +103,8 @@ class CategoryListNotifier extends Notifier<List<Category>> {
 
   /// 아직 목록에 넣지 않은 카테고리를 만든다 — 내용 입력 시트에서 저장을
   /// 눌렀을 때 [upsertCategory]로 비로소 추가된다(빈 카테고리 방지).
+  /// 신규 카테고리는 [CategoryThemeRegistry.enforcePaletteHexForNewCategory]를 거쳐
+  /// 반드시 6×6 팔레트 내부 색상으로 초기화된다.
   Category newDraft({
     required String categoryKey,
     required String name,
@@ -65,17 +113,26 @@ class CategoryListNotifier extends Notifier<List<Category>> {
     String? backgroundImageUrl,
     bool fillCalendarLabelBg = false,
   }) {
+    final registry = CategoryThemeRegistry.instance;
+    final paletteHex = registry.enforcePaletteHexForNewCategory(
+      categoryKey: categoryKey,
+      requestedHex: colorHex,
+    );
+    final swatch = registry.config.swatchByHex(paletteHex);
+    final meta = <String, dynamic>{
+      if (swatch != null) 'paletteKey': swatch.paletteKey,
+      if (fillCalendarLabelBg) 'fillCalendarLabelBg': true,
+    };
+
     return Category(
       id: 'cat-${DateTime.now().microsecondsSinceEpoch}-${++_idCounter}',
       categoryKey: categoryKey,
       name: name,
       emoji: emoji,
-      colorHex: colorHex,
+      colorHex: paletteHex,
       createdAt: DateTime.now(),
       backgroundImageUrl: backgroundImageUrl,
-      metadata: fillCalendarLabelBg
-          ? const <String, dynamic>{'fillCalendarLabelBg': true}
-          : null,
+      metadata: meta.isEmpty ? null : meta,
     );
   }
 
@@ -94,17 +151,23 @@ class CategoryListNotifier extends Notifier<List<Category>> {
   ) {
     final existingKeys = state.map((c) => c.categoryKey).toSet();
     final seeded = <Category>[];
+    final registry = CategoryThemeRegistry.instance;
     for (final type in types) {
       if (kRemovedDdayCategoryKeys.contains(type.key)) continue;
       if (existingKeys.contains(type.key)) continue;
+      final defaultHex = getCategoryColorHex(type.key);
+      final defaultPaletteKey = registry.resolveDefaultPaletteKey(type.key);
       seeded.add(
         Category(
           id: 'cat-${DateTime.now().microsecondsSinceEpoch}-${type.key}',
           categoryKey: type.key,
           name: type.labelKo,
           emoji: type.emoji,
-          colorHex: getCategoryColorHex(type.key),
+          colorHex: defaultHex,
           createdAt: DateTime.now(),
+          metadata: <String, dynamic>{
+            'paletteKey': defaultPaletteKey,
+          },
         ),
       );
     }
@@ -157,7 +220,9 @@ class CategoryListNotifier extends Notifier<List<Category>> {
     required String colorHex,
     bool? fillCalendarLabelBg,
   }) {
-    final normalizedHex = colorHex.startsWith('#') ? colorHex : '#$colorHex';
+    final normalizedHex = normalizeCategoryHex(colorHex);
+    final matchedSwatch =
+        CategoryThemeRegistry.instance.config.swatchByHex(normalizedHex);
     final hasMatch = state.any(
       (c) => (id != null && id.isNotEmpty && c.id == id) || c.categoryKey == categoryKey,
     );
@@ -166,12 +231,24 @@ class CategoryListNotifier extends Notifier<List<Category>> {
         final matches = (id != null && id.isNotEmpty && c.id == id) ||
             c.categoryKey == categoryKey;
         if (!matches) return c;
-        final nextMeta = fillCalendarLabelBg != null
-            ? <String, dynamic>{
-                ...?c.metadata,
-                'fillCalendarLabelBg': fillCalendarLabelBg,
-              }
-            : c.metadata;
+        final nextMeta = Map<String, dynamic>.from(
+          c.metadata ?? const <String, dynamic>{},
+        );
+        if (fillCalendarLabelBg != null) {
+          nextMeta['fillCalendarLabelBg'] = fillCalendarLabelBg;
+        }
+        if (matchedSwatch != null) {
+          nextMeta['paletteKey'] = matchedSwatch.paletteKey;
+        } else {
+          nextMeta.remove('paletteKey');
+        }
+        if (nextMeta['skinTheme'] is Map<String, dynamic>) {
+          final skinMap = Map<String, dynamic>.from(
+            nextMeta['skinTheme'] as Map<String, dynamic>,
+          );
+          skinMap['backgroundColor'] = normalizedHex;
+          nextMeta['skinTheme'] = skinMap;
+        }
         return c.copyWith(colorHex: normalizedHex, metadata: nextMeta);
       }).toList();
     } else {

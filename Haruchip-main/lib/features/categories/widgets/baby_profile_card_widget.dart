@@ -1,6 +1,7 @@
 import '../../../services/api/protected_image.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../controllers/baby_category_controller.dart';
@@ -12,16 +13,19 @@ class BabyProfileCardWidget extends StatelessWidget {
     required this.babyName,
     required this.birthDate,
     this.photoUrl,
+    this.themeTokens,
   });
 
   final String babyName;
   final DateTime birthDate;
   final String? photoUrl;
+  final CategoryThemeTokens? themeTokens;
 
   static final _controller = const BabyCategoryController();
 
   @override
   Widget build(BuildContext context) {
+    final tokens = themeTokens ?? CategoryThemeTokens.forCategoryKey('baby');
     final formattedAge = _controller.formatBabyAgeDetailed(birthDate);
     final milestones = _controller.getGrowthMilestones(birthDate);
 
@@ -35,8 +39,9 @@ class BabyProfileCardWidget extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(11),
       decoration: BoxDecoration(
-        color: AppColors.protoCardBg,
+        color: tokens.cardTintColor,
         borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: tokens.borderColor),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.03),
@@ -55,12 +60,11 @@ class BabyProfileCardWidget extends StatelessWidget {
                 padding: const EdgeInsets.all(2.5),
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFFFF9A9E), Color(0xFFFECFEF)],
-                  ),
+                  color: tokens.iconBadgeBgColor,
+                  border: Border.all(color: tokens.accentColor, width: 1.5),
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFFFF9A9E).withValues(alpha: 0.35),
+                      color: tokens.accentColor.withValues(alpha: 0.16),
                       blurRadius: 6,
                       offset: const Offset(0, 2),
                     ),
@@ -95,13 +99,13 @@ class BabyProfileCardWidget extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
                       decoration: BoxDecoration(
-                        color: AppColors.protoCardSelectedBg,
+                        color: tokens.borderAndBadgeColor,
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
                         formattedAge,
                         style: AppTypography.caption.copyWith(
-                          color: AppColors.protoCardSelectedText,
+                          color: tokens.accentTextColor,
                           fontWeight: FontWeight.bold,
                           fontSize: 11,
                         ),

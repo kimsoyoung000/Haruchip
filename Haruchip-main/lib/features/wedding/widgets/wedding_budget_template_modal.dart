@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../design_system/colors.dart';
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../data/wedding_budget_master_items.dart';
 import '../models/wedding_budget_item.dart';
 import '../models/wedding_item.dart' show matchesKoreanQuery;
@@ -33,8 +34,10 @@ class WeddingBudgetTemplateModal extends ConsumerStatefulWidget {
 
 class _WeddingBudgetTemplateModalState
     extends ConsumerState<WeddingBudgetTemplateModal> {
-  static const Color _butterYellow = AppColors.chipYellowBg; // #FFE699
-  static const Color _deepBrown = AppColors.chipYellowText; // #3A2E1A
+  CategoryThemeTokens get _tokens =>
+      CategoryThemeRegistry.instance.activeTokensForKey('wedding');
+  Color get _butterYellow => _tokens.borderAndBadgeColor;
+  Color get _deepBrown => _tokens.accentTextColor;
   static const Color _softGray = Color(0xFFF8F9FA);
 
   late final List<WeddingBudgetMasterTemplate> _allTemplates;
@@ -100,7 +103,7 @@ class _WeddingBudgetTemplateModalState
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Column(
+                    Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
@@ -174,7 +177,7 @@ class _WeddingBudgetTemplateModalState
                 // 검색 바 (키워드/초성 지원)
                 TextField(
                   controller: _searchController,
-                  style: const TextStyle(fontSize: 13, color: _deepBrown),
+                  style: TextStyle(fontSize: 13, color: _deepBrown),
                   onChanged: (val) => setState(() => _searchQuery = val.trim()),
                   decoration: InputDecoration(
                     hintText: '예산 항목 검색 (예: 웨딩홀, 스드메, ㅎㅂ)',
@@ -256,7 +259,7 @@ class _WeddingBudgetTemplateModalState
                         ),
                         decoration: BoxDecoration(
                           color: isAdded
-                              ? const Color(0xFFFFFBF0)
+                              ? _tokens.cardTintColor
                               : _softGray,
                           borderRadius: BorderRadius.circular(13),
                         ),

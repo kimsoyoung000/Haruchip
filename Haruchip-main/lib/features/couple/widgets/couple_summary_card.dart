@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
+import '../../widgets/logic/home_widget_data.dart';
 
 /// 요약형 뷰의 총 연애일수 카드 — CLAUDE.md §7-1.
 ///
@@ -48,7 +49,9 @@ class CoupleSummaryCard extends StatelessWidget {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  '$partnerName와(과) 함께한 시간',
+                  partnerName.trim().isEmpty
+                      ? '함께한 날'
+                      : '${attachKoreanWaGwa(partnerName)} 함께한 날',
                   style: AppTypography.cardLabel.copyWith(
                     color: AppColors.protoCoupleTextStrong,
                     fontSize: 13,

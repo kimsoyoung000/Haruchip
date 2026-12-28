@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
 import 'category_skin_theme.dart';
 
 /// 배경 유형
@@ -197,7 +198,7 @@ class TypographyConfig {
 class BackgroundConfig {
   const BackgroundConfig({
     this.type = BackgroundType.singleColor,
-    this.colorValues = const ['#FFF0F5'],
+    this.colorValues = const ['#D8CFC4'],
     this.imageUrl,
     this.decorations,
   });
@@ -234,7 +235,7 @@ class BackgroundConfig {
       colorValues: (json['colorValues'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
-          const ['#FFF0F5'],
+          const ['#D8CFC4'],
       imageUrl: json['imageUrl'] as String?,
       decorations: (json['decorations'] as List<dynamic>?)
           ?.map((e) => StickerConfig.fromJson(e as Map<String, dynamic>))
@@ -268,7 +269,11 @@ class CategoryModel {
               type: backgroundImageUrl != null
                   ? BackgroundType.image
                   : BackgroundType.singleColor,
-              colorValues: [colorHex ?? '#FFF0F5'],
+              colorValues: [
+                colorHex ??
+                    CategoryThemeRegistry.instance
+                        .resolveDefaultHex(categoryKey),
+              ],
               imageUrl: backgroundImageUrl,
             );
 
@@ -289,7 +294,11 @@ class CategoryModel {
   String get emoji => icon;
   String get colorHex => background.colorValues.isNotEmpty
       ? background.colorValues.first
-      : '#FFF0F5';
+      : CategoryThemeRegistry.instance.resolveDefaultHex(categoryKey);
+  String? get paletteKey =>
+      metadata?['paletteKey'] as String? ??
+      metadata?['palette_key'] as String? ??
+      CategoryThemeRegistry.instance.config.swatchByHex(colorHex)?.paletteKey;
   String? get backgroundImageUrl => background.imageUrl;
   bool get showVisualCard => metadata?['showVisualCard'] as bool? ?? true;
 

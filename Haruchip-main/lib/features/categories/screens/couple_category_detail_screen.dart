@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/icons/haruchip_icon_viewer.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../core/utils/safe_image_widget.dart';
 import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
@@ -110,7 +111,15 @@ class _CoupleCategoryDetailScreenState
     ref.read(categoryListProvider.notifier).updateCategory(updated);
   }
 
+  static String _colorToHex(Color c) {
+    final r = (c.r * 255.0).round().toRadixString(16).padLeft(2, '0');
+    final g = (c.g * 255.0).round().toRadixString(16).padLeft(2, '0');
+    final b = (c.b * 255.0).round().toRadixString(16).padLeft(2, '0');
+    return '#${(r + g + b).toUpperCase()}';
+  }
+
   Widget _buildCoupleHeroCard({
+    required CategoryThemeTokens tokens,
     required CoupleRelationship couple,
     required int totalDays,
     required bool hasImage,
@@ -124,10 +133,10 @@ class _CoupleCategoryDetailScreenState
         _category.icon.isNotEmpty ? _category.icon : 'simple_heart';
     final skinTheme = _category.skinTheme;
 
-    final Color textColor = skinTheme != null
-        ? colorFromHex(skinTheme.textColor)
-        : const Color(0xFF4A2C35);
-    final Color subtitleColor = textColor.withValues(alpha: 0.72);
+    final Color textColor =
+        hasImage ? Colors.white : tokens.accentTextColor;
+    final Color subtitleColor =
+        hasImage ? Colors.white.withValues(alpha: 0.88) : tokens.mutedTextColor;
 
     final avatarProvider = hasImage ? resolveSafeImageProvider(imageUrl) : null;
 
@@ -187,10 +196,10 @@ class _CoupleCategoryDetailScreenState
                         ),
                       ],
                     ),
-                    child: Icon(
+                    child: const Icon(
                       Icons.edit_rounded,
                       size: 11,
-                      color: textColor,
+                      color: Color(0xFF374151),
                     ),
                   ),
                 ),
@@ -260,31 +269,44 @@ class _CoupleCategoryDetailScreenState
 
     // 카드 박스 전체 터치 -> 만난 날 및 재회 설정 모달 즉시 오픈
     if (skinTheme != null || hasImage) {
-      final effectiveTheme = skinTheme ??
-          const CategorySkinTheme(
-            id: 'couple_default_hero',
-            name: '커플 기본',
-            backgroundColor: '#FFF5F7',
-            patternType: 'none',
-            patternColor: '#FFFFFF',
-            patternOpacity: 0.0,
-            borderStyle: 'none',
-            borderColor: '#FFF5F7',
-            borderWidth: 0.0,
-            borderRadius: 20.0,
-            textColor: '#4A2C35',
-            accentEmoji: 'simple_heart',
-          );
+      final effectiveTheme = (skinTheme ??
+              CategorySkinTheme(
+                id: 'couple_default_hero',
+                name: '커플 기본',
+                backgroundColor: _colorToHex(tokens.cardTintStrongColor),
+                patternType: 'none',
+                patternColor: _colorToHex(tokens.accentColor),
+                patternOpacity: 0.0,
+                borderStyle: 'none',
+                borderColor: _colorToHex(tokens.borderColor),
+                borderWidth: 1.0,
+                borderRadius: 20.0,
+                textColor: '#191F28',
+                accentEmoji: 'simple_heart',
+              ))
+          .copyWith(
+        backgroundColor: hasImage
+            ? (skinTheme?.backgroundColor ?? _colorToHex(tokens.cardTintStrongColor))
+            : _colorToHex(tokens.cardTintStrongColor),
+        patternColor: _colorToHex(tokens.accentColor),
+        borderColor: _colorToHex(tokens.borderColor),
+      );
 
-      return SkinThemeCardContainer(
-        key: const Key('couple_hero_summary_card'),
-        theme: effectiveTheme,
-        width: double.infinity,
-        borderless: true,
-        backgroundImageUrl: hasImage ? imageUrl : null,
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
-        onTap: _showRelationshipSetupModal,
-        child: heroBody,
+      return Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          border: hasImage ? null : Border.all(color: tokens.borderColor, width: 1.0),
+        ),
+        child: SkinThemeCardContainer(
+          key: const Key('couple_hero_summary_card'),
+          theme: effectiveTheme,
+          width: double.infinity,
+          borderless: true,
+          backgroundImageUrl: hasImage ? imageUrl : null,
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+          onTap: _showRelationshipSetupModal,
+          child: heroBody,
+        ),
       );
     }
 
@@ -298,18 +320,19 @@ class _CoupleCategoryDetailScreenState
           width: double.infinity,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
+            gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
-                Color(0xFFFFF5F7),
-                Color(0xFFFFFAF5),
+                tokens.cardTintColor,
+                tokens.cardTintStrongColor,
               ],
             ),
             borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: tokens.borderColor, width: 1.0),
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFFD6336C).withValues(alpha: 0.06),
+                color: tokens.accentColor.withValues(alpha: 0.06),
                 blurRadius: 14,
                 offset: const Offset(0, 4),
               ),
@@ -323,6 +346,7 @@ class _CoupleCategoryDetailScreenState
 
   @override
   Widget build(BuildContext context) {
+    final tokens = CategoryThemeTokens.fromCategory(_category);
     final isSessionReady =
         ref.watch(userSessionProvider.select((s) => s.ready));
     final couple = ref.watch(coupleProvider);
@@ -393,8 +417,7 @@ class _CoupleCategoryDetailScreenState
                 minWidth: AppSpacing.minTouchTarget,
                 minHeight: AppSpacing.minTouchTarget,
               ),
-              icon: const Icon(Icons.check_rounded,
-                  color: AppColors.chipYellowText),
+              icon: Icon(Icons.check_rounded, color: tokens.accentTextColor),
               onPressed: _saveTitle,
             )
           else ...[
@@ -449,6 +472,7 @@ class _CoupleCategoryDetailScreenState
             children: [
               // 1. 상단 대표 요약 카드 (카드 전체 탭 -> 만난 날 및 재회 설정 모달 오픈)
               _buildCoupleHeroCard(
+                tokens: tokens,
                 couple: couple,
                 totalDays: totalDays,
                 hasImage: hasImage,
@@ -477,7 +501,7 @@ class _CoupleCategoryDetailScreenState
                 ],
               ),
               const SizedBox(height: AppLayoutTokens.cardVerticalGap),
-              ..._buildCountDownItems(countDownItems, anniversaries),
+              ..._buildCountDownItems(tokens, countDownItems, anniversaries),
             ],
           ),
         ),
@@ -486,6 +510,7 @@ class _CoupleCategoryDetailScreenState
   }
 
   List<Widget> _buildCountDownItems(
+    CategoryThemeTokens tokens,
     List<PlanItem> customItems,
     List<AnniversaryMilestone> autoAnniv,
   ) {
@@ -571,10 +596,10 @@ class _CoupleCategoryDetailScreenState
                         ),
                         if (m.isCoupleSpecial) ...[
                           const SizedBox(width: 5),
-                          const Icon(
+                          Icon(
                             Icons.auto_awesome_rounded,
                             size: 13,
-                            color: Color(0xFFFF7F50),
+                            color: tokens.accentColor,
                           ),
                         ],
                       ],
@@ -596,16 +621,16 @@ class _CoupleCategoryDetailScreenState
                     const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
                   color: isPastBadge
-                      ? const Color(0xFFFFEAEA)
-                      : AppColors.chipYellowBg.withValues(alpha: 0.75),
+                      ? tokens.subTones.neutral.background
+                      : tokens.borderAndBadgeColor,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
                   m.dDayLabel,
                   style: TextStyle(
                     color: isPastBadge
-                        ? const Color(0xFFEF4444)
-                        : AppColors.chipYellowText,
+                        ? tokens.subTones.neutral.foreground
+                        : tokens.accentTextColor,
                     fontWeight: FontWeight.w800,
                     fontSize: 11.5,
                   ),

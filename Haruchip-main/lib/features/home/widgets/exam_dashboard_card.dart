@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
 import '../../../design_system/typography.dart';
 import '../../categories/logic/exam_title_formatter.dart';
 import '../../plan/models/plan_item.dart';
@@ -68,14 +69,15 @@ class ExamDashboardCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = CategoryThemeRegistry.instance.activeTokensForKey('exam');
     final displayItems = _prepareTopUpcoming();
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: tokens.cardTintColor,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE5E8EB), width: 1),
+        border: Border.all(color: tokens.borderColor, width: 1),
         boxShadow: const [
           BoxShadow(
             color: Color(0x05000000),
@@ -94,14 +96,14 @@ class ExamDashboardCard extends StatelessWidget {
                 width: 28,
                 height: 28,
                 alignment: Alignment.center,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFDBEAFE),
+                decoration: BoxDecoration(
+                  color: tokens.iconBadgeBgColor,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.school_outlined,
                   size: 16,
-                  color: Color(0xFF2563EB),
+                  color: tokens.accentTextColor,
                 ),
               ),
               const SizedBox(width: 9),
@@ -126,14 +128,14 @@ class ExamDashboardCard extends StatelessWidget {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFDBEAFE),
+                    color: tokens.borderAndBadgeColor,
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Text(
+                  child: Text(
                     '+ 추가',
                     style: TextStyle(
                       fontSize: 11,
-                      color: Color(0xFF2563EB),
+                      color: tokens.accentTextColor,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -185,7 +187,7 @@ class ExamDashboardCard extends StatelessWidget {
                         fontSize: 13.5,
                         color: displayItems[i].daysLeft < 0
                             ? const Color(0xFF8B95A1)
-                            : const Color(0xFF2563EB),
+                            : tokens.accentTextColor,
                         fontWeight: FontWeight.w800,
                       ),
                     ),

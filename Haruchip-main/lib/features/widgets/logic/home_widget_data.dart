@@ -158,6 +158,76 @@ const int kHomeWidgetUpcomingPayloadMax = 6;
 String formatIsoDate(DateTime date) =>
     '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
 
+/// 한국어 받침 유무에 따라 올바른 조사(`와`/`과`)를 붙인다.
+/// 예: `'민수'` → `'민수와'`, `'지훈'` → `'지훈과'`
+String attachKoreanWaGwa(String raw) {
+  final word = raw.trim();
+  if (word.isEmpty) return '';
+  final runes = word.runes.toList();
+  if (runes.isEmpty) return word;
+  final last = runes.last;
+  // 한글 음절 (가 ~ 힣)
+  if (last >= 0xAC00 && last <= 0xD7A3) {
+    final hasBatchim = (last - 0xAC00) % 28 != 0;
+    return hasBatchim ? '$word과' : '$word와';
+  }
+  // 숫자 끝자리 (0영/1일/3삼/6육/7칠/8팔 = 받침 있음, 2이/4사/5오/9구 = 받침 없음)
+  if (last >= 0x30 && last <= 0x39) {
+    const batchimDigits = {0x30, 0x31, 0x33, 0x36, 0x37, 0x38};
+    return batchimDigits.contains(last) ? '$word과' : '$word와';
+  }
+  return '$word와';
+}
+
+/// 위젯 목표 날짜 + 요일 표기 (예: `2026-12-23` → `2026.12.23 (수)`)
+String formatWidgetTargetDateWithWeekday(String isoDate) {
+  final parsed = DateTime.tryParse(isoDate.trim());
+  if (parsed == null) return isoDate.replaceAll('-', '.');
+  const weekdays = ['월', '화', '수', '목', '금', '토', '일'];
+  final wd = weekdays[(parsed.weekday - 1).clamp(0, 6)];
+  final y = parsed.year.toString().padLeft(4, '0');
+  final m = parsed.month.toString().padLeft(2, '0');
+  final d = parsed.day.toString().padLeft(2, '0');
+  return '$y.$m.$d ($wd)';
+}
+
+/// 위젯에 실제로 표시할 아이콘 키를 결정한다.
+/// 우선순위: 사용자 직접 지정 위젯 아이콘 → 고정 항목의 카테고리 아이콘 → 카테고리 기본 아이콘 → 기본 칩
+String resolveEffectiveWidgetIconKey({
+  String? userIconKey,
+  String? itemIconKey,
+  String? categoryKey,
+}) {
+  bool isUsableIcon(String? raw) {
+    if (raw == null) return false;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return false;
+    if (trimmed.startsWith(HaruChipIconRegistry.filePrefix)) return true;
+    if (HaruChipIconRegistry.isSafeRegistryKey(trimmed)) return true;
+    // 경로 조작/미등록 에셋 키 시도가 아닌 일반 이모지(예: 💖, 🐻) 허용
+    if (!HaruChipIconRegistry.isAssetKeyAttempt(trimmed)) return true;
+    return false;
+  }
+
+  if (isUsableIcon(userIconKey)) {
+    return userIconKey!.trim();
+  }
+  if (isUsableIcon(itemIconKey)) {
+    final trimmed = itemIconKey!.trim();
+    if (categoryKey != null && categoryKey.isNotEmpty) {
+      return HaruChipIconRegistry.upgradeLegacyCategoryIcon(
+        categoryKey,
+        trimmed,
+      );
+    }
+    return trimmed;
+  }
+  if (categoryKey != null && categoryKey.trim().isNotEmpty) {
+    return HaruChipIconRegistry.defaultIconForCategoryKey(categoryKey.trim());
+  }
+  return HaruChipIconRegistry.defaultIconKey;
+}
+
 /// 위젯 헤더용 오늘 날짜 한국어 표기 (예: `12월 11일 금요일`)
 String formatWidgetTodayLabel(DateTime now) {
   const weekdays = ['월요일', '화요일', '수요일', '목요일', '금요일', '토요일', '일요일'];
@@ -260,7 +330,7 @@ HomeWidgetSyncPayload buildHomeWidgetSyncPayload({
   required DateTime now,
   List<WidgetCalendarEventItem>? calendarEvents,
 }) {
-  final legacySnapshot = buildHomeWidgetSnapshot(
+  final baseLegacySnapshot = buildHomeWidgetSnapshot(
     plans: plans,
     settings: settings,
     now: now,
@@ -306,6 +376,18 @@ HomeWidgetSyncPayload buildHomeWidgetSyncPayload({
       ? upcomingItems.first
       : (allDdays.isNotEmpty ? allDdays.first : null);
 
+  final effectiveIconKey = resolveEffectiveWidgetIconKey(
+    userIconKey: settings.iconKey,
+    itemIconKey: pinnedItem?.iconKey,
+    categoryKey: pinnedItem?.categoryKey,
+  );
+  final legacySnapshot = HomeWidgetSnapshot(
+    main: baseLegacySnapshot.main,
+    upcoming: baseLegacySnapshot.upcoming,
+    iconKey: effectiveIconKey,
+    photoKey: baseLegacySnapshot.photoKey,
+  );
+
   final safePhotoKey =
       (settings.photoKey?.startsWith(HaruChipIconRegistry.filePrefix) ?? false)
           ? settings.photoKey
@@ -322,11 +404,20 @@ HomeWidgetSyncPayload buildHomeWidgetSyncPayload({
           ? WidgetThemePresetKeys.white
           : baseStyle.themePreset);
 
+  final resolvedCategoryBgHex =
+      pinnedItem?.categoryBgColorHex ?? baseStyle.categoryBackgroundColorHex;
+  final resolvedCategoryBgPhoto =
+      pinnedItem?.categoryBgPhotoKey ?? baseStyle.categoryBackgroundPhotoPath;
+
   final normalizedStyle = baseStyle.copyWith(
     themePreset: resolvedPreset,
     backgroundImagePath: safePhotoKey ?? baseStyle.backgroundImagePath,
     clearBackgroundImagePath:
         safePhotoKey == null && baseStyle.backgroundImagePath == null,
+    categoryBackgroundColorHex: resolvedCategoryBgHex,
+    clearCategoryBackgroundColorHex: resolvedCategoryBgHex == null,
+    categoryBackgroundPhotoPath: resolvedCategoryBgPhoto,
+    clearCategoryBackgroundPhotoPath: resolvedCategoryBgPhoto == null,
   );
 
   final normalizedTheme = settings.themeConfig.copyWith(
@@ -334,15 +425,19 @@ HomeWidgetSyncPayload buildHomeWidgetSyncPayload({
     clearPinnedItemId: pinnedItem == null,
     pinnedCategoryId:
         pinnedItem?.categoryId ?? settings.themeConfig.pinnedCategoryId,
-    backgroundImagePath:
-        safePhotoKey ?? settings.themeConfig.backgroundImagePath,
-    clearBackgroundImagePath:
-        safePhotoKey == null && settings.themeConfig.backgroundImagePath == null,
-    backgroundType: resolvedPreset == WidgetThemePresetKeys.photo
-        ? WidgetBackgroundTypes.photo
-        : (resolvedPreset == WidgetThemePresetKeys.glass
-            ? WidgetBackgroundTypes.glass
-            : WidgetBackgroundTypes.solid),
+    backgroundImagePath: resolvedPreset == WidgetThemePresetKeys.categoryPhoto
+        ? resolvedCategoryBgPhoto
+        : (safePhotoKey ?? settings.themeConfig.backgroundImagePath),
+    clearBackgroundImagePath: resolvedPreset == WidgetThemePresetKeys.categoryPhoto
+        ? resolvedCategoryBgPhoto == null
+        : (safePhotoKey == null && settings.themeConfig.backgroundImagePath == null),
+    backgroundType: switch (resolvedPreset) {
+      WidgetThemePresetKeys.photo => WidgetBackgroundTypes.photo,
+      WidgetThemePresetKeys.glass => WidgetBackgroundTypes.glass,
+      WidgetThemePresetKeys.categoryColor => WidgetBackgroundTypes.categoryColor,
+      WidgetThemePresetKeys.categoryPhoto => WidgetBackgroundTypes.categoryPhoto,
+      _ => WidgetBackgroundTypes.solid,
+    },
     backgroundColorHex: normalizedStyle.resolvedBackgroundColorHex(),
     textColorHex: normalizedStyle.resolvedTextColorHex(),
     borderColorHex: normalizedStyle.resolvedBorderColorHex(),

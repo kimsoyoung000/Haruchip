@@ -5,14 +5,17 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
 
-/// 하루칩 파스텔 라벤더 & 소프트 골드 톤 토큰
-const Color _kLavenderBg = Color(0xFFEDE9FE);
-const Color _kLavenderText = Color(0xFF6D28D9);
-const Color _kSoftGoldBg = Color(0xFFFEF9C3);
-const Color _kSoftGoldText = Color(0xFF92400E);
+/// 덕질 전역 테마 토큰 동적 게터
+CategoryThemeTokens get _fandomTokens =>
+    CategoryThemeRegistry.instance.activeTokensForKey('fandom');
+Color get _kLavenderText => _fandomTokens.accentTextColor;
+Color get _kSoftGoldBg => _fandomTokens.borderAndBadgeColor;
+Color get _kSoftGoldText => _fandomTokens.accentTextColor;
 
 /// 아티스트 D-Day & 컴팩트 미니 포토 앨범 (1~5장 슬라이더)
 ///
@@ -153,11 +156,15 @@ class _FandomMiniAlbumWidgetState extends State<FandomMiniAlbumWidget> {
 
   Widget _buildFallbackSurface() {
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [_kLavenderBg, Color(0xFFF5F3FF), _kSoftGoldBg],
+          colors: [
+            _fandomTokens.cardTintColor,
+            _fandomTokens.cardTintStrongColor,
+            _fandomTokens.borderAndBadgeColor,
+          ],
         ),
       ),
     );
@@ -189,7 +196,7 @@ class _FandomMiniAlbumWidgetState extends State<FandomMiniAlbumWidget> {
             border: Border.all(
               color: onPhoto
                   ? Colors.white.withValues(alpha: 0.22)
-                  : const Color(0xFFDDD6FE).withValues(alpha: 0.8),
+                  : _fandomTokens.borderColor,
               width: 0.8,
             ),
           ),
@@ -281,11 +288,11 @@ class _FandomMiniAlbumWidgetState extends State<FandomMiniAlbumWidget> {
                       color: Colors.white.withValues(alpha: 0.88),
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                        color: const Color(0xFFDDD6FE),
+                        color: _fandomTokens.borderColor,
                         width: 1,
                       ),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
@@ -293,7 +300,7 @@ class _FandomMiniAlbumWidgetState extends State<FandomMiniAlbumWidget> {
                           size: 16,
                           color: _kLavenderText,
                         ),
-                        SizedBox(width: 6),
+                        const SizedBox(width: 6),
                         Text(
                           '최애 사진 추가 (최대 5장)',
                           style: TextStyle(
@@ -442,7 +449,7 @@ class _FandomMiniAlbumWidgetState extends State<FandomMiniAlbumWidget> {
                 border: Border.all(
                   color: onPhoto
                       ? Colors.white.withValues(alpha: 0.25)
-                      : const Color(0xFFDDD6FE),
+                      : _fandomTokens.borderColor,
                   width: 0.8,
                 ),
               ),

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../../shared/widgets/haru_calendar_picker.dart';
@@ -147,6 +149,7 @@ class _MilitarySetupDialogState extends ConsumerState<_MilitarySetupDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ref.watch(categoryThemeTokensByKeyProvider('military'));
     final maxH = MediaQuery.of(context).size.height * 0.85;
     return GestureDetector(
       onTap: () => Navigator.of(context).pop(),
@@ -205,6 +208,7 @@ class _MilitarySetupDialogState extends ConsumerState<_MilitarySetupDialog> {
                           _BranchChip(
                             label: branch.labelKo,
                             selected: _branch == branch,
+                            tokens: tokens,
                             onTap: () => _selectBranch(branch),
                           ),
                       ],
@@ -247,8 +251,9 @@ class _MilitarySetupDialogState extends ConsumerState<_MilitarySetupDialog> {
                       child: ElevatedButton(
                         onPressed: _handleSave,
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.protoButtonBg,
-                          foregroundColor: AppColors.protoButtonText,
+                          backgroundColor: tokens.accentColor,
+                          foregroundColor: tokens.onAccentColor,
+                          elevation: 0,
                           padding: const EdgeInsets.symmetric(vertical: 11),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
@@ -281,18 +286,18 @@ class _MilitarySetupDialogState extends ConsumerState<_MilitarySetupDialog> {
   }
 }
 
-/// 군종 선택 칩 — `add_category_item_dialog.dart`의 `_ChoiceChip`과 같은
-/// 톤(선택 시 `protoCardSelectedBg` 배경 + 테두리)이지만, private 위젯이라
-/// 이 파일 안에 따로 하나 둔다.
+/// 군종 선택 칩 — 전역 카테고리 테마 토큰 연동
 class _BranchChip extends StatelessWidget {
   const _BranchChip({
     required this.label,
     required this.selected,
+    required this.tokens,
     required this.onTap,
   });
 
   final String label;
   final bool selected;
+  final CategoryThemeTokens tokens;
   final VoidCallback onTap;
 
   @override
@@ -303,13 +308,11 @@ class _BranchChip extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
           color: selected
-              ? AppColors.protoCardSelectedBg
+              ? tokens.borderAndBadgeColor
               : AppColors.surfaceMuted,
           borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: selected
-                ? AppColors.protoCardSelectedBorder
-                : Colors.transparent,
+            color: selected ? tokens.accentColor : Colors.transparent,
             width: 1.5,
           ),
         ),
@@ -317,7 +320,7 @@ class _BranchChip extends StatelessWidget {
           label,
           style: AppTypography.caption.copyWith(
             color: selected
-                ? AppColors.protoCardSelectedText
+                ? tokens.accentTextColor
                 : AppColors.protoCardText,
             fontWeight: FontWeight.w700,
           ),

@@ -16,17 +16,22 @@ enum HaruchipWidgetKeys {
     // 하위 호환 단건 키
     static let legacyTitle = "haruchip_title"
     static let legacyDate = "haruchip_date"
+    static let iconPath = "haruchip_icon_path"
+    static let iconKey = "haruchip_icon_key"
+    static let iconEmoji = "haruchip_icon_emoji"
     static let legacyPhotoPath = "haruchip_photo_path"
 }
 
 /// 위젯 통합 스타일 설정 (Flutter `WidgetStyleConfig` JSON 1:1 매핑)
 struct WidgetStyleConfig: Codable, Hashable {
-    var themePreset: String = "white" // white | black | glass | photo
-    var opacity: Double = 0.72
+    var themePreset: String = "white" // white | black | glass | photo | category_color | category_photo
+    var opacity: Double = 1.0
     var textColorMode: String = "auto" // auto | white | black | accent
     var customTextColorHex: String = "#1E293B"
     var accentColorHex: String = "#1E293B"
     var backgroundImagePath: String? = nil
+    var categoryBackgroundColorHex: String? = nil
+    var categoryBackgroundPhotoPath: String? = nil
     var showDate: Bool = true
     var myEventsOnly: Bool = false
     var customTitle: String? = nil
@@ -37,16 +42,19 @@ struct WidgetStyleConfig: Codable, Hashable {
 
     enum CodingKeys: String, CodingKey {
         case themePreset, opacity, textColorMode, customTextColorHex, accentColorHex
-        case backgroundImagePath, showDate, myEventsOnly, customTitle, fontStyleKey, cardRadius
+        case backgroundImagePath, categoryBackgroundColorHex, categoryBackgroundPhotoPath
+        case showDate, myEventsOnly, customTitle, fontStyleKey, cardRadius
     }
 
     init(
         themePreset: String = "white",
-        opacity: Double = 0.72,
+        opacity: Double = 1.0,
         textColorMode: String = "auto",
         customTextColorHex: String = "#1E293B",
         accentColorHex: String = "#1E293B",
         backgroundImagePath: String? = nil,
+        categoryBackgroundColorHex: String? = nil,
+        categoryBackgroundPhotoPath: String? = nil,
         showDate: Bool = true,
         myEventsOnly: Bool = false,
         customTitle: String? = nil,
@@ -59,6 +67,8 @@ struct WidgetStyleConfig: Codable, Hashable {
         self.customTextColorHex = customTextColorHex
         self.accentColorHex = accentColorHex
         self.backgroundImagePath = backgroundImagePath
+        self.categoryBackgroundColorHex = categoryBackgroundColorHex
+        self.categoryBackgroundPhotoPath = categoryBackgroundPhotoPath
         self.showDate = showDate
         self.myEventsOnly = myEventsOnly
         self.customTitle = customTitle
@@ -69,11 +79,13 @@ struct WidgetStyleConfig: Codable, Hashable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.themePreset = (try? c.decodeIfPresent(String.self, forKey: .themePreset)) ?? "white"
-        self.opacity = min(0.95, max(0.15, (try? c.decodeIfPresent(Double.self, forKey: .opacity)) ?? 0.72))
+        self.opacity = min(1.0, max(0.0, (try? c.decodeIfPresent(Double.self, forKey: .opacity)) ?? 1.0))
         self.textColorMode = (try? c.decodeIfPresent(String.self, forKey: .textColorMode)) ?? "auto"
         self.customTextColorHex = (try? c.decodeIfPresent(String.self, forKey: .customTextColorHex)) ?? "#1E293B"
         self.accentColorHex = (try? c.decodeIfPresent(String.self, forKey: .accentColorHex)) ?? "#1E293B"
         self.backgroundImagePath = try? c.decodeIfPresent(String.self, forKey: .backgroundImagePath)
+        self.categoryBackgroundColorHex = try? c.decodeIfPresent(String.self, forKey: .categoryBackgroundColorHex)
+        self.categoryBackgroundPhotoPath = try? c.decodeIfPresent(String.self, forKey: .categoryBackgroundPhotoPath)
         self.showDate = (try? c.decodeIfPresent(Bool.self, forKey: .showDate)) ?? true
         self.myEventsOnly = (try? c.decodeIfPresent(Bool.self, forKey: .myEventsOnly)) ?? false
         self.customTitle = try? c.decodeIfPresent(String.self, forKey: .customTitle)
@@ -83,8 +95,37 @@ struct WidgetStyleConfig: Codable, Hashable {
 
     var isGlass: Bool { themePreset == "glass" }
     var isBlack: Bool { themePreset == "black" }
-    var isPhoto: Bool { themePreset == "photo" && !(backgroundImagePath ?? "").isEmpty }
-    var isDarkSurface: Bool { isBlack || isPhoto }
+    var isCategoryColor: Bool { themePreset == "category_color" }
+    var isCategoryPhoto: Bool { themePreset == "category_photo" }
+    var effectiveCategoryColorHex: String {
+        let cleaned = (categoryBackgroundColorHex ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? "#F7E4E6" : cleaned
+    }
+    var effectiveCategoryColor: Color {
+        Color(hex: effectiveCategoryColorHex) ?? Color(hex: "#F7E4E6")!
+    }
+    var activePhotoPath: String? {
+        if isCategoryPhoto {
+            let p = (categoryBackgroundPhotoPath ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return p.isEmpty ? nil : p
+        }
+        if themePreset == "photo" {
+            let p = (backgroundImagePath ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return p.isEmpty ? nil : p
+        }
+        return nil
+    }
+    var isPhoto: Bool { activePhotoPath != nil }
+    var isDarkEffectiveBackground: Bool {
+        if isPhoto { return true }
+        if isBlack { return true }
+        if isCategoryColor || isCategoryPhoto {
+            if opacity < 0.35 { return true }
+            return UIColor(effectiveCategoryColor).haruchipIsDark
+        }
+        return opacity < 0.35
+    }
+    var isDarkSurface: Bool { isDarkEffectiveBackground }
 
     var fontDesign: Font.Design {
         switch fontStyleKey {
@@ -101,9 +142,7 @@ struct WidgetStyleConfig: Codable, Hashable {
         case "black": return Color(hex: "#191F28")!
         case "accent": return Color(hex: customTextColorHex) ?? Color(hex: "#1E293B")!
         default:
-            if isBlack || isPhoto { return .white }
-            if isGlass && opacity < 0.35 { return .white }
-            return Color(hex: "#191F28")!
+            return isDarkEffectiveBackground ? .white : Color(hex: "#191F28")!
         }
     }
 
@@ -111,12 +150,13 @@ struct WidgetStyleConfig: Codable, Hashable {
         switch textColorMode {
         case "white": return Color.white.opacity(0.84)
         case "black": return Color(hex: "#4B5563")!
-        case "accent": return isDarkSurface ? Color.white.opacity(0.82) : Color(hex: "#6B7684")!
+        case "accent": return isDarkEffectiveBackground ? Color.white.opacity(0.82) : Color(hex: "#5B6472")!
         default:
-            if isBlack { return Color(hex: "#9CA3AF")! }
-            if isPhoto { return Color.white.opacity(0.84) }
-            if isGlass { return opacity < 0.35 ? Color.white.opacity(0.88) : Color(hex: "#333D4B")! }
-            return Color(hex: "#6B7684")!
+            if isPhoto { return Color.white.opacity(0.88) }
+            if isBlack { return Color(hex: "#B8C0CC")! }
+            if isDarkEffectiveBackground { return Color.white.opacity(0.88) }
+            if isGlass { return Color(hex: "#333D4B")! }
+            return Color(hex: "#5B6472")!
         }
     }
 
@@ -128,14 +168,13 @@ struct WidgetStyleConfig: Codable, Hashable {
         default:
             if isPhoto { return .white }
             if isBlack { return Color(hex: "#93C5FD")! }
+            if isDarkEffectiveBackground { return .white }
             return Color(hex: itemAccentHex ?? accentColorHex) ?? Color(hex: "#1E293B")!
         }
     }
 
     func resolvedBackgroundImage() -> UIImage? {
-        guard isPhoto,
-              let path = backgroundImagePath,
-              !path.isEmpty,
+        guard let path = activePhotoPath,
               FileManager.default.fileExists(atPath: path) else {
             return nil
         }
@@ -194,7 +233,7 @@ struct WidgetThemeConfig: Codable, Hashable {
         self.borderColorHex = (try? c.decodeIfPresent(String.self, forKey: .borderColorHex)) ?? "#E5E8EB"
         self.cardRadius = (try? c.decodeIfPresent(Double.self, forKey: .cardRadius)) ?? 20.0
         self.themeAssetKey = try? c.decodeIfPresent(String.self, forKey: .themeAssetKey)
-        self.opacity = min(0.95, max(0.15, (try? c.decodeIfPresent(Double.self, forKey: .opacity)) ?? 0.72))
+        self.opacity = min(1.0, max(0.0, (try? c.decodeIfPresent(Double.self, forKey: .opacity)) ?? 1.0))
         self.textColorMode = (try? c.decodeIfPresent(String.self, forKey: .textColorMode)) ?? "auto"
         self.customTextColorHex = (try? c.decodeIfPresent(String.self, forKey: .customTextColorHex)) ?? "#1E293B"
         self.myEventsOnly = (try? c.decodeIfPresent(Bool.self, forKey: .myEventsOnly)) ?? false
@@ -219,7 +258,11 @@ struct WidgetThemeConfig: Codable, Hashable {
 
     func toStyleConfig() -> WidgetStyleConfig {
         let preset: String
-        if backgroundType == "photo", !(backgroundImagePath ?? "").isEmpty {
+        if backgroundType == "category_photo" || themeId == "haruchip_category_photo" {
+            preset = "category_photo"
+        } else if backgroundType == "category_color" || themeId == "haruchip_category_color" {
+            preset = "category_color"
+        } else if backgroundType == "photo", !(backgroundImagePath ?? "").isEmpty {
             preset = "photo"
         } else if backgroundType == "glass" || themeId == "haruchip_glass" {
             preset = "glass"
@@ -234,7 +277,9 @@ struct WidgetThemeConfig: Codable, Hashable {
             textColorMode: textColorMode,
             customTextColorHex: customTextColorHex,
             accentColorHex: accentColorHex,
-            backgroundImagePath: backgroundImagePath,
+            backgroundImagePath: preset == "photo" ? backgroundImagePath : nil,
+            categoryBackgroundColorHex: (preset == "category_color" || preset == "category_photo") ? backgroundColorHex : nil,
+            categoryBackgroundPhotoPath: preset == "category_photo" ? backgroundImagePath : nil,
             showDate: showDate,
             myEventsOnly: myEventsOnly,
             customTitle: customTitle,
@@ -280,6 +325,15 @@ struct WidgetDdayItem: Codable, Identifiable, Hashable {
 
     var formattedDotDate: String {
         targetDate.replacingOccurrences(of: "-", with: ".")
+    }
+
+    var formattedDotDateWithWeekday: String {
+        guard let date = HaruchipDateHelper.parseIsoDate(targetDate) else {
+            return formattedDotDate
+        }
+        let shortWeekdays = ["일", "월", "화", "수", "목", "금", "토"]
+        let idx = max(0, min(6, Calendar.current.component(.weekday, from: date) - 1))
+        return "\(formattedDotDate) (\(shortWeekdays[idx]))"
     }
 
     var shortMonthDay: String {
@@ -364,6 +418,39 @@ struct WidgetUpcomingListPayload: Codable {
 enum HaruchipWidgetStore {
     private static var defaults: UserDefaults? {
         UserDefaults(suiteName: HaruchipWidgetKeys.appGroupId)
+    }
+
+    static func loadIconImage(for iconKey: String? = nil) -> UIImage? {
+        if let key = iconKey?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !key.isEmpty,
+           let cachedPath = defaults?.string(forKey: "haruchip_icon_\(key)"),
+           !cachedPath.isEmpty,
+           FileManager.default.fileExists(atPath: cachedPath),
+           let img = UIImage(contentsOfFile: cachedPath) {
+            return img
+        }
+        if let path = defaults?.string(forKey: HaruchipWidgetKeys.iconPath),
+           !path.isEmpty,
+           FileManager.default.fileExists(atPath: path) {
+            return UIImage(contentsOfFile: path)
+        }
+        return nil
+    }
+
+    static func loadIconEmoji(fallbackItemIconKey: String? = nil) -> String? {
+        if let emoji = defaults?.string(forKey: HaruchipWidgetKeys.iconEmoji)?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !emoji.isEmpty {
+            return emoji
+        }
+        if let key = fallbackItemIconKey?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !key.isEmpty,
+           !key.hasPrefix("simple_"),
+           !key.hasPrefix("line_"),
+           !key.hasPrefix("file:") {
+            return key
+        }
+        return nil
     }
 
     static func loadStyleConfig() -> WidgetStyleConfig {
@@ -589,7 +676,9 @@ private extension UIColor {
         var b: CGFloat = 1
         var a: CGFloat = 1
         getRed(&r, green: &g, blue: &b, alpha: &a)
-        let luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
-        return luminance < 0.45
+        let lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+        let contrastWithWhite = (1.0 + 0.05) / (lum + 0.05)
+        let contrastWithDark = (lum + 0.05) / (0.0176 + 0.05)
+        return contrastWithWhite >= contrastWithDark
     }
 }

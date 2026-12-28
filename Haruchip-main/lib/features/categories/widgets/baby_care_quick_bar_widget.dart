@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../controllers/baby_category_controller.dart';
 import '../models/baby_profile.dart';
 
 /// 아기 4대 케어 원터치 퀵 바 & 실시간 수유텀 카운트다운 위젯
+/// (다중 케어 버튼은 메인 테마를 해치지 않는 저채도 밀크 파스텔 서브 톤 사용)
 class BabyCareQuickBarWidget extends StatelessWidget {
   const BabyCareQuickBarWidget({
     super.key,
@@ -13,14 +15,19 @@ class BabyCareQuickBarWidget extends StatelessWidget {
     required this.onLogQuickCare,
     required this.onLogDetailedCare,
     required this.onOpenCareHistory,
+    this.themeTokens,
   });
 
   final BabyProfile profile;
   final ValueChanged<BabyCareLogType> onLogQuickCare;
   final ValueChanged<BabyCareLogItem> onLogDetailedCare;
   final VoidCallback onOpenCareHistory;
+  final CategoryThemeTokens? themeTokens;
 
   static const _controller = BabyCategoryController();
+
+  CategoryThemeTokens get _tokens =>
+      themeTokens ?? CategoryThemeTokens.forCategoryKey('baby');
 
   BabyCareLogItem? _getLastLog(BabyCareLogType type) {
     final list = profile.careLogs.where((l) => l.type == type).toList()
@@ -42,12 +49,15 @@ class BabyCareQuickBarWidget extends StatelessWidget {
       builder: (ctx) => _BabyCareDetailModal(
         type: type,
         onSave: onLogDetailedCare,
+        tokens: _tokens,
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final tokens = _tokens;
+    final sub = tokens.subTones;
     final feedingStatus = _controller.calculateNextFeeding(
       profile.careLogs,
       profile.feedingIntervalHours,
@@ -117,16 +127,16 @@ class BabyCareQuickBarWidget extends StatelessWidget {
                     children: [
                       Text(
                         '기록 (${profile.careLogs.length})',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFF0284C7),
+                          color: tokens.accentTextColor,
                         ),
                       ),
-                      const Icon(
+                      Icon(
                         Icons.chevron_right_rounded,
                         size: 16,
-                        color: Color(0xFF0284C7),
+                        color: tokens.accentTextColor,
                       ),
                     ],
                   ),
@@ -143,8 +153,9 @@ class BabyCareQuickBarWidget extends StatelessWidget {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
-                color: const Color(0xFFFFFDF2),
+                color: tokens.cardTintColor,
                 borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: tokens.borderColor),
               ),
               child: Row(
                 children: [
@@ -154,12 +165,12 @@ class BabyCareQuickBarWidget extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
+                        Text(
                           '자율 수유 중 (수유 텀 없음)',
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w800,
-                            color: AppColors.chipYellowText,
+                            color: tokens.accentTextColor,
                           ),
                         ),
                         if (feedingStatus.lastFeedingTime != null)
@@ -186,18 +197,18 @@ class BabyCareQuickBarWidget extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
                 color: feedingStatus.isOverdue
-                    ? const Color(0xFFFEF2F2)
+                    ? sub.statusDanger.background
                     : (feedingStatus.isDueNow
-                        ? const Color(0xFFFFFBEB)
-                        : const Color(0xFFF0FDF4)),
+                        ? sub.statusWarning.background
+                        : sub.statusDone.background),
                 borderRadius: BorderRadius.circular(14),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.03),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
+                border: Border.all(
+                  color: feedingStatus.isOverdue
+                      ? sub.statusDanger.border
+                      : (feedingStatus.isDueNow
+                          ? sub.statusWarning.border
+                          : sub.statusDone.border),
+                ),
               ),
               child: Row(
                 children: [
@@ -218,10 +229,10 @@ class BabyCareQuickBarWidget extends StatelessWidget {
                             fontSize: 13,
                             fontWeight: FontWeight.w800,
                             color: feedingStatus.isOverdue
-                                ? const Color(0xFFDC2626)
+                                ? sub.statusDanger.foreground
                                 : (feedingStatus.isDueNow
-                                    ? const Color(0xFFD97706)
-                                    : const Color(0xFF16A34A)),
+                                    ? sub.statusWarning.foreground
+                                    : sub.statusDone.foreground),
                           ),
                         ),
                         if (feedingStatus.lastFeedingTime != null)
@@ -245,7 +256,7 @@ class BabyCareQuickBarWidget extends StatelessWidget {
 
           const SizedBox(height: 14),
 
-          // 2. 4대 필수 케어 버튼 그리드
+          // 2. 4대 필수 케어 버튼 그리드 (메인 테마를 해치지 않는 저채도 밀크 파스텔 톤)
           Row(
             children: [
               _buildCareButton(
@@ -253,9 +264,9 @@ class BabyCareQuickBarWidget extends StatelessWidget {
                 type: BabyCareLogType.feeding,
                 label: '수유',
                 emoji: '🍼',
-                bgColor: const Color(0xFFFFF7ED),
-                textColor: const Color(0xFFEA580C),
-                borderColor: const Color(0xFFFFEDD5),
+                bgColor: sub.milkPeach.background,
+                textColor: sub.milkPeach.foreground,
+                borderColor: sub.milkPeach.border,
               ),
               const SizedBox(width: 8),
               _buildCareButton(
@@ -263,9 +274,9 @@ class BabyCareQuickBarWidget extends StatelessWidget {
                 type: BabyCareLogType.babyFood,
                 label: '이유식',
                 emoji: '🥣',
-                bgColor: const Color(0xFFFEFCE8),
-                textColor: const Color(0xFFCA8A04),
-                borderColor: const Color(0xFFFEF08A),
+                bgColor: sub.milkButter.background,
+                textColor: sub.milkButter.foreground,
+                borderColor: sub.milkButter.border,
               ),
               const SizedBox(width: 8),
               _buildCareButton(
@@ -273,9 +284,9 @@ class BabyCareQuickBarWidget extends StatelessWidget {
                 type: BabyCareLogType.sleep,
                 label: '수면',
                 emoji: '💤',
-                bgColor: const Color(0xFFF5F3FF),
-                textColor: const Color(0xFF7C3AED),
-                borderColor: const Color(0xFFDDD6FE),
+                bgColor: sub.milkLavender.background,
+                textColor: sub.milkLavender.foreground,
+                borderColor: sub.milkLavender.border,
               ),
               const SizedBox(width: 8),
               _buildCareButton(
@@ -283,9 +294,9 @@ class BabyCareQuickBarWidget extends StatelessWidget {
                 type: BabyCareLogType.diaper,
                 label: '기저귀',
                 emoji: '👶',
-                bgColor: const Color(0xFFF0FDF4),
-                textColor: const Color(0xFF16A34A),
-                borderColor: const Color(0xFFDCFCE7),
+                bgColor: sub.milkMint.background,
+                textColor: sub.milkMint.foreground,
+                borderColor: sub.milkMint.border,
               ),
             ],
           ),
@@ -362,10 +373,12 @@ class _BabyCareDetailModal extends StatefulWidget {
   const _BabyCareDetailModal({
     required this.type,
     required this.onSave,
+    required this.tokens,
   });
 
   final BabyCareLogType type;
   final ValueChanged<BabyCareLogItem> onSave;
+  final CategoryThemeTokens tokens;
 
   @override
   State<_BabyCareDetailModal> createState() => _BabyCareDetailModalState();
@@ -487,9 +500,11 @@ class _BabyCareDetailModalState extends State<_BabyCareDetailModal> {
                         onSelected: (selected) {
                           if (selected) setState(() => _selectedSubType = opt);
                         },
-                        selectedColor: const Color(0xFF0284C7),
+                        selectedColor: widget.tokens.accentColor,
                         labelStyle: TextStyle(
-                          color: _selectedSubType == opt ? Colors.white : Colors.black87,
+                          color: _selectedSubType == opt
+                              ? widget.tokens.onAccentColor
+                              : Colors.black87,
                           fontWeight: FontWeight.bold,
                           fontSize: 13,
                         ),
@@ -576,8 +591,9 @@ class _BabyCareDetailModalState extends State<_BabyCareDetailModal> {
           ElevatedButton(
             onPressed: _submit,
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF0284C7),
-              foregroundColor: Colors.white,
+              backgroundColor: widget.tokens.accentColor,
+              foregroundColor: widget.tokens.onAccentColor,
+              elevation: 0,
               minimumSize: const Size(double.infinity, 50),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             ),

@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/icons/haruchip_icon_viewer.dart';
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
@@ -88,6 +90,7 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ref.watch(categoryThemeTokensByKeyProvider('military'));
     final service = ref.watch(militaryServiceProvider);
     final dischargeDday = ref.watch(militaryDischargeDdayProvider);
     final nextLeaveDday = ref.watch(militaryLeaveDdayProvider);
@@ -160,6 +163,7 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
       switch (secKey) {
         case 'metrics':
           section = _buildSixMetricsGrid(
+            tokens: tokens,
             totalDays: totalDays,
             servedDays: servedDays,
             remainingDays: remainingDays,
@@ -171,6 +175,7 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
         case 'timeline':
           section = _buildPromotionTimelineCard(
             context: context,
+            tokens: tokens,
             service: service,
             hobongInfo: hobongInfo,
             rankProgress: rankProgress,
@@ -179,6 +184,7 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
         case 'leaves':
           section = _buildLeaveManagementSection(
             context: context,
+            tokens: tokens,
             service: service,
             leaves: sortedLeaves,
             today: today,
@@ -187,6 +193,7 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
         case 'ddayList':
           section = _buildMilitaryDdayListSection(
             context: context,
+            tokens: tokens,
             items: customDdayItems,
             today: today,
           );
@@ -204,6 +211,7 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
         // 1. 상단 대표 프로필 & 실시간 정밀 복무율 게이지 (무스크롤 컴팩트 피팅)
         _buildHeroProfileCard(
           context: context,
+          tokens: tokens,
           service: service,
           hobongInfo: hobongInfo,
           effectiveDischarge: effectiveDischarge,
@@ -218,6 +226,7 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
 
   Widget _buildHeroProfileCard({
     required BuildContext context,
+    required CategoryThemeTokens tokens,
     required MilitaryService service,
     required HobongInfo hobongInfo,
     required DateTime effectiveDischarge,
@@ -238,15 +247,16 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
           width: double.infinity,
           padding: const EdgeInsets.fromLTRB(13, 11, 13, 11),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
+            gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
-                Color(0xFFFFFFFF),
-                Color(0xFFF3FAF4),
+                tokens.cardTintColor,
+                tokens.cardTintStrongColor,
               ],
             ),
             borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: tokens.borderColor, width: 1),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.04),
@@ -267,8 +277,8 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
                       Container(
                         width: 44,
                         height: 44,
-                        decoration: const BoxDecoration(
-                          color: Color(0xFFE8F5E9),
+                        decoration: BoxDecoration(
+                          color: tokens.iconBadgeBgColor,
                           shape: BoxShape.circle,
                         ),
                         alignment: Alignment.center,
@@ -282,14 +292,14 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
                         right: -2,
                         child: Container(
                           padding: const EdgeInsets.all(3),
-                          decoration: const BoxDecoration(
-                            color: AppColors.chipYellowBg,
+                          decoration: BoxDecoration(
+                            color: tokens.accentColor,
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.military_tech_rounded,
                             size: 11,
-                            color: AppColors.chipYellowText,
+                            color: tokens.onAccentColor,
                           ),
                         ),
                       ),
@@ -323,15 +333,15 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
                                 vertical: 2,
                               ),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFE8F5E9),
+                                color: tokens.borderAndBadgeColor,
                                 borderRadius: BorderRadius.circular(7),
                               ),
                               child: Text(
                                 rankBadgeText,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w800,
-                                  color: Color(0xFF2E6B3E),
+                                  color: tokens.accentTextColor,
                                 ),
                               ),
                             ),
@@ -384,7 +394,7 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
                       style: AppTypography.cardTitle.copyWith(
                         fontSize: 15,
                         fontWeight: FontWeight.w900,
-                        color: AppColors.chipYellowText,
+                        color: tokens.accentTextColor,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
@@ -393,24 +403,19 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
               ),
               const SizedBox(height: 5),
 
-              // 부드러운 크림 옐로우 트랙 + 파스텔 옐로우~세이지 그린 채움 바
+              // 전역 테마 연동 진행률 바 (30% 트랙 + 10% 포인트 채움)
               ClipRRect(
                 borderRadius: BorderRadius.circular(999),
                 child: Container(
                   height: 8,
                   width: double.infinity,
-                  color: const Color(0xFFFFF8E1),
+                  color: tokens.progressTrackColor,
                   alignment: Alignment.centerLeft,
                   child: FractionallySizedBox(
                     widthFactor: exactProgress.clamp(0.0, 1.0),
                     child: Container(
                       decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [
-                            AppColors.chipYellowBg,
-                            Color(0xFF81C784),
-                          ],
-                        ),
+                        color: tokens.accentColor,
                         borderRadius: BorderRadius.circular(999),
                       ),
                     ),
@@ -425,6 +430,7 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
   }
 
   Widget _buildSixMetricsGrid({
+    required CategoryThemeTokens tokens,
     required int totalDays,
     required int servedDays,
     required int remainingDays,
@@ -434,11 +440,11 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
   }) {
     final metrics = [
       (label: '전체 복무일', value: '$totalDays일', accent: const Color(0xFF4B5563)),
-      (label: '현재 복무일', value: '$servedDays일째', accent: const Color(0xFF2E6B3E)),
-      (label: '남은 복무일', value: '$remainingDays일', accent: AppColors.chipYellowText),
-      (label: '계급 진급일', value: nextRankDdayStr, accent: const Color(0xFF2E6B3E)),
-      (label: '남은 일과일', value: '$remainingWorkdays일', accent: AppColors.chipYellowText),
-      (label: '다음 휴가일', value: nextLeaveDday, accent: const Color(0xFFD97706)),
+      (label: '현재 복무일', value: '$servedDays일째', accent: tokens.accentTextColor),
+      (label: '남은 복무일', value: '$remainingDays일', accent: tokens.accentTextColor),
+      (label: '계급 진급일', value: nextRankDdayStr, accent: tokens.accentTextColor),
+      (label: '남은 일과일', value: '$remainingWorkdays일', accent: tokens.mutedTextColor),
+      (label: '다음 휴가일', value: nextLeaveDday, accent: tokens.accentTextColor),
     ];
 
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
@@ -511,6 +517,7 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
 
   Widget _buildPromotionTimelineCard({
     required BuildContext context,
+    required CategoryThemeTokens tokens,
     required MilitaryService service,
     required HobongInfo hobongInfo,
     required RankPromotionProgress rankProgress,
@@ -579,8 +586,8 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
             percentText: '$hobongPercent%',
             dateText: _fmtDate(hobongInfo.nextHobongDate),
             progress: hobongInfo.progress,
-            trackColor: const Color(0xFFFFF8E1),
-            fillColor: AppColors.chipYellowBg,
+            trackColor: tokens.progressTrackColor,
+            fillColor: tokens.accentColor.withValues(alpha: 0.72),
             isCustomized: service.customNextHobongDate != null,
             onTap: () => _editHobongDate(context, hobongInfo),
             onReset: service.customNextHobongDate != null
@@ -598,8 +605,8 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
             percentText: '$rankPercent%',
             dateText: _fmtDate(rankProgress.targetDate),
             progress: rankProgress.progress,
-            trackColor: const Color(0xFFE8F5E9),
-            fillColor: const Color(0xFF81C784),
+            trackColor: tokens.progressTrackColor,
+            fillColor: tokens.accentColor,
             isCustomized: service.customNextRankDate != null,
             onTap: () => _editRankDate(context, rankProgress),
             onReset: service.customNextRankDate != null
@@ -710,6 +717,7 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
 
   Widget _buildMilitaryDdayListSection({
     required BuildContext context,
+    required CategoryThemeTokens tokens,
     required List<PlanItem> items,
     required DateTime today,
   }) {
@@ -759,12 +767,12 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
                     style: AppTypography.label.copyWith(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w800,
-                      color: AppColors.chipYellowText,
+                      color: tokens.accentTextColor,
                     ),
                   ),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.chipYellowBg,
-                    foregroundColor: AppColors.chipYellowText,
+                    backgroundColor: tokens.borderAndBadgeColor,
+                    foregroundColor: tokens.accentTextColor,
                     elevation: 0,
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppSpacing.sm + 1,
@@ -797,7 +805,7 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
             )
           else
             for (final item in items) ...[
-              _buildMilitaryDdayTile(context, item, today),
+              _buildMilitaryDdayTile(context, tokens, item, today),
               const SizedBox(height: 6),
             ],
         ],
@@ -807,6 +815,7 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
 
   Widget _buildMilitaryDdayTile(
     BuildContext context,
+    CategoryThemeTokens tokens,
     PlanItem item,
     DateTime today,
   ) {
@@ -862,7 +871,7 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
               decoration: BoxDecoration(
                 color: isPast
                     ? const Color(0xFFF1F5F9)
-                    : AppColors.chipYellowBg.withValues(alpha: 0.8),
+                    : tokens.borderAndBadgeColor,
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
@@ -872,7 +881,7 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
                   fontWeight: FontWeight.w800,
                   color: isPast
                       ? const Color(0xFF94A3B8)
-                      : AppColors.chipYellowText,
+                      : tokens.accentTextColor,
                 ),
               ),
             ),
@@ -884,6 +893,7 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
 
   Widget _buildLeaveManagementSection({
     required BuildContext context,
+    required CategoryThemeTokens tokens,
     required MilitaryService service,
     required List<MilitaryLeaveRecord> leaves,
     required DateTime today,
@@ -931,8 +941,8 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
                 ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.chipYellowBg,
-                  foregroundColor: AppColors.chipYellowText,
+                  backgroundColor: tokens.borderAndBadgeColor,
+                  foregroundColor: tokens.accentTextColor,
                   elevation: 0,
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -952,31 +962,35 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: const Color(0xFFF6FBF7),
+              color: tokens.cardTintColor,
               borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: tokens.borderColor),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
                 _buildLeaveStatChip(
+                  tokens,
                   '남은 정기휴가',
                   '${service.remainingVacationDays}일',
                 ),
                 Container(
                   width: 1,
                   height: 22,
-                  color: const Color(0xFFDCECE0),
+                  color: tokens.borderColor,
                 ),
                 _buildLeaveStatChip(
+                  tokens,
                   '남은 포상휴가',
                   '${service.remainingRewardVacationDays}일',
                 ),
                 Container(
                   width: 1,
                   height: 22,
-                  color: const Color(0xFFDCECE0),
+                  color: tokens.borderColor,
                 ),
                 _buildLeaveStatChip(
+                  tokens,
                   '외박/외출',
                   '${service.overnightAndOutingCount}회',
                 ),
@@ -1002,7 +1016,7 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
             )
           else
             for (final leave in leaves) ...[
-              _buildLeaveItemTile(context, leave, today),
+              _buildLeaveItemTile(context, tokens, leave, today),
               const SizedBox(height: 6),
             ],
         ],
@@ -1010,7 +1024,11 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
     );
   }
 
-  Widget _buildLeaveStatChip(String label, String value) {
+  Widget _buildLeaveStatChip(
+    CategoryThemeTokens tokens,
+    String label,
+    String value,
+  ) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -1025,10 +1043,10 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
         const SizedBox(height: 2),
         Text(
           value,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 13.5,
             fontWeight: FontWeight.w800,
-            color: Color(0xFF2E6B3E),
+            color: tokens.accentTextColor,
           ),
         ),
       ],
@@ -1037,6 +1055,7 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
 
   Widget _buildLeaveItemTile(
     BuildContext context,
+    CategoryThemeTokens tokens,
     MilitaryLeaveRecord leave,
     DateTime today,
   ) {
@@ -1097,7 +1116,7 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
               decoration: BoxDecoration(
                 color: isPast
                     ? const Color(0xFFF1F5F9)
-                    : AppColors.chipYellowBg.withValues(alpha: 0.8),
+                    : tokens.borderAndBadgeColor,
                 borderRadius: BorderRadius.circular(9),
               ),
               child: Text(
@@ -1107,7 +1126,7 @@ class _MilitaryCategoryViewState extends ConsumerState<MilitaryCategoryView> {
                   fontWeight: FontWeight.w800,
                   color: isPast
                       ? const Color(0xFF94A3B8)
-                      : AppColors.chipYellowText,
+                      : tokens.accentTextColor,
                 ),
               ),
             ),
@@ -1237,6 +1256,7 @@ class _MilitaryProfileEditSheetState
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ref.watch(categoryThemeTokensByKeyProvider('military'));
     return PopScope(
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) {
@@ -1321,8 +1341,12 @@ class _MilitaryProfileEditSheetState
                           selected: _branch == b,
                           showCheckmark: false,
                           backgroundColor: const Color(0xFFF8F9FA),
-                          selectedColor: AppColors.chipYellowBg,
-                          side: BorderSide.none,
+                          selectedColor: tokens.borderAndBadgeColor,
+                          side: BorderSide(
+                            color: _branch == b
+                                ? tokens.accentColor
+                                : Colors.transparent,
+                          ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(10),
                           ),
@@ -1330,7 +1354,7 @@ class _MilitaryProfileEditSheetState
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
                             color: _branch == b
-                                ? AppColors.chipYellowText
+                                ? tokens.accentTextColor
                                 : const Color(0xFF4B5563),
                           ),
                           onSelected: (_) {
@@ -1448,8 +1472,8 @@ class _MilitaryProfileEditSheetState
 
                   ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.chipYellowBg,
-                      foregroundColor: AppColors.chipYellowText,
+                      backgroundColor: tokens.accentColor,
+                      foregroundColor: tokens.onAccentColor,
                       elevation: 0,
                       minimumSize: const Size(double.infinity, 46),
                       shape: RoundedRectangleBorder(
@@ -1598,6 +1622,7 @@ class _MilitaryLeaveModalSheetState
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ref.watch(categoryThemeTokensByKeyProvider('military'));
     final existing = widget.existing;
     final days = (DateTime(_endDate.year, _endDate.month, _endDate.day)
                 .difference(
@@ -1659,10 +1684,10 @@ class _MilitaryLeaveModalSheetState
                                 .deleteLeave(existing.id);
                             Navigator.of(context).pop();
                           },
-                          child: const Text(
+                          child: Text(
                             '삭제',
                             style: TextStyle(
-                              color: Color(0xFFEF4444),
+                              color: tokens.subTones.statusDanger.foreground,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -1686,8 +1711,12 @@ class _MilitaryLeaveModalSheetState
                           selected: _selectedType == type,
                           showCheckmark: false,
                           backgroundColor: const Color(0xFFF8F9FA),
-                          selectedColor: AppColors.chipYellowBg,
-                          side: BorderSide.none,
+                          selectedColor: tokens.borderAndBadgeColor,
+                          side: BorderSide(
+                            color: _selectedType == type
+                                ? tokens.accentColor
+                                : Colors.transparent,
+                          ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(10),
                           ),
@@ -1695,7 +1724,7 @@ class _MilitaryLeaveModalSheetState
                             fontSize: 12.5,
                             fontWeight: FontWeight.w700,
                             color: _selectedType == type
-                                ? AppColors.chipYellowText
+                                ? tokens.accentTextColor
                                 : const Color(0xFF4B5563),
                           ),
                           onSelected: (_) {
@@ -1820,17 +1849,18 @@ class _MilitaryLeaveModalSheetState
                       vertical: 8,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE8F5E9),
+                      color: tokens.cardTintColor,
                       borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: tokens.borderColor),
                     ),
                     child: Text(
                       days == 1
                           ? '당일 일정 · 1일 사용 (칩 캘린더 자동 연동)'
                           : '${days - 1}박 $days일 · 총 $days일 사용 (칩 캘린더 연속 바 자동 연동)',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF2E6B3E),
+                        color: tokens.accentTextColor,
                       ),
                     ),
                   ),
@@ -1839,8 +1869,8 @@ class _MilitaryLeaveModalSheetState
                   ElevatedButton(
                     key: const Key('military_leave_submit_button'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.chipYellowBg,
-                      foregroundColor: AppColors.chipYellowText,
+                      backgroundColor: tokens.accentColor,
+                      foregroundColor: tokens.onAccentColor,
                       elevation: 0,
                       minimumSize: const Size(double.infinity, 46),
                       shape: RoundedRectangleBorder(
@@ -2026,190 +2056,203 @@ class _MilitaryGomshinShareModalSheetState
                 const SizedBox(height: 14),
 
                 // 내 친구에서 바로 검색 · 추가 후 초대 (단일 선택)
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    key: const Key('military_inline_friend_invite_btn'),
-                    onPressed: _handleInviteFromFriends,
-                    icon: const Icon(Icons.person_search_rounded, size: 18),
-                    label: Text(
-                      isConnected
-                          ? '다른 친구로 파트너 변경하기'
-                          : '내 친구에서 검색 · 바로 초대하기',
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.chipYellowBg,
-                      foregroundColor: AppColors.chipYellowText,
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(vertical: 11),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-
-                // 내 난수 초대 코드 박스
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF6FBF7),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              '내 초대 코드',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF6B7280),
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              _myCode,
-                              key: const Key('military_my_invite_code'),
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 1.0,
-                                color: Color(0xFF2E6B3E),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.chipYellowBg,
-                          foregroundColor: AppColors.chipYellowText,
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                        onPressed: () {
-                          Clipboard.setData(ClipboardData(text: _myCode));
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('초대 코드가 복사되었습니다.'),
-                              behavior: SnackBarBehavior.floating,
-                            ),
-                          );
-                        },
-                        child: const Text(
-                          '복사',
-                          style: TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-
-                if (isConnected) ...[
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE8F5E9),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
+                Builder(
+                  builder: (_) {
+                    final tokens =
+                        ref.watch(categoryThemeTokensByKeyProvider('military'));
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Icon(
-                          Icons.sync_rounded,
-                          size: 18,
-                          color: Color(0xFF2E6B3E),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            '실시간 연동 중 ($connectedDisplay)',
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF2E6B3E),
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            key: const Key('military_inline_friend_invite_btn'),
+                            onPressed: _handleInviteFromFriends,
+                            icon: const Icon(Icons.person_search_rounded, size: 18),
+                            label: Text(
+                              isConnected
+                                  ? '다른 친구로 파트너 변경하기'
+                                  : '내 친구에서 검색 · 바로 초대하기',
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: tokens.accentColor,
+                              foregroundColor: tokens.onAccentColor,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(vertical: 11),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
                             ),
                           ),
                         ),
-                        TextButton(
-                          onPressed: () {
-                            ref
-                                .read(friendSystemProvider.notifier)
-                                .disconnectCategoryPartner('military');
-                            ref
-                                .read(militaryServiceProvider.notifier)
-                                .disconnectPartnerRoom();
-                          },
-                          child: const Text(
-                            '해제',
-                            style: TextStyle(
-                              color: Color(0xFFEF4444),
-                              fontWeight: FontWeight.w700,
-                            ),
+                        const SizedBox(height: 14),
+
+                        // 내 난수 초대 코드 박스
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            color: tokens.cardTintColor,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: tokens.borderColor),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      '내 초대 코드',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: Color(0xFF6B7280),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      _myCode,
+                                      key: const Key('military_my_invite_code'),
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: 1.0,
+                                        color: tokens.accentTextColor,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: tokens.borderAndBadgeColor,
+                                  foregroundColor: tokens.accentTextColor,
+                                  elevation: 0,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                                onPressed: () {
+                                  Clipboard.setData(ClipboardData(text: _myCode));
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('초대 코드가 복사되었습니다.'),
+                                      behavior: SnackBarBehavior.floating,
+                                    ),
+                                  );
+                                },
+                                child: const Text(
+                                  '복사',
+                                  style: TextStyle(fontWeight: FontWeight.w800),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
+                        const SizedBox(height: 14),
+
+                        if (isConnected) ...[
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: tokens.borderAndBadgeColor,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.sync_rounded,
+                                  size: 18,
+                                  color: tokens.accentTextColor,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    '실시간 연동 중 ($connectedDisplay)',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: tokens.accentTextColor,
+                                    ),
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: () {
+                                    ref
+                                        .read(friendSystemProvider.notifier)
+                                        .disconnectCategoryPartner('military');
+                                    ref
+                                        .read(militaryServiceProvider.notifier)
+                                        .disconnectPartnerRoom();
+                                  },
+                                  child: Text(
+                                    '해제',
+                                    style: TextStyle(
+                                      color: tokens.subTones.statusDanger.foreground,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ] else ...[
+                          TextField(
+                            controller: _codeCtrl,
+                            focusNode: _codeFocusNode,
+                            textCapitalization: TextCapitalization.characters,
+                            decoration: InputDecoration(
+                              hintText: '상대방 초대 코드 입력 (예: MIL-XXXX-XXXX)',
+                              filled: true,
+                              fillColor: const Color(0xFFF8F9FA),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: BorderSide.none,
+                              ),
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 11,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          ElevatedButton(
+                            key: const Key('military_connect_partner_button'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: tokens.accentColor,
+                              foregroundColor: tokens.onAccentColor,
+                              elevation: 0,
+                              minimumSize: const Size(double.infinity, 46),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            onPressed: _handleConnect,
+                            child: const Text(
+                              '실시간 공유 연결하기',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
-                    ),
-                  ),
-                ] else ...[
-                  TextField(
-                    controller: _codeCtrl,
-                    focusNode: _codeFocusNode,
-                    textCapitalization: TextCapitalization.characters,
-                    decoration: InputDecoration(
-                      hintText: '상대방 초대 코드 입력 (예: MIL-XXXX-XXXX)',
-                      filled: true,
-                      fillColor: const Color(0xFFF8F9FA),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide.none,
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 11,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  ElevatedButton(
-                    key: const Key('military_connect_partner_button'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.chipYellowBg,
-                      foregroundColor: AppColors.chipYellowText,
-                      elevation: 0,
-                      minimumSize: const Size(double.infinity, 46),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    onPressed: _handleConnect,
-                    child: const Text(
-                      '실시간 공유 연결하기',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ],
+                    );
+                  },
+                ),
               ],
             ),
           ),
@@ -2224,6 +2267,7 @@ Future<void> showMilitaryAddActionSheet(
   BuildContext context,
   WidgetRef ref,
 ) async {
+  final tokens = ref.read(categoryThemeTokensByKeyProvider('military'));
   await showModalBottomSheet<void>(
     context: context,
     backgroundColor: Colors.transparent,
@@ -2260,7 +2304,7 @@ Future<void> showMilitaryAddActionSheet(
             ),
             const SizedBox(height: 12),
             Material(
-              color: const Color(0xFFF6FBF7),
+              color: tokens.cardTintColor,
               borderRadius: BorderRadius.circular(14),
               child: InkWell(
                 key: const Key('military_choice_add_leave'),
@@ -2310,7 +2354,7 @@ Future<void> showMilitaryAddActionSheet(
             ),
             const SizedBox(height: 8),
             Material(
-              color: const Color(0xFFFFFBEB),
+              color: tokens.sheetHeaderTintColor,
               borderRadius: BorderRadius.circular(14),
               child: InkWell(
                 key: const Key('military_choice_add_dday'),
@@ -2370,6 +2414,7 @@ Future<void> showMilitarySectionManagementModal(
   BuildContext context,
   WidgetRef ref,
 ) async {
+  final tokens = ref.read(categoryThemeTokensByKeyProvider('military'));
   final current = ref.read(militaryServiceProvider);
   final order = List<String>.from(
     current.sectionOrder.isNotEmpty
@@ -2493,8 +2538,8 @@ Future<void> showMilitarySectionManagementModal(
                           Switch.adaptive(
                             key: Key('military_section_toggle_$key'),
                             value: isVisible,
-                            activeTrackColor: AppColors.chipYellowBg,
-                            activeThumbColor: AppColors.chipYellowText,
+                            activeTrackColor: tokens.borderAndBadgeColor,
+                            activeThumbColor: tokens.accentColor,
                             onChanged: (val) {
                               setModalState(() {
                                 if (val) {
@@ -2515,8 +2560,8 @@ Future<void> showMilitarySectionManagementModal(
               ElevatedButton(
                 key: const Key('military_section_save_button'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.chipYellowBg,
-                  foregroundColor: AppColors.chipYellowText,
+                  backgroundColor: tokens.accentColor,
+                  foregroundColor: tokens.onAccentColor,
                   elevation: 0,
                   minimumSize: const Size(double.infinity, 46),
                   shape: RoundedRectangleBorder(

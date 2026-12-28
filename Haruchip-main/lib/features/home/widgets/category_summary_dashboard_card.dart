@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/icons/haruchip_icon_viewer.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
 import '../../categories/controllers/baby_category_controller.dart';
 import '../../categories/data/baby_health_database.dart';
-import '../../categories/data/category_types.dart';
 import '../../categories/logic/repeat_rule.dart';
 import '../../categories/models/baby_profile.dart';
 import '../../categories/models/birthday_profile.dart';
@@ -27,11 +27,11 @@ import '../../professional/models/routine_model.dart';
 import '../../travel/providers/travel_provider.dart';
 import '../../wedding/providers/wedding_provider.dart';
 
-/// 카테고리별 대시보드 포인트 팔레트 (WCAG AA 명도 대비 보장)
+/// 카테고리별 대시보드 포인트 팔레트 (전역 3단계 테마 [CategoryThemeTokens] 위임 래퍼)
 ///
-/// - 카드 바탕은 항상 순백색(#FFFFFF) 또는 초미세 연틴트 유지
-/// - D-Day 강조 텍스트 및 상태 배지 텍스트([primary])는 흰 배경과 [chipBg] 모두에서
-///   최소 4.5:1 이상의 명도 대비를 확보하여 어떤 커스텀 색상을 선택해도 묻히지 않음
+/// - 60% ([bg]): 은은한 파스텔 틴트 (`tokens.cardTintColor`)
+/// - 30% ([border], [chipBg]): 정돈된 1px 테두리·아이콘/서브 배지 (`tokens.borderColor`, `tokens.borderAndBadgeColor`)
+/// - 10% ([primary]): WCAG AA(>= 4.6:1) 대비가 보정된 선명한 포인트 텍스트 (`tokens.accentTextColor`)
 class CategoryThemePalette {
   const CategoryThemePalette({
     required this.bg,
@@ -51,6 +51,17 @@ class CategoryThemePalette {
   static const Color _kFallbackChipBg = Color(0xFFF1F5F9);
   static const Color _kNeutralTitle = Color(0xFF191F28);
 
+  /// [CategoryThemeTokens]로부터 기존 위젯·홈 위젯 호환용 [CategoryThemePalette] 생성
+  factory CategoryThemePalette.fromTokens(CategoryThemeTokens tokens) {
+    return CategoryThemePalette(
+      bg: tokens.cardTintColor,
+      border: tokens.borderColor,
+      chipBg: tokens.borderAndBadgeColor,
+      primary: tokens.accentTextColor,
+      text: _kNeutralTitle,
+    );
+  }
+
   /// WCAG 2.1 기준 두 색상의 명도 대비율 계산 (1.0 ~ 21.0)
   static double contrastRatio(Color a, Color b) {
     final l1 = a.computeLuminance();
@@ -60,44 +71,10 @@ class CategoryThemePalette {
     return (lighter + 0.05) / (darker + 0.05);
   }
 
-  /// 임의의 시드 색상(연보라·파스텔 핑크·노랑·민트·화이트·블랙 등)으로부터
-  /// 순백 카드(#FFFFFF)와 칩 배경 위에서 WCAG AA(>= 4.5:1) 대비가 보장되는 팔레트 생성
+  /// 임의의 시드 색상으로부터 3단계 파생 규칙 + WCAG AA 대비가 보장되는 팔레트 생성
   static CategoryThemePalette fromSeedColor(Color seed) {
-    final opaqueSeed = seed.withValues(alpha: 1.0);
-    final hsl = HSLColor.fromColor(opaqueSeed);
-
-    // 무채색(흰색·회색·검정) 계열은 담백한 슬레이트 네이비로 안전 정규화
-    if (hsl.saturation < 0.08) {
-      return const CategoryThemePalette(
-        bg: Color(0xFFFFFFFF),
-        border: Color(0xFFE5E8EB),
-        chipBg: _kFallbackChipBg,
-        primary: _kFallbackDarkAccent,
-        text: _kNeutralTitle,
-      );
-    }
-
-    // 연한 칩 배경 (선택한 색상의 Hue 유지 + 높은 명도 0.94)
-    final softChipBg = HSLColor.fromAHSL(
-      1.0,
-      hsl.hue,
-      hsl.saturation.clamp(0.32, 0.62),
-      0.94,
-    ).toColor();
-
-    // 초미세 카드 보더/틴트용 (바탕은 순백 유지)
-    final readablePrimary = ensureReadableAccent(
-      opaqueSeed,
-      onSurface: Colors.white,
-      onChipBg: softChipBg,
-    );
-
-    return CategoryThemePalette(
-      bg: const Color(0xFFFFFFFF),
-      border: const Color(0xFFE5E8EB),
-      chipBg: softChipBg,
-      primary: readablePrimary,
-      text: _kNeutralTitle,
+    return CategoryThemePalette.fromTokens(
+      CategoryThemeTokens.fromColor(seed.withValues(alpha: 1.0)),
     );
   }
 
@@ -120,10 +97,10 @@ class CategoryThemePalette {
       return _kFallbackDarkAccent;
     }
 
-    final targetSaturation = hsl.saturation.clamp(0.46, 0.78);
+    final targetSaturation = hsl.saturation.clamp(0.34, 0.56);
     double lightness = hsl.lightness > 0.44 ? 0.44 : hsl.lightness;
 
-    while (lightness >= 0.16) {
+    while (lightness >= 0.14) {
       final candidate = HSLColor.fromAHSL(
         1.0,
         hsl.hue,
@@ -134,148 +111,16 @@ class CategoryThemePalette {
           contrastRatio(candidate, onChipBg) >= minContrast) {
         return candidate;
       }
-      lightness -= 0.03;
+      lightness -= 0.025;
     }
 
     return _kFallbackDarkAccent;
   }
 
   static CategoryThemePalette forCategoryKey(String key) {
-    final raw = _rawPaletteForCategoryKey(key);
-    final safePrimary = ensureReadableAccent(
-      raw.primary,
-      onSurface: Colors.white,
-      onChipBg: raw.chipBg,
+    return CategoryThemePalette.fromTokens(
+      CategoryThemeTokens.forCategoryKey(key),
     );
-    return CategoryThemePalette(
-      bg: raw.bg,
-      border: raw.border,
-      chipBg: raw.chipBg,
-      primary: safePrimary,
-      text: raw.text,
-    );
-  }
-
-  static CategoryThemePalette _rawPaletteForCategoryKey(String key) {
-    switch (key) {
-      case 'couple':
-        return const CategoryThemePalette(
-          bg: Color(0xFFFFFFFF),
-          border: Color(0xFFE5E8EB),
-          chipBg: Color(0xFFFFF0F3),
-          primary: Color(0xFFB52B50),
-          text: _kNeutralTitle,
-        );
-      case 'military':
-        return const CategoryThemePalette(
-          bg: Color(0xFFFFFFFF),
-          border: Color(0xFFE5E8EB),
-          chipBg: Color(0xFFE3F0E7),
-          primary: Color(0xFF256841),
-          text: _kNeutralTitle,
-        );
-      case 'baby':
-        return const CategoryThemePalette(
-          bg: Color(0xFFFFFFFF),
-          border: Color(0xFFE5E8EB),
-          chipBg: Color(0xFFFEF3D1),
-          primary: Color(0xFF9A6700),
-          text: _kNeutralTitle,
-        );
-      case 'pet':
-        return const CategoryThemePalette(
-          bg: Color(0xFFFFFFFF),
-          border: Color(0xFFE5E8EB),
-          chipBg: Color(0xFFFDECE1),
-          primary: Color(0xFFC2410C),
-          text: _kNeutralTitle,
-        );
-      case 'solo':
-      case 'custom':
-        return const CategoryThemePalette(
-          bg: Color(0xFFFFFFFF),
-          border: Color(0xFFE5E8EB),
-          chipBg: Color(0xFFF1F5F9),
-          primary: Color(0xFF334155),
-          text: _kNeutralTitle,
-        );
-      case 'fandom':
-        return const CategoryThemePalette(
-          bg: Color(0xFFFFFFFF),
-          border: Color(0xFFE5E8EB),
-          chipBg: Color(0xFFFEF3D1),
-          primary: Color(0xFF9A5B00),
-          text: _kNeutralTitle,
-        );
-      case 'exam':
-      case 'study':
-        return const CategoryThemePalette(
-          bg: Color(0xFFFFFFFF),
-          border: Color(0xFFE5E8EB),
-          chipBg: Color(0xFFE6F0FF),
-          primary: Color(0xFF1D4ED8),
-          text: _kNeutralTitle,
-        );
-      case 'birthday':
-        return const CategoryThemePalette(
-          bg: Color(0xFFFFFFFF),
-          border: Color(0xFFE5E8EB),
-          chipBg: Color(0xFFFCE7F3),
-          primary: Color(0xFFBE185D),
-          text: _kNeutralTitle,
-        );
-      case 'goal':
-      case 'routine':
-        return const CategoryThemePalette(
-          bg: Color(0xFFFFFFFF),
-          border: Color(0xFFE5E8EB),
-          chipBg: Color(0xFFEFE8FA),
-          primary: Color(0xFF6D28D9),
-          text: _kNeutralTitle,
-        );
-      case 'hobby':
-        return const CategoryThemePalette(
-          bg: Color(0xFFFFFFFF),
-          border: Color(0xFFE5E8EB),
-          chipBg: Color(0xFFEBF3F0),
-          primary: Color(0xFF3B6B5E),
-          text: _kNeutralTitle,
-        );
-      case 'travel':
-        return const CategoryThemePalette(
-          bg: Color(0xFFFFFFFF),
-          border: Color(0xFFE5E8EB),
-          chipBg: Color(0xFFE1F5F2),
-          primary: Color(0xFF0F766E),
-          text: _kNeutralTitle,
-        );
-      case 'wedding':
-        return const CategoryThemePalette(
-          bg: Color(0xFFFFFFFF),
-          border: Color(0xFFE5E8EB),
-          chipBg: Color(0xFFF3E8FA),
-          primary: Color(0xFF7E22CE),
-          text: _kNeutralTitle,
-        );
-      case 'group':
-        return const CategoryThemePalette(
-          bg: Color(0xFFFFFFFF),
-          border: Color(0xFFE5E8EB),
-          chipBg: Color(0xFFE6F0FF),
-          primary: Color(0xFF1D4ED8),
-          text: _kNeutralTitle,
-        );
-      case 'plan':
-      case 'appointment':
-      default:
-        return const CategoryThemePalette(
-          bg: Color(0xFFFFFFFF),
-          border: Color(0xFFE5E8EB),
-          chipBg: Color(0xFFF1F5F9),
-          primary: Color(0xFF334155),
-          text: _kNeutralTitle,
-        );
-    }
   }
 }
 
@@ -319,12 +164,9 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
   /// 2열 그리드 모드 카드의 고정 세로 높이
   static const double kFixedCardHeight = 154.0;
 
-  static const Color _kCardBg = Color(0xFFFFFFFF);
-  static const Color _kCardBorder = Color(0xFFE5E8EB);
-  static const Color _kDividerColor = Color(0xFFF2F4F6);
   static const Color _kTitleColor = Color(0xFF191F28);
-  static const Color _kMutedIconColor = Color(0xFFB0B8C1);
-  static const Color _kEmptyTextColor = Color(0xFF8B95A1);
+  static const Color _kMutedIconColor = Color(0xFF94A3B8);
+  static const Color _kEmptyTextColor = Color(0xFF7B8592);
 
   /// 그룹 2 (D-Day 전용, 최대 3개) 카테고리 키 집합
   static const Set<String> _kGroup2Keys = {
@@ -401,56 +243,14 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
     return list;
   }
 
-  CategoryThemePalette _resolveReadablePalette() {
-    final skinTheme = category.skinTheme;
-    if (skinTheme != null) {
-      final skinBg = colorFromHex(skinTheme.backgroundColor);
-      final skinBorder = colorFromHex(skinTheme.borderColor);
-      final seed = HSLColor.fromColor(skinBg).saturation >= 0.08
-          ? skinBg
-          : (HSLColor.fromColor(skinBorder).saturation >= 0.08
-              ? skinBorder
-              : colorFromHex(category.colorHex));
-      return CategoryThemePalette.fromSeedColor(seed);
-    }
-
-    // 카테고리 필터 시트 등에서 colorHex만 커스텀 변경한 경우도 WCAG 대비 팔레트 자동 생성
-    final defaultHex = getCategoryColorHex(category.categoryKey).toUpperCase();
-    final currentHex = category.colorHex.trim().toUpperCase();
-    const legacyDefaults = {
-      '#FF8DA1',
-      '#FF7A9C',
-      '#60A5FA',
-      '#16A34A',
-      '#F472B6',
-      '#2C3E50',
-      '#354235',
-      '#6EE7B7',
-      '#5E8B7E',
-      '#38BDF8',
-      '#818CF8',
-      '#FBBF24',
-      '#A3E635',
-      '#FDE047',
-      '#FB923C',
-      '#FDA4AF',
-      '#7C3AED',
-      '#0D9488',
-      '#2563EB',
-    };
-    if (currentHex.isNotEmpty &&
-        currentHex != defaultHex &&
-        !legacyDefaults.contains(currentHex)) {
-      return CategoryThemePalette.fromSeedColor(colorFromHex(currentHex));
-    }
-
-    return CategoryThemePalette.forCategoryKey(category.categoryKey);
-  }
+  CategoryThemeTokens _resolveTokens() =>
+      CategoryThemeTokens.fromCategory(category);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final skinTheme = category.skinTheme;
-    final palette = _resolveReadablePalette();
+    final tokens = _resolveTokens();
+    final palette = CategoryThemePalette.fromTokens(tokens);
     final hasPhotoBackground =
         category.background.type == BackgroundType.image &&
             category.background.imageUrl != null &&
@@ -461,7 +261,7 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
         ? skinTheme!.accentEmoji
         : category.icon;
 
-    // 모든 카드 바탕을 순백색(#FFFFFF) 기반으로 통일하여 D-Day·배지 명도 대비를 100% 확보
+    // 3단계 테마 파생 규칙 적용 (60% cardTintColor / 30% border+iconBadge / 10% accentText)
     const hasCustomSkin = false;
     final Widget bodyWidget;
     if (key == 'military') {
@@ -477,7 +277,7 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
       mainAxisSize: isWideList ? MainAxisSize.min : MainAxisSize.max,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // 1. 단정한 카테고리 헤더 (중간 굵기 w600 + 절제된 원형 아이콘 배지 + 톤다운 우측 액션)
+        // 1. 단정한 카테고리 헤더 (30% 아이콘 원 배경 + 타이틀 + 톤다운 우측 액션)
         Row(
           children: [
             Container(
@@ -485,7 +285,7 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
               height: headerIconSize,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: palette.chipBg,
+                color: tokens.iconBadgeBgColor,
                 shape: BoxShape.circle,
               ),
               child: HaruChipIconViewer(
@@ -568,7 +368,7 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
         ? const EdgeInsets.fromLTRB(16, 14, 16, 14)
         : AppLayoutTokens.cardInternalPadding;
 
-    // 사용자가 배경 사진을 직접 설정한 경우에만 사진 + 가독성 화이트 오버레이 적용
+    // 사용자가 배경 사진을 직접 설정한 경우: 사진 + 가독성 소프트 틴트 오버레이 + 1px 테마 보더
     if (skinTheme != null && hasPhotoBackground) {
       final photoCard = InkWell(
         onTap: isEditMode ? null : onTap,
@@ -583,9 +383,9 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
             width: double.infinity,
             padding: cardPadding,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.88),
+              color: tokens.cardTintColor.withValues(alpha: 0.88),
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: _kCardBorder, width: 1),
+              border: Border.all(color: tokens.borderColor, width: 1),
             ),
             child: cardContent,
           ),
@@ -596,13 +396,13 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
           : SizedBox(height: kFixedCardHeight, child: photoCard);
     }
 
-    // 모든 카테고리(기본 + 커스텀 색상 변경 포함): 순백색(#FFFFFF) 바탕 + 연한 1px 보더(#E5E8EB) + 라운드 18
-    final whiteMinimalCard = Container(
+    // 모든 카테고리 대시보드 카드: 60% 은은한 파스텔 틴트(cardTintColor) + 30% 1px 보더(borderColor) + 10% 포인트(accentTextColor)
+    final themedCard = Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: _kCardBg,
+        color: tokens.cardTintColor,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _kCardBorder, width: 1),
+        border: Border.all(color: tokens.borderColor, width: 1),
         boxShadow: const [
           BoxShadow(
             color: Color(0x05000000),
@@ -627,8 +427,8 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
     );
 
     return isWideList
-        ? whiteMinimalCard
-        : SizedBox(height: kFixedCardHeight, child: whiteMinimalCard);
+        ? themedCard
+        : SizedBox(height: kFixedCardHeight, child: themedCard);
   }
 
   /// 그룹 1: [커플, 솔로, 덕질, 아기, 반려동물, 직접 설정한 새 카테고리들]
@@ -1395,7 +1195,7 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
           child: Container(
             height: 5,
             width: double.infinity,
-            color: _kDividerColor,
+            color: palette.border.withValues(alpha: 0.72),
             alignment: Alignment.centerLeft,
             child: FractionallySizedBox(
               widthFactor: progress.clamp(0.0, 1.0),
@@ -1425,7 +1225,7 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
     );
   }
 
-  /// 순백 카드 위 플랫 일정 리스트 (이중 박스 제거 + 1px 구분선 #F2F4F6)
+  /// 은은한 틴트 카드 위 플랫 일정 리스트 (테마 연동 1px 구분선)
   Widget _buildScheduleList(
     List<_UpcomingDdayEntry> entries,
     CategoryThemePalette palette, {
@@ -1434,7 +1234,7 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
   }) {
     final dividerColor = hasCustomSkin
         ? palette.text.withValues(alpha: 0.12)
-        : _kDividerColor;
+        : palette.border.withValues(alpha: 0.6);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -1528,7 +1328,11 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Divider(height: 1, thickness: 1, color: _kDividerColor),
+        Divider(
+          height: 1,
+          thickness: 1,
+          color: palette.border.withValues(alpha: 0.6),
+        ),
         Padding(
           padding: EdgeInsets.only(
             top: isWideList ? 16 : 20,

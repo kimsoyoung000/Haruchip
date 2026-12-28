@@ -1,10 +1,9 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
 import '../../../core/icons/haruchip_icon_registry.dart';
 import '../../../core/icons/haruchip_icon_viewer.dart';
 import '../../../core/models/widget_config_model.dart';
+import '../../../core/utils/safe_image_widget.dart';
 import '../../../design_system/app_spacing.dart';
 import '../logic/home_widget_data.dart';
 
@@ -18,9 +17,10 @@ class WidgetPreviewPalette {
     required this.accentColor,
     required this.chipBgColor,
     required this.isGlass,
+    required this.isTranslucent,
     required this.isDark,
     required this.onPhoto,
-    required this.photoFile,
+    required this.photoProvider,
     required this.photoScrimAlpha,
   });
 
@@ -31,9 +31,10 @@ class WidgetPreviewPalette {
   final Color accentColor;
   final Color chipBgColor;
   final bool isGlass;
+  final bool isTranslucent;
   final bool isDark;
   final bool onPhoto;
-  final File? photoFile;
+  final ImageProvider<Object>? photoProvider;
   final double photoScrimAlpha;
 
   static Color parseHex(String hex, Color fallback) {
@@ -49,42 +50,77 @@ class WidgetPreviewPalette {
     return fallback;
   }
 
+  static ImageProvider<Object>? _resolvePhotoProvider(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    final trimmed = raw.trim();
+    if (trimmed.startsWith(HaruChipIconRegistry.filePrefix)) {
+      final file = HaruChipIconSandbox.resolveSafeSandboxFileSync(trimmed);
+      return file != null ? FileImage(file) : null;
+    }
+    return resolveSafeImageProvider(trimmed);
+  }
+
   factory WidgetPreviewPalette.resolve({
     required WidgetStyleConfig style,
     required String? photoKey,
     String? itemAccentHex,
   }) {
-    final safeKey = photoKey ?? style.backgroundImagePath;
-    final File? photo = (safeKey != null &&
-            safeKey.startsWith(HaruChipIconRegistry.filePrefix) &&
-            style.themePreset == WidgetThemePresetKeys.photo)
-        ? HaruChipIconSandbox.resolveSafeSandboxFileSync(safeKey)
-        : null;
+    final ImageProvider<Object>? photo = switch (style.themePreset) {
+      WidgetThemePresetKeys.photo =>
+        _resolvePhotoProvider(photoKey ?? style.backgroundImagePath),
+      WidgetThemePresetKeys.categoryPhoto =>
+        _resolvePhotoProvider(style.categoryBackgroundPhotoPath),
+      _ => null,
+    };
     final onPhoto = photo != null;
     final isGlass = !onPhoto && style.themePreset == WidgetThemePresetKeys.glass;
     final isBlack = !onPhoto && style.themePreset == WidgetThemePresetKeys.black;
+    final isCategoryBg = !onPhoto &&
+        (style.themePreset == WidgetThemePresetKeys.categoryColor ||
+            style.themePreset == WidgetThemePresetKeys.categoryPhoto);
+    final alpha = style.opacity.clamp(0.0, 1.0);
+    final isTranslucent = !onPhoto && (isGlass || alpha < 0.99);
 
-    final bgColor = onPhoto
-        ? const Color(0xFF181A20)
-        : (isGlass
-            ? Colors.white.withValues(alpha: style.opacity.clamp(0.15, 0.95))
-            : (isBlack ? const Color(0xFF181A20) : Colors.white));
+    final Color bgColor;
+    if (onPhoto) {
+      bgColor = const Color(0xFF181A20);
+    } else if (isGlass) {
+      bgColor = Colors.white.withValues(alpha: alpha);
+    } else if (isBlack) {
+      bgColor = const Color(0xFF181A20).withValues(alpha: alpha);
+    } else if (isCategoryBg) {
+      final base = parseHex(style.effectiveCategoryColorHex, const Color(0xFFF7E4E6));
+      bgColor = base.withValues(alpha: alpha);
+    } else {
+      bgColor = Colors.white.withValues(alpha: alpha);
+    }
+
+    final isDarkSurface = onPhoto ||
+        style.isDarkEffectiveBackground ||
+        (isCategoryBg && isDarkWidgetHexColor(style.effectiveCategoryColorHex));
 
     final borderColor = onPhoto
         ? Colors.white.withValues(alpha: 0.22)
         : (isGlass
-            ? Colors.white.withValues(alpha: 0.72)
-            : (isBlack ? const Color(0xFF2D313A) : const Color(0xFFE5E8EB)));
+            ? Colors.white.withValues(alpha: alpha <= 0.05 ? 0.28 : 0.72)
+            : (isBlack
+                ? const Color(0xFF2D313A)
+                : (isCategoryBg
+                    ? (isDarkSurface
+                        ? Colors.white.withValues(alpha: 0.18)
+                        : Colors.black.withValues(alpha: 0.08))
+                    : const Color(0xFFE5E8EB)
+                        .withValues(alpha: alpha.clamp(0.25, 1.0)))));
 
     final textColor = parseHex(
       style.resolvedTextColorHex(),
-      (isBlack || onPhoto) ? Colors.white : const Color(0xFF191F28),
+      isDarkSurface ? Colors.white : const Color(0xFF191F28),
     );
     final mutedColor = parseHex(
       style.resolvedMutedTextColorHex(),
-      (isBlack || onPhoto)
-          ? Colors.white.withValues(alpha: 0.78)
-          : const Color(0xFF6B7684),
+      isDarkSurface
+          ? Colors.white.withValues(alpha: 0.80)
+          : const Color(0xFF5B6472),
     );
 
     Color accentColor;
@@ -94,10 +130,8 @@ class WidgetPreviewPalette {
       accentColor = Colors.white;
     } else if (style.textColorMode == WidgetTextColorModes.black) {
       accentColor = const Color(0xFF191F28);
-    } else if (onPhoto) {
-      accentColor = Colors.white;
-    } else if (isBlack) {
-      accentColor = const Color(0xFF93C5FD);
+    } else if (onPhoto || isDarkSurface) {
+      accentColor = isBlack ? const Color(0xFF93C5FD) : Colors.white;
     } else {
       accentColor = parseHex(
         itemAccentHex ?? style.accentColorHex,
@@ -107,11 +141,11 @@ class WidgetPreviewPalette {
 
     final chipBg = onPhoto
         ? Colors.white.withValues(alpha: 0.18)
-        : (isBlack
-            ? Colors.white.withValues(alpha: 0.09)
+        : (isDarkSurface
+            ? Colors.white.withValues(alpha: 0.12)
             : (isGlass
                 ? Colors.white.withValues(alpha: 0.52)
-                : const Color(0xFFF3F4F6)));
+                : Colors.black.withValues(alpha: 0.05)));
 
     return WidgetPreviewPalette(
       bgColor: bgColor,
@@ -121,10 +155,11 @@ class WidgetPreviewPalette {
       accentColor: accentColor,
       chipBgColor: chipBg,
       isGlass: isGlass,
-      isDark: isBlack || onPhoto,
+      isTranslucent: isTranslucent,
+      isDark: isDarkSurface,
       onPhoto: onPhoto,
-      photoFile: photo,
-      photoScrimAlpha: style.opacity.clamp(0.15, 0.85),
+      photoProvider: photo,
+      photoScrimAlpha: style.opacity.clamp(0.0, 0.85),
     );
   }
 }
@@ -211,7 +246,7 @@ class WidgetLivePreviewStage extends StatelessWidget {
         break;
     }
 
-    if (palette.isGlass && widgetType != WidgetTypes.lockScreenDday) {
+    if (palette.isTranslucent && widgetType != WidgetTypes.lockScreenDday) {
       return Container(
         padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
@@ -219,7 +254,7 @@ class WidgetLivePreviewStage extends StatelessWidget {
           gradient: const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFFCBD9EC), Color(0xFFE5D7EE), Color(0xFFF3E2D8)],
+            colors: [Color(0xFF9FB4CC), Color(0xFFC9BCD4), Color(0xFFDDC9BE)],
           ),
         ),
         child: content,
@@ -261,7 +296,7 @@ class _PreviewSurface extends StatelessWidget {
         color: palette.bgColor,
         borderRadius: BorderRadius.circular(radius),
         border: Border.all(color: palette.borderColor, width: 1),
-        boxShadow: palette.isGlass
+        boxShadow: palette.isTranslucent
             ? null
             : const [
                 BoxShadow(
@@ -270,9 +305,9 @@ class _PreviewSurface extends StatelessWidget {
                   offset: Offset(0, 3),
                 ),
               ],
-        image: palette.onPhoto && palette.photoFile != null
+        image: palette.onPhoto && palette.photoProvider != null
             ? DecorationImage(
-                image: FileImage(palette.photoFile!),
+                image: palette.photoProvider!,
                 fit: BoxFit.cover,
               )
             : null,
@@ -300,7 +335,7 @@ class _PreviewSurface extends StatelessWidget {
   }
 }
 
-/// 1) 고정 D-Day (2x2)
+/// 1) 고정 D-Day (컴팩트 2x1 / 2x2)
 class _PinnedDdayPreviewCard extends StatelessWidget {
   const _PinnedDdayPreviewCard({
     required this.pinnedItem,
@@ -321,56 +356,46 @@ class _PinnedDdayPreviewCard extends StatelessWidget {
         ? custom
         : (pinnedItem?.title ?? snapshot.main?.title ?? '등록된 D-Day가 없어요');
     final displayDday = pinnedItem?.ddayText ?? homeWidgetLabel(snapshot.main);
-    final displayDate = pinnedItem?.formattedDate ??
-        (snapshot.main != null
-            ? snapshot.main!.isoDate.replaceAll('-', '.')
+    final displayDate = pinnedItem != null && pinnedItem!.targetDateIso.isNotEmpty
+        ? pinnedItem!.formattedDateWithWeekday
+        : (snapshot.main != null
+            ? formatWidgetTargetDateWithWeekday(snapshot.main!.isoDate)
             : '');
-    final displayCategory = pinnedItem?.categoryName ?? '하루칩';
 
     return _PreviewSurface(
       key: const Key('widget-preview'),
       palette: palette,
       radius: style.cardRadius,
-      width: 156,
-      height: 156,
-      padding: const EdgeInsets.all(14),
+      width: 148,
+      height: 112,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Row(
             children: [
               HaruChipIconViewer(
                 iconKey: snapshot.iconKey,
-                size: 26,
-                borderRadius: BorderRadius.circular(8),
+                size: 20,
+                borderRadius: BorderRadius.circular(6),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  displayCategory,
+                  displayTitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: palette.mutedColor,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: palette.textColor,
                   ),
                 ),
               ),
             ],
           ),
-          const Spacer(),
-          Text(
-            displayTitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: palette.textColor,
-            ),
-          ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 5),
           if (displayDday.isNotEmpty)
             FittedBox(
               fit: BoxFit.scaleDown,
@@ -379,7 +404,8 @@ class _PinnedDdayPreviewCard extends StatelessWidget {
                 displayDday,
                 maxLines: 1,
                 style: TextStyle(
-                  fontSize: 28,
+                  fontSize: 25,
+                  height: 1.05,
                   fontWeight: FontWeight.w800,
                   letterSpacing: -0.6,
                   color: palette.accentColor,
@@ -387,13 +413,13 @@ class _PinnedDdayPreviewCard extends StatelessWidget {
               ),
             ),
           if (style.showDate && displayDate.isNotEmpty) ...[
-            const SizedBox(height: 2),
+            const SizedBox(height: 3),
             Text(
               displayDate,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 10.5,
                 fontWeight: FontWeight.w500,
                 color: palette.mutedColor,
               ),
@@ -1059,9 +1085,15 @@ class _LockScreenPreview extends StatelessWidget {
     final custom = style.customTitle?.trim();
     final title = (custom != null && custom.isNotEmpty)
         ? custom
-        : (pinnedItem?.title ?? snapshot.main?.title ?? '🐻♥🐰 우리 디데이');
+        : (pinnedItem?.title ?? snapshot.main?.title ?? '함께한 날');
     final dday = pinnedItem?.ddayText ??
         (snapshot.main != null ? homeWidgetLabel(snapshot.main) : 'D-day');
+    final targetDateLabel =
+        pinnedItem != null && pinnedItem!.targetDateIso.isNotEmpty
+            ? pinnedItem!.formattedDateWithWeekday
+            : (snapshot.main != null
+                ? formatWidgetTargetDateWithWeekday(snapshot.main!.isoDate)
+                : '');
     final compactNum = dday
         .replaceAll('D-', '')
         .replaceAll('D+', '+')
@@ -1141,6 +1173,17 @@ class _LockScreenPreview extends StatelessWidget {
                           fontWeight: FontWeight.w800,
                         ),
                       ),
+                      if (style.showDate && targetDateLabel.isNotEmpty)
+                        Text(
+                          targetDateLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFFD1D5DB),
+                            fontSize: 10,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
                     ],
                   ),
                 ),

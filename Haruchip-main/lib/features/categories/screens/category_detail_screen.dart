@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/icons/haruchip_icon_viewer.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
@@ -218,6 +219,8 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
     final currentOrder = List<String>.from(_getBabySectionOrder());
     final currentHidden = Set<String>.from(_getBabyHiddenSections());
 
+    final tokens = CategoryThemeTokens.fromCategory(_category);
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -247,13 +250,13 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
                               Container(
                                 padding: const EdgeInsets.all(7),
                                 decoration: BoxDecoration(
-                                  color: AppColors.chipYellowBg,
+                                  color: tokens.borderAndBadgeColor,
                                   borderRadius: BorderRadius.circular(10),
                                 ),
-                                child: const Icon(
+                                child: Icon(
                                   Icons.tune_rounded,
                                   size: 19,
-                                  color: AppColors.chipYellowText,
+                                  color: tokens.accentTextColor,
                                 ),
                               ),
                               const SizedBox(width: 10),
@@ -330,7 +333,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                               children: [
                                 Checkbox(
                                   value: !isHidden,
-                                  activeColor: const Color(0xFF2563EB),
+                                  activeColor: tokens.accentColor,
                                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
                                   onChanged: (val) {
                                     setModalState(() {
@@ -346,7 +349,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                                 Icon(
                                   meta?.icon ?? Icons.dashboard_customize_outlined,
                                   size: 20,
-                                  color: isHidden ? const Color(0xFF94A3B8) : const Color(0xFF2563EB),
+                                  color: isHidden ? const Color(0xFF94A3B8) : tokens.accentTextColor,
                                 ),
                                 const SizedBox(width: 10),
                                 Expanded(
@@ -452,8 +455,8 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                         const Spacer(),
                         ElevatedButton(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.chipYellowBg,
-                            foregroundColor: AppColors.chipYellowText,
+                            backgroundColor: tokens.accentColor,
+                            foregroundColor: tokens.onAccentColor,
                             elevation: 0,
                             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -1165,7 +1168,11 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
 
   Future<void> _handleOpenCareHistory() async {
     final profile = _getBabyProfile();
-    final result = await showBabyCareHistoryModal(context, careLogs: profile.careLogs);
+    final result = await showBabyCareHistoryModal(
+      context,
+      careLogs: profile.careLogs,
+      themeTokens: _themeTokens,
+    );
     if (result != null && mounted) {
       final updatedProfile = profile.copyWith(careLogs: result);
       _saveBabyProfile(updatedProfile);
@@ -1207,7 +1214,10 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
   }
 
   Future<void> _handleOpenAddGrowthRecord() async {
-    final record = await showBabyGrowthRecordModal(context);
+    final record = await showBabyGrowthRecordModal(
+      context,
+      themeTokens: _themeTokens,
+    );
     if (record != null && mounted) {
       final profile = _getBabyProfile();
       final updatedRecords = [...profile.growthRecords, record];
@@ -1228,6 +1238,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
       context,
       existingRecord: existing,
       onDelete: () => _handleDeleteGrowthRecord(existing.id),
+      themeTokens: _themeTokens,
     );
     if (result != null && mounted) {
       final profile = _getBabyProfile();
@@ -1495,8 +1506,17 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     return [...futureItems, ...pastItems];
   }
 
+  CategoryThemeTokens get _themeTokens =>
+      CategoryThemeTokens.fromCategory(_category);
+
   @override
   Widget build(BuildContext context) {
+    final latestCategories = ref.watch(categoryListProvider);
+    final matched = latestCategories.where((c) => c.id == _category.id);
+    if (matched.isNotEmpty) {
+      _category = matched.first;
+    }
+    final tokens = _themeTokens;
     final isSessionReady =
         ref.watch(userSessionProvider.select((s) => s.ready));
     final rawItems = ref.watch(planItemsByCategoryProvider(_category.categoryKey));
@@ -1796,6 +1816,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                   ] else if (_category.categoryKey == 'baby') ...[
                     BabyGrowthCardWidget(
                       profile: _getBabyProfile(),
+                      themeTokens: tokens,
                       onTapEdit: () async {
                         final updated = await showBabyOnboardingSheet(
                           context,
@@ -1817,13 +1838,13 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                       Center(
                         child: TextButton.icon(
                           onPressed: _openBabySectionManagementModal,
-                          icon: const Icon(Icons.tune_rounded, size: 16, color: Color(0xFF2563EB)),
+                          icon: Icon(Icons.tune_rounded, size: 16, color: tokens.accentTextColor),
                           label: Text(
                             '숨겨진 섹션 ${_getBabyHiddenSections().length}개 관리하기',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF2563EB),
+                              color: tokens.accentTextColor,
                             ),
                           ),
                         ),
@@ -1911,7 +1932,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                                                 ),
                                                 if (['military', 'baby', 'solo', 'fandom'].contains(_category.categoryKey)) ...[
                                                   const SizedBox(width: 4),
-                                                  const Icon(Icons.settings_rounded, size: 12, color: Color(0xFF007AFF)),
+                                                  Icon(Icons.settings_rounded, size: 12, color: tokens.accentTextColor),
                                                 ],
                                               ],
                                             ),
@@ -2031,17 +2052,17 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                             color: Colors.white,
                             borderRadius: BorderRadius.circular(16),
                           ),
-                          child: const Column(
+                          child: Column(
                             children: [
-                              Text(
+                              const Text(
                                 'N일째 항목 순서 변경',
                                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppColors.protoHeading),
                               ),
-                              SizedBox(height: 6),
+                              const SizedBox(height: 6),
                               Text(
                                 '💡 상단 2개 항목만 메인 화면에 우선 표시됩니다.',
                                 textAlign: TextAlign.center,
-                                style: TextStyle(fontSize: 13, color: Color(0xFF007AFF), fontWeight: FontWeight.w600),
+                                style: TextStyle(fontSize: 13, color: tokens.accentTextColor, fontWeight: FontWeight.w600),
                               ),
                             ],
                           ),
@@ -2074,7 +2095,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                                       color: Colors.white,
                                       borderRadius: BorderRadius.circular(16),
                                       border: i < 2
-                                          ? Border.all(color: const Color(0xFF007AFF), width: 2)
+                                          ? Border.all(color: tokens.accentColor, width: 2)
                                           : Border.all(color: const Color(0xFFE5E5EA)),
                                     ),
                                     child: Row(
@@ -2084,7 +2105,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                                           height: 24,
                                           alignment: Alignment.center,
                                           decoration: BoxDecoration(
-                                            color: i < 2 ? const Color(0xFF007AFF) : const Color(0xFFE5E5EA),
+                                            color: i < 2 ? tokens.accentColor : const Color(0xFFE5E5EA),
                                             shape: BoxShape.circle,
                                           ),
                                           child: Text(
@@ -2092,7 +2113,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                                             style: TextStyle(
                                               fontSize: 12,
                                               fontWeight: FontWeight.bold,
-                                              color: i < 2 ? Colors.white : const Color(0xFF8E8E93),
+                                              color: i < 2 ? tokens.onAccentColor : const Color(0xFF8E8E93),
                                             ),
                                           ),
                                         ),
@@ -2119,8 +2140,8 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                         const SizedBox(height: 16),
                         ElevatedButton(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF007AFF),
-                            foregroundColor: Colors.white,
+                            backgroundColor: tokens.accentColor,
+                            foregroundColor: tokens.onAccentColor,
                             padding: const EdgeInsets.symmetric(vertical: 16),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                           ),
@@ -2175,13 +2196,13 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                       width: 48,
                       height: 48,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFEEF2FF),
+                        color: _themeTokens.borderAndBadgeColor,
                         borderRadius: BorderRadius.circular(16),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.event_note_rounded,
                         size: 24,
-                        color: Color(0xFF6366F1),
+                        color: _themeTokens.accentTextColor,
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -2235,10 +2256,12 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     List<PlanItem> countDownItems,
     List<PetProfile> petProfiles,
   ) {
+    final tokens = _themeTokens;
     switch (secKey) {
       case 'careQuickBar':
         return BabyCareQuickBarWidget(
           profile: _getBabyProfile(),
+          themeTokens: tokens,
           onLogQuickCare: _handleQuickCareLog,
           onLogDetailedCare: _handleDetailedCareLog,
           onOpenCareHistory: _handleOpenCareHistory,
@@ -2246,18 +2269,21 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
       case 'vaccineTimeline':
         return BabyVaccineTimelineWidget(
           profile: _getBabyProfile(),
+          themeTokens: tokens,
           onToggleVaccine: _handleToggleVaccine,
           onUpdateVaccine: (v) {},
         );
       case 'healthCheckup':
         return BabyHealthCheckupWidget(
           profile: _getBabyProfile(),
+          themeTokens: tokens,
           onToggleCheckup: _handleToggleCheckup,
           onOpenAddGrowthRecord: _handleOpenAddGrowthRecord,
         );
       case 'growthRecords':
         return BabyGrowthRecordsWidget(
           profile: _getBabyProfile(),
+          themeTokens: tokens,
           onOpenAddGrowthRecord: _handleOpenAddGrowthRecord,
           onEditGrowthRecord: _handleOpenEditGrowthRecord,
         );
@@ -2304,9 +2330,13 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                   minimumSize: const Size(0, 0),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                child: const Text(
+                child: Text(
                   '편집',
-                  style: TextStyle(color: Color(0xFF007AFF), fontWeight: FontWeight.bold, fontSize: 13),
+                  style: TextStyle(
+                    color: _themeTokens.accentTextColor,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
                 ),
               ),
           ],
@@ -2429,8 +2459,8 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
         avatarWidget = Container(
           width: 30,
           height: 30,
-          decoration: const BoxDecoration(
-            color: Color(0xFFFFECE8),
+          decoration: BoxDecoration(
+            color: _themeTokens.iconBadgeBgColor,
             shape: BoxShape.circle,
           ),
           alignment: Alignment.center,
@@ -2447,6 +2477,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: _themeTokens.borderColor),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.02),
@@ -2471,15 +2502,15 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFFECE8),
+                            color: _themeTokens.borderAndBadgeColor,
                             borderRadius: BorderRadius.circular(5),
                           ),
                           child: Text(
                             pet.name,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFFFF6B4A),
+                              color: _themeTokens.accentTextColor,
                             ),
                           ),
                         ),
@@ -2514,13 +2545,13 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
               decoration: BoxDecoration(
-                color: AppColors.chipYellowBg.withValues(alpha: 0.75),
+                color: _themeTokens.borderAndBadgeColor,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(
                 dDayText,
-                style: const TextStyle(
-                  color: AppColors.chipYellowText,
+                style: TextStyle(
+                  color: _themeTokens.accentTextColor,
                   fontWeight: FontWeight.w800,
                   fontSize: 11.5,
                 ),
@@ -2619,8 +2650,8 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
         avatarWidget = Container(
           width: 30,
           height: 30,
-          decoration: const BoxDecoration(
-            color: Color(0xFFFFECE8),
+          decoration: BoxDecoration(
+            color: _themeTokens.iconBadgeBgColor,
             shape: BoxShape.circle,
           ),
           alignment: Alignment.center,
@@ -2636,6 +2667,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: _themeTokens.borderColor),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.02),
@@ -2660,15 +2692,15 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFFECE8),
+                            color: _themeTokens.borderAndBadgeColor,
                             borderRadius: BorderRadius.circular(5),
                           ),
                           child: Text(
                             pet.name,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFFFF6B4A),
+                              color: _themeTokens.accentTextColor,
                             ),
                           ),
                         ),
@@ -2704,10 +2736,10 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
               decoration: BoxDecoration(
                 color: isPast
-                    ? const Color(0xFFFFEAEA)
+                    ? _themeTokens.subTones.statusDanger.background
                     : (countdownSubText != null
-                        ? const Color(0xFFEFF6FF)
-                        : AppColors.chipYellowBg.withValues(alpha: 0.75)),
+                        ? _themeTokens.cardTintStrongColor
+                        : _themeTokens.borderAndBadgeColor),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Column(
@@ -2717,10 +2749,8 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                     dDayLabel,
                     style: TextStyle(
                       color: isPast
-                          ? const Color(0xFFEF4444)
-                          : (countdownSubText != null
-                              ? const Color(0xFF1D4ED8)
-                              : AppColors.chipYellowText),
+                          ? _themeTokens.subTones.statusDanger.foreground
+                          : _themeTokens.accentTextColor,
                       fontWeight: FontWeight.w800,
                       fontSize: 11.5,
                     ),
@@ -2729,10 +2759,10 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                     const SizedBox(height: 1),
                     Text(
                       countdownSubText,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 9.5,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF2563EB),
+                        color: _themeTokens.accentTextColor,
                       ),
                     ),
                   ],
@@ -2779,8 +2809,8 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
               icon: const Icon(Icons.add, size: 18),
               label: const Text('친구 생일 추가하기'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFDB2777),
-                foregroundColor: Colors.white,
+                backgroundColor: _themeTokens.accentColor,
+                foregroundColor: _themeTokens.onAccentColor,
                 padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
               ),
@@ -2798,7 +2828,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
           children: [
             Row(
               children: [
-                const Icon(Icons.cake_rounded, size: 18, color: Color(0xFFDB2777)),
+                Icon(Icons.cake_rounded, size: 18, color: _themeTokens.accentTextColor),
                 const SizedBox(width: 6),
                 Text(
                   '소중한 사람들의 생일',
@@ -2917,10 +2947,11 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
 
     upcomingSchedules.sort((a, b) => a.daysLeft.compareTo(b.daysLeft));
 
-    const lavenderBg = Color(0xFFEDE9FE);
-    const lavenderText = Color(0xFF6D28D9);
-    const softGoldBg = Color(0xFFFEF9C3);
-    const softGoldText = Color(0xFF92400E);
+    final tokens = _themeTokens;
+    final lavenderBg = tokens.borderAndBadgeColor;
+    final lavenderText = tokens.accentTextColor;
+    final softGoldBg = tokens.subTones.statusWarning.background;
+    final softGoldText = tokens.subTones.statusWarning.foreground;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2975,7 +3006,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                       ),
                       child: Text(
                         '${upcomingSchedules.length}건',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w700,
                           color: lavenderText,
@@ -2997,11 +3028,11 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                         color: lavenderBg,
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(Icons.add_rounded, size: 13, color: lavenderText),
-                          SizedBox(width: 2),
+                          const SizedBox(width: 2),
                           Text(
                             '일정 추가',
                             style: TextStyle(
@@ -3138,14 +3169,16 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
       displayExams.sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
     }
 
+    final tokens = _themeTokens;
     if (exams.isEmpty) {
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 20),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: AppColors.cleanWhiteBg,
+          color: tokens.cardTintColor,
           borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: tokens.borderColor),
           boxShadow: AppLayoutTokens.luxuryCardShadow,
         ),
         child: Column(
@@ -3153,13 +3186,13 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: AppColors.examBg,
+                color: tokens.borderAndBadgeColor,
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.event_note_rounded,
                 size: 26,
-                color: AppColors.examAccent,
+                color: tokens.accentTextColor,
               ),
             ),
             const SizedBox(height: 10),
@@ -3185,9 +3218,9 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                 OutlinedButton(
                   onPressed: _openExamOfficialDbModal,
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.examText,
-                    backgroundColor: AppColors.examBg,
-                    side: const BorderSide(color: AppColors.examBorder),
+                    foregroundColor: tokens.accentTextColor,
+                    backgroundColor: tokens.borderAndBadgeColor,
+                    side: BorderSide(color: tokens.borderColor),
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
@@ -3198,8 +3231,8 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                   icon: const Icon(Icons.add_rounded, size: 16),
                   label: const Text('직접 추가', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.examAccent,
-                    foregroundColor: Colors.white,
+                    backgroundColor: tokens.accentColor,
+                    foregroundColor: tokens.onAccentColor,
                     elevation: 0,
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -3232,15 +3265,15 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
                 decoration: BoxDecoration(
-                  color: AppColors.examBg,
+                  color: tokens.borderAndBadgeColor,
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
                   '${displayExams.length}개',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.examText,
+                    color: tokens.accentTextColor,
                   ),
                 ),
               ),
@@ -3257,10 +3290,10 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4.5),
                     decoration: BoxDecoration(
-                      color: _showHiddenExamsOnly ? AppColors.examBg : AppColors.cleanWhiteBg,
+                      color: _showHiddenExamsOnly ? tokens.borderAndBadgeColor : AppColors.cleanWhiteBg,
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                        color: _showHiddenExamsOnly ? AppColors.examAccent : AppColors.border,
+                        color: _showHiddenExamsOnly ? tokens.accentColor : AppColors.border,
                       ),
                     ),
                     child: Row(
@@ -3269,7 +3302,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                         Icon(
                           _showHiddenExamsOnly ? Icons.visibility_rounded : Icons.visibility_off_outlined,
                           size: 13,
-                          color: _showHiddenExamsOnly ? AppColors.examText : AppColors.protoSubtitle,
+                          color: _showHiddenExamsOnly ? tokens.accentTextColor : AppColors.protoSubtitle,
                         ),
                         const SizedBox(width: 4),
                         Text(
@@ -3277,7 +3310,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
-                            color: _showHiddenExamsOnly ? AppColors.examText : AppColors.protoSubtitle,
+                            color: _showHiddenExamsOnly ? tokens.accentTextColor : AppColors.protoSubtitle,
                           ),
                         ),
                       ],
@@ -3297,10 +3330,10 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4.5),
                   decoration: BoxDecoration(
-                    color: _isExamEditMode ? AppColors.examBg : AppColors.cleanWhiteBg,
+                    color: _isExamEditMode ? tokens.borderAndBadgeColor : AppColors.cleanWhiteBg,
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(
-                      color: _isExamEditMode ? AppColors.examAccent : AppColors.border,
+                      color: _isExamEditMode ? tokens.accentColor : AppColors.border,
                     ),
                   ),
                   child: Row(
@@ -3309,7 +3342,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                       Icon(
                         _isExamEditMode ? Icons.check_rounded : Icons.sort_rounded,
                         size: 13,
-                        color: _isExamEditMode ? AppColors.examText : AppColors.protoCardText,
+                        color: _isExamEditMode ? tokens.accentTextColor : AppColors.protoCardText,
                       ),
                       const SizedBox(width: 4),
                       Text(
@@ -3317,7 +3350,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: _isExamEditMode ? AppColors.examText : AppColors.protoCardText,
+                          color: _isExamEditMode ? tokens.accentTextColor : AppColors.protoCardText,
                         ),
                       ),
                     ],
@@ -3550,14 +3583,14 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 1.5),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFE0E7FF),
+                        color: _themeTokens.borderAndBadgeColor,
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
                         '${upcomingEvents.length}건',
                         style: AppTypography.micro.copyWith(
                           fontWeight: FontWeight.w700,
-                          color: const Color(0xFF4338CA),
+                          color: _themeTokens.accentTextColor,
                         ),
                       ),
                     ),
@@ -3596,13 +3629,16 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
             ...visibleUpcoming.map((ev) {
               final isReg = ev.stageType == ExamStageType.application;
               final isExamDay = ev.stageType?.isExamDay ?? false;
-              // 뱃지 컬러: 원서접수(#FFEDD5/#C2410C), 본시험(#E0E7FF/#4338CA), 발표(#F3F4F6/#4B5563)
               final badgeBg = isReg
-                  ? const Color(0xFFFFEDD5)
-                  : (isExamDay ? const Color(0xFFE0E7FF) : const Color(0xFFF3F4F6));
+                  ? _themeTokens.subTones.statusWarning.background
+                  : (isExamDay
+                      ? _themeTokens.borderAndBadgeColor
+                      : const Color(0xFFF3F4F6));
               final badgeFg = isReg
-                  ? const Color(0xFFC2410C)
-                  : (isExamDay ? const Color(0xFF4338CA) : const Color(0xFF4B5563));
+                  ? _themeTokens.subTones.statusWarning.foreground
+                  : (isExamDay
+                      ? _themeTokens.accentTextColor
+                      : const Color(0xFF4B5563));
               final dDayLabel = ev.daysRemaining == 0 ? 'D-Day' : 'D-${ev.daysRemaining}';
 
               final mainTitle = ExamTitleFormatter.formatStageTitle(
@@ -3702,10 +3738,10 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                       _showAllTimelineEvents
                           ? '먼 일정 접기'
                           : '+ 먼 일정 ${farEvents.length}개 더보기',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF4338CA),
+                        color: _themeTokens.accentTextColor,
                       ),
                     ),
                     const SizedBox(width: 3),
@@ -3714,7 +3750,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                           ? Icons.keyboard_arrow_up_rounded
                           : Icons.keyboard_arrow_down_rounded,
                       size: 15,
-                      color: const Color(0xFF4338CA),
+                      color: _themeTokens.accentTextColor,
                     ),
                   ],
                 ),

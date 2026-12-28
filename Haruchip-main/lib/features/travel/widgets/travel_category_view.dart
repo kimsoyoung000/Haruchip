@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
@@ -14,10 +16,13 @@ import 'add_day_schedule_modal.dart';
 import 'add_trip_modal.dart';
 import 'trip_detail_sheet.dart';
 
-const Color _kSkyBg = Color(0xFFE0F2FE);
-const Color _kSkySoftBg = Color(0xFFF0F9FF);
-const Color _kSkyText = Color(0xFF0369A1);
-const Color _kSkyBorder = Color(0xFFBAE6FD);
+CategoryThemeTokens get _travelTokens =>
+    CategoryThemeRegistry.instance.activeTokensForKey('travel');
+Color get _kSkyBg => _travelTokens.borderAndBadgeColor;
+Color get _kSkySoftBg => _travelTokens.cardTintColor;
+Color get _kSkyText => _travelTokens.accentTextColor;
+Color get _kSkyBorder => _travelTokens.borderColor;
+Color get _kDangerText => _travelTokens.subTones.statusDanger.foreground;
 const Color _kCardBg = Color(0xFFFFFFFF);
 const Color _kCardBorder = Color(0xFFE5E8EB);
 const Color _kDivider = Color(0xFFF2F4F6);
@@ -87,6 +92,7 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(categoryThemeTokensByKeyProvider('travel'));
     final allTrips = ref.watch(travelTripListProvider);
     final activeTrips = ref.watch(activeTripsProvider);
     final archivedTrips = ref.watch(archivedTripsProvider);
@@ -189,11 +195,11 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
           Container(
             width: 44,
             height: 44,
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               color: _kSkySoftBg,
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.flight_takeoff_rounded,
               color: _kSkyText,
               size: 22,
@@ -354,7 +360,7 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                     ),
                     child: Text(
                       trip.dDayBadge(),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
                         color: _kSkyText,
@@ -383,7 +389,7 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.person_rounded,
                             size: 13,
                             color: _kSkyText,
@@ -391,7 +397,7 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                           const SizedBox(width: 4),
                           Text(
                             name,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w700,
                               color: _kSkyText,
@@ -406,7 +412,7 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                               availableFriends,
                             ),
                             borderRadius: BorderRadius.circular(999),
-                            child: const Padding(
+                            child: Padding(
                               padding: EdgeInsets.all(1),
                               child: Icon(
                                 Icons.close_rounded,
@@ -561,8 +567,8 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
           _confirmDeleteTrip(context, trip);
         }
       },
-      itemBuilder: (_) => const [
-        PopupMenuItem<String>(
+      itemBuilder: (_) => [
+        const PopupMenuItem<String>(
           value: 'edit',
           height: 40,
           child: Row(
@@ -582,14 +588,14 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
           child: Row(
             children: [
               Icon(Icons.delete_outline_rounded,
-                  size: 16, color: Color(0xFFEF4444)),
-              SizedBox(width: 8),
+                  size: 16, color: _kDangerText),
+              const SizedBox(width: 8),
               Text(
                 '여행 삭제',
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFFEF4444),
+                  color: _kDangerText,
                 ),
               ),
             ],
@@ -625,7 +631,7 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
               Navigator.of(ctx).pop();
             },
             style:
-                TextButton.styleFrom(foregroundColor: const Color(0xFFEF4444)),
+                TextButton.styleFrom(foregroundColor: _kDangerText),
             child: const Text('삭제'),
           ),
         ],
@@ -762,7 +768,7 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.add_rounded, size: 13.5, color: _kSkyText),
+                          Icon(Icons.add_rounded, size: 13.5, color: _kSkyText),
                           const SizedBox(width: 2),
                           Text(
                             '일정',
@@ -863,7 +869,7 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
         dayNumber: dayNumber,
       ),
       borderRadius: BorderRadius.circular(10),
-      child: const Padding(
+      child: Padding(
         padding: EdgeInsets.symmetric(vertical: 14),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -907,13 +913,13 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
             width: 24,
             height: 24,
             alignment: Alignment.center,
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               color: _kSkySoftBg,
               shape: BoxShape.circle,
             ),
             child: Text(
               '${index + 1}',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w800,
                 color: _kSkyText,
@@ -1100,7 +1106,7 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                     children: [
                       Text(
                         '1인당 정산 (${participants.length}명)',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
                           color: _kSkyText,
@@ -1110,7 +1116,7 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                       Text(
                         _formatWon(perPerson),
                         key: const Key('travel_budget_per_person_text'),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
                           color: _kSkyText,
@@ -1249,7 +1255,7 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: _kSkyBorder),
                   ),
-                  child: const Text(
+                  child: Text(
                     '추가',
                     style: TextStyle(
                       fontSize: 12,
@@ -1293,7 +1299,7 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                           ),
                           child: Text(
                             trip.expenses[i].payerName,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
                               color: _kSkyText,
@@ -1416,7 +1422,7 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.luggage_rounded,
                               size: 17,
                               color: _kSkyText,
@@ -1523,7 +1529,7 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(color: _kSkyBorder),
                           ),
-                          child: const Text(
+                          child: Text(
                             '추가',
                             style: TextStyle(
                               fontSize: 12,
@@ -1660,7 +1666,7 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                   '${source.shortDateRangeText} · ${source.packingList.length}개 항목',
                   style: const TextStyle(fontSize: 11.5),
                 ),
-                trailing: const Icon(
+                trailing: Icon(
                   Icons.copy_rounded,
                   size: 16,
                   color: _kSkyText,

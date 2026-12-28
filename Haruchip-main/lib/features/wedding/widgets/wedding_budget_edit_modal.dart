@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../design_system/colors.dart';
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../shared/widgets/haru_calendar_picker.dart';
 import '../models/wedding_budget_item.dart';
 import '../providers/wedding_budget_provider.dart';
@@ -33,8 +34,10 @@ class WeddingBudgetEditModal extends ConsumerStatefulWidget {
 
 class _WeddingBudgetEditModalState
     extends ConsumerState<WeddingBudgetEditModal> {
-  static const Color _butterYellow = AppColors.chipYellowBg; // #FFE699
-  static const Color _deepBrown = AppColors.chipYellowText; // #3A2E1A
+  CategoryThemeTokens get _tokens =>
+      CategoryThemeRegistry.instance.activeTokensForKey('wedding');
+  Color get _butterYellow => _tokens.borderAndBadgeColor;
+  Color get _deepBrown => _tokens.accentTextColor;
   static const Color _softGray = Color(0xFFF8F9FA);
 
   late final TextEditingController _titleController;
@@ -240,7 +243,7 @@ class _WeddingBudgetEditModalState
                   children: [
                     Text(
                       isEditing ? '지출 상세 수정' : '새 지출 상세 입력',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
                         color: _deepBrown,
@@ -362,7 +365,7 @@ class _WeddingBudgetEditModalState
                   TextField(
                     key: const Key('wedding_budget_title_input'),
                     controller: _titleController,
-                    style: const TextStyle(fontSize: 13.5, color: _deepBrown),
+                    style: TextStyle(fontSize: 13.5, color: _deepBrown),
                     decoration: _inputDecoration('예: 웨딩홀 대관료, 스튜디오 잔금'),
                   ),
                   const SizedBox(height: 12),
@@ -374,7 +377,7 @@ class _WeddingBudgetEditModalState
                     key: const Key('wedding_budget_total_input'),
                     controller: _estimatedController,
                     keyboardType: TextInputType.number,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w800,
                       color: _deepBrown,
@@ -396,7 +399,7 @@ class _WeddingBudgetEditModalState
                               key: const Key('wedding_budget_deposit_input'),
                               controller: _depositController,
                               keyboardType: TextInputType.number,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w700,
                                 color: _deepBrown,
@@ -421,7 +424,7 @@ class _WeddingBudgetEditModalState
                               key: const Key('wedding_budget_balance_input'),
                               controller: _balanceController,
                               keyboardType: TextInputType.number,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w800,
                                 color: _deepBrown,
@@ -430,7 +433,7 @@ class _WeddingBudgetEditModalState
                               decoration: _inputDecoration(
                                 '자동 계산',
                                 suffixText: '원',
-                                fillColor: const Color(0xFFFFFBF0),
+                                fillColor: _tokens.cardTintColor,
                               ),
                             ),
                           ],
@@ -598,7 +601,7 @@ class _WeddingBudgetEditModalState
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
+                        Text(
                           '현금영수증 발행 여부',
                           style: TextStyle(
                             fontSize: 12.5,
@@ -711,7 +714,7 @@ class _WeddingBudgetEditModalState
                   TextField(
                     controller: _memoController,
                     maxLines: 2,
-                    style: const TextStyle(fontSize: 13, color: _deepBrown),
+                    style: TextStyle(fontSize: 13, color: _deepBrown),
                     decoration: _inputDecoration('계약 조건, 특약 사항, 담당자 메모'),
                   ),
                   const SizedBox(height: 16),

@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/icons/haruchip_icon_picker.dart';
 import '../../../core/icons/haruchip_icon_registry.dart';
 import '../../../core/icons/haruchip_icon_viewer.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../core/utils/safe_image_widget.dart';
 import '../../../design_system/colors.dart';
 import '../../military/models/military_rank.dart';
@@ -228,6 +229,7 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
 
   @override
   Widget build(BuildContext context) {
+    final tokens = CategoryThemeTokens.fromCategory(widget.category);
     final mediaQuery = MediaQuery.of(context);
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -296,9 +298,9 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF0FDF4),
+                    color: tokens.cardTintColor,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFBBF7D0)),
+                    border: Border.all(color: tokens.borderColor),
                   ),
                   child: Column(
                     // 폭을 꽉 채워야 Wrap의 양끝 정렬이 원래 Row처럼 보인다
@@ -311,11 +313,11 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
                         children: [
                           Text(
                             '${_branch.labelKo} 복무율 ${(progress * 100).toStringAsFixed(1)}%',
-                            style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF166534), fontSize: 15),
+                            style: TextStyle(fontWeight: FontWeight.bold, color: tokens.accentTextColor, fontSize: 15),
                           ),
                           Text(
                             daysLeft > 0 ? '전역 D-$daysLeft' : (daysLeft == 0 ? '전역 D-Day' : 'D+${-daysLeft}'),
-                            style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF15803D), fontSize: 15),
+                            style: TextStyle(fontWeight: FontWeight.w800, color: tokens.accentTextColor, fontSize: 15),
                           ),
                         ],
                       ),
@@ -325,8 +327,8 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
                         child: LinearProgressIndicator(
                           value: progress,
                           minHeight: 8,
-                          backgroundColor: const Color(0xFFDCFCE7),
-                          valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF22C55E)),
+                          backgroundColor: tokens.progressTrackColor,
+                          valueColor: AlwaysStoppedAnimation<Color>(tokens.accentColor),
                         ),
                       ),
                       const SizedBox(height: 10),
@@ -337,12 +339,12 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
                         children: [
                           Text(
                             '남은 휴가: $remainingVacation일 (총 $_totalVacationDays일 중)',
-                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF166534)),
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: tokens.accentTextColor),
                           ),
                           if (_nextLeaveDate != null)
                             Text(
                               '휴가 ${_formatDate(_nextLeaveDate!)}',
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF15803D)),
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: tokens.accentTextColor),
                             ),
                         ],
                       ),
@@ -362,10 +364,10 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
                       ChoiceChip(
                         label: Text('${branch.labelKo} (${totalServiceMonths[branch]}개월)'),
                         selected: _branch == branch,
-                        selectedColor: const Color(0xFF16A34A),
+                        selectedColor: tokens.accentColor,
                         backgroundColor: const Color(0xFFF2F2F7),
                         labelStyle: TextStyle(
-                          color: _branch == branch ? Colors.white : AppColors.protoHeading,
+                          color: _branch == branch ? tokens.onAccentColor : AppColors.protoHeading,
                           fontWeight: FontWeight.w600,
                           fontSize: 13,
                         ),
@@ -405,9 +407,9 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
                       children: [
                         Text(
                           _formatDate(_enlistDate),
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFF16A34A)),
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: tokens.accentTextColor),
                         ),
-                        const Icon(Icons.calendar_today_rounded, size: 18, color: Color(0xFF16A34A)),
+                        Icon(Icons.calendar_today_rounded, size: 18, color: tokens.accentTextColor),
                       ],
                     ),
                   ),
@@ -453,9 +455,9 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
                       children: [
                         Text(
                           _formatDate(_dischargeDate),
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFF16A34A)),
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: tokens.accentTextColor),
                         ),
-                        const Icon(Icons.edit_calendar_rounded, size: 18, color: Color(0xFF16A34A)),
+                        Icon(Icons.edit_calendar_rounded, size: 18, color: tokens.accentTextColor),
                       ],
                     ),
                   ),
@@ -557,12 +559,12 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
-                              color: _nextLeaveDate != null ? const Color(0xFF16A34A) : Colors.grey,
+                              color: _nextLeaveDate != null ? tokens.accentTextColor : Colors.grey,
                             ),
                           ),
                         ),
                         const SizedBox(width: 8),
-                        const Icon(Icons.beach_access_rounded, size: 18, color: Color(0xFF16A34A)),
+                        Icon(Icons.beach_access_rounded, size: 18, color: tokens.accentTextColor),
                       ],
                     ),
                   ),
@@ -575,8 +577,9 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF16A34A),
-                      foregroundColor: Colors.white,
+                      backgroundColor: tokens.accentColor,
+                      foregroundColor: tokens.onAccentColor,
+                      elevation: 0,
                       minimumSize: const Size(double.infinity, 46),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     ),
@@ -761,8 +764,8 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                     key: const Key('baby_birth_time_done_button'),
                     onPressed: () => Navigator.pop(ctx, tempTime),
                     style: TextButton.styleFrom(
-                      backgroundColor: AppColors.chipYellowBg,
-                      foregroundColor: AppColors.chipYellowText,
+                      backgroundColor: CategoryThemeTokens.fromCategory(widget.category).accentColor,
+                      foregroundColor: CategoryThemeTokens.fromCategory(widget.category).onAccentColor,
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                       minimumSize: Size.zero,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -800,8 +803,9 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
     }
   }
 
-  /// 혈액형 선택 부드러운 라운드(18dp) 화이트 바텀시트 (하루칩 시그니처 옐로우 통일)
+  /// 혈액형 선택 부드러운 라운드(18dp) 화이트 바텀시트 (전역 테마 토큰 연동)
   Future<void> _showBloodTypeBottomSheet() async {
+    final tokens = CategoryThemeTokens.fromCategory(widget.category);
     String? tempBlood = _bloodType;
     const options = <({String? value, String label})>[
       (value: 'A', label: 'A형'),
@@ -857,8 +861,12 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                         selected: tempBlood == opt.value,
                         showCheckmark: false,
                         backgroundColor: const Color(0xFFF8F9FA),
-                        selectedColor: AppColors.chipYellowBg,
-                        side: BorderSide.none,
+                        selectedColor: tokens.borderAndBadgeColor,
+                        side: BorderSide(
+                          color: tempBlood == opt.value
+                              ? tokens.accentColor
+                              : Colors.transparent,
+                        ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
@@ -866,7 +874,7 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                           fontSize: 13.5,
                           fontWeight: FontWeight.w700,
                           color: tempBlood == opt.value
-                              ? AppColors.chipYellowText
+                              ? tokens.accentTextColor
                               : const Color(0xFF4B5563),
                         ),
                         onSelected: (_) {
@@ -878,8 +886,8 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                 const SizedBox(height: 18),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.chipYellowBg,
-                    foregroundColor: AppColors.chipYellowText,
+                    backgroundColor: tokens.accentColor,
+                    foregroundColor: tokens.onAccentColor,
                     elevation: 0,
                     minimumSize: const Size(double.infinity, 46),
                     shape: RoundedRectangleBorder(
@@ -906,6 +914,7 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
   }
 
   void _showImagePickerActionSheet() {
+    final tokens = CategoryThemeTokens.fromCategory(widget.category);
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -936,11 +945,11 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
               ListTile(
                 leading: Container(
                   padding: const EdgeInsets.all(8),
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFFEF3C7),
+                  decoration: BoxDecoration(
+                    color: tokens.iconBadgeBgColor,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.photo_library_rounded, color: Color(0xFFD97706), size: 20),
+                  child: Icon(Icons.photo_library_rounded, color: tokens.accentTextColor, size: 20),
                 ),
                 title: const Text('사진 보관함에서 선택', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
                 onTap: () {
@@ -951,11 +960,11 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
               ListTile(
                 leading: Container(
                   padding: const EdgeInsets.all(8),
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFFEF3C7),
+                  decoration: BoxDecoration(
+                    color: tokens.iconBadgeBgColor,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.camera_alt_rounded, color: Color(0xFFD97706), size: 20),
+                  child: Icon(Icons.camera_alt_rounded, color: tokens.accentTextColor, size: 20),
                 ),
                 title: const Text('카메라로 촬영하기', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
                 onTap: () {
@@ -967,13 +976,13 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                 ListTile(
                   leading: Container(
                     padding: const EdgeInsets.all(8),
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFFEE2E2),
+                    decoration: BoxDecoration(
+                      color: tokens.subTones.statusDanger.background,
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(Icons.delete_outline_rounded, color: Color(0xFFEF4444), size: 20),
+                    child: Icon(Icons.delete_outline_rounded, color: tokens.subTones.statusDanger.foreground, size: 20),
                   ),
-                  title: const Text('기본 이모티콘으로 변경 (사진 삭제)', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: Color(0xFFEF4444))),
+                  title: Text('기본 이모티콘으로 변경 (사진 삭제)', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: tokens.subTones.statusDanger.foreground)),
                   onTap: () {
                     Navigator.of(ctx).pop();
                     setState(() {
@@ -1124,12 +1133,10 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = CategoryThemeTokens.fromCategory(widget.category);
     final mediaQuery = MediaQuery.of(context);
     final daysCountText = _controller.formatBabyDaysCount(_birthDate);
     final detailedAgeText = _controller.formatBabyAgeDetailed(_birthDate);
-
-    final isBoy = _gender == BabyGender.boy;
-    final isGirl = _gender == BabyGender.girl;
 
     final ImageProvider? avatarImage = resolveSafeImageProvider(_photoUrl);
 
@@ -1185,18 +1192,14 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                // 1. 성장 프리뷰 카드
+                // 1. 성장 프리뷰 카드 (메인 카테고리 테마 연동)
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: isBoy
-                        ? const Color(0xFFF0F9FF)
-                        : (isGirl ? const Color(0xFFFDF2F8) : const Color(0xFFFFFBEB)),
+                    color: tokens.cardTintColor,
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: isBoy
-                          ? const Color(0xFFBAE6FD)
-                          : (isGirl ? const Color(0xFFFBCFE8) : const Color(0xFFFDE68A)),
+                      color: tokens.borderColor,
                       width: 1.5,
                     ),
                   ),
@@ -1212,10 +1215,9 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                               height: 64,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
+                                color: tokens.iconBadgeBgColor,
                                 border: Border.all(
-                                  color: isBoy
-                                      ? const Color(0xFF0284C7)
-                                      : (isGirl ? const Color(0xFFDB2777) : const Color(0xFFD97706)),
+                                  color: tokens.accentColor,
                                   width: 2,
                                 ),
                               ),
@@ -1274,9 +1276,7 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                               style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w900,
-                                color: isBoy
-                                    ? const Color(0xFF0284C7)
-                                    : (isGirl ? const Color(0xFFDB2777) : const Color(0xFFD97706)),
+                                color: tokens.accentTextColor,
                               ),
                             ),
                             const SizedBox(height: 2),
@@ -1312,16 +1312,16 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                 ),
                 const SizedBox(height: 18),
 
-                // 3. 성별 선택
+                // 3. 성별 선택 (저채도 밀크 파스텔 톤)
                 const Text('성별 선택', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.protoHeading)),
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    _buildGenderChip(BabyGender.boy, '남아 🩵', const Color(0xFF0284C7), const Color(0xFFE0F2FE)),
+                    _buildGenderChip(BabyGender.boy, '남아 🩵', tokens.subTones.milkSky.foreground, tokens.subTones.milkSky.background),
                     const SizedBox(width: 8),
-                    _buildGenderChip(BabyGender.girl, '여아 🩷', const Color(0xFFDB2777), const Color(0xFFFCE7F3)),
+                    _buildGenderChip(BabyGender.girl, '여아 🩷', tokens.subTones.milkRose.foreground, tokens.subTones.milkRose.background),
                     const SizedBox(width: 8),
-                    _buildGenderChip(BabyGender.none, '미지정', const Color(0xFF64748B), const Color(0xFFF1F5F9)),
+                    _buildGenderChip(BabyGender.none, '미지정', tokens.subTones.neutral.foreground, tokens.subTones.neutral.background),
                   ],
                 ),
                 const SizedBox(height: 18),
@@ -1354,9 +1354,9 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                       children: [
                         Text(
                           _formatDate(_birthDate),
-                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Color(0xFF0284C7)),
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: tokens.accentTextColor),
                         ),
-                        const Icon(Icons.calendar_today_rounded, size: 18, color: Color(0xFF0284C7)),
+                        Icon(Icons.calendar_today_rounded, size: 18, color: tokens.accentTextColor),
                       ],
                     ),
                   ),
@@ -1393,7 +1393,7 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                                       color: _birthTime != null ? AppColors.protoHeading : Colors.grey,
                                     ),
                                   ),
-                                  const Icon(Icons.access_time_rounded, size: 18, color: AppColors.chipYellowText),
+                                  Icon(Icons.access_time_rounded, size: 18, color: tokens.accentTextColor),
                                 ],
                               ),
                             ),
@@ -1429,7 +1429,7 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                                       color: _bloodType != null ? AppColors.protoHeading : Colors.grey,
                                     ),
                                   ),
-                                  const Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: AppColors.chipYellowText),
+                                  Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: tokens.accentTextColor),
                                 ],
                               ),
                             ),
@@ -1441,7 +1441,7 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                 ),
                 const SizedBox(height: 18),
 
-                // 6. 기본 수유 텀 설정 ([수유 텀 없음] 최우선 배치 + 하루칩 시그니처 옐로우)
+                // 6. 기본 수유 텀 설정 (전역 테마 토큰 연동)
                 const Text('기본 수유 텀 (시간)', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.protoHeading)),
                 const SizedBox(height: 8),
                 Wrap(
@@ -1454,8 +1454,12 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                         selected: _feedingIntervalMinutes == opt.minutes,
                         showCheckmark: false,
                         backgroundColor: const Color(0xFFF8F9FA),
-                        selectedColor: AppColors.chipYellowBg,
-                        side: BorderSide.none,
+                        selectedColor: tokens.borderAndBadgeColor,
+                        side: BorderSide(
+                          color: _feedingIntervalMinutes == opt.minutes
+                              ? tokens.accentColor
+                              : Colors.transparent,
+                        ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
@@ -1467,7 +1471,7 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                         labelStyle: TextStyle(
                           fontSize: 13,
                           color: _feedingIntervalMinutes == opt.minutes
-                              ? AppColors.chipYellowText
+                              ? tokens.accentTextColor
                               : const Color(0xFF4B5563),
                           fontWeight: FontWeight.w700,
                         ),
@@ -1483,8 +1487,8 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                   child: ElevatedButton(
                     key: const Key('baby_onboarding_submit_button'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.chipYellowBg,
-                      foregroundColor: AppColors.chipYellowText,
+                      backgroundColor: tokens.accentColor,
+                      foregroundColor: tokens.onAccentColor,
                       elevation: 0,
                       minimumSize: const Size(double.infinity, 46),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -1629,9 +1633,10 @@ class _SoloOnboardingSheetState extends ConsumerState<_SoloOnboardingSheet> {
     final start = DateTime(activeDate.year, activeDate.month, activeDate.day);
     final days = today.difference(start).inDays + 1;
 
-    final themeColor = isSelfCare ? const Color(0xFF9333EA) : const Color(0xFFE11D48);
-    final cardBgColor = isSelfCare ? const Color(0xFFFAF5FF) : const Color(0xFFFFF1F2);
-    final borderColor = isSelfCare ? const Color(0xFFE9D5FF) : const Color(0xFFFFE4E6);
+    final tokens = CategoryThemeTokens.fromCategory(widget.category);
+    final themeColor = isSelfCare ? tokens.accentColor : tokens.subTones.milkRose.foreground;
+    final cardBgColor = isSelfCare ? tokens.cardTintColor : tokens.subTones.milkRose.background;
+    final borderColor = isSelfCare ? tokens.borderColor : tokens.subTones.milkRose.border;
 
     return Padding(
       padding: EdgeInsets.only(bottom: mediaQuery.viewInsets.bottom),
@@ -2065,6 +2070,7 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
 
   @override
   Widget build(BuildContext context) {
+    final tokens = CategoryThemeTokens.fromCategory(widget.category);
     final mediaQuery = MediaQuery.of(context);
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -2143,10 +2149,10 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                           padding: const EdgeInsets.symmetric(vertical: 10),
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: !_isManualMode ? const Color(0xFFFAF5FF) : const Color(0xFFF9FAFB),
+                            color: !_isManualMode ? tokens.cardTintColor : const Color(0xFFF9FAFB),
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
-                              color: !_isManualMode ? const Color(0xFF9333EA) : const Color(0xFFE5E7EB),
+                              color: !_isManualMode ? tokens.accentColor : const Color(0xFFE5E7EB),
                               width: !_isManualMode ? 1.5 : 1.0,
                             ),
                           ),
@@ -2155,7 +2161,7 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: !_isManualMode ? FontWeight.bold : FontWeight.normal,
-                              color: !_isManualMode ? const Color(0xFF9333EA) : AppColors.protoSubtitle,
+                              color: !_isManualMode ? tokens.accentTextColor : AppColors.protoSubtitle,
                             ),
                           ),
                         ),
@@ -2170,10 +2176,10 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                           padding: const EdgeInsets.symmetric(vertical: 10),
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: _isManualMode ? const Color(0xFFFAF5FF) : const Color(0xFFF9FAFB),
+                            color: _isManualMode ? tokens.cardTintColor : const Color(0xFFF9FAFB),
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
-                              color: _isManualMode ? const Color(0xFF9333EA) : const Color(0xFFE5E7EB),
+                              color: _isManualMode ? tokens.accentColor : const Color(0xFFE5E7EB),
                               width: _isManualMode ? 1.5 : 1.0,
                             ),
                           ),
@@ -2182,7 +2188,7 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: _isManualMode ? FontWeight.bold : FontWeight.normal,
-                              color: _isManualMode ? const Color(0xFF9333EA) : AppColors.protoSubtitle,
+                              color: _isManualMode ? tokens.accentTextColor : AppColors.protoSubtitle,
                             ),
                           ),
                         ),
@@ -2198,7 +2204,7 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                     controller: _searchController,
                     decoration: InputDecoration(
                       hintText: '아티스트 / 팬덤명 검색 (예: 방탄, 뉴진스, IVE)',
-                      prefixIcon: const Icon(Icons.search_rounded, size: 20, color: Color(0xFF9333EA)),
+                      prefixIcon: Icon(Icons.search_rounded, size: 20, color: tokens.accentTextColor),
                       filled: true,
                       fillColor: const Color(0xFFF9FAFB),
                       border: OutlineInputBorder(
@@ -2207,7 +2213,7 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
-                        borderSide: const BorderSide(color: Color(0xFF9333EA), width: 1.5),
+                        borderSide: BorderSide(color: tokens.accentColor, width: 1.5),
                       ),
                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                     ),
@@ -2238,10 +2244,10 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                             width: 130,
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
-                              color: isSel ? const Color(0xFFFAF5FF) : const Color(0xFFF9FAFB),
+                              color: isSel ? tokens.cardTintColor : const Color(0xFFF9FAFB),
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(
-                                color: isSel ? const Color(0xFF9333EA) : const Color(0xFFF3F4F6),
+                                color: isSel ? tokens.accentColor : const Color(0xFFF3F4F6),
                                 width: isSel ? 1.5 : 1.0,
                               ),
                             ),
@@ -2257,7 +2263,7 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: isSel ? FontWeight.bold : FontWeight.w600,
-                                    color: isSel ? const Color(0xFF9333EA) : AppColors.protoHeading,
+                                    color: isSel ? tokens.accentTextColor : AppColors.protoHeading,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
@@ -2281,9 +2287,9 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFAF5FF),
+                    color: tokens.cardTintColor,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFF3E8FF)),
+                    border: Border.all(color: tokens.borderColor),
                   ),
                   child: Row(
                     children: [
@@ -2300,7 +2306,7 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                             const SizedBox(height: 2),
                             Text(
                               '팬덤: ${_fandomNameController.text.trim().isEmpty ? "팬덤" : _fandomNameController.text.trim()} · 함께한 지 ${days > 0 ? days : 1}일째',
-                              style: const TextStyle(fontSize: 12, color: Color(0xFF9333EA), fontWeight: FontWeight.bold),
+                              style: TextStyle(fontSize: 12, color: tokens.accentTextColor, fontWeight: FontWeight.bold),
                             ),
                             if (_selectedPreset != null) ...[
                               const SizedBox(height: 2),
@@ -2377,9 +2383,9 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                       children: [
                         Text(
                           _formatDate(_fandomStartDate),
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFF9333EA)),
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: tokens.accentTextColor),
                         ),
-                        const Icon(Icons.favorite_rounded, size: 18, color: Color(0xFF9333EA)),
+                        Icon(Icons.favorite_rounded, size: 18, color: tokens.accentTextColor),
                       ],
                     ),
                   ),
@@ -2417,10 +2423,10 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
-                            color: _debutDate != null ? const Color(0xFF9333EA) : Colors.grey,
+                            color: _debutDate != null ? tokens.accentTextColor : Colors.grey,
                           ),
                         ),
-                        const Icon(Icons.cake_outlined, size: 18, color: Color(0xFF9333EA)),
+                        Icon(Icons.cake_outlined, size: 18, color: tokens.accentTextColor),
                       ],
                     ),
                   ),
@@ -2434,8 +2440,9 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF9333EA),
-                      foregroundColor: Colors.white,
+                      backgroundColor: tokens.accentColor,
+                      foregroundColor: tokens.onAccentColor,
+                      elevation: 0,
                       minimumSize: const Size(double.infinity, 46),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     ),
@@ -2519,6 +2526,7 @@ class _CustomOnboardingSheetState extends ConsumerState<_CustomOnboardingSheet> 
 
   @override
   Widget build(BuildContext context) {
+    final tokens = CategoryThemeTokens.fromCategory(widget.category);
     final mediaQuery = MediaQuery.of(context);
 
     return Padding(
@@ -2601,7 +2609,7 @@ class _CustomOnboardingSheetState extends ConsumerState<_CustomOnboardingSheet> 
                       icon: const Icon(Icons.grid_view_rounded, size: 15),
                       label: const Text('전체 아이콘 · 사진', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                       style: TextButton.styleFrom(
-                        foregroundColor: AppColors.protoStepLabel,
+                        foregroundColor: tokens.accentTextColor,
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         minimumSize: Size.zero,
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -2626,10 +2634,10 @@ class _CustomOnboardingSheetState extends ConsumerState<_CustomOnboardingSheet> 
                         height: 42,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: isSel ? const Color(0xFFFEFCE8) : const Color(0xFFF9FAFB),
+                          color: isSel ? tokens.borderAndBadgeColor : const Color(0xFFF9FAFB),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: isSel ? const Color(0xFFFACC15) : const Color(0xFFE5E7EB),
+                            color: isSel ? tokens.accentColor : const Color(0xFFE5E7EB),
                             width: isSel ? 1.5 : 1.0,
                           ),
                         ),
@@ -2659,31 +2667,31 @@ class _CustomOnboardingSheetState extends ConsumerState<_CustomOnboardingSheet> 
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFFFDF4),
+                    color: tokens.cardTintColor,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFFDE68A)),
+                    border: Border.all(color: tokens.borderColor),
                   ),
                   child: Row(
                     children: [
                       Checkbox(
                         value: _showVisualCard,
-                        activeColor: const Color(0xFFD97706),
+                        activeColor: tokens.accentColor,
                         onChanged: (val) {
                           setState(() => _showVisualCard = val ?? true);
                         },
                       ),
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               '상단 꾸미기 박스 (비주얼 카드) 사용하기',
-                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF78350F)),
+                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: tokens.accentTextColor),
                             ),
-                            SizedBox(height: 2),
+                            const SizedBox(height: 2),
                             Text(
                               '해제 시 190px 상단 박스 없이 심플한 노션 스타일 D-Day 리스트로 바로 표시됩니다.',
-                              style: TextStyle(fontSize: 11, color: Color(0xFFB45309)),
+                              style: TextStyle(fontSize: 11, color: tokens.mutedTextColor),
                             ),
                           ],
                         ),
@@ -2721,9 +2729,9 @@ class _CustomOnboardingSheetState extends ConsumerState<_CustomOnboardingSheet> 
                       children: [
                         Text(
                           _formatDate(_startDate),
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFFD97706)),
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: tokens.accentTextColor),
                         ),
-                        const Icon(Icons.calendar_today_rounded, size: 18, color: Color(0xFFD97706)),
+                        Icon(Icons.calendar_today_rounded, size: 18, color: tokens.accentTextColor),
                       ],
                     ),
                   ),
@@ -2737,8 +2745,9 @@ class _CustomOnboardingSheetState extends ConsumerState<_CustomOnboardingSheet> 
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFFACC15),
-                      foregroundColor: const Color(0xFF451A03),
+                      backgroundColor: tokens.accentColor,
+                      foregroundColor: tokens.onAccentColor,
+                      elevation: 0,
                       minimumSize: const Size(double.infinity, 46),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     ),
@@ -2906,11 +2915,11 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
               ListTile(
                 leading: Container(
                   padding: const EdgeInsets.all(8),
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFFEF3C7),
+                  decoration: BoxDecoration(
+                    color: CategoryThemeTokens.fromCategory(widget.category).iconBadgeBgColor,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.photo_library_rounded, color: Color(0xFFD97706), size: 20),
+                  child: Icon(Icons.photo_library_rounded, color: CategoryThemeTokens.fromCategory(widget.category).accentTextColor, size: 20),
                 ),
                 title: const Text('사진 보관함에서 선택', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
                 onTap: () {
@@ -2921,11 +2930,11 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
               ListTile(
                 leading: Container(
                   padding: const EdgeInsets.all(8),
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFFEF3C7),
+                  decoration: BoxDecoration(
+                    color: CategoryThemeTokens.fromCategory(widget.category).iconBadgeBgColor,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.camera_alt_rounded, color: Color(0xFFD97706), size: 20),
+                  child: Icon(Icons.camera_alt_rounded, color: CategoryThemeTokens.fromCategory(widget.category).accentTextColor, size: 20),
                 ),
                 title: const Text('카메라로 촬영하기', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
                 onTap: () {
@@ -2937,13 +2946,13 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                 ListTile(
                   leading: Container(
                     padding: const EdgeInsets.all(8),
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFFEE2E2),
+                    decoration: BoxDecoration(
+                      color: CategoryThemeTokens.fromCategory(widget.category).subTones.statusDanger.background,
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(Icons.delete_outline_rounded, color: Color(0xFFEF4444), size: 20),
+                    child: Icon(Icons.delete_outline_rounded, color: CategoryThemeTokens.fromCategory(widget.category).subTones.statusDanger.foreground, size: 20),
                   ),
-                  title: const Text('기본 이모티콘으로 변경 (사진 삭제)', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: Color(0xFFEF4444))),
+                  title: Text('기본 이모티콘으로 변경 (사진 삭제)', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: CategoryThemeTokens.fromCategory(widget.category).subTones.statusDanger.foreground)),
                   onTap: () {
                     Navigator.of(ctx).pop();
                     setState(() {
@@ -3112,11 +3121,11 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                       _selectedCategoryByPetId[newP.id] = '강아지';
                     });
                   },
-                  icon: const Icon(Icons.add_rounded, size: 17, color: Color(0xFF78350F)),
-                  label: const Text('반려동물 추가 등록', style: TextStyle(color: Color(0xFF78350F), fontSize: 13, fontWeight: FontWeight.w700)),
+                  icon: Icon(Icons.add_rounded, size: 17, color: CategoryThemeTokens.fromCategory(widget.category).accentTextColor),
+                  label: Text('반려동물 추가 등록', style: TextStyle(color: CategoryThemeTokens.fromCategory(widget.category).accentTextColor, fontSize: 13, fontWeight: FontWeight.w700)),
                   style: OutlinedButton.styleFrom(
-                    backgroundColor: const Color(0xFFFEF3C7),
-                    side: const BorderSide(color: Color(0xFFFCD34D), width: 1),
+                    backgroundColor: CategoryThemeTokens.fromCategory(widget.category).cardTintColor,
+                    side: BorderSide(color: CategoryThemeTokens.fromCategory(widget.category).borderColor, width: 1),
                     padding: const EdgeInsets.symmetric(vertical: 11),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
@@ -3129,8 +3138,8 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                   padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFFDE68A),
-                      foregroundColor: const Color(0xFF78350F),
+                      backgroundColor: CategoryThemeTokens.fromCategory(widget.category).accentColor,
+                      foregroundColor: CategoryThemeTokens.fromCategory(widget.category).onAccentColor,
                       elevation: 0,
                       minimumSize: const Size(double.infinity, 44),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
@@ -3148,6 +3157,7 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
   }
 
   Widget _buildPetCard(int index) {
+    final tokens = CategoryThemeTokens.fromCategory(widget.category);
     final pet = _pets[index];
     final selectedCatName = _selectedCategoryByPetId[pet.id] ?? _findCategoryNameForPet(pet);
     final currentCatOption = kPetCategories.firstWhere(
@@ -3158,9 +3168,9 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFFDF9),
+        color: tokens.sheetHeaderTintColor,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFF3E8D8), width: 1.5),
+        border: Border.all(color: tokens.borderColor, width: 1.5),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.02),
@@ -3180,8 +3190,8 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                 children: [
                   Container(
                     padding: const EdgeInsets.all(6),
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFFEF3C7),
+                    decoration: BoxDecoration(
+                      color: tokens.iconBadgeBgColor,
                       shape: BoxShape.circle,
                     ),
                     child: Text(pet.icon, style: const TextStyle(fontSize: 18)),
@@ -3197,7 +3207,7 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                 IconButton(
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(),
-                  icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFEF4444), size: 22),
+                  icon: Icon(Icons.delete_outline_rounded, color: tokens.subTones.statusDanger.foreground, size: 22),
                   onPressed: () {
                     setState(() {
                       _selectedCategoryByPetId.remove(pet.id);
@@ -3220,8 +3230,8 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                     height: 84,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: const Color(0xFFFEF3C7),
-                      border: Border.all(color: const Color(0xFFFDE68A), width: 2.5),
+                      color: tokens.iconBadgeBgColor,
+                      border: Border.all(color: tokens.borderColor, width: 2.5),
                       boxShadow: [
                         BoxShadow(
                           color: Colors.black.withValues(alpha: 0.08),
@@ -3253,7 +3263,7 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                     child: Container(
                       padding: const EdgeInsets.all(7),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFD97706),
+                        color: tokens.accentColor,
                         shape: BoxShape.circle,
                         border: Border.all(color: Colors.white, width: 2),
                         boxShadow: [
@@ -3264,7 +3274,7 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                           ),
                         ],
                       ),
-                      child: const Icon(Icons.camera_alt_rounded, color: Colors.white, size: 15),
+                      child: Icon(Icons.camera_alt_rounded, color: tokens.onAccentColor, size: 15),
                     ),
                   ),
                 ),
@@ -3323,10 +3333,10 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                       margin: const EdgeInsets.only(right: 6),
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6.5),
                       decoration: BoxDecoration(
-                        color: selectedCatName == cat.categoryName ? const Color(0xFFFDE68A) : Colors.white,
+                        color: selectedCatName == cat.categoryName ? tokens.borderAndBadgeColor : Colors.white,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: selectedCatName == cat.categoryName ? const Color(0xFFF59E0B) : const Color(0xFFE5E7EB),
+                          color: selectedCatName == cat.categoryName ? tokens.accentColor : const Color(0xFFE5E7EB),
                           width: 1.2,
                         ),
                       ),
@@ -3340,7 +3350,7 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: selectedCatName == cat.categoryName ? FontWeight.w800 : FontWeight.w600,
-                              color: selectedCatName == cat.categoryName ? const Color(0xFF78350F) : AppColors.protoHeading,
+                              color: selectedCatName == cat.categoryName ? tokens.accentTextColor : AppColors.protoHeading,
                             ),
                           ),
                         ],
@@ -3377,10 +3387,10 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                         decoration: BoxDecoration(
-                          color: pet.species == breed ? const Color(0xFFFEF3C7) : const Color(0xFFF3F4F6),
+                          color: pet.species == breed ? tokens.borderAndBadgeColor : const Color(0xFFF3F4F6),
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
-                            color: pet.species == breed ? const Color(0xFFD97706) : Colors.transparent,
+                            color: pet.species == breed ? tokens.accentColor : Colors.transparent,
                             width: 1.2,
                           ),
                         ),
@@ -3389,7 +3399,7 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: pet.species == breed ? FontWeight.bold : FontWeight.normal,
-                            color: pet.species == breed ? const Color(0xFFB45309) : const Color(0xFF4B5563),
+                            color: pet.species == breed ? tokens.accentTextColor : const Color(0xFF4B5563),
                           ),
                         ),
                       ),
@@ -3447,9 +3457,9 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                 children: [
                   Text(
                     _formatDate(pet.adoptionDate),
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFFD97706)),
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: tokens.accentTextColor),
                   ),
-                  const Icon(Icons.calendar_today_rounded, size: 16, color: Color(0xFFD97706)),
+                  Icon(Icons.calendar_today_rounded, size: 16, color: tokens.accentTextColor),
                 ],
               ),
             ),
@@ -3465,7 +3475,7 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                 children: [
                   Checkbox(
                     value: pet.isBirthUnknown,
-                    activeColor: const Color(0xFFD97706),
+                    activeColor: tokens.accentColor,
                     onChanged: (val) {
                       setState(() {
                         _pets[index] = pet.copyWith(isBirthUnknown: val ?? false);
@@ -3523,9 +3533,9 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                   children: [
                     Text(
                       pet.birthDate != null ? _formatDate(pet.birthDate!) : '생일 날짜 선택',
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFFD97706)),
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: tokens.accentTextColor),
                     ),
-                    const Icon(Icons.cake_rounded, size: 16, color: Color(0xFFD97706)),
+                    Icon(Icons.cake_rounded, size: 16, color: tokens.accentTextColor),
                   ],
                 ),
               ),

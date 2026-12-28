@@ -268,7 +268,7 @@ class _CategoryOrderEditSheet extends ConsumerWidget {
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF2563EB),
+                          color: Color(0xFF191F28),
                         ),
                       ),
                     ),

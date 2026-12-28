@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
@@ -7,6 +9,16 @@ import '../../shared/widgets/common_date_time_picker.dart';
 import '../models/category.dart';
 import '../models/exam_model.dart';
 import 'exam_official_db_modal.dart';
+
+CategoryThemeTokens get _examTokens =>
+    CategoryThemeRegistry.instance.activeTokensForKey('exam');
+Color get _examBg => _examTokens.borderAndBadgeColor;
+Color get _examBorder => _examTokens.borderColor;
+Color get _examAccent => _examTokens.accentColor;
+Color get _examText => _examTokens.accentTextColor;
+Color get _examRegBg => _examTokens.subTones.statusWarning.background;
+Color get _examRegAccent => _examTokens.subTones.statusWarning.border;
+Color get _examRegText => _examTokens.subTones.statusWarning.foreground;
 
 /// 시험 등록 / 편집 모달 (슬림 파스텔 리팩토링)
 Future<ExamProfile?> showAddExamModal(
@@ -195,7 +207,7 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: AppColors.examAccent, width: 1.3),
+        borderSide: BorderSide(color: _examAccent, width: 1.3),
       ),
     );
   }
@@ -302,16 +314,16 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
                                   });
                                 }
                               },
-                              selectedColor: isReg ? AppColors.examRegBg : AppColors.examBg,
+                              selectedColor: isReg ? _examRegBg : _examBg,
                               backgroundColor: AppColors.cleanCanvasBg,
                               side: BorderSide(
                                 color: isSel
-                                    ? (isReg ? AppColors.examRegAccent : AppColors.examAccent)
+                                    ? (isReg ? _examRegAccent : _examAccent)
                                     : AppColors.border,
                               ),
                               labelStyle: TextStyle(
                                 color: isSel
-                                    ? (isReg ? AppColors.examRegText : AppColors.examText)
+                                    ? (isReg ? _examRegText : _examText)
                                     : AppColors.protoCardText,
                                 fontWeight: isSel ? FontWeight.w700 : FontWeight.w500,
                                 fontSize: 11.5,
@@ -513,11 +525,11 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
                           child: Container(
                             padding: const EdgeInsets.all(9),
                             decoration: BoxDecoration(
-                              color: AppColors.examBg,
+                              color: _examBg,
                               borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: AppColors.examBorder),
+                              border: Border.all(color: _examBorder),
                             ),
-                            child: const Icon(Icons.add_rounded, size: 18, color: AppColors.examText),
+                            child: Icon(Icons.add_rounded, size: 18, color: _examText),
                           ),
                         ),
                       ],
@@ -529,11 +541,11 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
                         runSpacing: 4,
                         children: curChecklist.map((c) {
                           return Chip(
-                            label: Text(c, style: const TextStyle(fontSize: 11, color: AppColors.examText)),
-                            deleteIcon: const Icon(Icons.close, size: 13, color: AppColors.examAccent),
+                            label: Text(c, style: TextStyle(fontSize: 11, color: _examText)),
+                            deleteIcon: Icon(Icons.close, size: 13, color: _examAccent),
                             onDeleted: () => setModalState(() => curChecklist.remove(c)),
-                            backgroundColor: AppColors.examBg,
-                            side: const BorderSide(color: AppColors.examBorder),
+                            backgroundColor: _examBg,
+                            side: BorderSide(color: _examBorder),
                             visualDensity: VisualDensity.compact,
                             materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -562,10 +574,10 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
                           Navigator.pop(ctx);
                         },
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.examBg,
-                          foregroundColor: AppColors.examText,
+                          backgroundColor: _examBg,
+                          foregroundColor: _examText,
                           elevation: 0,
-                          side: const BorderSide(color: AppColors.examBorder),
+                          side: BorderSide(color: _examBorder),
                           padding: const EdgeInsets.symmetric(vertical: 12),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
@@ -761,10 +773,10 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
                           Navigator.pop(ctx);
                         },
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.examBg,
-                          foregroundColor: AppColors.examText,
+                          backgroundColor: _examBg,
+                          foregroundColor: _examText,
                           elevation: 0,
-                          side: const BorderSide(color: AppColors.examBorder),
+                          side: BorderSide(color: _examBorder),
                           padding: const EdgeInsets.symmetric(vertical: 12),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
@@ -899,21 +911,21 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                         decoration: BoxDecoration(
-                          color: AppColors.examBg,
+                          color: _examBg,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.examBorder),
+                          border: Border.all(color: _examBorder),
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.auto_awesome_outlined, size: 16, color: AppColors.examAccent),
+                            Icon(Icons.auto_awesome_outlined, size: 16, color: _examAccent),
                             const SizedBox(width: 8),
-                            const Expanded(
+                            Expanded(
                               child: Text(
                                 '공식 시험일정 불러오기 (토익·기사·수능 등)',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  color: AppColors.examText,
+                                  color: _examText,
                                   fontWeight: FontWeight.w600,
                                   fontSize: 12.5,
                                 ),
@@ -925,12 +937,12 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
                               decoration: BoxDecoration(
                                 color: AppColors.cleanWhiteBg,
                                 borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: AppColors.examBorder),
+                                border: Border.all(color: _examBorder),
                               ),
-                              child: const Text(
+                              child: Text(
                                 '불러오기',
                                 style: TextStyle(
-                                  color: AppColors.examText,
+                                  color: _examText,
                                   fontWeight: FontWeight.w700,
                                   fontSize: 11,
                                 ),
@@ -972,10 +984,10 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
                               child: Container(
                                 padding: const EdgeInsets.symmetric(vertical: 7),
                                 decoration: BoxDecoration(
-                                  color: isSel ? AppColors.examBg : AppColors.cleanWhiteBg,
+                                  color: isSel ? _examBg : AppColors.cleanWhiteBg,
                                   borderRadius: BorderRadius.circular(10),
                                   border: Border.all(
-                                    color: isSel ? AppColors.examAccent : AppColors.border,
+                                    color: isSel ? _examAccent : AppColors.border,
                                     width: isSel ? 1.2 : 1,
                                   ),
                                 ),
@@ -987,7 +999,7 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     fontWeight: isSel ? FontWeight.w700 : FontWeight.w500,
-                                    color: isSel ? AppColors.examText : AppColors.protoCardText,
+                                    color: isSel ? _examText : AppColors.protoCardText,
                                   ),
                                 ),
                               ),
@@ -1136,20 +1148,20 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
                                   decoration: BoxDecoration(
-                                    color: AppColors.examBg,
+                                    color: _examBg,
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      const Icon(Icons.add_rounded, size: 14, color: AppColors.examText),
+                                      Icon(Icons.add_rounded, size: 14, color: _examText),
                                       const SizedBox(width: 2),
                                       Text(
                                         isSchoolExam ? '과목 추가' : '일정 추가',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontWeight: FontWeight.w700,
                                           fontSize: 11,
-                                          color: AppColors.examText,
+                                          color: _examText,
                                         ),
                                       ),
                                     ],
@@ -1188,15 +1200,15 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
                                       Container(
                                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                         decoration: BoxDecoration(
-                                          color: AppColors.examBg,
+                                          color: _examBg,
                                           borderRadius: BorderRadius.circular(6),
                                         ),
                                         child: Text(
                                           '${sub.period}교시',
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 10.5,
                                             fontWeight: FontWeight.w700,
-                                            color: AppColors.examText,
+                                            color: _examText,
                                           ),
                                         ),
                                       ),
@@ -1256,11 +1268,11 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
                                 }
 
                                 final badgeBg = isReg
-                                    ? AppColors.examRegBg
-                                    : (isExam ? AppColors.examBg : AppColors.surfaceMuted);
+                                    ? _examRegBg
+                                    : (isExam ? _examBg : AppColors.surfaceMuted);
                                 final badgeFg = isReg
-                                    ? AppColors.examRegText
-                                    : (isExam ? AppColors.examText : AppColors.protoCardText);
+                                    ? _examRegText
+                                    : (isExam ? _examText : AppColors.protoCardText);
 
                                 return Container(
                                   margin: const EdgeInsets.only(bottom: 6),
@@ -1346,7 +1358,7 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.calendar_month_outlined, size: 17, color: AppColors.examAccent),
+                          Icon(Icons.calendar_month_outlined, size: 17, color: _examAccent),
                           const SizedBox(width: 8),
                           const Expanded(
                             child: Text(
@@ -1360,7 +1372,7 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
                           ),
                           Switch.adaptive(
                             value: _showInMainCalendar,
-                            activeTrackColor: AppColors.examAccent,
+                            activeTrackColor: _examAccent,
                             onChanged: (val) => setState(() => _showInMainCalendar = val),
                           ),
                         ],
@@ -1374,7 +1386,7 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
                       child: ElevatedButton(
                         onPressed: _saveExam,
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.examAccent,
+                          backgroundColor: _examAccent,
                           foregroundColor: Colors.white,
                           elevation: 0,
                           padding: const EdgeInsets.symmetric(vertical: 13),

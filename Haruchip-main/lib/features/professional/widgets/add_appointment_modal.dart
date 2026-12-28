@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
@@ -172,6 +173,7 @@ class _AddAppointmentModalState extends State<_AddAppointmentModal> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = CategoryThemeRegistry.instance.activeTokensForKey('plan');
     final isEditing = widget.existingAppointment != null;
     final m = _selectedDate.month.toString().padLeft(2, '0');
     final d = _selectedDate.day.toString().padLeft(2, '0');
@@ -355,7 +357,7 @@ class _AddAppointmentModalState extends State<_AddAppointmentModal> {
                         Checkbox(
                           value: _isAllDay,
                           onChanged: (val) => setState(() => _isAllDay = val ?? false),
-                          activeColor: const Color(0xFF0F172A),
+                          activeColor: tokens.accentColor,
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
                         ),
                         const Text('하루 종일', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
@@ -516,7 +518,7 @@ class _AddAppointmentModalState extends State<_AddAppointmentModal> {
                                   onChanged: (val) => setState(() {
                                     _subTasks[i] = _subTasks[i].copyWith(isDone: val ?? false);
                                   }),
-                                  activeColor: const Color(0xFF0F172A),
+                                  activeColor: tokens.accentColor,
                                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
                                 ),
                                 title: Text(
@@ -604,7 +606,10 @@ class _AddAppointmentModalState extends State<_AddAppointmentModal> {
                         widget.onDelete?.call();
                         Navigator.of(context).pop();
                       },
-                      icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
+                      icon: Icon(
+                        Icons.delete_outline_rounded,
+                        color: tokens.subTones.statusDanger.foreground,
+                      ),
                       tooltip: '삭제하기',
                     ),
                     const SizedBox(width: 8),
@@ -613,8 +618,8 @@ class _AddAppointmentModalState extends State<_AddAppointmentModal> {
                     child: ElevatedButton(
                       onPressed: _save,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF0F172A),
-                        foregroundColor: Colors.white,
+                        backgroundColor: tokens.accentColor,
+                        foregroundColor: tokens.onAccentColor,
                         padding: const EdgeInsets.symmetric(vertical: 15),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                         elevation: 0,

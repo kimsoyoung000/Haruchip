@@ -35,6 +35,8 @@ object HaruchipWidgetKeys {
     const val TITLE = "haruchip_title"
     const val DATE = "haruchip_date"
     const val ICON_PATH = "haruchip_icon_path"
+    const val ICON_KEY = "haruchip_icon_key"
+    const val ICON_EMOJI = "haruchip_icon_emoji"
     const val PHOTO_PATH = "haruchip_photo_path"
     const val LIST = "haruchip_list"
 
@@ -43,6 +45,8 @@ object HaruchipWidgetKeys {
     const val STYLE_BLACK = "black"
     const val STYLE_GLASS = "glass"
     const val STYLE_PHOTO = "photo"
+    const val STYLE_CATEGORY_COLOR = "category_color"
+    const val STYLE_CATEGORY_PHOTO = "category_photo"
 
     fun widgetPinnedItemPrefKey(appWidgetId: Int): String =
         "haruchip_widget_item_id_$appWidgetId"
@@ -64,6 +68,9 @@ data class HaruchipWidgetDdayItem(
     val ddayText: String,
     val isCountUp: Boolean,
     val accentColorHex: String,
+    val iconKey: String? = null,
+    val categoryBgColorHex: String? = null,
+    val categoryBgPhotoKey: String? = null,
 )
 
 data class HaruchipWidgetCalendarEvent(
@@ -83,32 +90,49 @@ data class HaruchipWidgetCalendarEvent(
     }
 }
 
-/** 통합 위젯 스타일 설정 (화이트 / 블랙 / 투명 글래스 / 사진 배경 + 투명도 + 글자색 + 필터) */
+/** 통합 위젯 스타일 설정 (화이트 / 카테고리 색상 / 카테고리 사진 / 투명·반투명 / 블랙 / 사진 + 투명도 + 글자색 + 필터) */
 data class HaruchipWidgetStyle(
     val themePreset: String = HaruchipWidgetKeys.STYLE_WHITE,
-    val opacity: Float = 0.72f,
+    val opacity: Float = 1.0f,
     val textColorMode: String = "auto",
     val customTextColorHex: String = "#1E293B",
     val accentColorHex: String = "#1E293B",
     val backgroundImagePath: String? = null,
+    val categoryBackgroundColorHex: String? = null,
+    val categoryBackgroundPhotoPath: String? = null,
     val showDate: Boolean = true,
     val myEventsOnly: Boolean = false,
     val customTitle: String? = null,
 ) {
     val isGlass: Boolean get() = themePreset == HaruchipWidgetKeys.STYLE_GLASS
     val isBlack: Boolean get() = themePreset == HaruchipWidgetKeys.STYLE_BLACK
-    val isPhoto: Boolean get() = themePreset == HaruchipWidgetKeys.STYLE_PHOTO && !backgroundImagePath.isNullOrBlank()
+    val isCategoryColor: Boolean get() = themePreset == HaruchipWidgetKeys.STYLE_CATEGORY_COLOR
+    val isCategoryPhoto: Boolean get() = themePreset == HaruchipWidgetKeys.STYLE_CATEGORY_PHOTO
+    val activePhotoPath: String?
+        get() = when (themePreset) {
+            HaruchipWidgetKeys.STYLE_CATEGORY_PHOTO -> categoryBackgroundPhotoPath?.ifBlank { null }
+            HaruchipWidgetKeys.STYLE_PHOTO -> backgroundImagePath?.ifBlank { null }
+            else -> null
+        }
+    val isPhoto: Boolean get() = !activePhotoPath.isNullOrBlank()
+    val effectiveCategoryColorHex: String
+        get() = categoryBackgroundColorHex?.trim()?.ifBlank { null } ?: "#F7E4E6"
+
+    val isDarkEffectiveBackground: Boolean
+        get() = when {
+            isPhoto -> true
+            isBlack -> true
+            isCategoryColor || isCategoryPhoto ->
+                opacity < 0.35f || HaruchipWidgetSupport.isDarkColorHex(effectiveCategoryColorHex)
+            else -> opacity < 0.35f
+        }
 
     fun resolvedTextColor(): Int {
         return when (textColorMode) {
             "white" -> 0xFFFFFFFF.toInt()
             "black" -> 0xFF191F28.toInt()
             "accent" -> HaruchipWidgetSupport.parseColorSafe(customTextColorHex, 0xFF1E293B.toInt())
-            else -> when {
-                isBlack || isPhoto -> 0xFFFFFFFF.toInt()
-                isGlass && opacity < 0.35f -> 0xFFFFFFFF.toInt()
-                else -> 0xFF191F28.toInt()
-            }
+            else -> if (isDarkEffectiveBackground) 0xFFFFFFFF.toInt() else 0xFF191F28.toInt()
         }
     }
 
@@ -116,12 +140,13 @@ data class HaruchipWidgetStyle(
         return when (textColorMode) {
             "white" -> 0xD9FFFFFF.toInt()
             "black" -> 0xFF4B5563.toInt()
-            "accent" -> if (isBlack || isPhoto) 0xD9FFFFFF.toInt() else 0xFF6B7684.toInt()
+            "accent" -> if (isDarkEffectiveBackground) 0xD9FFFFFF.toInt() else 0xFF5B6472.toInt()
             else -> when {
-                isBlack -> 0xFF9CA3AF.toInt()
-                isPhoto -> 0xD9FFFFFF.toInt()
-                isGlass -> if (opacity < 0.35f) 0xE6FFFFFF.toInt() else 0xFF333D4B.toInt()
-                else -> 0xFF6B7684.toInt()
+                isPhoto -> 0xE0FFFFFF.toInt()
+                isBlack -> 0xFFB8C0CC.toInt()
+                isDarkEffectiveBackground -> 0xE0FFFFFF.toInt()
+                isGlass -> 0xFF333D4B.toInt()
+                else -> 0xFF5B6472.toInt()
             }
         }
     }
@@ -134,6 +159,7 @@ data class HaruchipWidgetStyle(
             else -> when {
                 isPhoto -> 0xFFFFFFFF.toInt()
                 isBlack -> 0xFF93C5FD.toInt()
+                isDarkEffectiveBackground -> 0xFFFFFFFF.toInt()
                 else -> HaruchipWidgetSupport.parseColorSafe(itemAccentHex ?: accentColorHex, 0xFF1E293B.toInt())
             }
         }
@@ -156,6 +182,21 @@ object HaruchipWidgetSupport {
             Color.parseColor(normalized)
         } catch (_: Throwable) {
             fallback
+        }
+    }
+
+    fun isDarkColorHex(hex: String?): Boolean {
+        return try {
+            val c = parseColorSafe(hex, Color.WHITE)
+            val r = Color.red(c) / 255.0
+            val g = Color.green(c) / 255.0
+            val b = Color.blue(c) / 255.0
+            val lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+            val contrastWithWhite = (1.0 + 0.05) / (lum + 0.05)
+            val contrastWithDark = (lum + 0.05) / (0.0176 + 0.05)
+            contrastWithWhite >= contrastWithDark
+        } catch (_: Throwable) {
+            false
         }
     }
 
@@ -194,12 +235,16 @@ object HaruchipWidgetSupport {
                 HaruchipWidgetStyle(
                     themePreset = styleObj.optString("themePreset", HaruchipWidgetKeys.STYLE_WHITE)
                         .trim().lowercase(),
-                    opacity = styleObj.optDouble("opacity", 0.72).toFloat().coerceIn(0.15f, 0.95f),
+                    opacity = styleObj.optDouble("opacity", 1.0).toFloat().coerceIn(0.0f, 1.0f),
                     textColorMode = styleObj.optString("textColorMode", "auto").trim().lowercase(),
                     customTextColorHex = styleObj.optString("customTextColorHex", "#1E293B"),
                     accentColorHex = styleObj.optString("accentColorHex", "#1E293B"),
                     backgroundImagePath = styleObj.optString("backgroundImagePath", "")
                         .ifBlank { fallbackPhoto },
+                    categoryBackgroundColorHex = styleObj.optString("categoryBackgroundColorHex", "")
+                        .trim().ifBlank { null },
+                    categoryBackgroundPhotoPath = styleObj.optString("categoryBackgroundPhotoPath", "")
+                        .trim().ifBlank { null },
                     showDate = styleObj.optBoolean("showDate", true),
                     myEventsOnly = styleObj.optBoolean("myEventsOnly", false),
                     customTitle = styleObj.optString("customTitle", "").trim().ifBlank { null },
@@ -208,6 +253,10 @@ object HaruchipWidgetSupport {
                 val bgType = themeObj.optString("backgroundType", "solid").trim().lowercase()
                 val themeId = themeObj.optString("themeId", "").trim().lowercase()
                 val preset = when {
+                    bgType == "category_photo" || themeId == "haruchip_category_photo" ->
+                        HaruchipWidgetKeys.STYLE_CATEGORY_PHOTO
+                    bgType == "category_color" || themeId == "haruchip_category_color" ->
+                        HaruchipWidgetKeys.STYLE_CATEGORY_COLOR
                     bgType == "photo" && !fallbackPhoto.isNullOrBlank() -> HaruchipWidgetKeys.STYLE_PHOTO
                     bgType == "glass" || themeId == "haruchip_glass" -> HaruchipWidgetKeys.STYLE_GLASS
                     themeId == "haruchip_dark_black" -> HaruchipWidgetKeys.STYLE_BLACK
@@ -215,12 +264,24 @@ object HaruchipWidgetSupport {
                 }
                 HaruchipWidgetStyle(
                     themePreset = preset,
-                    opacity = themeObj.optDouble("opacity", 0.72).toFloat().coerceIn(0.15f, 0.95f),
+                    opacity = themeObj.optDouble("opacity", 1.0).toFloat().coerceIn(0.0f, 1.0f),
                     textColorMode = themeObj.optString("textColorMode", "auto").trim().lowercase(),
                     customTextColorHex = themeObj.optString("customTextColorHex", "#1E293B"),
                     accentColorHex = themeObj.optString("accentColorHex", "#1E293B"),
                     backgroundImagePath = themeObj.optString("backgroundImagePath", "")
                         .ifBlank { fallbackPhoto },
+                    categoryBackgroundColorHex = if (preset == HaruchipWidgetKeys.STYLE_CATEGORY_COLOR ||
+                        preset == HaruchipWidgetKeys.STYLE_CATEGORY_PHOTO
+                    ) {
+                        themeObj.optString("backgroundColorHex", "").trim().ifBlank { null }
+                    } else {
+                        null
+                    },
+                    categoryBackgroundPhotoPath = if (preset == HaruchipWidgetKeys.STYLE_CATEGORY_PHOTO) {
+                        themeObj.optString("backgroundImagePath", "").trim().ifBlank { fallbackPhoto }
+                    } else {
+                        null
+                    },
                     showDate = themeObj.optBoolean("showDate", true),
                     myEventsOnly = themeObj.optBoolean("myEventsOnly", false),
                     customTitle = themeObj.optString("customTitle", "").trim().ifBlank { null },
@@ -240,8 +301,9 @@ object HaruchipWidgetSupport {
     }
 
     /**
-     * 4가지 배경 테마(화이트 / 블랙 / 글래스+투명도 / 사진+어둡기 오버레이)를 RemoteViews에 안전하게 적용한다.
-     * 어떤 비트맵/드로어블 예외가 발생해도 기본 드로어블로 폴백해 위젯 크래시를 방지한다.
+     * 모든 위젯 배경(화이트 / 카테고리 색상 / 카테고리 사진 / 투명·반투명 / 블랙 / 갤러리 사진)과
+     * 투명도 슬라이더 값을 RemoteViews에 일괄 적용한다.
+     * 사진 로드 실패 시 카테고리 색상(또는 기본 드로어블)으로 안전 폴백한다.
      */
     fun applyStyleBackground(
         views: RemoteViews,
@@ -258,15 +320,17 @@ object HaruchipWidgetSupport {
                 views.setViewVisibility(scrimImageId, View.GONE)
             }
 
-            if (style.isPhoto && bgPhotoImageId != null) {
-                val photoBmp = decodeRoundedPhoto(style.backgroundImagePath, 420, 32f)
+            // 1) 사진 배경 (갤러리 사진 또는 카테고리 꾸미기 사진)
+            val photoPath = style.activePhotoPath
+            if (!photoPath.isNullOrBlank() && bgPhotoImageId != null) {
+                val photoBmp = decodeRoundedPhoto(photoPath, 420, 32f)
                 if (photoBmp != null) {
-                    views.setInt(rootId, "setBackgroundResource", R.drawable.bg_widget_black)
+                    views.setInt(rootId, "setBackgroundColor", Color.TRANSPARENT)
                     views.setImageViewBitmap(bgPhotoImageId, photoBmp)
                     views.setViewVisibility(bgPhotoImageId, View.VISIBLE)
                     if (scrimImageId != null) {
                         val scrimBmp = createRoundedSolidBitmap(
-                            color = Color.argb((style.opacity.coerceIn(0.15f, 0.85f) * 255).toInt(), 0, 0, 0),
+                            color = Color.argb((style.opacity.coerceIn(0.0f, 0.85f) * 255).toInt(), 0, 0, 0),
                             borderColor = 0x33FFFFFF,
                             cornerRadius = 32f,
                         )
@@ -279,16 +343,67 @@ object HaruchipWidgetSupport {
                 }
             }
 
+            val alpha = (style.opacity.coerceIn(0.0f, 1.0f) * 255).toInt()
+
+            // 2) 카테고리 색상 (또는 카테고리 사진 로드 실패 시 색상 폴백)
+            if ((style.isCategoryColor || style.isCategoryPhoto) && bgPhotoImageId != null) {
+                val baseColor = parseColorSafe(style.effectiveCategoryColorHex, 0xFFF7E4E6.toInt())
+                val fillColor = Color.argb(alpha, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
+                val borderCol = if (alpha <= 10) {
+                    0x33FFFFFF
+                } else if (isDarkColorHex(style.effectiveCategoryColorHex)) {
+                    0x33FFFFFF
+                } else {
+                    0x1A000000
+                }
+                val bmp = createRoundedSolidBitmap(
+                    color = fillColor,
+                    borderColor = borderCol,
+                    cornerRadius = 32f,
+                )
+                if (bmp != null) {
+                    views.setInt(rootId, "setBackgroundColor", Color.TRANSPARENT)
+                    views.setImageViewBitmap(bgPhotoImageId, bmp)
+                    views.setViewVisibility(bgPhotoImageId, View.VISIBLE)
+                    return
+                }
+            }
+
+            // 3) 투명 / 반투명 (글래스)
             if (style.isGlass && bgPhotoImageId != null) {
-                val alpha = (style.opacity.coerceIn(0.15f, 0.95f) * 255).toInt()
+                if (alpha <= 4) {
+                    views.setInt(rootId, "setBackgroundColor", Color.TRANSPARENT)
+                    return
+                }
                 val glassBmp = createRoundedSolidBitmap(
                     color = Color.argb(alpha, 255, 255, 255),
-                    borderColor = 0xB3FFFFFF.toInt(),
+                    borderColor = if (alpha < 40) 0x40FFFFFF else 0xB3FFFFFF.toInt(),
                     cornerRadius = 32f,
                 )
                 if (glassBmp != null) {
                     views.setInt(rootId, "setBackgroundColor", Color.TRANSPARENT)
                     views.setImageViewBitmap(bgPhotoImageId, glassBmp)
+                    views.setViewVisibility(bgPhotoImageId, View.VISIBLE)
+                    return
+                }
+            }
+
+            // 4) 블랙 또는 화이트에 투명도 슬라이더가 적용된 경우
+            if (alpha < 252 && bgPhotoImageId != null) {
+                if (alpha <= 4) {
+                    views.setInt(rootId, "setBackgroundColor", Color.TRANSPARENT)
+                    return
+                }
+                val baseColor = if (style.isBlack) 0xFF181A20.toInt() else Color.WHITE
+                val borderCol = if (style.isBlack) 0xFF2D313A.toInt() else 0x80E5E8EB.toInt()
+                val bmp = createRoundedSolidBitmap(
+                    color = Color.argb(alpha, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor)),
+                    borderColor = borderCol,
+                    cornerRadius = 32f,
+                )
+                if (bmp != null) {
+                    views.setInt(rootId, "setBackgroundColor", Color.TRANSPARENT)
+                    views.setImageViewBitmap(bgPhotoImageId, bmp)
                     views.setViewVisibility(bgPhotoImageId, View.VISIBLE)
                     return
                 }
@@ -381,6 +496,76 @@ object HaruchipWidgetSupport {
         }
     }
 
+    /** 목표 날짜 + 짧은 요일 표기 (예: `2026-12-23` → `2026.12.23 (수)`) */
+    fun formatDotDateWithWeekday(isoDate: String?): String {
+        if (isoDate.isNullOrBlank()) return ""
+        return try {
+            val cal = parseDate(isoDate) ?: return formatDotDate(isoDate)
+            val shortWeekdays = arrayOf("일", "월", "화", "수", "목", "금", "토")
+            val wd = shortWeekdays[(cal.get(Calendar.DAY_OF_WEEK) - 1).coerceIn(0, 6)]
+            "${formatDotDate(isoDate)} ($wd)"
+        } catch (_: Throwable) {
+            formatDotDate(isoDate)
+        }
+    }
+
+    /** 이모지 문자열을 위젯용 비트맵으로 안전 렌더링한다. */
+    fun renderEmojiBitmap(emoji: String?, sizePx: Int = 96): Bitmap? {
+        if (emoji.isNullOrBlank()) return null
+        return try {
+            val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = sizePx * 0.72f
+                textAlign = Paint.Align.CENTER
+                color = Color.BLACK
+            }
+            val fm = paint.fontMetrics
+            val baseline = sizePx / 2f - (fm.ascent + fm.descent) / 2f
+            canvas.drawText(emoji.trim(), sizePx / 2f, baseline, paint)
+            bmp
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /** 카테고리/위젯 설정에 맞는 실제 아이콘 비트맵을 해석한다. */
+    fun resolveWidgetIconBitmap(
+        widgetData: SharedPreferences,
+        item: HaruchipWidgetDdayItem?,
+        isPerWidgetItem: Boolean,
+    ): Bitmap? {
+        return try {
+            if (isPerWidgetItem && item != null && !item.iconKey.isNullOrBlank()) {
+                val key = item.iconKey.trim()
+                val cachedPath = widgetData.getString("haruchip_icon_$key", null)
+                val cachedBmp = decodeSampled(cachedPath, 128)
+                if (cachedBmp != null) return cachedBmp
+                if (!key.startsWith("simple_") && !key.startsWith("line_") && !key.startsWith("file:")) {
+                    renderEmojiBitmap(key)?.let { return it }
+                }
+            }
+            val primaryPath = widgetData.getString(HaruchipWidgetKeys.ICON_PATH, null)
+            decodeSampled(primaryPath, 128)?.let { return it }
+
+            val primaryEmoji = widgetData.getString(HaruchipWidgetKeys.ICON_EMOJI, null)
+            if (!primaryEmoji.isNullOrBlank()) {
+                renderEmojiBitmap(primaryEmoji)?.let { return it }
+            }
+            if (item != null && !item.iconKey.isNullOrBlank()) {
+                val key = item.iconKey.trim()
+                val cachedPath = widgetData.getString("haruchip_icon_$key", null)
+                decodeSampled(cachedPath, 128)?.let { return it }
+                if (!key.startsWith("simple_") && !key.startsWith("line_") && !key.startsWith("file:")) {
+                    renderEmojiBitmap(key)?.let { return it }
+                }
+            }
+            null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     fun formatShortMonthDay(isoDate: String?): String {
         if (isoDate.isNullOrBlank()) return ""
         return try {
@@ -422,6 +607,9 @@ object HaruchipWidgetSupport {
                 ddayText = obj.optString("ddayText", ""),
                 isCountUp = obj.optBoolean("isCountUp", false),
                 accentColorHex = obj.optString("accentColorHex", "#1E293B"),
+                iconKey = obj.optString("iconKey", "").trim().ifBlank { null },
+                categoryBgColorHex = obj.optString("categoryBgColorHex", "").trim().ifBlank { null },
+                categoryBgPhotoKey = obj.optString("categoryBgPhotoKey", "").trim().ifBlank { null },
             )
         } catch (_: Throwable) {
             null
@@ -606,7 +794,7 @@ object HaruchipWidgetSupport {
                     if (isToday) {
                         circlePaint.color = textColor
                         canvas.drawCircle(cx, cy - 6f, 16f, circlePaint)
-                        dayPaint.color = if (style.isBlack || style.isPhoto) 0xFF181A20.toInt() else 0xFFFFFFFF.toInt()
+                        dayPaint.color = if (style.isDarkEffectiveBackground) 0xFF181A20.toInt() else 0xFFFFFFFF.toInt()
                         dayPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                     } else {
                         if (hasEvent) {
@@ -703,7 +891,7 @@ object HaruchipWidgetSupport {
                 var chipTop = 90f
                 for (ev in dayEvents) {
                     val evColor = parseColorSafe(ev.accentColorHex, accentColor)
-                    val bgAlpha = if (style.isBlack || style.isPhoto) 95 else 42
+                    val bgAlpha = if (style.isDarkEffectiveBackground) 95 else 42
                     chipPaint.color = Color.argb(bgAlpha, Color.red(evColor), Color.green(evColor), Color.blue(evColor))
                     val rect = RectF(colW * i + 4f, chipTop, colW * (i + 1) - 4f, chipTop + 34f)
                     canvas.drawRoundRect(rect, 8f, 8f, chipPaint)
@@ -786,7 +974,7 @@ object HaruchipWidgetSupport {
                     if (isToday) {
                         chipPaint.color = textColor
                         canvas.drawCircle(cx, cellTop + 16f, 15f, chipPaint)
-                        dayPaint.color = if (style.isBlack || style.isPhoto) 0xFF181A20.toInt() else 0xFFFFFFFF.toInt()
+                        dayPaint.color = if (style.isDarkEffectiveBackground) 0xFF181A20.toInt() else 0xFFFFFFFF.toInt()
                         dayPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                     } else {
                         dayPaint.color = when (c) {
@@ -804,7 +992,7 @@ object HaruchipWidgetSupport {
                     for (ev in dayEvents) {
                         if (chipY + 22f > cellTop + rowH) break
                         val evColor = parseColorSafe(ev.accentColorHex, accentColor)
-                        val bgAlpha = if (style.isBlack || style.isPhoto) 95 else 42
+                        val bgAlpha = if (style.isDarkEffectiveBackground) 95 else 42
                         chipPaint.color = Color.argb(bgAlpha, Color.red(evColor), Color.green(evColor), Color.blue(evColor))
                         val rect = RectF(colW * c + 3f, chipY, colW * (c + 1) - 3f, chipY + 23f)
                         canvas.drawRoundRect(rect, 6f, 6f, chipPaint)

@@ -48,9 +48,18 @@ abstract final class WidgetBackgroundTypes {
   static const String solid = 'solid';
   static const String glass = 'glass';
   static const String photo = 'photo';
+  static const String categoryColor = 'category_color';
+  static const String categoryPhoto = 'category_photo';
   static const String themeAsset = 'theme_asset';
 
-  static const Set<String> all = {solid, glass, photo, themeAsset};
+  static const Set<String> all = {
+    solid,
+    glass,
+    photo,
+    categoryColor,
+    categoryPhoto,
+    themeAsset,
+  };
 
   static String normalize(String? value) {
     if (value != null && all.contains(value)) return value;
@@ -58,14 +67,23 @@ abstract final class WidgetBackgroundTypes {
   }
 }
 
-/// 위젯 테마 프리셋 키 (4종 기본 스타일)
+/// 위젯 테마 프리셋 키 (화이트 / 카테고리 색상 / 카테고리 사진 / 투명·반투명 / 블랙 / 갤러리 사진)
 abstract final class WidgetThemePresetKeys {
   static const String white = 'white';
   static const String black = 'black';
   static const String glass = 'glass';
   static const String photo = 'photo';
+  static const String categoryColor = 'category_color';
+  static const String categoryPhoto = 'category_photo';
 
-  static const Set<String> all = {white, black, glass, photo};
+  static const Set<String> all = {
+    white,
+    black,
+    glass,
+    photo,
+    categoryColor,
+    categoryPhoto,
+  };
 
   static String normalize(String? value) {
     if (value != null && all.contains(value)) return value;
@@ -115,6 +133,36 @@ String _normalizeHexColor(Object? v, String fallback) {
 String? _optStr(Object? v) =>
     v is String && v.trim().isNotEmpty ? v.trim() : null;
 
+/// `#RRGGBB` / `#AARRGGBB` 색상 문자열이 어두운 배경(흰 글자 권장)인지 WCAG 휘도로 판별한다.
+bool isDarkWidgetHexColor(String? hex) {
+  if (hex == null || hex.trim().isEmpty) return false;
+  try {
+    var clean = hex.trim().replaceFirst('#', '');
+    if (clean.length == 8) clean = clean.substring(2);
+    if (clean.length != 6) return false;
+    final r = int.parse(clean.substring(0, 2), radix: 16) / 255.0;
+    final g = int.parse(clean.substring(2, 4), radix: 16) / 255.0;
+    final b = int.parse(clean.substring(4, 6), radix: 16) / 255.0;
+    final lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    final contrastWithWhite = (1.0 + 0.05) / (lum + 0.05);
+    const darkLum = 0.0176;
+    final contrastWithDark = (lum + 0.05) / (darkLum + 0.05);
+    return contrastWithWhite >= contrastWithDark;
+  } catch (_) {
+    return false;
+  }
+}
+
+String _applyOpacityToHex(String rgbHex, double opacity) {
+  final normalized = _normalizeHexColor(rgbHex, '#FFFFFF');
+  final bare = normalized.replaceFirst('#', '');
+  final rgb = bare.length == 8 ? bare.substring(2) : bare;
+  final alpha = (opacity.clamp(0.0, 1.0) * 255).round();
+  if (alpha >= 255) return '#$rgb';
+  final aHex = alpha.toRadixString(16).padLeft(2, '0').toUpperCase();
+  return '#$aHex$rgb';
+}
+
 /// 위젯 스타일·배경·글자색·필터 통합 설정 모델 (기본 프리셋 저장 + 추후 서버/DB 동기화 규격).
 ///
 /// 모든 Flutter 미리보기 및 Android/iOS 네이티브 위젯에 공통 반영된다.
@@ -127,6 +175,8 @@ class WidgetStyleConfig {
     this.customTextColorHex = '#1E293B',
     this.accentColorHex = '#1E293B',
     this.backgroundImagePath,
+    this.categoryBackgroundColorHex,
+    this.categoryBackgroundPhotoPath,
     this.showDate = true,
     this.myEventsOnly = false,
     this.customTitle,
@@ -134,10 +184,10 @@ class WidgetStyleConfig {
     this.cardRadius = 20.0,
   });
 
-  /// `white` | `black` | `glass` | `photo`
+  /// `white` | `black` | `glass` | `photo` | `category_color` | `category_photo`
   final String themePreset;
 
-  /// 반투명 글래스 불투명도(0.15~0.95) 또는 사진 배경 위 어둡기(0.15~0.85)
+  /// 배경 불투명도(0.0~1.0) 또는 사진 배경 위 어둡기(0.0~1.0)
   final double opacity;
 
   /// `auto` | `white` | `black` | `accent`
@@ -151,6 +201,12 @@ class WidgetStyleConfig {
 
   /// 기기 로컬 배경 사진 키(`file:<샌드박스 경로>`) 또는 네이티브 전달 절대 경로
   final String? backgroundImagePath;
+
+  /// 카테고리 꾸미기에서 설정한 카드 배경색 Hex (`category_color` / `category_photo` 폴백용)
+  final String? categoryBackgroundColorHex;
+
+  /// 카테고리 꾸미기에서 설정한 사진 배경 경로/URI (`category_photo`용)
+  final String? categoryBackgroundPhotoPath;
 
   /// 목표 날짜(YYYY.MM.DD) 표시 여부
   final bool showDate;
@@ -171,10 +227,36 @@ class WidgetStyleConfig {
 
   bool get isGlass => themePreset == WidgetThemePresetKeys.glass;
   bool get isBlack => themePreset == WidgetThemePresetKeys.black;
+  bool get isCategoryColor =>
+      themePreset == WidgetThemePresetKeys.categoryColor;
+  bool get isCategoryPhoto =>
+      themePreset == WidgetThemePresetKeys.categoryPhoto;
+  bool get hasCategoryPhoto =>
+      isCategoryPhoto &&
+      categoryBackgroundPhotoPath != null &&
+      categoryBackgroundPhotoPath!.isNotEmpty;
   bool get isPhoto =>
-      themePreset == WidgetThemePresetKeys.photo &&
-      backgroundImagePath != null &&
-      backgroundImagePath!.isNotEmpty;
+      (themePreset == WidgetThemePresetKeys.photo &&
+          backgroundImagePath != null &&
+          backgroundImagePath!.isNotEmpty) ||
+      hasCategoryPhoto;
+
+  /// `category_color` 또는 `category_photo` 폴백용 실효 카테고리 배경색 Hex
+  String get effectiveCategoryColorHex =>
+      _normalizeHexColor(categoryBackgroundColorHex, '#F7E4E6');
+
+  /// 현재 배경이 어두운 톤인지 판별 (자동 글자색 대비 계산용)
+  bool get isDarkEffectiveBackground {
+    if (isPhoto) return true;
+    if (isBlack) return opacity >= 0.25 || opacity < 0.35;
+    if (isCategoryColor || (isCategoryPhoto && !hasCategoryPhoto)) {
+      if (opacity < 0.35) return true;
+      return isDarkWidgetHexColor(effectiveCategoryColorHex);
+    }
+    if (isGlass) return opacity < 0.35;
+    // white 등도 투명도를 35% 미만으로 낮추면 배경화면 대비를 위해 흰색 텍스트 자동 전환
+    return opacity < 0.35;
+  }
 
   /// 현재 테마/배경·투명도·글자색 모드에 따라 실제 렌더링할 텍스트 Hex 계산
   String resolvedTextColorHex() {
@@ -187,11 +269,7 @@ class WidgetStyleConfig {
         return customTextColorHex;
       case WidgetTextColorModes.auto:
       default:
-        if (isBlack || isPhoto) return '#FFFFFF';
-        if (isGlass) {
-          return opacity < 0.35 ? '#FFFFFF' : '#191F28';
-        }
-        return '#191F28';
+        return isDarkEffectiveBackground ? '#FFFFFF' : '#191F28';
     }
   }
 
@@ -203,32 +281,35 @@ class WidgetStyleConfig {
       case WidgetTextColorModes.black:
         return '#4B5563';
       case WidgetTextColorModes.accent:
-        return isBlack || isPhoto ? '#D9FFFFFF' : '#6B7684';
+        return isDarkEffectiveBackground ? '#D9FFFFFF' : '#6B7684';
       case WidgetTextColorModes.auto:
       default:
-        if (isBlack) return '#9CA3AF';
-        if (isPhoto) return '#D9FFFFFF';
-        if (isGlass) {
-          return opacity < 0.35 ? '#E6FFFFFF' : '#333D4B';
-        }
-        return '#6B7684';
+        if (isPhoto) return '#E0FFFFFF';
+        if (isBlack) return '#B8C0CC';
+        if (isDarkEffectiveBackground) return '#E0FFFFFF';
+        if (isGlass) return '#333D4B';
+        return '#5B6472';
     }
   }
 
-  /// 배경 단색 Hex 계산 (glass의 경우 opacity 반영 ARGB)
+  /// 배경 단색 Hex 계산 (모든 테마에 opacity 투명도 반영 ARGB)
   String resolvedBackgroundColorHex() {
     switch (themePreset) {
       case WidgetThemePresetKeys.black:
-        return '#181A20';
+        return _applyOpacityToHex('#181A20', opacity);
       case WidgetThemePresetKeys.glass:
-        final alpha = (opacity.clamp(0.15, 0.95) * 255).round();
-        final aHex = alpha.toRadixString(16).padLeft(2, '0').toUpperCase();
-        return '#${aHex}FFFFFF';
+        return _applyOpacityToHex('#FFFFFF', opacity);
+      case WidgetThemePresetKeys.categoryColor:
+        return _applyOpacityToHex(effectiveCategoryColorHex, opacity);
+      case WidgetThemePresetKeys.categoryPhoto:
+        return hasCategoryPhoto
+            ? '#181A20'
+            : _applyOpacityToHex(effectiveCategoryColorHex, opacity);
       case WidgetThemePresetKeys.photo:
         return '#181A20';
       case WidgetThemePresetKeys.white:
       default:
-        return '#FFFFFF';
+        return _applyOpacityToHex('#FFFFFF', opacity);
     }
   }
 
@@ -238,12 +319,17 @@ class WidgetStyleConfig {
       case WidgetThemePresetKeys.black:
         return '#2D313A';
       case WidgetThemePresetKeys.glass:
-        return '#99FFFFFF';
+        return opacity <= 0.05 ? '#33FFFFFF' : '#99FFFFFF';
+      case WidgetThemePresetKeys.categoryColor:
+        return isDarkWidgetHexColor(effectiveCategoryColorHex)
+            ? '#33FFFFFF'
+            : '#1A000000';
+      case WidgetThemePresetKeys.categoryPhoto:
       case WidgetThemePresetKeys.photo:
         return '#33FFFFFF';
       case WidgetThemePresetKeys.white:
       default:
-        return '#E5E8EB';
+        return opacity < 0.95 ? '#80E5E8EB' : '#E5E8EB';
     }
   }
 
@@ -256,12 +342,20 @@ class WidgetStyleConfig {
     final bgType = switch (themePreset) {
       WidgetThemePresetKeys.glass => WidgetBackgroundTypes.glass,
       WidgetThemePresetKeys.photo => WidgetBackgroundTypes.photo,
+      WidgetThemePresetKeys.categoryColor =>
+        WidgetBackgroundTypes.categoryColor,
+      WidgetThemePresetKeys.categoryPhoto =>
+        WidgetBackgroundTypes.categoryPhoto,
       _ => WidgetBackgroundTypes.solid,
     };
     final themeId = switch (themePreset) {
       WidgetThemePresetKeys.black => WidgetThemeConfig.kDarkThemeId,
       WidgetThemePresetKeys.glass => WidgetThemeConfig.kGlassThemeId,
       WidgetThemePresetKeys.photo => WidgetThemeConfig.kPhotoThemeId,
+      WidgetThemePresetKeys.categoryColor =>
+        WidgetThemeConfig.kCategoryColorThemeId,
+      WidgetThemePresetKeys.categoryPhoto =>
+        WidgetThemeConfig.kCategoryPhotoThemeId,
       _ => WidgetThemeConfig.kDefaultThemeId,
     };
     return WidgetThemeConfig(
@@ -272,7 +366,8 @@ class WidgetStyleConfig {
       isPremiumTheme: false,
       backgroundType: bgType,
       backgroundColorHex: resolvedBackgroundColorHex(),
-      backgroundImagePath: backgroundImagePath,
+      backgroundImagePath:
+          isCategoryPhoto ? categoryBackgroundPhotoPath : backgroundImagePath,
       textColorHex: resolvedTextColorHex(),
       accentColorHex: textColorMode == WidgetTextColorModes.accent
           ? customTextColorHex
@@ -290,24 +385,40 @@ class WidgetStyleConfig {
   }
 
   factory WidgetStyleConfig.fromThemeConfig(WidgetThemeConfig cfg) {
-    final preset = cfg.backgroundType == WidgetBackgroundTypes.photo &&
-            cfg.backgroundImagePath != null
-        ? WidgetThemePresetKeys.photo
-        : (cfg.backgroundType == WidgetBackgroundTypes.glass ||
-                cfg.themeId == WidgetThemeConfig.kGlassThemeId
-            ? WidgetThemePresetKeys.glass
-            : (cfg.themeId == WidgetThemeConfig.kDarkThemeId ||
-                    cfg.backgroundColorHex == '#181A20' ||
-                    cfg.backgroundColorHex == '#111827'
-                ? WidgetThemePresetKeys.black
-                : WidgetThemePresetKeys.white));
+    final preset = cfg.backgroundType == WidgetBackgroundTypes.categoryPhoto ||
+            cfg.themeId == WidgetThemeConfig.kCategoryPhotoThemeId
+        ? WidgetThemePresetKeys.categoryPhoto
+        : (cfg.backgroundType == WidgetBackgroundTypes.categoryColor ||
+                cfg.themeId == WidgetThemeConfig.kCategoryColorThemeId
+            ? WidgetThemePresetKeys.categoryColor
+            : (cfg.backgroundType == WidgetBackgroundTypes.photo &&
+                    cfg.backgroundImagePath != null
+                ? WidgetThemePresetKeys.photo
+                : (cfg.backgroundType == WidgetBackgroundTypes.glass ||
+                        cfg.themeId == WidgetThemeConfig.kGlassThemeId
+                    ? WidgetThemePresetKeys.glass
+                    : (cfg.themeId == WidgetThemeConfig.kDarkThemeId ||
+                            cfg.backgroundColorHex == '#181A20' ||
+                            cfg.backgroundColorHex == '#111827'
+                        ? WidgetThemePresetKeys.black
+                        : WidgetThemePresetKeys.white))));
     return WidgetStyleConfig(
       themePreset: preset,
       opacity: cfg.opacity,
       textColorMode: cfg.textColorMode,
       customTextColorHex: cfg.customTextColorHex,
       accentColorHex: cfg.accentColorHex,
-      backgroundImagePath: cfg.backgroundImagePath,
+      backgroundImagePath: preset == WidgetThemePresetKeys.photo
+          ? cfg.backgroundImagePath
+          : null,
+      categoryBackgroundColorHex:
+          preset == WidgetThemePresetKeys.categoryColor ||
+                  preset == WidgetThemePresetKeys.categoryPhoto
+              ? cfg.backgroundColorHex
+              : null,
+      categoryBackgroundPhotoPath: preset == WidgetThemePresetKeys.categoryPhoto
+          ? cfg.backgroundImagePath
+          : null,
       showDate: cfg.showDate,
       myEventsOnly: cfg.myEventsOnly,
       customTitle: cfg.customTitle,
@@ -323,23 +434,33 @@ class WidgetStyleConfig {
     String? customTextColorHex,
     String? accentColorHex,
     String? backgroundImagePath,
+    String? categoryBackgroundColorHex,
+    String? categoryBackgroundPhotoPath,
     bool? showDate,
     bool? myEventsOnly,
     String? customTitle,
     String? fontStyleKey,
     double? cardRadius,
     bool clearBackgroundImagePath = false,
+    bool clearCategoryBackgroundColorHex = false,
+    bool clearCategoryBackgroundPhotoPath = false,
     bool clearCustomTitle = false,
   }) {
     return WidgetStyleConfig(
       themePreset: themePreset ?? this.themePreset,
-      opacity: (opacity ?? this.opacity).clamp(0.15, 0.95),
+      opacity: (opacity ?? this.opacity).clamp(0.0, 1.0),
       textColorMode: textColorMode ?? this.textColorMode,
       customTextColorHex: customTextColorHex ?? this.customTextColorHex,
       accentColorHex: accentColorHex ?? this.accentColorHex,
       backgroundImagePath: clearBackgroundImagePath
           ? null
           : (backgroundImagePath ?? this.backgroundImagePath),
+      categoryBackgroundColorHex: clearCategoryBackgroundColorHex
+          ? null
+          : (categoryBackgroundColorHex ?? this.categoryBackgroundColorHex),
+      categoryBackgroundPhotoPath: clearCategoryBackgroundPhotoPath
+          ? null
+          : (categoryBackgroundPhotoPath ?? this.categoryBackgroundPhotoPath),
       showDate: showDate ?? this.showDate,
       myEventsOnly: myEventsOnly ?? this.myEventsOnly,
       customTitle: clearCustomTitle ? null : (customTitle ?? this.customTitle),
@@ -356,6 +477,10 @@ class WidgetStyleConfig {
         'accentColorHex': accentColorHex,
         if (backgroundImagePath != null)
           'backgroundImagePath': backgroundImagePath,
+        if (categoryBackgroundColorHex != null)
+          'categoryBackgroundColorHex': categoryBackgroundColorHex,
+        if (categoryBackgroundPhotoPath != null)
+          'categoryBackgroundPhotoPath': categoryBackgroundPhotoPath,
         'showDate': showDate,
         'myEventsOnly': myEventsOnly,
         if (customTitle != null && customTitle!.trim().isNotEmpty)
@@ -372,7 +497,7 @@ class WidgetStyleConfig {
   factory WidgetStyleConfig.fromJson(Map<String, dynamic> json) {
     final rawOpacity = json['opacity'];
     final parsedOpacity = rawOpacity is num
-        ? rawOpacity.toDouble().clamp(0.15, 0.95)
+        ? rawOpacity.toDouble().clamp(0.0, 1.0)
         : 0.72;
     return WidgetStyleConfig(
       themePreset: WidgetThemePresetKeys.normalize(_optStr(json['themePreset'])),
@@ -383,6 +508,10 @@ class WidgetStyleConfig {
           _normalizeHexColor(json['customTextColorHex'], '#1E293B'),
       accentColorHex: _normalizeHexColor(json['accentColorHex'], '#1E293B'),
       backgroundImagePath: _optStr(json['backgroundImagePath']),
+      categoryBackgroundColorHex: json['categoryBackgroundColorHex'] != null
+          ? _normalizeHexColor(json['categoryBackgroundColorHex'], '#F7E4E6')
+          : null,
+      categoryBackgroundPhotoPath: _optStr(json['categoryBackgroundPhotoPath']),
       showDate: json['showDate'] is bool ? json['showDate'] as bool : true,
       myEventsOnly: json['myEventsOnly'] == true,
       customTitle: _optStr(json['customTitle']),
@@ -415,6 +544,8 @@ class WidgetStyleConfig {
       other.customTextColorHex == customTextColorHex &&
       other.accentColorHex == accentColorHex &&
       other.backgroundImagePath == backgroundImagePath &&
+      other.categoryBackgroundColorHex == categoryBackgroundColorHex &&
+      other.categoryBackgroundPhotoPath == categoryBackgroundPhotoPath &&
       other.showDate == showDate &&
       other.myEventsOnly == myEventsOnly &&
       other.customTitle == customTitle &&
@@ -429,6 +560,8 @@ class WidgetStyleConfig {
         customTextColorHex,
         accentColorHex,
         backgroundImagePath,
+        categoryBackgroundColorHex,
+        categoryBackgroundPhotoPath,
         showDate,
         myEventsOnly,
         customTitle,
@@ -471,6 +604,8 @@ class WidgetThemeConfig {
   static const String kDarkThemeId = 'haruchip_dark_black';
   static const String kGlassThemeId = 'haruchip_glass';
   static const String kPhotoThemeId = 'haruchip_photo';
+  static const String kCategoryColorThemeId = 'haruchip_category_color';
+  static const String kCategoryPhotoThemeId = 'haruchip_category_photo';
 
   /// `pinned_dday` | `today_schedule` | `today_mini_calendar` | `weekly_calendar` | `monthly_calendar` | `lock_screen_dday`
   final String widgetType;
@@ -583,7 +718,7 @@ class WidgetThemeConfig {
       cardRadius: cardRadius ?? this.cardRadius,
       themeAssetKey:
           clearThemeAssetKey ? null : (themeAssetKey ?? this.themeAssetKey),
-      opacity: (opacity ?? this.opacity).clamp(0.15, 0.95),
+      opacity: (opacity ?? this.opacity).clamp(0.0, 1.0),
       textColorMode: textColorMode ?? this.textColorMode,
       customTextColorHex: customTextColorHex ?? this.customTextColorHex,
       myEventsOnly: myEventsOnly ?? this.myEventsOnly,
@@ -637,7 +772,7 @@ class WidgetThemeConfig {
           : 20.0,
       themeAssetKey: _optStr(json['themeAssetKey']),
       opacity: (json['opacity'] is num)
-          ? (json['opacity'] as num).toDouble().clamp(0.15, 0.95)
+          ? (json['opacity'] as num).toDouble().clamp(0.0, 1.0)
           : 0.72,
       textColorMode:
           WidgetTextColorModes.normalize(_optStr(json['textColorMode'])),
@@ -725,6 +860,8 @@ class WidgetDdayItem {
     this.accentColorHex = '#1E293B',
     this.iconKey,
     this.localPhotoPath,
+    this.categoryBgColorHex,
+    this.categoryBgPhotoKey,
   });
 
   final String id;
@@ -738,11 +875,22 @@ class WidgetDdayItem {
   final String accentColorHex;
   final String? iconKey;
   final String? localPhotoPath;
+  final String? categoryBgColorHex;
+  final String? categoryBgPhotoKey;
 
   String get formattedDate {
     final parts = targetDateIso.split('-');
     if (parts.length != 3) return targetDateIso;
     return '${parts[0]}.${parts[1]}.${parts[2]}';
+  }
+
+  /// 목표 날짜 + 요일 표기 (예: `2026.12.23 (수)`)
+  String get formattedDateWithWeekday {
+    final parsed = DateTime.tryParse(targetDateIso);
+    if (parsed == null) return formattedDate;
+    const weekdays = ['월', '화', '수', '목', '금', '토', '일'];
+    final wd = weekdays[(parsed.weekday - 1).clamp(0, 6)];
+    return '$formattedDate ($wd)';
   }
 
   WidgetDdayItem copyWith({
@@ -757,6 +905,8 @@ class WidgetDdayItem {
     String? accentColorHex,
     String? iconKey,
     String? localPhotoPath,
+    String? categoryBgColorHex,
+    String? categoryBgPhotoKey,
   }) {
     return WidgetDdayItem(
       id: id ?? this.id,
@@ -770,6 +920,8 @@ class WidgetDdayItem {
       accentColorHex: accentColorHex ?? this.accentColorHex,
       iconKey: iconKey ?? this.iconKey,
       localPhotoPath: localPhotoPath ?? this.localPhotoPath,
+      categoryBgColorHex: categoryBgColorHex ?? this.categoryBgColorHex,
+      categoryBgPhotoKey: categoryBgPhotoKey ?? this.categoryBgPhotoKey,
     );
   }
 
@@ -785,6 +937,10 @@ class WidgetDdayItem {
         'accentColorHex': accentColorHex,
         if (iconKey != null) 'iconKey': iconKey,
         if (localPhotoPath != null) 'localPhotoPath': localPhotoPath,
+        if (categoryBgColorHex != null)
+          'categoryBgColorHex': categoryBgColorHex,
+        if (categoryBgPhotoKey != null)
+          'categoryBgPhotoKey': categoryBgPhotoKey,
       };
 
   factory WidgetDdayItem.fromJson(Map<String, dynamic> json) {
@@ -800,6 +956,8 @@ class WidgetDdayItem {
       accentColorHex: (json['accentColorHex'] as String?) ?? '#1E293B',
       iconKey: json['iconKey'] as String?,
       localPhotoPath: json['localPhotoPath'] as String?,
+      categoryBgColorHex: json['categoryBgColorHex'] as String?,
+      categoryBgPhotoKey: json['categoryBgPhotoKey'] as String?,
     );
   }
 
@@ -816,7 +974,9 @@ class WidgetDdayItem {
       other.isCountUp == isCountUp &&
       other.accentColorHex == accentColorHex &&
       other.iconKey == iconKey &&
-      other.localPhotoPath == localPhotoPath;
+      other.localPhotoPath == localPhotoPath &&
+      other.categoryBgColorHex == categoryBgColorHex &&
+      other.categoryBgPhotoKey == categoryBgPhotoKey;
 
   @override
   int get hashCode => Object.hash(
@@ -831,6 +991,8 @@ class WidgetDdayItem {
         accentColorHex,
         iconKey,
         localPhotoPath,
+        categoryBgColorHex,
+        categoryBgPhotoKey,
       );
 }
 
@@ -1366,6 +1528,61 @@ class LocalWidgetThemeRepository implements WidgetThemeRepository {
         accentColorHex: '#1E293B',
         borderColorHex: '#E5E8EB',
         fontStyleKey: 'default',
+        opacity: 1.0,
+      ),
+    ),
+    WidgetThemePreset(
+      themeId: 'haruchip_category_color',
+      themePresetKey: WidgetThemePresetKeys.categoryColor,
+      name: '카테고리 색상',
+      description: '카테고리 꾸미기 배경색 그대로 적용',
+      isFree: true,
+      isOwned: true,
+      config: WidgetThemeConfig(
+        themeId: 'haruchip_category_color',
+        backgroundType: WidgetBackgroundTypes.categoryColor,
+        backgroundColorHex: '#F7E4E6',
+        textColorHex: '#191F28',
+        accentColorHex: '#1E293B',
+        borderColorHex: '#E5E8EB',
+        fontStyleKey: 'default',
+        opacity: 1.0,
+      ),
+    ),
+    WidgetThemePreset(
+      themeId: 'haruchip_category_photo',
+      themePresetKey: WidgetThemePresetKeys.categoryPhoto,
+      name: '카테고리 사진',
+      description: '카테고리 꾸미기 사진 그대로 (없으면 색상 폴백)',
+      isFree: true,
+      isOwned: true,
+      config: WidgetThemeConfig(
+        themeId: 'haruchip_category_photo',
+        backgroundType: WidgetBackgroundTypes.categoryPhoto,
+        backgroundColorHex: '#F7E4E6',
+        textColorHex: '#FFFFFF',
+        accentColorHex: '#FFFFFF',
+        borderColorHex: '#33FFFFFF',
+        fontStyleKey: 'default',
+        opacity: 0.45,
+      ),
+    ),
+    WidgetThemePreset(
+      themeId: 'haruchip_glass',
+      themePresetKey: WidgetThemePresetKeys.glass,
+      name: '투명 / 반투명',
+      description: '투명도 조절 가능한 반투명 유리 카드',
+      isFree: true,
+      isOwned: true,
+      config: WidgetThemeConfig(
+        themeId: 'haruchip_glass',
+        backgroundType: WidgetBackgroundTypes.glass,
+        backgroundColorHex: '#4DFFFFFF',
+        textColorHex: '#191F28',
+        accentColorHex: '#1E293B',
+        borderColorHex: '#80FFFFFF',
+        fontStyleKey: 'default',
+        opacity: 0.55,
       ),
     ),
     WidgetThemePreset(
@@ -1383,24 +1600,7 @@ class LocalWidgetThemeRepository implements WidgetThemeRepository {
         accentColorHex: '#93C5FD',
         borderColorHex: '#2D313A',
         fontStyleKey: 'default',
-      ),
-    ),
-    WidgetThemePreset(
-      themeId: 'haruchip_glass',
-      themePresetKey: WidgetThemePresetKeys.glass,
-      name: '투명 글래스',
-      description: '배경이 비치는 반투명 유리 카드',
-      isFree: true,
-      isOwned: true,
-      config: WidgetThemeConfig(
-        themeId: 'haruchip_glass',
-        backgroundType: WidgetBackgroundTypes.glass,
-        backgroundColorHex: '#4DFFFFFF',
-        textColorHex: '#191F28',
-        accentColorHex: '#1E293B',
-        borderColorHex: '#80FFFFFF',
-        fontStyleKey: 'default',
-        opacity: 0.72,
+        opacity: 1.0,
       ),
     ),
     // 추후 스토어 확장용 잠금 테마 프리셋

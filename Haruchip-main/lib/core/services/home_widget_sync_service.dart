@@ -1,14 +1,16 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:home_widget/home_widget.dart';
 
 import '../icons/haruchip_icon_registry.dart';
 import '../models/widget_config_model.dart';
+import '../utils/safe_image_widget.dart';
 import '../../features/widgets/logic/home_widget_data.dart';
 
 /// 네이티브 위젯(Android SharedPreferences / iOS App Group `group.com.haruchip.app`)과
@@ -30,6 +32,8 @@ abstract final class HomeWidgetKeys {
   static const title = 'haruchip_title';
   static const date = 'haruchip_date'; // yyyy-MM-dd — 자정 자동 재계산용
   static const iconPath = 'haruchip_icon_path'; // PNG 또는 사진 파일 절대 경로
+  static const iconKey = 'haruchip_icon_key'; // 선택된 아이콘 키/이모지
+  static const iconEmoji = 'haruchip_icon_emoji'; // 이모지 텍스트 직접 렌더링용
   static const photoPath = 'haruchip_photo_path'; // 배경 사진 파일 절대 경로
   static const list = 'haruchip_list'; // [{"t":제목,"d":"yyyy-MM-dd"}, ...]
 
@@ -80,22 +84,55 @@ class HomeWidgetSyncPayload {
   String get allDdaysJson =>
       jsonEncode(allDdays.map((e) => e.toJson()).toList());
 
-  /// 페이로드 내용 지문(중복 전송 방지용 — `updatedAt` 타임스탬프는 제외하고 비교)
+  static String? _compactPhotoToken(String? value) {
+    if (value == null) return null;
+    if (isDataImageUri(value)) {
+      return 'data_uri:${value.length}:${value.hashCode}';
+    }
+    return value;
+  }
+
+  static Map<String, dynamic> _compactItemJson(WidgetDdayItem item) {
+    final map = item.toJson();
+    final photo = map['categoryBgPhotoKey'];
+    if (photo is String && isDataImageUri(photo)) {
+      map['categoryBgPhotoKey'] = _compactPhotoToken(photo);
+    }
+    return map;
+  }
+
+  static Map<String, dynamic> _compactConfigJson(Map<String, dynamic> map) {
+    for (final key in const [
+      'backgroundImagePath',
+      'categoryBackgroundPhotoPath',
+    ]) {
+      final v = map[key];
+      if (v is String && isDataImageUri(v)) {
+        map[key] = _compactPhotoToken(v);
+      }
+    }
+    return map;
+  }
+
+  /// 페이로드 내용 지문(중복 전송 방지용 — `updatedAt` 타임스탬프는 제외하고 비교).
+  /// 대용량 Base64 Data URI는 길이·해시 요약 토큰으로 치환해 UI 스레드 JSON 직렬화 부하를 차단한다.
   String get fingerprint => jsonEncode({
-        'pinnedItem': pinnedPayload.item?.toJson(),
+        'pinnedItem': pinnedPayload.item != null
+            ? _compactItemJson(pinnedPayload.item!)
+            : null,
         'pinnedCustomTitle': pinnedPayload.customTitle,
-        'pinnedTheme': pinnedPayload.theme.toJson(),
+        'pinnedTheme': _compactConfigJson(pinnedPayload.theme.toJson()),
         'todayLabel': upcomingPayload.todayLabel,
-        'upcoming': upcomingPayload.items.map((e) => e.toJson()).toList(),
-        'upcomingTheme': upcomingPayload.theme.toJson(),
-        'allDdays': allDdays.map((e) => e.toJson()).toList(),
-        'style': effectiveStyle.toJson(),
+        'upcoming': upcomingPayload.items.map(_compactItemJson).toList(),
+        'upcomingTheme': _compactConfigJson(upcomingPayload.theme.toJson()),
+        'allDdays': allDdays.map(_compactItemJson).toList(),
+        'style': _compactConfigJson(effectiveStyle.toJson()),
         'calendarToday': calendarPayload?.todayIso,
         'calendarMyOnly': calendarPayload?.myEventsOnly,
         'calendarEvents':
             calendarPayload?.events.map((e) => e.toJson()).toList(),
         'iconKey': legacySnapshot.iconKey,
-        'photoKey': legacySnapshot.photoKey,
+        'photoKey': _compactPhotoToken(legacySnapshot.photoKey),
       });
 }
 
@@ -112,12 +149,17 @@ abstract class HomeWidgetBridge {
 class PluginHomeWidgetBridge implements HomeWidgetBridge {
   const PluginHomeWidgetBridge();
 
+  static const Duration _opTimeout = Duration(seconds: 3);
   static bool _appGroupConfigured = false;
+  static final Map<String, String?> _lastSavedValues = <String, String?>{};
+  static final Map<String, String> _renderedSvgAssetByKey = <String, String>{};
+  static final Map<String, String> _renderedSvgPathByKey = <String, String>{};
 
   Future<void> _ensureAppGroupConfigured() async {
     if (_appGroupConfigured) return;
     if (!kIsWeb && Platform.isIOS) {
-      await HomeWidget.setAppGroupId(HomeWidgetKeys.appGroupId);
+      await HomeWidget.setAppGroupId(HomeWidgetKeys.appGroupId)
+          .timeout(_opTimeout);
     }
     _appGroupConfigured = true;
   }
@@ -125,23 +167,70 @@ class PluginHomeWidgetBridge implements HomeWidgetBridge {
   @override
   Future<void> save(String key, String? value) async {
     await _ensureAppGroupConfigured();
+    if (_lastSavedValues.containsKey(key) && _lastSavedValues[key] == value) {
+      return;
+    }
     // deleteFile: false — 값을 비울 때 이전 경로의 원본 사용자 사진 파일을 지우지 않는다
-    await HomeWidget.saveWidgetData<String>(key, value, deleteFile: false);
+    await HomeWidget.saveWidgetData<String>(key, value, deleteFile: false)
+        .timeout(_opTimeout);
+    _lastSavedValues[key] = value;
   }
 
   @override
   Future<String?> renderSvgIcon(String key, String assetPath) async {
     await _ensureAppGroupConfigured();
-    return HomeWidget.renderFlutterWidget(
-      SizedBox(
-        width: 96,
-        height: 96,
-        child: SvgPicture.asset(assetPath, fit: BoxFit.contain),
-      ),
-      key: key,
-      logicalSize: const Size(96, 96),
-      pixelRatio: 2,
-    );
+    final cachedPath = _renderedSvgPathByKey[key];
+    if (_renderedSvgAssetByKey[key] == assetPath &&
+        cachedPath != null &&
+        await File(cachedPath).exists()) {
+      return cachedPath;
+    }
+
+    // HomeWidget.renderFlutterWidget() 대신 vector_graphics 직접 디코딩으로
+    // implicitView 오프스크린 RenderView/FocusManager 생성 및 GPU 리소스 누수를 방지한다.
+    const int targetPx = 192;
+    PictureInfo? pictureInfo;
+    ui.Picture? scaledPicture;
+    ui.Image? image;
+    try {
+      pictureInfo = await vg
+          .loadPicture(SvgAssetLoader(assetPath), null)
+          .timeout(_opTimeout);
+      final srcSize = pictureInfo.size;
+      final recorder = ui.PictureRecorder();
+      final canvas = ui.Canvas(recorder);
+      if (srcSize.width > 0 && srcSize.height > 0) {
+        final maxDim =
+            srcSize.width > srcSize.height ? srcSize.width : srcSize.height;
+        final scale = targetPx / maxDim;
+        final dx = (targetPx - srcSize.width * scale) / 2.0;
+        final dy = (targetPx - srcSize.height * scale) / 2.0;
+        canvas.translate(dx, dy);
+        canvas.scale(scale, scale);
+      }
+      canvas.drawPicture(pictureInfo.picture);
+      scaledPicture = recorder.endRecording();
+      image = await scaledPicture
+          .toImage(targetPx, targetPx)
+          .timeout(_opTimeout);
+      final byteData = await image
+          .toByteData(format: ui.ImageByteFormat.png)
+          .timeout(_opTimeout);
+      if (byteData == null || byteData.lengthInBytes == 0) return null;
+      final savedPath = await HomeWidget.saveFile(
+        key,
+        byteData.buffer.asUint8List(),
+        extension: 'png',
+      ).timeout(_opTimeout);
+      _renderedSvgAssetByKey[key] = assetPath;
+      _renderedSvgPathByKey[key] = savedPath;
+      _lastSavedValues[key] = savedPath;
+      return savedPath;
+    } finally {
+      image?.dispose();
+      scaledPicture?.dispose();
+      pictureInfo?.picture.dispose();
+    }
   }
 
   Future<void> _safeUpdate({
@@ -152,7 +241,7 @@ class PluginHomeWidgetBridge implements HomeWidgetBridge {
       await HomeWidget.updateWidget(
         qualifiedAndroidName: qualifiedAndroidName,
         iOSName: iOSName,
-      );
+      ).timeout(_opTimeout);
     } catch (_) {
       // 개별 위젯이 아직 등록/배치되지 않은 경우에도 나머지 위젯 갱신 계속 진행
     }
@@ -207,6 +296,35 @@ class HomeWidgetSyncService {
 
   HomeWidgetSnapshot? _lastPushed;
   String? _lastSyncedFingerprint;
+  final Set<String> _cachedExtraIconKeys = <String>{};
+
+  static WidgetDdayItem _sanitizeItemForNativeStorage(
+    WidgetDdayItem item, {
+    String? pinnedRawCategoryPhoto,
+    String? resolvedCategoryPhotoPath,
+  }) {
+    final raw = item.categoryBgPhotoKey;
+    if (raw == null || !isDataImageUri(raw)) return item;
+    final replacement = (pinnedRawCategoryPhoto != null &&
+            raw == pinnedRawCategoryPhoto)
+        ? resolvedCategoryPhotoPath
+        : null;
+    return WidgetDdayItem(
+      id: item.id,
+      categoryId: item.categoryId,
+      categoryKey: item.categoryKey,
+      categoryName: item.categoryName,
+      title: item.title,
+      targetDateIso: item.targetDateIso,
+      ddayText: item.ddayText,
+      isCountUp: item.isCountUp,
+      accentColorHex: item.accentColorHex,
+      iconKey: item.iconKey,
+      localPhotoPath: item.localPhotoPath,
+      categoryBgColorHex: item.categoryBgColorHex,
+      categoryBgPhotoKey: replacement,
+    );
+  }
 
   /// 기존 단건 스냅샷 푸시 (하위 호환 유지)
   Future<void> push(HomeWidgetSnapshot snapshot) async {
@@ -254,34 +372,56 @@ class HomeWidgetSyncService {
     if (!force && fp == _lastSyncedFingerprint) return;
 
     try {
-      final resolvedPhotoPath = await _resolveThemePhotoPath(
+      final resolvedUserPhotoPath = await _resolveThemePhotoPath(
         payload.effectiveStyle.backgroundImagePath ??
-            payload.themeConfig.backgroundImagePath ??
             payload.legacySnapshot.photoKey,
       );
+      final resolvedCategoryPhotoPath = await _resolveThemePhotoPath(
+        payload.effectiveStyle.categoryBackgroundPhotoPath ??
+            payload.pinnedPayload.item?.categoryBgPhotoKey,
+      );
+
+      final isCategoryPhotoPreset = payload.effectiveStyle.themePreset ==
+          WidgetThemePresetKeys.categoryPhoto;
+      final isUserPhotoPreset =
+          payload.effectiveStyle.themePreset == WidgetThemePresetKeys.photo;
+
+      final resolvedPreset = isUserPhotoPreset && resolvedUserPhotoPath == null
+          ? WidgetThemePresetKeys.white
+          : payload.effectiveStyle.themePreset;
+
+      final activePhotoPath = isCategoryPhotoPreset
+          ? resolvedCategoryPhotoPath
+          : (isUserPhotoPreset ? resolvedUserPhotoPath : null);
 
       final resolvedStyle = payload.effectiveStyle.copyWith(
-        backgroundImagePath: resolvedPhotoPath,
-        clearBackgroundImagePath: resolvedPhotoPath == null,
-        themePreset: resolvedPhotoPath != null &&
-                payload.effectiveStyle.themePreset == WidgetThemePresetKeys.photo
-            ? WidgetThemePresetKeys.photo
-            : (payload.effectiveStyle.themePreset ==
-                        WidgetThemePresetKeys.photo &&
-                    resolvedPhotoPath == null
-                ? WidgetThemePresetKeys.white
-                : payload.effectiveStyle.themePreset),
+        themePreset: resolvedPreset,
+        backgroundImagePath: resolvedUserPhotoPath,
+        clearBackgroundImagePath: resolvedUserPhotoPath == null,
+        categoryBackgroundPhotoPath: resolvedCategoryPhotoPath,
+        clearCategoryBackgroundPhotoPath: resolvedCategoryPhotoPath == null,
       );
 
       final resolvedTheme = payload.themeConfig.copyWith(
-        backgroundImagePath: resolvedPhotoPath,
-        clearBackgroundImagePath: resolvedPhotoPath == null,
-        backgroundType: resolvedPhotoPath != null &&
-                resolvedStyle.themePreset == WidgetThemePresetKeys.photo
-            ? WidgetBackgroundTypes.photo
-            : (payload.themeConfig.backgroundType == WidgetBackgroundTypes.photo
-                ? WidgetBackgroundTypes.solid
-                : payload.themeConfig.backgroundType),
+        backgroundImagePath: activePhotoPath,
+        clearBackgroundImagePath: activePhotoPath == null,
+        backgroundType: switch (resolvedStyle.themePreset) {
+          WidgetThemePresetKeys.photo =>
+            resolvedUserPhotoPath != null
+                ? WidgetBackgroundTypes.photo
+                : WidgetBackgroundTypes.solid,
+          WidgetThemePresetKeys.categoryPhoto =>
+            resolvedCategoryPhotoPath != null
+                ? WidgetBackgroundTypes.categoryPhoto
+                : WidgetBackgroundTypes.categoryColor,
+          WidgetThemePresetKeys.categoryColor =>
+            WidgetBackgroundTypes.categoryColor,
+          WidgetThemePresetKeys.glass => WidgetBackgroundTypes.glass,
+          _ => WidgetBackgroundTypes.solid,
+        },
+        backgroundColorHex: resolvedStyle.resolvedBackgroundColorHex(),
+        textColorHex: resolvedStyle.resolvedTextColorHex(),
+        borderColorHex: resolvedStyle.resolvedBorderColorHex(),
         opacity: resolvedStyle.opacity,
         textColorMode: resolvedStyle.textColorMode,
         customTextColorHex: resolvedStyle.customTextColorHex,
@@ -290,10 +430,36 @@ class HomeWidgetSyncService {
         clearCustomTitle: resolvedStyle.customTitle == null,
       );
 
-      final resolvedPinnedItem = payload.pinnedPayload.item?.copyWith(
-        localPhotoPath: resolvedPhotoPath ??
-            payload.pinnedPayload.item?.localPhotoPath,
-      );
+      final pinnedRawCatPhoto = payload.pinnedPayload.item?.categoryBgPhotoKey;
+      final resolvedPinnedItem = payload.pinnedPayload.item == null
+          ? null
+          : _sanitizeItemForNativeStorage(
+              payload.pinnedPayload.item!.copyWith(
+                localPhotoPath: activePhotoPath ??
+                    payload.pinnedPayload.item?.localPhotoPath,
+              ),
+              pinnedRawCategoryPhoto: pinnedRawCatPhoto,
+              resolvedCategoryPhotoPath: resolvedCategoryPhotoPath,
+            );
+
+      final sanitizedUpcomingItems = payload.upcomingPayload.items
+          .map(
+            (item) => _sanitizeItemForNativeStorage(
+              item,
+              pinnedRawCategoryPhoto: pinnedRawCatPhoto,
+              resolvedCategoryPhotoPath: resolvedCategoryPhotoPath,
+            ),
+          )
+          .toList();
+      final sanitizedAllDdays = payload.allDdays
+          .map(
+            (item) => _sanitizeItemForNativeStorage(
+              item,
+              pinnedRawCategoryPhoto: pinnedRawCatPhoto,
+              resolvedCategoryPhotoPath: resolvedCategoryPhotoPath,
+            ),
+          )
+          .toList();
 
       final resolvedPinned = WidgetPinnedPayload(
         item: resolvedPinnedItem,
@@ -303,7 +469,7 @@ class HomeWidgetSyncService {
       );
       final resolvedUpcoming = WidgetUpcomingListPayload(
         todayLabel: payload.upcomingPayload.todayLabel,
-        items: payload.upcomingPayload.items,
+        items: sanitizedUpcomingItems,
         theme: resolvedTheme.copyWith(widgetType: WidgetTypes.upcomingList),
         updatedAtIso: payload.upcomingPayload.updatedAtIso,
       );
@@ -319,7 +485,7 @@ class HomeWidgetSyncService {
       );
       await bridge.save(
         HomeWidgetKeys.allDdaysPayload,
-        payload.allDdaysJson,
+        jsonEncode(sanitizedAllDdays.map((e) => e.toJson()).toList()),
       );
       await bridge.save(
         HomeWidgetKeys.widgetThemeConfig,
@@ -360,16 +526,55 @@ class HomeWidgetSyncService {
         HomeWidgetKeys.list,
         payload.legacySnapshot.upcomingJson,
       );
-      await bridge.save(HomeWidgetKeys.photoPath, resolvedPhotoPath);
+      await bridge.save(HomeWidgetKeys.photoPath, activePhotoPath);
 
       final iconKey = payload.legacySnapshot.iconKey;
+      await bridge.save(HomeWidgetKeys.iconKey, iconKey);
       if (iconKey.startsWith(HaruChipIconRegistry.filePrefix)) {
+        await bridge.save(HomeWidgetKeys.iconEmoji, null);
         await bridge.save(HomeWidgetKeys.iconPath, await _filePath(iconKey));
-      } else {
+      } else if (HaruChipIconRegistry.isSafeRegistryKey(iconKey)) {
+        await bridge.save(HomeWidgetKeys.iconEmoji, null);
         await bridge.renderSvgIcon(
           HomeWidgetKeys.iconPath,
           HaruChipIconRegistry.getAssetPath(iconKey),
         );
+      } else if (!HaruChipIconRegistry.isAssetKeyAttempt(iconKey) &&
+          iconKey.trim().isNotEmpty) {
+        // 이모지 직접 표시 (네이티브에서 이모지 텍스트/비트맵으로 렌더링)
+        await bridge.save(HomeWidgetKeys.iconEmoji, iconKey.trim());
+        await bridge.save(HomeWidgetKeys.iconPath, null);
+      } else {
+        await bridge.save(HomeWidgetKeys.iconEmoji, null);
+        await bridge.renderSvgIcon(
+          HomeWidgetKeys.iconPath,
+          HaruChipIconRegistry.getAssetPath(HaruChipIconRegistry.defaultIconKey),
+        );
+      }
+
+      // Android 개별 위젯 선택 시 해당 카테고리 아이콘도 즉시 쓸 수 있도록 캐시
+      final uniqueItemIcons = <String>{};
+      for (final item in payload.allDdays) {
+        final k = item.iconKey?.trim();
+        if (k != null &&
+            k.isNotEmpty &&
+            k != iconKey &&
+            HaruChipIconRegistry.isSafeRegistryKey(k)) {
+          uniqueItemIcons.add(k);
+        }
+      }
+      for (final extraKey in uniqueItemIcons.take(12)) {
+        if (!_cachedExtraIconKeys.add(extraKey)) continue;
+        // 이벤트 루프에 양보해 연속 아이콘 렌더링 중에도 터치·프레임 처리를 막지 않는다.
+        await Future<void>.delayed(Duration.zero);
+        try {
+          await bridge.renderSvgIcon(
+            'haruchip_icon_$extraKey',
+            HaruChipIconRegistry.getAssetPath(extraKey),
+          );
+        } catch (_) {
+          _cachedExtraIconKeys.remove(extraKey);
+        }
       }
 
       // 3. Android & iOS 네이티브 위젯 갱신 트리거
@@ -384,10 +589,75 @@ class HomeWidgetSyncService {
     }
   }
 
+  /// 배경 사진 키/URI(`file:`, `data:image/...;base64,`, 로컬 파일)를
+  /// 위젯이 저메모리로 읽을 수 있는 리사이징·캐시된 로컬 파일 경로로 변환한다.
   Future<String?> _resolveThemePhotoPath(String? rawKeyOrPath) async {
     if (rawKeyOrPath == null || rawKeyOrPath.trim().isEmpty) return null;
-    if (rawKeyOrPath.startsWith(HaruChipIconRegistry.filePrefix)) {
-      return _filePath(rawKeyOrPath);
+    final trimmed = rawKeyOrPath.trim();
+    try {
+      if (trimmed.startsWith(HaruChipIconRegistry.filePrefix)) {
+        return _filePath(trimmed);
+      }
+      if (isDataImageUri(trimmed)) {
+        return await _cacheDataUriImage(trimmed);
+      }
+      if (!kIsWeb &&
+          !trimmed.contains('..') &&
+          !trimmed.startsWith('http://') &&
+          !trimmed.startsWith('https://')) {
+        final f = File(trimmed);
+        if (await f.exists()) return f.path;
+      }
+    } catch (_) {
+      return null;
+    }
+    return null;
+  }
+
+  /// Base64 Data URI(카테고리 꾸미기 사진)를 최대 420px 저용량 PNG로 리사이징 후 로컬 캐싱한다.
+  Future<String?> _cacheDataUriImage(String dataUri) async {
+    if (kIsWeb) return null;
+    try {
+      final bytes = decodeDataImageUri(dataUri);
+      if (bytes == null || bytes.isEmpty) return null;
+      final hash = Object.hash(dataUri.length, dataUri.hashCode).abs();
+      final cacheFile = File(
+        '${Directory.systemTemp.path}${Platform.pathSeparator}haruchip_widget_cat_bg_$hash.png',
+      );
+      if (await cacheFile.exists() && (await cacheFile.length()) > 0) {
+        return cacheFile.path;
+      }
+
+      // 가능하면 dart:ui로 최대 420px로 저용량 리사이징, 실패 시 원본 바이트 안전 폴백
+      ui.Codec? codec;
+      ui.FrameInfo? frame;
+      try {
+        codec = await ui
+            .instantiateImageCodec(bytes, targetWidth: 420)
+            .timeout(const Duration(seconds: 3));
+        frame = await codec.getNextFrame().timeout(const Duration(seconds: 3));
+        final byteData = await frame.image
+            .toByteData(format: ui.ImageByteFormat.png)
+            .timeout(const Duration(seconds: 3));
+        if (byteData != null && byteData.lengthInBytes > 0) {
+          await cacheFile.writeAsBytes(
+            byteData.buffer.asUint8List(),
+            flush: true,
+          );
+          return cacheFile.path;
+        }
+      } catch (_) {
+        // 헤드리스 테스트 환경 등 코덱 불가 시 원본 크기 안전 제한(2MB 이하) 후 저장
+        if (bytes.length <= 2 * 1024 * 1024) {
+          await cacheFile.writeAsBytes(bytes, flush: true);
+          return cacheFile.path;
+        }
+      } finally {
+        frame?.image.dispose();
+        codec?.dispose();
+      }
+    } catch (_) {
+      return null;
     }
     return null;
   }

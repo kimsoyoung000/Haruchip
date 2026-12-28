@@ -72,7 +72,7 @@ class HaruchipDdayWidget : HomeWidgetProvider() {
                 HaruchipWidgetKeys.widgetStylePrefKey(appWidgetId),
                 null,
             )
-            val style = HaruchipWidgetSupport.loadStyle(widgetData, perWidgetStyle)
+            val baseStyle = HaruchipWidgetSupport.loadStyle(widgetData, perWidgetStyle)
 
             val allItems = HaruchipWidgetSupport.parseAllDdays(
                 widgetData.getString(HaruchipWidgetKeys.ALL_DDAYS_PAYLOAD, null),
@@ -87,14 +87,22 @@ class HaruchipDdayWidget : HomeWidgetProvider() {
                 null
             }
 
-            val item = perWidgetItem ?: HaruchipWidgetSupport.parseItem(pinnedObj?.optJSONObject("item"))
+            val pinnedItem = HaruchipWidgetSupport.parseItem(pinnedObj?.optJSONObject("item"))
+            val item = perWidgetItem ?: pinnedItem
+            val style = if (perWidgetItem != null && !perWidgetItem.categoryBgColorHex.isNullOrBlank()) {
+                baseStyle.copy(categoryBackgroundColorHex = perWidgetItem.categoryBgColorHex)
+            } else {
+                baseStyle
+            }
+
             val payloadCustomTitle = pinnedObj?.optString("customTitle", "")?.trim()?.ifBlank { null }
             val effectiveCustomTitle = style.customTitle ?: payloadCustomTitle
             val legacyTitle = widgetData.getString(HaruchipWidgetKeys.TITLE, null)
             val legacyDate = widgetData.getString(HaruchipWidgetKeys.DATE, null)
-            val icon = HaruchipWidgetSupport.decodeSampled(
-                widgetData.getString(HaruchipWidgetKeys.ICON_PATH, null),
-                128,
+            val icon = HaruchipWidgetSupport.resolveWidgetIconBitmap(
+                widgetData = widgetData,
+                item = item,
+                isPerWidgetItem = perWidgetItem != null,
             )
 
             val titleColor = style.resolvedTextColor()
@@ -129,13 +137,11 @@ class HaruchipDdayWidget : HomeWidgetProvider() {
 
                 when {
                     item != null -> {
-                        setTextViewText(R.id.widget_category, item.categoryName)
-                        setViewVisibility(R.id.widget_category, View.VISIBLE)
-                        // 개별 항목을 위젯에서 직접 고른 경우엔 그 항목 제목, 앱 기본 연동이면 커스텀 제목 우선
-                        val shownTitle = if (perWidgetItem != null) {
-                            item.title
-                        } else {
+                        val useCustomTitle = perWidgetItem == null || perWidgetItem.id == pinnedItem?.id
+                        val shownTitle = if (useCustomTitle) {
                             effectiveCustomTitle ?: item.title
+                        } else {
+                            item.title
                         }
                         setTextViewText(R.id.widget_title, shownTitle)
                         setTextViewText(
@@ -149,7 +155,7 @@ class HaruchipDdayWidget : HomeWidgetProvider() {
                         if (style.showDate && item.targetDateIso.isNotBlank()) {
                             setTextViewText(
                                 R.id.widget_date,
-                                HaruchipWidgetSupport.formatDotDate(item.targetDateIso),
+                                HaruchipWidgetSupport.formatDotDateWithWeekday(item.targetDateIso),
                             )
                             setViewVisibility(R.id.widget_date, View.VISIBLE)
                         } else {
@@ -158,14 +164,12 @@ class HaruchipDdayWidget : HomeWidgetProvider() {
                     }
 
                     !legacyTitle.isNullOrBlank() -> {
-                        setTextViewText(R.id.widget_category, "하루칩")
-                        setViewVisibility(R.id.widget_category, View.VISIBLE)
                         setTextViewText(R.id.widget_title, effectiveCustomTitle ?: legacyTitle)
                         setTextViewText(R.id.widget_dday, HaruchipWidgetSupport.ddayLabel(legacyDate))
                         if (style.showDate && !legacyDate.isNullOrBlank()) {
                             setTextViewText(
                                 R.id.widget_date,
-                                HaruchipWidgetSupport.formatDotDate(legacyDate),
+                                HaruchipWidgetSupport.formatDotDateWithWeekday(legacyDate),
                             )
                             setViewVisibility(R.id.widget_date, View.VISIBLE)
                         } else {
@@ -174,8 +178,6 @@ class HaruchipDdayWidget : HomeWidgetProvider() {
                     }
 
                     else -> {
-                        setTextViewText(R.id.widget_category, "하루칩")
-                        setViewVisibility(R.id.widget_category, View.VISIBLE)
                         setTextViewText(
                             R.id.widget_title,
                             effectiveCustomTitle ?: context.getString(R.string.haruchip_widget_dday_empty),
@@ -185,7 +187,6 @@ class HaruchipDdayWidget : HomeWidgetProvider() {
                     }
                 }
 
-                setTextColor(R.id.widget_category, mutedColor)
                 setTextColor(R.id.widget_title, titleColor)
                 setTextColor(R.id.widget_dday, accentColor)
                 setTextColor(R.id.widget_date, mutedColor)

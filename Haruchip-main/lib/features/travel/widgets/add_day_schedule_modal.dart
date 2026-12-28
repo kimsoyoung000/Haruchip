@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../models/trip_item.dart';
 import '../providers/travel_provider.dart';
 
-const Color _kSkyBg = Color(0xFFE0F2FE);
-const Color _kSkyText = Color(0xFF0369A1);
-const Color _kSkyBorder = Color(0xFFBAE6FD);
+CategoryThemeTokens get _travelTokens =>
+    CategoryThemeRegistry.instance.activeTokensForKey('travel');
+Color get _kSkyBg => _travelTokens.borderAndBadgeColor;
+Color get _kSkySoftBg => _travelTokens.cardTintColor;
+Color get _kSkyText => _travelTokens.accentTextColor;
+Color get _kSkyBorder => _travelTokens.borderColor;
 
 /// Day별 세부 일정 추가 / 수정 모달 (교통/티켓 스마트 자동완성 지원)
 class AddDayScheduleModal extends ConsumerStatefulWidget {
@@ -352,7 +357,7 @@ class _AddDayScheduleModalState extends ConsumerState<AddDayScheduleModal> {
               Container(
                 padding: const EdgeInsets.all(11),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF0F9FF),
+                  color: _kSkySoftBg,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: _kSkyBorder),
                 ),
@@ -418,7 +423,7 @@ class _AddDayScheduleModalState extends ConsumerState<AddDayScheduleModal> {
                               ),
                             ),
                             const SizedBox(width: 6),
-                            const Expanded(
+                            Expanded(
                               child: Text(
                                 '인원 전체 동일 항공편/열차 적용',
                                 style: TextStyle(
@@ -496,7 +501,7 @@ class _AddDayScheduleModalState extends ConsumerState<AddDayScheduleModal> {
                                           border: OutlineInputBorder(
                                             borderRadius:
                                                 BorderRadius.circular(8),
-                                            borderSide: const BorderSide(
+                                            borderSide: BorderSide(
                                               color: _kSkyBorder,
                                             ),
                                           ),
@@ -527,7 +532,7 @@ class _AddDayScheduleModalState extends ConsumerState<AddDayScheduleModal> {
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
-                    side: const BorderSide(color: _kSkyBorder),
+                    side: BorderSide(color: _kSkyBorder),
                   ),
                 ),
                 child: Text(
@@ -587,7 +592,7 @@ class _AddDayScheduleModalState extends ConsumerState<AddDayScheduleModal> {
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: _kSkyText, width: 1.3),
+              borderSide: BorderSide(color: _kSkyText, width: 1.3),
             ),
           ),
         ),

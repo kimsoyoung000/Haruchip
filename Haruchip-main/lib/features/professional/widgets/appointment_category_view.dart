@@ -1,16 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
 import '../models/appointment_model.dart';
 import 'add_appointment_modal.dart';
 
 /// 일정 / 약속 슬림 리스트 칩 카테고리 뷰
-///
-/// - 빈 여백을 대폭 줄인 슬림 리스트 칩 카드
-/// - 종료 뱃지: 소프트 슬레이트 그레이 (#E2E8F0 / 텍스트 #475569)
-/// - D-Day 뱃지: 파스텔 블루 (#E0E7FF / 텍스트 #4338CA)
-class AppointmentCategoryView extends StatefulWidget {
+class AppointmentCategoryView extends ConsumerStatefulWidget {
   const AppointmentCategoryView({
     super.key,
     required this.appointments,
@@ -23,10 +22,12 @@ class AppointmentCategoryView extends StatefulWidget {
   final VoidCallback onOpenAddModal;
 
   @override
-  State<AppointmentCategoryView> createState() => _AppointmentCategoryViewState();
+  ConsumerState<AppointmentCategoryView> createState() =>
+      _AppointmentCategoryViewState();
 }
 
-class _AppointmentCategoryViewState extends State<AppointmentCategoryView> {
+class _AppointmentCategoryViewState
+    extends ConsumerState<AppointmentCategoryView> {
   final Set<String> _expandedSubTaskIds = {};
   bool _isSelectionMode = false;
   final Set<String> _selectedIds = {};
@@ -144,6 +145,7 @@ class _AppointmentCategoryViewState extends State<AppointmentCategoryView> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ref.watch(categoryThemeTokensByKeyProvider('plan'));
     final sortedList = _getSortedAppointments();
 
     if (sortedList.isEmpty) {
@@ -152,14 +154,15 @@ class _AppointmentCategoryViewState extends State<AppointmentCategoryView> {
         padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 14),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: AppColors.cleanWhiteBg,
+          color: tokens.cardTintColor,
           borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: tokens.borderColor),
           boxShadow: AppLayoutTokens.luxuryCardShadow,
         ),
         child: Column(
           children: [
-            const Icon(Icons.event_note_outlined,
-                size: 32, color: AppColors.protoSubtitle),
+            Icon(Icons.event_note_outlined,
+                size: 32, color: tokens.accentTextColor),
             const SizedBox(height: 8),
             const Text(
               '예정된 일정 및 약속이 없습니다',
@@ -174,8 +177,8 @@ class _AppointmentCategoryViewState extends State<AppointmentCategoryView> {
                 style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
               ),
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFE0E7FF),
-                foregroundColor: const Color(0xFF4338CA),
+                backgroundColor: tokens.accentColor,
+                foregroundColor: tokens.onAccentColor,
                 elevation: 0,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
@@ -240,8 +243,8 @@ class _AppointmentCategoryViewState extends State<AppointmentCategoryView> {
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
                   color: _isSelectionMode
-                      ? const Color(0xFF1E293B)
-                      : const Color(0xFFF3F4F6),
+                      ? tokens.accentColor
+                      : tokens.iconBadgeBgColor,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
@@ -250,8 +253,8 @@ class _AppointmentCategoryViewState extends State<AppointmentCategoryView> {
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
                     color: _isSelectionMode
-                        ? Colors.white
-                        : const Color(0xFF334155),
+                        ? tokens.onAccentColor
+                        : tokens.accentTextColor,
                   ),
                 ),
               ),
@@ -264,7 +267,8 @@ class _AppointmentCategoryViewState extends State<AppointmentCategoryView> {
           physics: const NeverScrollableScrollPhysics(),
           itemCount: sortedList.length,
           separatorBuilder: (_, __) => const SizedBox(height: 8),
-          itemBuilder: (context, index) => _buildAppointmentCard(sortedList[index]),
+          itemBuilder: (context, index) =>
+              _buildAppointmentCard(sortedList[index], tokens),
         ),
         if (_isSelectionMode) ...[
           const SizedBox(height: 12),
@@ -317,7 +321,7 @@ class _AppointmentCategoryViewState extends State<AppointmentCategoryView> {
                       ),
                     ),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFDC2626),
+                      backgroundColor: tokens.subTones.statusDanger.foreground,
                       foregroundColor: Colors.white,
                       disabledBackgroundColor: const Color(0xFFF1F5F9),
                       disabledForegroundColor: const Color(0xFF94A3B8),
@@ -337,7 +341,10 @@ class _AppointmentCategoryViewState extends State<AppointmentCategoryView> {
     );
   }
 
-  Widget _buildAppointmentCard(AppointmentItem appointment) {
+  Widget _buildAppointmentCard(
+    AppointmentItem appointment,
+    CategoryThemeTokens tokens,
+  ) {
     final isSelected = _selectedIds.contains(appointment.id);
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -355,11 +362,10 @@ class _AppointmentCategoryViewState extends State<AppointmentCategoryView> {
     final doneSubTaskCount = appointment.subTasks.where((s) => s.isDone).length;
     final totalSubTaskCount = appointment.subTasks.length;
 
-    // 뱃지 컬러: 종료(#E2E8F0 / #475569), 다가오는 D-Day(#E0E7FF / #4338CA)
     final badgeBg =
-        isEnded ? const Color(0xFFE2E8F0) : const Color(0xFFE0E7FF);
+        isEnded ? const Color(0xFFE2E8F0) : tokens.borderAndBadgeColor;
     final badgeFg =
-        isEnded ? const Color(0xFF475569) : const Color(0xFF4338CA);
+        isEnded ? const Color(0xFF475569) : tokens.accentTextColor;
 
     final metaParts = <String>[
       '${appointment.formattedDate} · ${appointment.formattedTime}',
@@ -370,13 +376,13 @@ class _AppointmentCategoryViewState extends State<AppointmentCategoryView> {
     return Container(
       decoration: BoxDecoration(
         color: _isSelectionMode && isSelected
-            ? const Color(0xFFF2F5F9)
+            ? tokens.cardTintStrongColor
             : Colors.white,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: _isSelectionMode && isSelected
-              ? const Color(0xFF1E293B)
-              : const Color(0xFFE5E8EB),
+              ? tokens.accentColor
+              : tokens.borderColor,
           width: _isSelectionMode && isSelected ? 1.4 : 1,
         ),
       ),
@@ -558,19 +564,19 @@ class _AppointmentCategoryViewState extends State<AppointmentCategoryView> {
                               height: 16,
                               decoration: BoxDecoration(
                                 color: sub.isDone
-                                    ? const Color(0xFF4338CA)
+                                    ? tokens.accentColor
                                     : Colors.transparent,
                                 borderRadius: BorderRadius.circular(4),
                                 border: Border.all(
                                   color: sub.isDone
-                                      ? const Color(0xFF4338CA)
+                                      ? tokens.accentColor
                                       : const Color(0xFFCBD5E1),
                                   width: 1.4,
                                 ),
                               ),
                               child: sub.isDone
-                                  ? const Icon(Icons.check,
-                                      size: 11, color: Colors.white)
+                                  ? Icon(Icons.check,
+                                      size: 11, color: tokens.onAccentColor)
                                   : null,
                             ),
                             const SizedBox(width: 7),

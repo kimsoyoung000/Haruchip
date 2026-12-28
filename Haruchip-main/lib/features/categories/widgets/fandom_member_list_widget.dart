@@ -4,17 +4,21 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
 import '../models/fandom_profile.dart';
 
-/// 하루칩 파스텔 라벤더 & 실버-화이트 톤 토큰
-const Color _kPastelLavenderBg = Color(0xFFEDE9FE);
-const Color _kPastelLavenderBorder = Color(0xFFDDD6FE);
-const Color _kPastelLavenderText = Color(0xFF6D28D9);
-const Color _kSoftGoldHighlightBg = Color(0xFFFFFBEB);
-const Color _kSoftGoldHighlightBorder = Color(0xFFF59E0B);
+/// 덕질 전역 테마 토큰 동적 게터
+CategoryThemeTokens get _fandomTokens =>
+    CategoryThemeRegistry.instance.activeTokensForKey('fandom');
+Color get _kPastelLavenderBg => _fandomTokens.borderAndBadgeColor;
+Color get _kPastelLavenderBorder => _fandomTokens.borderColor;
+Color get _kPastelLavenderText => _fandomTokens.accentTextColor;
+Color get _kSoftGoldHighlightBg => _fandomTokens.subTones.milkButter.background;
+Color get _kSoftGoldHighlightBorder => _fandomTokens.subTones.milkButter.dot;
 const Color _kSilverWhiteBg = Color(0xFFF8F9FA);
 const Color _kSilverBorder = Color(0xFFE5E7EB);
 
@@ -110,7 +114,7 @@ class FandomMemberListWidget extends StatelessWidget {
                 ),
                 child: Text(
                   '${sorted.length}명',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10.5,
                     fontWeight: FontWeight.w700,
                     color: _kPastelLavenderText,
@@ -128,7 +132,7 @@ class FandomMemberListWidget extends StatelessWidget {
                     color: _kPastelLavenderBg,
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
@@ -180,7 +184,7 @@ class FandomMemberListWidget extends StatelessWidget {
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: _kPastelLavenderBorder),
                       ),
-                      child: const Text(
+                      child: Text(
                         '멤버 등록',
                         style: TextStyle(
                           fontSize: 11,
@@ -222,8 +226,14 @@ class FandomMemberListWidget extends StatelessWidget {
     final isBirthdayToday = daysUntilBirthday == 0;
 
     final (badgeBg, badgeText) = switch (member.biasRank) {
-      BiasRank.first => (const Color(0xFFFEF9C3), const Color(0xFF854D0E)),
-      BiasRank.second => (const Color(0xFFFCE7F3), const Color(0xFFBE185D)),
+      BiasRank.first => (
+          _fandomTokens.subTones.milkButter.background,
+          _fandomTokens.subTones.milkButter.foreground,
+        ),
+      BiasRank.second => (
+          _fandomTokens.subTones.milkRose.background,
+          _fandomTokens.subTones.milkRose.foreground,
+        ),
       BiasRank.third => (_kPastelLavenderBg, _kPastelLavenderText),
       BiasRank.member => (const Color(0xFFF1F5F9), const Color(0xFF64748B)),
     };
@@ -337,7 +347,7 @@ class FandomMemberListWidget extends StatelessWidget {
                 fontSize: 9.5,
                 fontWeight: FontWeight.w700,
                 color: isBirthdayToday
-                    ? const Color(0xFFB45309)
+                    ? _fandomTokens.subTones.milkButter.foreground
                     : _kPastelLavenderText,
                 height: 1.15,
               ),
@@ -453,9 +463,9 @@ class _MemberEditSheetState extends State<_MemberEditSheet> {
                   ),
                   if (widget.onDelete != null)
                     IconButton(
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.delete_outline_rounded,
-                        color: Color(0xFFDC2626),
+                        color: _fandomTokens.subTones.statusDanger.foreground,
                         size: 19,
                       ),
                       padding: EdgeInsets.zero,
@@ -612,7 +622,7 @@ class _MemberEditSheetState extends State<_MemberEditSheet> {
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(11),
-                    borderSide: const BorderSide(
+                    borderSide: BorderSide(
                       color: _kPastelLavenderText,
                       width: 1.3,
                     ),
@@ -646,7 +656,7 @@ class _MemberEditSheetState extends State<_MemberEditSheet> {
                           color: AppColors.protoHeading,
                         ),
                       ),
-                      const Icon(
+                      Icon(
                         Icons.cake_outlined,
                         size: 16,
                         color: _kPastelLavenderText,

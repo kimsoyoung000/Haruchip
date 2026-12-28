@@ -34,7 +34,7 @@ struct HaruchipPinnedIntentProvider: AppIntentTimelineProvider {
                     categoryId: "couple",
                     categoryKey: "couple",
                     categoryName: "커플",
-                    title: "🐻♥🐰 우리 함께한 지",
+                    title: "함께한 날",
                     targetDate: "2026-12-31",
                     ddayText: "548일",
                     isCountUp: true,

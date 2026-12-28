@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
@@ -7,7 +10,7 @@ import '../models/routine_model.dart';
 import 'add_routine_modal.dart';
 
 /// 루틴 / 주간 계획표 카테고리 뷰 (1시간 단위 + 24시간 동적 확장 타임테이블 & 요일별 리스트)
-class RoutineCategoryView extends StatefulWidget {
+class RoutineCategoryView extends ConsumerStatefulWidget {
   const RoutineCategoryView({
     super.key,
     required this.routines,
@@ -20,10 +23,10 @@ class RoutineCategoryView extends StatefulWidget {
   final VoidCallback onOpenAddModal;
 
   @override
-  State<RoutineCategoryView> createState() => _RoutineCategoryViewState();
+  ConsumerState<RoutineCategoryView> createState() => _RoutineCategoryViewState();
 }
 
-class _RoutineCategoryViewState extends State<RoutineCategoryView> {
+class _RoutineCategoryViewState extends ConsumerState<RoutineCategoryView> {
   bool _isTimetableView = true;
   int _selectedDayFilter = DateTime.now().weekday;
   bool _isSelectionMode = false;
@@ -141,6 +144,7 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ref.watch(categoryThemeTokensByKeyProvider('routine'));
     final closest = _getClosestUpcomingRoutine();
 
     return Column(
@@ -151,16 +155,16 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             decoration: BoxDecoration(
-              color: AppColors.examBg,
+              color: tokens.cardTintColor,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppColors.examBorder),
+              border: Border.all(color: tokens.borderColor),
             ),
             child: Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.schedule_rounded,
                   size: 16,
-                  color: AppColors.examText,
+                  color: tokens.accentTextColor,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -168,10 +172,10 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
                     '다음 루틴 · ${closest.title}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.examText,
+                      color: tokens.accentTextColor,
                     ),
                   ),
                 ),
@@ -185,10 +189,10 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
                   ),
                   child: Text(
                     closest.nextDDayLabel,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w800,
-                      color: AppColors.examText,
+                      color: tokens.accentTextColor,
                     ),
                   ),
                 ),
@@ -296,8 +300,8 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
                       ),
                       decoration: BoxDecoration(
                         color: _isSelectionMode
-                            ? const Color(0xFF1E293B)
-                            : const Color(0xFFF3F4F6),
+                            ? tokens.accentColor
+                            : tokens.iconBadgeBgColor,
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
@@ -306,8 +310,8 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
                           color: _isSelectionMode
-                              ? Colors.white
-                              : const Color(0xFF334155),
+                              ? tokens.onAccentColor
+                              : tokens.accentTextColor,
                         ),
                       ),
                     ),
@@ -326,16 +330,17 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
             padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 14),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: AppColors.cleanWhiteBg,
+              color: tokens.cardTintColor,
               borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: tokens.borderColor),
               boxShadow: AppLayoutTokens.luxuryCardShadow,
             ),
             child: Column(
               children: [
-                const Icon(
+                Icon(
                   Icons.alarm_outlined,
                   size: 32,
-                  color: AppColors.protoSubtitle,
+                  color: tokens.accentTextColor,
                 ),
                 const SizedBox(height: 8),
                 const Text(
@@ -351,8 +356,8 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
                     style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
                   ),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.examBg,
-                    foregroundColor: AppColors.examText,
+                    backgroundColor: tokens.accentColor,
+                    foregroundColor: tokens.onAccentColor,
                     elevation: 0,
                     padding:
                         const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
@@ -365,17 +370,17 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
             ),
           )
         else if (_isSelectionMode)
-          _buildSelectionChecklistView()
+          _buildSelectionChecklistView(tokens)
         else if (_isTimetableView)
-          _buildWeeklyTimetableGrid()
+          _buildWeeklyTimetableGrid(tokens)
         else
-          _buildDailyListView(),
+          _buildDailyListView(tokens),
       ],
     );
   }
 
   /// 일괄 선택 모드: 전체 활성 루틴을 체크박스로 선택해 일괄 숨김(보관) / 일괄 삭제
-  Widget _buildSelectionChecklistView() {
+  Widget _buildSelectionChecklistView(CategoryThemeTokens tokens) {
     final active = _activeRoutines;
     final allSelected =
         active.isNotEmpty && active.every((r) => _selectedIds.contains(r.id));
@@ -553,7 +558,7 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
                     ),
                   ),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFDC2626),
+                    backgroundColor: tokens.subTones.statusDanger.foreground,
                     foregroundColor: Colors.white,
                     disabledBackgroundColor: const Color(0xFFF1F5F9),
                     disabledForegroundColor: const Color(0xFF94A3B8),
@@ -573,7 +578,7 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
   }
 
   /// 주간 타임테이블 그리드 (1시간 단위, 기본 08:00~22:00 + 새벽/심야 동적 24시간 확장)
-  Widget _buildWeeklyTimetableGrid() {
+  Widget _buildWeeklyTimetableGrid(CategoryThemeTokens tokens) {
     final bounds = _computeDynamicHourBounds();
     final startHour = bounds.startHour;
     final endHour = bounds.endHour;
@@ -612,9 +617,9 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
                               ? FontWeight.w800
                               : FontWeight.w600,
                           color: (i + 1) == DateTime.now().weekday
-                              ? const Color(0xFF4338CA)
+                              ? tokens.accentTextColor
                               : (i >= 5
-                                  ? const Color(0xFFEF4444)
+                                  ? tokens.subTones.statusDanger.foreground
                                   : AppColors.protoCardText),
                         ),
                       ),
@@ -757,7 +762,7 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
   }
 
   /// 요일별 슬림 리스트 뷰
-  Widget _buildDailyListView() {
+  Widget _buildDailyListView(CategoryThemeTokens tokens) {
     return Column(
       children: [
         SingleChildScrollView(
@@ -782,12 +787,12 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
                     ),
                     decoration: BoxDecoration(
                       color: isSelected
-                          ? const Color(0xFFE0E7FF)
+                          ? tokens.borderAndBadgeColor
                           : AppColors.cleanWhiteBg,
                       borderRadius: BorderRadius.circular(9),
                       border: Border.all(
                         color: isSelected
-                            ? const Color(0xFF6366F1)
+                            ? tokens.accentColor
                             : AppColors.border,
                       ),
                     ),
@@ -796,7 +801,7 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
                       style: TextStyle(
                         fontSize: 11.5,
                         color: isSelected
-                            ? const Color(0xFF4338CA)
+                            ? tokens.accentTextColor
                             : AppColors.protoCardText,
                         fontWeight:
                             isSelected ? FontWeight.w700 : FontWeight.w500,

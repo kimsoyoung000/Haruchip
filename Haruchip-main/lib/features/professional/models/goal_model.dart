@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
+
 /// 목표 분류 타입
 enum GoalType {
   yearly, // 올해 목표
@@ -33,17 +35,23 @@ enum GoalStatus {
         GoalStatus.completed => '달성 완료',
       };
 
-  Color get tagColor => switch (this) {
-        GoalStatus.notStarted => const Color(0xFF64748B),
-        GoalStatus.inProgress => const Color(0xFF2563EB),
-        GoalStatus.completed => const Color(0xFF16A34A),
-      };
+  Color get tagColor {
+    final tokens = CategoryThemeRegistry.instance.activeTokensForKey('goal');
+    return switch (this) {
+      GoalStatus.notStarted => tokens.subTones.neutral.foreground,
+      GoalStatus.inProgress => tokens.accentTextColor,
+      GoalStatus.completed => tokens.subTones.statusDone.foreground,
+    };
+  }
 
-  Color get tagBgColor => switch (this) {
-        GoalStatus.notStarted => const Color(0xFFF1F5F9),
-        GoalStatus.inProgress => const Color(0xFFEFF6FF),
-        GoalStatus.completed => const Color(0xFFF0FDF4),
-      };
+  Color get tagBgColor {
+    final tokens = CategoryThemeRegistry.instance.activeTokensForKey('goal');
+    return switch (this) {
+      GoalStatus.notStarted => tokens.subTones.neutral.background,
+      GoalStatus.inProgress => tokens.borderAndBadgeColor,
+      GoalStatus.completed => tokens.subTones.statusDone.background,
+    };
+  }
 
   String toJson() => name;
   static GoalStatus fromJson(String value) {
