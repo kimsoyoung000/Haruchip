@@ -274,8 +274,14 @@ class CalendarScreen extends ConsumerWidget {
                                   // 달력 왼쪽 아래: 구글 캘린더 연동 토글 (설정과 같은 동작 — §31). 줄을 새로 만들지 않아 Zero-Scroll 유지
                                   Row(
                                     children: [
-                                      const GoogleCalendarToggleChip(showLabel: true),
-                                      const SizedBox(width: AppSpacing.sm),
+                                      // 좁은 폰에서는 G / N 으로 줄여 날짜가 잘리지 않게
+                                      for (final provider in ['google', 'naver']) ...[
+                                        GoogleCalendarToggleChip(
+                                          provider: provider,
+                                          showLabel: MediaQuery.sizeOf(context).width >= 400,
+                                        ),
+                                        const SizedBox(width: AppSpacing.xs),
+                                      ],
                                       Expanded(
                                         child: Text(
                                           '${selectedDate.year}년 ${selectedDate.month}월 ${selectedDate.day}일 (${_weekdayKo(selectedDate)})',
