@@ -49,8 +49,13 @@ android {
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
+            // R8 코드 축소 · 리소스 축소 + ML Kit OCR / 소셜 SDK / Flutter 보존 규칙 연결
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+
+            // TODO: 스토어 배포용 키스토어(android/key.properties) 발급 후 signingConfigs.release로 교체하세요.
+            // 추후 키스토어 연결 전까지 `flutter build apk --release` 로컬 검증이 가능하도록 debug 서명 폴백을 유지합니다.
             signingConfig = signingConfigs.debug
         }
     }

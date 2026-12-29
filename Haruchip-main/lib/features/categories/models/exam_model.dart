@@ -296,6 +296,7 @@ class ExamProfile {
     this.targetScore,
     this.showInMainCalendar = true,
     this.isHidden = false,
+    this.isTemporary = false,
     this.sortOrder = 0,
     this.createdAt,
   });
@@ -310,6 +311,7 @@ class ExamProfile {
   final String? targetScore; // e.g. '850점 목표', '평점 4.0'
   final bool showInMainCalendar;
   final bool isHidden;
+  final bool isTemporary; // 캘린더에서 '임시로 넣기'로 생성된 시험 여부 ([임시] 배지)
   final int sortOrder;
   final DateTime? createdAt;
 
@@ -330,6 +332,7 @@ class ExamProfile {
     String? targetScore,
     bool? showInMainCalendar,
     bool? isHidden,
+    bool? isTemporary,
     int? sortOrder,
     DateTime? createdAt,
   }) {
@@ -344,6 +347,7 @@ class ExamProfile {
       targetScore: targetScore ?? this.targetScore,
       showInMainCalendar: showInMainCalendar ?? this.showInMainCalendar,
       isHidden: isHidden ?? this.isHidden,
+      isTemporary: isTemporary ?? this.isTemporary,
       sortOrder: sortOrder ?? this.sortOrder,
       createdAt: createdAt ?? this.createdAt,
     );
@@ -360,6 +364,7 @@ class ExamProfile {
         if (targetScore != null) 'targetScore': targetScore,
         'showInMainCalendar': showInMainCalendar,
         'isHidden': isHidden,
+        if (isTemporary) 'isTemporary': true,
         'sortOrder': sortOrder,
         if (createdAt != null) 'createdAt': createdAt!.toIso8601String(),
       };
@@ -385,6 +390,7 @@ class ExamProfile {
       targetScore: json['targetScore'] as String?,
       showInMainCalendar: json['showInMainCalendar'] as bool? ?? true,
       isHidden: json['isHidden'] as bool? ?? false,
+      isTemporary: json['isTemporary'] as bool? ?? false,
       sortOrder: (json['sortOrder'] as num?)?.toInt() ?? 0,
       createdAt: json['createdAt'] != null
           ? DateTime.parse(json['createdAt'] as String)

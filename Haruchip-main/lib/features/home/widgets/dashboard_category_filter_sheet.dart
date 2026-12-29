@@ -2,14 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/icons/haruchip_icon_viewer.dart';
-import '../../categories/models/category.dart';
 import '../../categories/providers/category_provider.dart';
 import '../providers/dashboard_filter_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 메인 대시보드(칩 데이) 상단 우측 [카테고리 필터 아이콘] 탭 시 열리는 바텀시트
 /// (대시보드에 노출할 카테고리를 다중 체크 토글)
 Future<void> showDashboardCategoryFilterSheet(BuildContext context) {
-  return showModalBottomSheet<void>(
+  return showAppModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -109,7 +109,7 @@ class _DashboardCategoryFilterSheet extends ConsumerWidget {
                       padding: EdgeInsets.zero,
                       constraints:
                           const BoxConstraints(minWidth: 36, minHeight: 36),
-                      onPressed: () => Navigator.of(context).pop(),
+                      onPressed: () => dismissBottomSheetSafely(context),
                     ),
                   ],
                 ),
@@ -136,12 +136,9 @@ class _DashboardCategoryFilterSheet extends ConsumerWidget {
                     ),
                     itemBuilder: (context, index) {
                       final cat = visibleCategories[index];
-                      final color = colorFromHex(cat.colorHex);
                       final isChecked = isAllActive ||
                           selectedKeys.contains(cat.categoryKey);
-                      final checkColor = color.computeLuminance() > 0.65
-                          ? const Color(0xFF1F2937)
-                          : Colors.white;
+                      const checkFillColor = Color(0xFF1E293B);
 
                       return InkWell(
                         onTap: () => toggleKey(cat.categoryKey),
@@ -156,18 +153,23 @@ class _DashboardCategoryFilterSheet extends ConsumerWidget {
                                 height: 22,
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
-                                  color: isChecked ? color : Colors.transparent,
+                                  color: isChecked
+                                      ? checkFillColor
+                                      : Colors.transparent,
                                   border: Border.all(
                                     color: isChecked
-                                        ? color
+                                        ? checkFillColor
                                         : const Color(0xFFD1D5DB),
-                                    width: 1.8,
+                                    width: 1.6,
                                   ),
                                 ),
                                 alignment: Alignment.center,
                                 child: isChecked
-                                    ? Icon(Icons.check_rounded,
-                                        size: 14, color: checkColor)
+                                    ? const Icon(
+                                        Icons.check_rounded,
+                                        size: 14,
+                                        color: Colors.white,
+                                      )
                                     : null,
                               ),
                               const SizedBox(width: 12),
@@ -210,7 +212,7 @@ class _DashboardCategoryFilterSheet extends ConsumerWidget {
 
 /// [프로필 & 설정] > [앱 환경설정] > [카테고리 순서 편집] 바텀시트
 Future<void> showCategoryOrderEditSheet(BuildContext context) {
-  return showModalBottomSheet<void>(
+  return showAppModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -267,7 +269,7 @@ class _CategoryOrderEditSheet extends ConsumerWidget {
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF2563EB),
+                          color: Color(0xFF191F28),
                         ),
                       ),
                     ),

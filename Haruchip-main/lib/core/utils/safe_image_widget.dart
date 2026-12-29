@@ -11,6 +11,38 @@ import '../icons/haruchip_icon_viewer.dart';
 /// 데이터 URI(`data:image/...;base64,...`) 디코딩 바이트 캐시 (프레임당 재디코딩 방지)
 final Map<String, Uint8List> _decodedDataUriCache = <String, Uint8List>{};
 
+/// Base64 Data URI -> 동일 [MemoryImage] 인스턴스 캐시 (Flutter ImageCache 히트 보장)
+final Map<String, MemoryImage> _memoryImageCache = <String, MemoryImage>{};
+
+/// 파일 존재 여부 단기 캐시 (build() 내 반복적인 동기 FUSE stat 호출 차단)
+final Map<String, bool> _fileExistsCache = <String, bool>{};
+
+bool _cachedFileExists(File file) {
+  final path = file.path;
+  final cached = _fileExistsCache[path];
+  if (cached != null) return cached;
+  final exists = file.existsSync();
+  if (_fileExistsCache.length > 128) {
+    _fileExistsCache.clear();
+  }
+  _fileExistsCache[path] = exists;
+  return exists;
+}
+
+/// Base64 Data URI를 캐시된 [MemoryImage]로 반환 (매 빌드마다 base64Decode 반복 차단)
+MemoryImage? cachedMemoryImageForDataUri(String uri) {
+  final existing = _memoryImageCache[uri];
+  if (existing != null) return existing;
+  final bytes = decodeDataImageUri(uri);
+  if (bytes == null || bytes.isEmpty) return null;
+  final provider = MemoryImage(bytes);
+  if (_memoryImageCache.length >= 48) {
+    _memoryImageCache.clear();
+  }
+  _memoryImageCache[uri] = provider;
+  return provider;
+}
+
 /// Base64 Data URI 여부 확인
 bool isDataImageUri(String value) {
   final trimmed = value.trim();
@@ -148,7 +180,7 @@ Widget buildUserImage(
 
     if (!kIsWeb) {
       final file = File(trimmed);
-      if (file.existsSync()) {
+      if (_cachedFileExists(file)) {
         return Image.file(
           file,
           fit: fit,
@@ -162,7 +194,7 @@ Widget buildUserImage(
   }
 
   if (!kIsWeb && imageData is File) {
-    if (imageData.existsSync()) {
+    if (_cachedFileExists(imageData)) {
       return Image.file(
         imageData,
         fit: fit,
@@ -191,8 +223,7 @@ ImageProvider<Object>? resolveSafeImageProvider(dynamic imageData) {
     if (trimmed.isEmpty) return null;
 
     if (isDataImageUri(trimmed)) {
-      final bytes = decodeDataImageUri(trimmed);
-      return (bytes == null || bytes.isEmpty) ? null : MemoryImage(bytes);
+      return cachedMemoryImageForDataUri(trimmed);
     }
 
     if (trimmed.startsWith('http://') ||
@@ -207,7 +238,7 @@ ImageProvider<Object>? resolveSafeImageProvider(dynamic imageData) {
 
     if (!kIsWeb) {
       final file = File(trimmed);
-      if (file.existsSync()) {
+      if (_cachedFileExists(file)) {
         return FileImage(file);
       }
     }
@@ -215,7 +246,7 @@ ImageProvider<Object>? resolveSafeImageProvider(dynamic imageData) {
   }
 
   if (!kIsWeb && imageData is File) {
-    if (imageData.existsSync()) {
+    if (_cachedFileExists(imageData)) {
       return FileImage(imageData);
     }
   }

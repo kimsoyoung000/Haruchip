@@ -6,22 +6,32 @@ import '../../../design_system/typography.dart';
 import '../../shared/widgets/haru_calendar_picker.dart';
 import '../logic/wedding_scheduler_engine.dart';
 import '../providers/wedding_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 스마트 역산 스케줄러 모달 (3단계 플로우)
 class WeddingSmartSchedulerModal extends ConsumerStatefulWidget {
   const WeddingSmartSchedulerModal({
     super.key,
     this.initialWeddingDate,
+    this.categoryId,
   });
 
   final DateTime? initialWeddingDate;
+  final String? categoryId;
 
-  static Future<void> show(BuildContext context, {DateTime? initialDate}) {
-    return showModalBottomSheet(
+  static Future<void> show(
+    BuildContext context, {
+    DateTime? initialDate,
+    String? categoryId,
+  }) {
+    return showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => WeddingSmartSchedulerModal(initialWeddingDate: initialDate),
+      builder: (_) => WeddingSmartSchedulerModal(
+        initialWeddingDate: initialDate,
+        categoryId: categoryId,
+      ),
     );
   }
 
@@ -61,10 +71,18 @@ class _WeddingSmartSchedulerModalState
   }
 
   void _generateSchedule() {
-    ref.read(weddingListProvider.notifier).applySmartSchedule(
-          weddingDate: _selectedWeddingDate,
-          availableSlots: _selectedSlots,
-        );
+    final catId = widget.categoryId;
+    if (catId != null && catId.isNotEmpty) {
+      ref.read(weddingListByCategoryProvider(catId).notifier).applySmartSchedule(
+            weddingDate: _selectedWeddingDate,
+            availableSlots: _selectedSlots,
+          );
+    } else {
+      ref.read(weddingListProvider.notifier).applySmartSchedule(
+            weddingDate: _selectedWeddingDate,
+            availableSlots: _selectedSlots,
+          );
+    }
 
     Navigator.of(context).pop();
 
@@ -103,7 +121,7 @@ class _WeddingSmartSchedulerModalState
         24,
         20,
         24,
-        MediaQuery.of(context).viewInsets.bottom + 28,
+        MediaQuery.viewInsetsOf(context).bottom + 28,
       ),
       child: SingleChildScrollView(
         child: Column(

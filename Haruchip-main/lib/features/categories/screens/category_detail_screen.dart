@@ -1,15 +1,17 @@
 import '../../../services/api/protected_image.dart';
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/icons/haruchip_icon_viewer.dart';
+import '../../../core/theme/category_theme_tokens.dart';
+import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
+import '../../../services/storage/user_session.dart';
+import '../../../shared/widgets/app_skeleton.dart';
 import '../../friends/widgets/partner_soft_dropdown_button.dart';
 import '../../military/widgets/military_category_view.dart';
 import '../../plan/models/plan_item.dart';
@@ -17,9 +19,11 @@ import '../../plan/providers/plan_provider.dart';
 import '../../shared/widgets/add_event_bottom_sheet.dart';
 import '../../trash/logic/trash_service.dart';
 import '../../trash/models/trash_item.dart';
+import '../../widgets/providers/home_widget_provider.dart';
 import '../data/baby_health_database.dart';
 import '../logic/category_entry_mirrors.dart';
 import '../logic/exam_title_formatter.dart';
+import '../logic/fandom_schedule_builder.dart';
 import '../models/baby_profile.dart';
 import '../models/birthday_profile.dart';
 import '../models/category.dart';
@@ -62,9 +66,11 @@ import '../../hobby/widgets/add_hobby_modal.dart';
 import '../../hobby/widgets/hobby_category_view.dart';
 import '../../group/widgets/add_group_modal.dart';
 import '../../group/widgets/group_category_view.dart';
+import '../../travel/providers/travel_provider.dart';
 import '../../travel/widgets/add_trip_modal.dart';
 import '../../travel/widgets/travel_category_view.dart';
 import '../../wedding/widgets/wedding_category_view.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 전체 카테고리 범용 상세 화면 (듀얼 리스트 & 카테고리 온보딩 & 꾸미기 에디터 연동)
 class CategoryDetailScreen extends ConsumerStatefulWidget {
@@ -150,23 +156,6 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
       }
       return list;
     }
-    try {
-      final file = File('haruchip_baby_sections.json');
-      if (file.existsSync()) {
-        final content = file.readAsStringSync();
-        final map = jsonDecode(content);
-        if (map['order'] is List) {
-          final list = (map['order'] as List).map((e) => e.toString()).toList();
-          final existing = list.toSet();
-          for (final sec in kDefaultBabySectionOrder) {
-            if (!existing.contains(sec)) {
-              list.add(sec);
-            }
-          }
-          return list;
-        }
-      }
-    } catch (_) {}
     return List.from(kDefaultBabySectionOrder);
   }
 
@@ -175,16 +164,6 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
     if (meta?['babyHiddenSections'] is List) {
       return (meta!['babyHiddenSections'] as List).map((e) => e.toString()).toSet();
     }
-    try {
-      final file = File('haruchip_baby_sections.json');
-      if (file.existsSync()) {
-        final content = file.readAsStringSync();
-        final map = jsonDecode(content);
-        if (map['hidden'] is List) {
-          return (map['hidden'] as List).map((e) => e.toString()).toSet();
-        }
-      }
-    } catch (_) {}
     return {};
   }
 
@@ -200,22 +179,15 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
       _category = updated;
     });
     ref.read(categoryListProvider.notifier).updateCategory(updated);
-
-    try {
-      final file = File('haruchip_baby_sections.json');
-      file.writeAsStringSync(jsonEncode({
-        'order': order,
-        'hidden': hidden.toList(),
-        'updatedAt': DateTime.now().toIso8601String(),
-      }));
-    } catch (_) {}
   }
 
   void _openBabySectionManagementModal({bool isInitialGuide = false}) {
     final currentOrder = List<String>.from(_getBabySectionOrder());
     final currentHidden = Set<String>.from(_getBabyHiddenSections());
 
-    showModalBottomSheet(
+    final tokens = CategoryThemeTokens.fromCategory(_category);
+
+    showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -223,7 +195,7 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
         return StatefulBuilder(
           builder: (modalContext, setModalState) {
             return Container(
-              height: MediaQuery.of(sheetContext).size.height * 0.78,
+              height: MediaQuery.sizeOf(sheetContext).height * 0.78,
               decoration: const BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -244,13 +216,13 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
                               Container(
                                 padding: const EdgeInsets.all(7),
                                 decoration: BoxDecoration(
-                                  color: AppColors.chipYellowBg,
+                                  color: tokens.borderAndBadgeColor,
                                   borderRadius: BorderRadius.circular(10),
                                 ),
-                                child: const Icon(
+                                child: Icon(
                                   Icons.tune_rounded,
                                   size: 19,
-                                  color: AppColors.chipYellowText,
+                                  color: tokens.accentTextColor,
                                 ),
                               ),
                               const SizedBox(width: 10),
@@ -285,7 +257,7 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
                           ),
                         ),
                         IconButton(
-                          onPressed: () => Navigator.pop(sheetContext),
+                          onPressed: () => dismissBottomSheetSafely(sheetContext),
                           icon: const Icon(Icons.close_rounded, color: Color(0xFF9CA3AF)),
                         ),
                       ],
@@ -327,7 +299,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                               children: [
                                 Checkbox(
                                   value: !isHidden,
-                                  activeColor: const Color(0xFF2563EB),
+                                  activeColor: tokens.accentColor,
                                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
                                   onChanged: (val) {
                                     setModalState(() {
@@ -343,7 +315,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                                 Icon(
                                   meta?.icon ?? Icons.dashboard_customize_outlined,
                                   size: 20,
-                                  color: isHidden ? const Color(0xFF94A3B8) : const Color(0xFF2563EB),
+                                  color: isHidden ? const Color(0xFF94A3B8) : tokens.accentTextColor,
                                 ),
                                 const SizedBox(width: 10),
                                 Expanded(
@@ -449,8 +421,8 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                         const Spacer(),
                         ElevatedButton(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.chipYellowBg,
-                            foregroundColor: AppColors.chipYellowText,
+                            backgroundColor: tokens.accentColor,
+                            foregroundColor: tokens.onAccentColor,
                             elevation: 0,
                             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -487,12 +459,24 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     super.initState();
     _category = widget.category;
     _countdownTicker = Timer.periodic(const Duration(seconds: 10), (_) {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      // 바텀시트·모달이 위에 열려 있을 때는 배경 화면 전체 리빌드를 건너뛴다.
+      final route = ModalRoute.of(context);
+      if (route != null && !route.isCurrent) return;
+      setState(() {});
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkOnboarding();
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant CategoryDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.category.id != widget.category.id) {
+      _category = widget.category;
+    }
   }
 
   @override
@@ -505,6 +489,16 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     final meta = _category.metadata;
     final isInitialized = meta?['isInitialized'] == true;
     if (isInitialized) return;
+    final existingPlans = ref.read(
+      planItemsForCategoryProvider((
+        categoryId: _category.id,
+        categoryKey: _category.categoryKey,
+      )),
+    );
+    if (existingPlans.isNotEmpty &&
+        kCategoryKeysWithFirstEntryForm.contains(_category.categoryKey)) {
+      return;
+    }
 
     switch (_category.categoryKey) {
       case 'military':
@@ -542,7 +536,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
           if (updated == true && mounted) _reloadCategory();
         });
         break;
-      case 'custom':
+      case final k when k == 'custom' || k.startsWith('custom_'):
         showCustomOnboardingSheet(context, category: _category, ref: ref).then((updated) {
           if (updated == true && mounted) _reloadCategory();
         });
@@ -600,33 +594,35 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
         _category = updated;
       });
       ref.read(categoryListProvider.notifier).updateCategory(updated);
+      unawaited(syncHomeWidgetsFromWidgetRef(ref));
     }
   }
 
   Future<void> _openCategorySpecificSettings() async {
+    bool? saved;
     switch (_category.categoryKey) {
       case 'military':
-        await showMilitaryOnboardingSheet(context, category: _category, ref: ref);
+        saved = await showMilitaryOnboardingSheet(context, category: _category, ref: ref);
         break;
       case 'baby':
-        await showBabyOnboardingSheet(context, category: _category, ref: ref);
+        saved = await showBabyOnboardingSheet(context, category: _category, ref: ref);
         break;
       case 'solo':
-        await showSoloOnboardingSheet(context, category: _category, ref: ref);
+        saved = await showSoloOnboardingSheet(context, category: _category, ref: ref);
         break;
       case 'fandom':
-        await showFandomOnboardingSheet(context, category: _category, ref: ref);
+        saved = await showFandomOnboardingSheet(context, category: _category, ref: ref);
         break;
       case 'pet':
-        await showPetOnboardingSheet(context, category: _category, ref: ref);
+        saved = await showPetOnboardingSheet(context, category: _category, ref: ref);
         break;
-      case 'custom':
-        await showCustomOnboardingSheet(context, category: _category, ref: ref);
+      case final k when k == 'custom' || k.startsWith('custom_'):
+        saved = await showCustomOnboardingSheet(context, category: _category, ref: ref);
         break;
       default:
         break;
     }
-    if (mounted) _reloadCategory();
+    if (saved == true && mounted) _reloadCategory();
   }
 
   List<String> _getFandomAlbumPhotos() {
@@ -650,11 +646,16 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
 
   List<FandomMember> _getFandomMembers() {
     final meta = _category.metadata;
-    if (meta != null && meta['members'] != null) {
-      final list = meta['members'] as List<dynamic>;
-      return list
-          .map((m) => FandomMember.fromJson(Map<String, dynamic>.from(m as Map)))
-          .toList();
+    final raw = meta?['members'];
+    if (raw is List) {
+      final result = <FandomMember>[];
+      for (final m in raw) {
+        if (m is! Map) continue;
+        try {
+          result.add(FandomMember.fromJson(Map<String, dynamic>.from(m)));
+        } catch (_) {}
+      }
+      return result;
     }
     return const [];
   }
@@ -678,14 +679,16 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
   SoloProfile _getSoloProfile() {
     final meta = _category.metadata;
     final now = DateTime.now();
-    if (meta?['soloProfile'] != null) {
+    if (meta?['soloProfile'] is Map) {
       try {
-        return SoloProfile.fromJson(Map<String, dynamic>.from(meta!['soloProfile'] as Map));
+        return SoloProfile.fromJson(
+          Map<String, dynamic>.from(meta!['soloProfile'] as Map),
+        );
       } catch (_) {}
     }
-    final legacySoloStart = meta?['soloStartDate'] != null
-        ? DateTime.parse(meta!['soloStartDate'] as String)
-        : null;
+    final rawSoloStart = meta?['soloStartDate']?.toString();
+    final legacySoloStart =
+        rawSoloStart != null ? DateTime.tryParse(rawSoloStart) : null;
 
     return SoloProfile(
       mode: SoloMode.selfCare,
@@ -705,10 +708,14 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     setState(() => _category = updated);
     ref.read(categoryListProvider.notifier).updateCategory(updated);
 
-    // Sync primary count-up item
+    // Sync primary count-up item (scoped strictly to this category instance)
     final planNotifier = ref.read(planListProvider.notifier);
-    final allPlanItems = ref.read(planListProvider);
-    final soloItems = allPlanItems.where((p) => p.categoryKey == 'solo').toList();
+    final soloItems = ref.read(
+      planItemsForCategoryProvider((
+        categoryId: _category.id,
+        categoryKey: 'solo',
+      )),
+    );
 
     final primaryTitle = profile.mode == SoloMode.selfCare ? '나에게 집중하기 시작한 날' : '마음이 설레기 시작한 날';
 
@@ -724,7 +731,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     } else {
       planNotifier.addItem(
         PlanItem(
-          id: 'plan-solo-${DateTime.now().microsecondsSinceEpoch}',
+          id: 'plan-solo-${_category.id}-${DateTime.now().microsecondsSinceEpoch}',
           title: primaryTitle,
           date: profile.activeStartDate,
           categoryKey: 'solo',
@@ -748,6 +755,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     showAddEventBottomSheet(
       context,
       categoryKey: 'solo',
+      categoryInstanceId: _category.id,
       initialTitle: tag,
     );
   }
@@ -773,15 +781,55 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     return 'D+${-diff}';
   }
 
-  List<BirthdayProfile> _getBirthdayFriends() {
+  List<BirthdayProfile> _getBirthdayFriends([List<PlanItem>? rawItems]) {
     final meta = _category.metadata;
-    final friendsRaw = meta?['friends'] as List<dynamic>?;
-    if (friendsRaw != null) {
-      return friendsRaw
-          .map((e) => BirthdayProfile.fromJson(Map<String, dynamic>.from(e as Map)))
-          .toList();
+    final friendsRaw = meta?['friends'];
+    final List<PlanItem> planItems = rawItems ??
+        ref.read(
+          planItemsForCategoryProvider((
+            categoryId: _category.id,
+            categoryKey: 'birthday',
+          )),
+        );
+
+    final metaList = <BirthdayProfile>[];
+    if (friendsRaw is List) {
+      for (final e in friendsRaw) {
+        if (e is! Map) continue;
+        try {
+          metaList.add(BirthdayProfile.fromJson(Map<String, dynamic>.from(e)));
+        } catch (_) {}
+      }
     }
-    return kDefaultMockBirthdayFriends;
+
+    if (friendsRaw == null &&
+        meta?['isolatedInstance'] != true &&
+        meta?['isInitialized'] != true &&
+        planItems.isEmpty) {
+      return kDefaultMockBirthdayFriends;
+    }
+
+    // metadata['friends']가 단일 원본이며, 캘린더/레거시 경로로 planListProvider에만
+    // 들어온 생일 항목이 있다면 기본값(양력) 카드로 병합해 누락을 방지한다.
+    final seenIds = {for (final f in metaList) f.id};
+    final merged = List<BirthdayProfile>.from(metaList);
+    for (final p in planItems) {
+      if (seenIds.contains(p.id)) continue;
+      seenIds.add(p.id);
+      merged.add(
+        BirthdayProfile(
+          id: p.id,
+          name: p.title,
+          birthDate: DateTime(p.date.year, p.date.month, p.date.day),
+          hasYear: true,
+          isLunar: false,
+          avatarType: BirthdayAvatarType.emoji,
+          emoji: '🎂',
+          photoUrl: p.photoUrl,
+        ),
+      );
+    }
+    return merged;
   }
 
   /// [before]에서 빠진(=사용자가 삭제한) 항목을 바로 지우지 않고 휴지통으로
@@ -836,11 +884,14 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     final allPlanItems = ref.read(planListProvider);
 
     for (final friend in friends) {
+      final trimmedName = friend.name.trim();
+      final displayTitle =
+          trimmedName.endsWith('생일') ? trimmedName : '$trimmedName 생일';
       final existing = allPlanItems.where((p) => p.id == friend.id).toList();
       if (existing.isNotEmpty) {
         planNotifier.updateItem(
           existing.first.copyWith(
-            title: '${friend.name} 생일',
+            title: displayTitle,
             date: friend.nextBirthdayDate(),
             photoUrl: friend.photoUrl,
           ),
@@ -883,19 +934,75 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
   bool get _isProfessionalCategory =>
       ['plan', 'goal', 'routine'].contains(_category.categoryKey);
 
-  // 1. Goal methods
-  List<GoalItem> _getGoals() {
+  // 1. Goal methods (단일 원본 planListProvider + 상세 metadata 병합)
+  List<GoalItem> _getGoals([List<PlanItem>? rawItems]) {
+    final List<PlanItem> planItems = rawItems ??
+        ref.read(
+          planItemsForCategoryProvider((
+            categoryId: _category.id,
+            categoryKey: 'goal',
+          )),
+        );
     final meta = _category.metadata;
-    final raw = meta?['goals'] as List<dynamic>?;
-    if (raw != null) {
-      return raw.map((e) => GoalItem.fromJson(Map<String, dynamic>.from(e as Map))).toList();
+    final raw = meta?['goals'];
+    final metaList = <GoalItem>[];
+    if (raw is List) {
+      for (final e in raw) {
+        if (e is! Map) continue;
+        try {
+          metaList.add(GoalItem.fromJson(Map<String, dynamic>.from(e)));
+        } catch (_) {}
+      }
     }
-    return kDefaultMockGoals;
+
+    if (raw == null &&
+        meta?['isolatedInstance'] != true &&
+        meta?['isInitialized'] != true &&
+        planItems.isEmpty) {
+      return kDefaultMockGoals;
+    }
+
+    final metaById = {for (final g in metaList) g.id: g};
+    final merged = <GoalItem>[];
+    final seenIds = <String>{};
+
+    // 1) planListProvider의 단일 원본 항목을 우선 반영 (캘린더에서 추가된 목표 포함)
+    for (final p in planItems) {
+      seenIds.add(p.id);
+      final existing = metaById[p.id];
+      if (existing != null) {
+        merged.add(
+          existing.copyWith(
+            title: p.title,
+            deadline: p.date,
+            showInCalendar: true,
+          ),
+        );
+      } else {
+        merged.add(
+          GoalItem(
+            id: p.id,
+            title: p.title,
+            goalType: GoalType.yearly,
+            deadline: p.date,
+            showInCalendar: true,
+          ),
+        );
+      }
+    }
+
+    // 2) 마감일 미정 / 캘린더 미연동 / 보관된 목표 등 metadata 전용 항목 유지
+    for (final g in metaList) {
+      if (seenIds.contains(g.id)) continue;
+      merged.add(g);
+    }
+    return merged;
   }
 
   void _saveGoals(List<GoalItem> goals) {
+    final before = _getGoals();
     _trashRemoved(
-      before: _getGoals(),
+      before: before,
       after: goals,
       idOf: (g) => g.id,
       type: TrashEntityType.goal,
@@ -915,8 +1022,18 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     ref.read(categoryListProvider.notifier).updateCategory(updated);
 
     final planNotifier = ref.read(planListProvider.notifier);
+    final keptIds = {for (final g in goals) g.id};
+    for (final removed in before) {
+      if (!keptIds.contains(removed.id)) {
+        planNotifier.removeItem(removed.id);
+      }
+    }
     final allPlanItems = ref.read(planListProvider);
     for (final g in goals) {
+      if (g.isArchived) {
+        planNotifier.removeItem(g.id);
+        continue;
+      }
       final mirror = goalMirror(g, _category.id);
       if (mirror != null) {
         final existing = allPlanItems.where((p) => p.id == g.id).toList();
@@ -925,13 +1042,14 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
             existing.first.copyWith(
               title: g.title,
               date: g.deadline!,
+              categoryInstanceId: _category.id,
             ),
           );
         } else {
           planNotifier.addItem(mirror);
         }
       } else {
-        ref.read(planListProvider.notifier).removeItem(g.id);
+        planNotifier.removeItem(g.id);
       }
     }
   }
@@ -950,19 +1068,74 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     }
   }
 
-  // 2. Appointment methods
-  List<AppointmentItem> _getAppointments() {
+  // 2. Appointment methods (단일 원본 planListProvider + 상세 metadata 병합)
+  List<AppointmentItem> _getAppointments([List<PlanItem>? rawItems]) {
+    final List<PlanItem> planItems = rawItems ??
+        ref.read(
+          planItemsForCategoryProvider((
+            categoryId: _category.id,
+            categoryKey: 'plan',
+          )),
+        );
     final meta = _category.metadata;
-    final raw = meta?['appointments'] as List<dynamic>?;
-    if (raw != null) {
-      return raw.map((e) => AppointmentItem.fromJson(Map<String, dynamic>.from(e as Map))).toList();
+    final raw = meta?['appointments'];
+    final metaList = <AppointmentItem>[];
+    if (raw is List) {
+      for (final e in raw) {
+        if (e is! Map) continue;
+        try {
+          metaList.add(AppointmentItem.fromJson(Map<String, dynamic>.from(e)));
+        } catch (_) {}
+      }
     }
-    return kDefaultMockAppointments;
+
+    // 캘린더/상세 어디서도 등록된 일정이 전혀 없는 최초 미초기화 상태에서만 목업 표시
+    if (raw == null &&
+        meta?['isolatedInstance'] != true &&
+        meta?['isInitialized'] != true &&
+        planItems.isEmpty) {
+      return kDefaultMockAppointments;
+    }
+
+    final metaById = {for (final a in metaList) a.id: a};
+    final merged = <AppointmentItem>[];
+    final seenIds = <String>{};
+
+    // 1) planListProvider의 단일 원본 항목을 최우선 반영 (캘린더 추가 일정 포함)
+    for (final p in planItems) {
+      seenIds.add(p.id);
+      final existing = metaById[p.id];
+      final effectiveTime =
+          p.isAllDay ? null : (p.deadlineTime ?? existing?.time);
+      final effectiveAllDay = p.isAllDay || effectiveTime == null;
+      merged.add(
+        AppointmentItem(
+          id: p.id,
+          title: p.title,
+          date: p.date,
+          time: effectiveTime,
+          isAllDay: effectiveAllDay,
+          location: existing?.location,
+          withPeople: existing?.withPeople ?? const [],
+          subTasks: existing?.subTasks ?? const [],
+          memo: existing?.memo,
+          isArchived: existing?.isArchived ?? false,
+        ),
+      );
+    }
+
+    // 2) 보관함 항목 또는 레거시 metadata 전용 항목 유지
+    for (final a in metaList) {
+      if (seenIds.contains(a.id)) continue;
+      merged.add(a);
+    }
+    return merged;
   }
 
   void _saveAppointments(List<AppointmentItem> appointments) {
+    final before = _getAppointments();
     _trashRemoved(
-      before: _getAppointments(),
+      before: before,
       after: appointments,
       idOf: (a) => a.id,
       type: TrashEntityType.appointment,
@@ -982,14 +1155,42 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     ref.read(categoryListProvider.notifier).updateCategory(updated);
 
     final planNotifier = ref.read(planListProvider.notifier);
+    final keptIds = {for (final a in appointments) a.id};
+    for (final removed in before) {
+      if (!keptIds.contains(removed.id)) {
+        planNotifier.removeItem(removed.id);
+      }
+    }
     final allPlanItems = ref.read(planListProvider);
     for (final a in appointments) {
+      if (a.isArchived) {
+        planNotifier.removeItem(a.id);
+        continue;
+      }
       final existing = allPlanItems.where((p) => p.id == a.id).toList();
       if (existing.isNotEmpty) {
+        final prev = existing.first;
         planNotifier.updateItem(
-          existing.first.copyWith(
+          PlanItem(
+            id: prev.id,
             title: a.title,
             date: a.date,
+            categoryKey: 'plan',
+            categoryInstanceId: _category.id,
+            displayMode: prev.displayMode,
+            repeatConfig: prev.repeatConfig,
+            calendarSync: prev.calendarSync,
+            reminder: prev.reminder,
+            examTimeline: prev.examTimeline,
+            kanbanStatus: prev.kanbanStatus,
+            priority: prev.priority,
+            deadlineTime: a.isAllDay ? null : a.time,
+            endDate: prev.endDate,
+            endDeadlineTime: prev.endDeadlineTime,
+            isAllDay: a.isAllDay || a.time == null,
+            photoUrl: prev.photoUrl,
+            roomLinks: prev.roomLinks,
+            isPredicted: prev.isPredicted,
           ),
         );
       } else {
@@ -1015,10 +1216,18 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
   // 3. Routine methods
   List<RoutineItem> _getRoutines() {
     final meta = _category.metadata;
-    final raw = meta?['routines'] as List<dynamic>?;
-    if (raw != null) {
-      return raw.map((e) => RoutineItem.fromJson(Map<String, dynamic>.from(e as Map))).toList();
+    final raw = meta?['routines'];
+    if (raw is List) {
+      final result = <RoutineItem>[];
+      for (final e in raw) {
+        if (e is! Map) continue;
+        try {
+          result.add(RoutineItem.fromJson(Map<String, dynamic>.from(e)));
+        } catch (_) {}
+      }
+      return result;
     }
+    if (meta?['isolatedInstance'] == true) return const [];
     return kDefaultMockRoutines;
   }
 
@@ -1041,6 +1250,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
       _category = updated;
     });
     ref.read(categoryListProvider.notifier).updateCategory(updated);
+    unawaited(syncHomeWidgetsFromWidgetRef(ref));
   }
 
   Future<void> _openAddRoutineModal([RoutineItem? existing]) async {
@@ -1057,30 +1267,40 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     }
   }
 
-  // 4. Archive modal
+  // 4. 카테고리별 맞춤형 보관함 모달 (목표 보관함 / 일정·약속 보관함 / 루틴 보관함)
   void _openProfessionalArchiveModal() {
+    final key = _category.categoryKey;
     showProfessionalArchiveModal(
       context,
-      goals: _getGoals(),
-      appointments: _getAppointments(),
-      onGoalsChanged: (updated) => _saveGoals(updated),
-      onAppointmentsChanged: (updated) => _saveAppointments(updated),
+      categoryKey: key,
+      goals: key == 'goal' ? _getGoals() : const [],
+      appointments:
+          (key == 'plan' || key == 'appointment') ? _getAppointments() : const [],
+      routines: key == 'routine' ? _getRoutines() : const [],
+      onGoalsChanged: key == 'goal' ? (updated) => _saveGoals(updated) : null,
+      onAppointmentsChanged: (key == 'plan' || key == 'appointment')
+          ? (updated) => _saveAppointments(updated)
+          : null,
+      onRoutinesChanged:
+          key == 'routine' ? (updated) => _saveRoutines(updated) : null,
     );
   }
 
   // 5. Baby category methods
   BabyProfile _getBabyProfile() {
     final meta = _category.metadata;
-    if (meta?['babyProfile'] != null) {
+    if (meta?['babyProfile'] is Map) {
       try {
-        return BabyProfile.fromJson(Map<String, dynamic>.from(meta!['babyProfile'] as Map));
+        return BabyProfile.fromJson(
+          Map<String, dynamic>.from(meta!['babyProfile'] as Map),
+        );
       } catch (_) {}
     }
+    final rawBirthDate = meta?['birthDate']?.toString();
     return BabyProfile(
       name: meta?['babyName'] as String? ?? '우리 아기 👶',
-      birthDate: meta?['birthDate'] != null
-          ? DateTime.parse(meta!['birthDate'] as String)
-          : DateTime.now().subtract(const Duration(days: 100)),
+      birthDate: (rawBirthDate != null ? DateTime.tryParse(rawBirthDate) : null) ??
+          DateTime.now().subtract(const Duration(days: 100)),
       birthTime: meta?['birthTime'] as String?,
       gender: BabyGender.fromJson(meta?['gender'] as String?),
       bloodType: meta?['bloodType'] as String?,
@@ -1146,7 +1366,11 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
 
   Future<void> _handleOpenCareHistory() async {
     final profile = _getBabyProfile();
-    final result = await showBabyCareHistoryModal(context, careLogs: profile.careLogs);
+    final result = await showBabyCareHistoryModal(
+      context,
+      careLogs: profile.careLogs,
+      themeTokens: _themeTokens,
+    );
     if (result != null && mounted) {
       final updatedProfile = profile.copyWith(careLogs: result);
       _saveBabyProfile(updatedProfile);
@@ -1188,7 +1412,10 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
   }
 
   Future<void> _handleOpenAddGrowthRecord() async {
-    final record = await showBabyGrowthRecordModal(context);
+    final record = await showBabyGrowthRecordModal(
+      context,
+      themeTokens: _themeTokens,
+    );
     if (record != null && mounted) {
       final profile = _getBabyProfile();
       final updatedRecords = [...profile.growthRecords, record];
@@ -1209,6 +1436,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
       context,
       existingRecord: existing,
       onDelete: () => _handleDeleteGrowthRecord(existing.id),
+      themeTokens: _themeTokens,
     );
     if (result != null && mounted) {
       final profile = _getBabyProfile();
@@ -1246,9 +1474,23 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
   // 6. Exam category methods
   List<ExamProfile> _getExams() {
     final meta = _category.metadata;
-    final raw = meta?['exams'] as List<dynamic>?;
-    if (raw != null && raw.isNotEmpty) {
-      return raw.map((e) => ExamProfile.fromJson(Map<String, dynamic>.from(e as Map))).toList();
+    final raw = meta?['exams'];
+    if (raw is List) {
+      final result = <ExamProfile>[];
+      for (final e in raw) {
+        if (e is! Map) continue;
+        try {
+          result.add(ExamProfile.fromJson(Map<String, dynamic>.from(e)));
+        } catch (_) {}
+      }
+      if (result.isNotEmpty ||
+          meta?['isolatedInstance'] == true ||
+          meta?['isInitialized'] == true) {
+        return result;
+      }
+    }
+    if (meta?['isolatedInstance'] == true || meta?['isInitialized'] == true) {
+      return const [];
     }
     // 시험이 하나도 없으면 예시 시험 1개를 보여준다.
     final now = DateTime.now();
@@ -1328,24 +1570,45 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     });
     ref.read(categoryListProvider.notifier).updateCategory(updated);
 
-    // Sync with planListProvider
+    // Sync with planListProvider — 'exam-plan-*' 미러만 갱신해 비미러 시험 일정을 보호하고
+    // 기존 미러에 연결된 roomLinks·시간·알림·사진을 유실 없이 보존한다.
     final planNotifier = ref.read(planListProvider.notifier);
     final allPlanItems = ref.read(planListProvider);
 
-    // Remove previous exam plans for this category
-    final existingExamPlans = allPlanItems
-        .where((p) => p.categoryKey == 'exam' && p.categoryInstanceId == _category.id)
+    final existingExamMirrors = allPlanItems
+        .where(
+          (p) =>
+              p.categoryKey == 'exam' &&
+              p.categoryInstanceId == _category.id &&
+              p.id.startsWith('exam-plan-'),
+        )
         .toList();
-    for (final oldP in existingExamPlans) {
+    final previousById = <String, PlanItem>{
+      for (final oldP in existingExamMirrors) oldP.id: oldP,
+    };
+    for (final oldP in existingExamMirrors) {
       planNotifier.removeItem(oldP.id);
     }
 
-    // Add updated plans
     for (final exam in exams) {
       for (final mirror in examMirrors(exam, _category.id)) {
-        planNotifier.addItem(mirror);
+        final prev = previousById[mirror.id];
+        final merged = prev == null
+            ? mirror
+            : mirror.copyWith(
+                roomLinks: prev.roomLinks,
+                deadlineTime: prev.deadlineTime,
+                endDate: prev.endDate,
+                endDeadlineTime: prev.endDeadlineTime,
+                isAllDay: prev.isAllDay,
+                reminder: prev.reminder,
+                photoUrl: prev.photoUrl,
+                calendarSync: prev.calendarSync,
+              );
+        planNotifier.addItem(merged);
       }
     }
+    unawaited(syncHomeWidgetsFromWidgetRef(ref));
   }
 
   Future<void> _openAddExamModal([ExamProfile? existing]) async {
@@ -1385,9 +1648,16 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
 
   List<PetProfile> _getPetProfiles() {
     final meta = _category.metadata;
-    final petsRaw = meta?['pets'] as List<dynamic>?;
-    if (petsRaw != null && petsRaw.isNotEmpty) {
-      return petsRaw.map((e) => PetProfile.fromJson(Map<String, dynamic>.from(e as Map))).toList();
+    final petsRaw = meta?['pets'];
+    if (petsRaw is List && petsRaw.isNotEmpty) {
+      final result = <PetProfile>[];
+      for (final e in petsRaw) {
+        if (e is! Map) continue;
+        try {
+          result.add(PetProfile.fromJson(Map<String, dynamic>.from(e)));
+        } catch (_) {}
+      }
+      return result;
     }
     return [];
   }
@@ -1413,12 +1683,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     for (final item in items) {
       DateTime targetDate = item.date;
       if (_category.categoryKey == 'pet' && (item.title.contains('생일') || item.repeat)) {
-        final thisYear = DateTime(todayOnly.year, item.date.month, item.date.day);
-        if (thisYear.isBefore(todayOnly)) {
-          targetDate = DateTime(todayOnly.year + 1, item.date.month, item.date.day);
-        } else {
-          targetDate = thisYear;
-        }
+        targetDate = nextAnnualOccurrence(todayOnly, item.date);
       }
 
       final targetOnly = DateTime(targetDate.year, targetDate.month, targetDate.day);
@@ -1453,12 +1718,10 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
       DateTime dateB = b.date;
       if (_category.categoryKey == 'pet') {
         if (a.title.contains('생일') || a.repeat) {
-          final tA = DateTime(todayOnly.year, a.date.month, a.date.day);
-          dateA = tA.isBefore(todayOnly) ? DateTime(todayOnly.year + 1, a.date.month, a.date.day) : tA;
+          dateA = nextAnnualOccurrence(todayOnly, a.date);
         }
         if (b.title.contains('생일') || b.repeat) {
-          final tB = DateTime(todayOnly.year, b.date.month, b.date.day);
-          dateB = tB.isBefore(todayOnly) ? DateTime(todayOnly.year + 1, b.date.month, b.date.day) : tB;
+          dateB = nextAnnualOccurrence(todayOnly, b.date);
         }
       }
       final compDate = dateA.compareTo(dateB);
@@ -1476,9 +1739,25 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     return [...futureItems, ...pastItems];
   }
 
+  CategoryThemeTokens get _themeTokens =>
+      CategoryThemeTokens.fromCategory(_category);
+
   @override
   Widget build(BuildContext context) {
-    final rawItems = ref.watch(planItemsByCategoryProvider(_category.categoryKey));
+    final latestCategories = ref.watch(categoryListProvider);
+    final matched = latestCategories.where((c) => c.id == _category.id);
+    if (matched.isNotEmpty) {
+      _category = matched.first;
+    }
+    final tokens = _themeTokens;
+    final isSessionReady =
+        ref.watch(userSessionProvider.select((s) => s.ready));
+    final rawItems = ref.watch(
+      planItemsForCategoryProvider((
+        categoryId: _category.id,
+        categoryKey: _category.categoryKey,
+      )),
+    );
 
     final countUpItems = rawItems.where((i) => i.displayMode == DdayDisplayMode.daysCount).toList();
     final countDownRaw = rawItems.where((i) => i.displayMode != DdayDisplayMode.daysCount).toList();
@@ -1510,6 +1789,10 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
       backgroundColor: AppColors.protoBackground,
       appBar: AppBar(
         leading: IconButton(
+          constraints: const BoxConstraints(
+            minWidth: AppSpacing.minTouchTarget,
+            minHeight: AppSpacing.minTouchTarget,
+          ),
           icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: AppColors.protoHeading),
           onPressed: () {
             if (_isReorderingMode) {
@@ -1528,7 +1811,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                 _category.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: AppTypography.heading2.copyWith(color: AppColors.protoHeading),
+                style: AppTypography.sectionTitle.copyWith(color: AppColors.protoHeading),
               );
             }
             return Row(
@@ -1539,13 +1822,13 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                   size: 20,
                   circular: true,
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: AppSpacing.xs + 2),
                 Flexible(
                   child: Text(
                     _category.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTypography.heading2.copyWith(color: AppColors.protoHeading),
+                    style: AppTypography.sectionTitle.copyWith(color: AppColors.protoHeading),
                   ),
                 ),
               ],
@@ -1553,13 +1836,15 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
           },
         ),
         actions: [
-          // 카테고리별 보조 유틸리티 아이콘 (최소화·동일 다크 브라운 톤 통일)
+          // 카테고리별 보조 유틸리티 아이콘 (보이는 아이콘은 컴팩트, 히트 영역은 48x48dp 확보)
           if (_isProfessionalCategory)
             IconButton(
               onPressed: _openProfessionalArchiveModal,
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(
+                minWidth: AppSpacing.minTouchTarget,
+                minHeight: AppSpacing.minTouchTarget,
+              ),
               icon: const Icon(
                 Icons.inventory_2_outlined,
                 size: 20,
@@ -1571,14 +1856,77 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
             IconButton(
               onPressed: _openExamOfficialDbModal,
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(
+                minWidth: AppSpacing.minTouchTarget,
+                minHeight: AppSpacing.minTouchTarget,
+              ),
               icon: const Icon(
                 Icons.menu_book_rounded,
                 size: 20,
                 color: AppColors.protoHeading,
               ),
-              tooltip: '공식 시험 DB',
+              tooltip: '공식 시험 일정',
+            )
+          else if (_category.categoryKey == 'travel')
+            Builder(
+              builder: (_) {
+                final archivedCount = ref
+                    .watch(archivedTripsForCategoryProvider(_category.id))
+                    .length;
+                return IconButton(
+                  key: const Key('travel_archive_appbar_button'),
+                  onPressed: () => showTravelArchiveSheet(
+                    context,
+                    categoryId: _category.id,
+                  ),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: AppSpacing.minTouchTarget,
+                    minHeight: AppSpacing.minTouchTarget,
+                  ),
+                  tooltip: '지난 여행 보관함',
+                  icon: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      const Icon(
+                        Icons.inventory_2_outlined,
+                        size: 20,
+                        color: AppColors.protoHeading,
+                      ),
+                      if (archivedCount > 0)
+                        Positioned(
+                          right: -7,
+                          top: -6,
+                          child: Container(
+                            key: const Key('travel_archive_appbar_badge'),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4.5,
+                              vertical: 1,
+                            ),
+                            constraints: const BoxConstraints(
+                              minWidth: 16,
+                              minHeight: 16,
+                            ),
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: tokens.accentColor,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              archivedCount > 99 ? '99+' : '$archivedCount',
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w800,
+                                color: tokens.onAccentColor,
+                                height: 1.0,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                );
+              },
             ),
 
           // 1) [+] 공통 항목/일정 추가 아이콘 (결혼 준비는 섹션별 [+]로 일원화하여 상단 중복 제거)
@@ -1603,27 +1951,34 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                     _openAddExamModal();
                     break;
                   case 'travel':
-                    AddTripModal.show(context);
+                    AddTripModal.show(context, categoryId: _category.id);
                     break;
                   case 'hobby':
-                    AddHobbyModal.show(context);
+                    AddHobbyModal.show(context, categoryId: _category.id);
                     break;
                   case 'group':
-                    AddGroupModal.show(context);
+                    AddGroupModal.show(context, categoryId: _category.id);
                     break;
                   case 'military':
-                    showMilitaryAddActionSheet(context, ref);
+                    showMilitaryAddActionSheet(
+                      context,
+                      ref,
+                      categoryId: _category.id,
+                    );
                     break;
                   default:
                     showAddEventBottomSheet(
                       context,
                       categoryKey: _category.categoryKey,
+                      categoryInstanceId: _category.id,
                     );
                 }
               },
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(
+                minWidth: AppSpacing.minTouchTarget,
+                minHeight: AppSpacing.minTouchTarget,
+              ),
               icon: const Icon(
                 Icons.add_rounded,
                 size: 22,
@@ -1638,6 +1993,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
             PartnerSoftDropdownButton(
               categoryKey: _category.categoryKey,
               categoryName: _category.name,
+              categoryId: _category.id,
             ),
 
           // 3) [🎨] 전 카테고리 공통 꾸미기(단일 스킨 엔진) 아이콘
@@ -1645,8 +2001,10 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
             key: const Key('category_decorate_button'),
             onPressed: _openEditModal,
             padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(
+              minWidth: AppSpacing.minTouchTarget,
+              minHeight: AppSpacing.minTouchTarget,
+            ),
             icon: const Icon(
               Icons.palette_outlined,
               size: 20,
@@ -1665,14 +2023,24 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                 if (_category.categoryKey == 'baby') {
                   _openBabySectionManagementModal();
                 } else if (_category.categoryKey == 'military') {
-                  showMilitarySectionManagementModal(context, ref);
+                  showMilitarySectionManagementModal(
+                    context,
+                    ref,
+                    categoryId: _category.id,
+                  );
                 } else {
-                  showWeddingSectionManagementModal(context, ref);
+                  showWeddingSectionManagementModal(
+                    context,
+                    ref,
+                    categoryId: _category.id,
+                  );
                 }
               },
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(
+                minWidth: AppSpacing.minTouchTarget,
+                minHeight: AppSpacing.minTouchTarget,
+              ),
               icon: const Icon(
                 Icons.tune_rounded,
                 size: 20,
@@ -1681,13 +2049,15 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
               tooltip: '섹션 관리',
             ),
 
-          const SizedBox(width: 4),
+          const SizedBox(width: AppSpacing.xs),
         ],
       ),
       body: Stack(
         children: [
           SafeArea(
-            child: _isCustomCategory
+            child: (!isSessionReady && rawItems.isEmpty)
+                ? const DetailPageSkeleton()
+                : _isCustomCategory
                 ? _buildCustomCategoryBody(
                     countUpItems,
                     countDownItems,
@@ -1697,18 +2067,21 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                     padding: AppLayoutTokens.detailScreenPadding,
                     child: _category.categoryKey == 'goal'
                   ? GoalCategoryView(
-                      goals: _getGoals(),
+                      categoryId: _category.id,
+                      goals: _getGoals(rawItems),
                       onGoalsChanged: (updated) => _saveGoals(updated),
                       onOpenAddModal: () => _openAddGoalModal(),
                     )
                   : _category.categoryKey == 'plan'
                       ? AppointmentCategoryView(
-                          appointments: _getAppointments(),
+                          categoryId: _category.id,
+                          appointments: _getAppointments(rawItems),
                           onAppointmentsChanged: (updated) => _saveAppointments(updated),
                           onOpenAddModal: () => _openAddAppointmentModal(),
                         )
                       : _category.categoryKey == 'routine'
                           ? RoutineCategoryView(
+                              categoryId: _category.id,
                               routines: _getRoutines(),
                               onRoutinesChanged: (updated) => _saveRoutines(updated),
                               onOpenAddModal: () => _openAddRoutineModal(),
@@ -1726,7 +2099,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                                               : _category.categoryKey == 'group'
                                                   ? _buildGroupBody()
                                                   : _category.categoryKey == 'military'
-                                                      ? const MilitaryCategoryView()
+                                                      ? MilitaryCategoryView(categoryId: _category.id)
                                                       : _category.categoryKey == 'fandom'
                                                           ? _buildFandomBody(rawItems)
                                                           : Column(
@@ -1759,6 +2132,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                   ] else if (_category.categoryKey == 'baby') ...[
                     BabyGrowthCardWidget(
                       profile: _getBabyProfile(),
+                      themeTokens: tokens,
                       onTapEdit: () async {
                         final updated = await showBabyOnboardingSheet(
                           context,
@@ -1780,13 +2154,13 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                       Center(
                         child: TextButton.icon(
                           onPressed: _openBabySectionManagementModal,
-                          icon: const Icon(Icons.tune_rounded, size: 16, color: Color(0xFF2563EB)),
+                          icon: Icon(Icons.tune_rounded, size: 16, color: tokens.accentTextColor),
                           label: Text(
                             '숨겨진 섹션 ${_getBabyHiddenSections().length}개 관리하기',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF2563EB),
+                              color: tokens.accentTextColor,
                             ),
                           ),
                         ),
@@ -1874,7 +2248,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                                                 ),
                                                 if (['military', 'baby', 'solo', 'fandom'].contains(_category.categoryKey)) ...[
                                                   const SizedBox(width: 4),
-                                                  const Icon(Icons.settings_rounded, size: 12, color: Color(0xFF007AFF)),
+                                                  Icon(Icons.settings_rounded, size: 12, color: tokens.accentTextColor),
                                                 ],
                                               ],
                                             ),
@@ -1994,17 +2368,17 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                             color: Colors.white,
                             borderRadius: BorderRadius.circular(16),
                           ),
-                          child: const Column(
+                          child: Column(
                             children: [
-                              Text(
+                              const Text(
                                 'N일째 항목 순서 변경',
                                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppColors.protoHeading),
                               ),
-                              SizedBox(height: 6),
+                              const SizedBox(height: 6),
                               Text(
                                 '💡 상단 2개 항목만 메인 화면에 우선 표시됩니다.',
                                 textAlign: TextAlign.center,
-                                style: TextStyle(fontSize: 13, color: Color(0xFF007AFF), fontWeight: FontWeight.w600),
+                                style: TextStyle(fontSize: 13, color: tokens.accentTextColor, fontWeight: FontWeight.w600),
                               ),
                             ],
                           ),
@@ -2037,7 +2411,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                                       color: Colors.white,
                                       borderRadius: BorderRadius.circular(16),
                                       border: i < 2
-                                          ? Border.all(color: const Color(0xFF007AFF), width: 2)
+                                          ? Border.all(color: tokens.accentColor, width: 2)
                                           : Border.all(color: const Color(0xFFE5E5EA)),
                                     ),
                                     child: Row(
@@ -2047,7 +2421,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                                           height: 24,
                                           alignment: Alignment.center,
                                           decoration: BoxDecoration(
-                                            color: i < 2 ? const Color(0xFF007AFF) : const Color(0xFFE5E5EA),
+                                            color: i < 2 ? tokens.accentColor : const Color(0xFFE5E5EA),
                                             shape: BoxShape.circle,
                                           ),
                                           child: Text(
@@ -2055,7 +2429,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                                             style: TextStyle(
                                               fontSize: 12,
                                               fontWeight: FontWeight.bold,
-                                              color: i < 2 ? Colors.white : const Color(0xFF8E8E93),
+                                              color: i < 2 ? tokens.onAccentColor : const Color(0xFF8E8E93),
                                             ),
                                           ),
                                         ),
@@ -2082,8 +2456,8 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                         const SizedBox(height: 16),
                         ElevatedButton(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF007AFF),
-                            foregroundColor: Colors.white,
+                            backgroundColor: tokens.accentColor,
+                            foregroundColor: tokens.onAccentColor,
                             padding: const EdgeInsets.symmetric(vertical: 16),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                           ),
@@ -2138,13 +2512,13 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                       width: 48,
                       height: 48,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFEEF2FF),
+                        color: _themeTokens.borderAndBadgeColor,
                         borderRadius: BorderRadius.circular(16),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.event_note_rounded,
                         size: 24,
-                        color: Color(0xFF6366F1),
+                        color: _themeTokens.accentTextColor,
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -2198,10 +2572,12 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     List<PlanItem> countDownItems,
     List<PetProfile> petProfiles,
   ) {
+    final tokens = _themeTokens;
     switch (secKey) {
       case 'careQuickBar':
         return BabyCareQuickBarWidget(
           profile: _getBabyProfile(),
+          themeTokens: tokens,
           onLogQuickCare: _handleQuickCareLog,
           onLogDetailedCare: _handleDetailedCareLog,
           onOpenCareHistory: _handleOpenCareHistory,
@@ -2209,18 +2585,21 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
       case 'vaccineTimeline':
         return BabyVaccineTimelineWidget(
           profile: _getBabyProfile(),
+          themeTokens: tokens,
           onToggleVaccine: _handleToggleVaccine,
           onUpdateVaccine: (v) {},
         );
       case 'healthCheckup':
         return BabyHealthCheckupWidget(
           profile: _getBabyProfile(),
+          themeTokens: tokens,
           onToggleCheckup: _handleToggleCheckup,
           onOpenAddGrowthRecord: _handleOpenAddGrowthRecord,
         );
       case 'growthRecords':
         return BabyGrowthRecordsWidget(
           profile: _getBabyProfile(),
+          themeTokens: tokens,
           onOpenAddGrowthRecord: _handleOpenAddGrowthRecord,
           onEditGrowthRecord: _handleOpenEditGrowthRecord,
         );
@@ -2267,9 +2646,13 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                   minimumSize: const Size(0, 0),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                child: const Text(
+                child: Text(
                   '편집',
-                  style: TextStyle(color: Color(0xFF007AFF), fontWeight: FontWeight.bold, fontSize: 13),
+                  style: TextStyle(
+                    color: _themeTokens.accentTextColor,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
                 ),
               ),
           ],
@@ -2295,6 +2678,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
               onTap: () => showAddEventBottomSheet(
                 context,
                 categoryKey: _category.categoryKey,
+                categoryInstanceId: _category.id,
                 existingItem: item,
               ),
             ),
@@ -2364,6 +2748,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
               onTap: () => showAddEventBottomSheet(
                 context,
                 categoryKey: _category.categoryKey,
+                categoryInstanceId: _category.id,
                 existingItem: item,
               ),
             ),
@@ -2392,8 +2777,8 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
         avatarWidget = Container(
           width: 30,
           height: 30,
-          decoration: const BoxDecoration(
-            color: Color(0xFFFFECE8),
+          decoration: BoxDecoration(
+            color: _themeTokens.iconBadgeBgColor,
             shape: BoxShape.circle,
           ),
           alignment: Alignment.center,
@@ -2410,6 +2795,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: _themeTokens.borderColor),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.02),
@@ -2434,15 +2820,15 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFFECE8),
+                            color: _themeTokens.borderAndBadgeColor,
                             borderRadius: BorderRadius.circular(5),
                           ),
                           child: Text(
                             pet.name,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFFFF6B4A),
+                              color: _themeTokens.accentTextColor,
                             ),
                           ),
                         ),
@@ -2477,13 +2863,13 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
               decoration: BoxDecoration(
-                color: AppColors.chipYellowBg.withValues(alpha: 0.75),
+                color: _themeTokens.borderAndBadgeColor,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(
                 dDayText,
-                style: const TextStyle(
-                  color: AppColors.chipYellowText,
+                style: TextStyle(
+                  color: _themeTokens.accentTextColor,
                   fontWeight: FontWeight.w800,
                   fontSize: 11.5,
                 ),
@@ -2532,10 +2918,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
         (item.title.contains('생일') || item.title.contains('데뷔') || item.repeat)) {
       final now = DateTime.now();
       final todayOnly = DateTime(now.year, now.month, now.day);
-      var nextDate = DateTime(todayOnly.year, item.date.month, item.date.day);
-      if (nextDate.isBefore(todayOnly)) {
-        nextDate = DateTime(todayOnly.year + 1, item.date.month, item.date.day);
-      }
+      final nextDate = nextAnnualOccurrence(todayOnly, item.date);
       final diff = nextDate.difference(todayOnly).inDays;
       if (diff == 0) {
         dDayLabel = 'D-Day';
@@ -2582,8 +2965,8 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
         avatarWidget = Container(
           width: 30,
           height: 30,
-          decoration: const BoxDecoration(
-            color: Color(0xFFFFECE8),
+          decoration: BoxDecoration(
+            color: _themeTokens.iconBadgeBgColor,
             shape: BoxShape.circle,
           ),
           alignment: Alignment.center,
@@ -2599,6 +2982,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: _themeTokens.borderColor),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.02),
@@ -2623,15 +3007,15 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFFECE8),
+                            color: _themeTokens.borderAndBadgeColor,
                             borderRadius: BorderRadius.circular(5),
                           ),
                           child: Text(
                             pet.name,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFFFF6B4A),
+                              color: _themeTokens.accentTextColor,
                             ),
                           ),
                         ),
@@ -2667,10 +3051,10 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
               decoration: BoxDecoration(
                 color: isPast
-                    ? const Color(0xFFFFEAEA)
+                    ? _themeTokens.subTones.statusDanger.background
                     : (countdownSubText != null
-                        ? const Color(0xFFEFF6FF)
-                        : AppColors.chipYellowBg.withValues(alpha: 0.75)),
+                        ? _themeTokens.cardTintStrongColor
+                        : _themeTokens.borderAndBadgeColor),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Column(
@@ -2680,10 +3064,8 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                     dDayLabel,
                     style: TextStyle(
                       color: isPast
-                          ? const Color(0xFFEF4444)
-                          : (countdownSubText != null
-                              ? const Color(0xFF1D4ED8)
-                              : AppColors.chipYellowText),
+                          ? _themeTokens.subTones.statusDanger.foreground
+                          : _themeTokens.accentTextColor,
                       fontWeight: FontWeight.w800,
                       fontSize: 11.5,
                     ),
@@ -2692,10 +3074,10 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                     const SizedBox(height: 1),
                     Text(
                       countdownSubText,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 9.5,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF2563EB),
+                        color: _themeTokens.accentTextColor,
                       ),
                     ),
                   ],
@@ -2720,9 +3102,14 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(24),
-        
-boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8, offset: const Offset(0, 2))],
-),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.03),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
         child: Column(
           children: [
             const Text('🎂', style: TextStyle(fontSize: 44)),
@@ -2742,8 +3129,8 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
               icon: const Icon(Icons.add, size: 18),
               label: const Text('친구 생일 추가하기'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFDB2777),
-                foregroundColor: Colors.white,
+                backgroundColor: _themeTokens.accentColor,
+                foregroundColor: _themeTokens.onAccentColor,
                 padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
               ),
@@ -2761,7 +3148,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
           children: [
             Row(
               children: [
-                const Icon(Icons.cake_rounded, size: 18, color: Color(0xFFDB2777)),
+                Icon(Icons.cake_rounded, size: 18, color: _themeTokens.accentTextColor),
                 const SizedBox(width: 6),
                 Text(
                   '소중한 사람들의 생일',
@@ -2805,85 +3192,45 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
   }
 
   Widget _buildWeddingBody() {
-    return const WeddingCategoryView();
+    return WeddingCategoryView(categoryId: _category.id);
   }
 
   Widget _buildTravelBody() {
-    return const TravelCategoryView();
+    return TravelCategoryView(categoryId: _category.id);
   }
 
   Widget _buildHobbyBody() {
-    return const HobbyCategoryView();
+    return HobbyCategoryView(categoryId: _category.id);
   }
 
   Widget _buildGroupBody() {
-    return const GroupCategoryView();
+    return GroupCategoryView(categoryId: _category.id);
   }
 
   /// 덕질 카테고리 슬림 뷰:
   /// 1) 상단: 컴팩트 미니 포토 앨범 (1~5장 슬라이더)
-  /// 2) 중단: 슬림 멤버 프로필 & 생일 D-Day 카드
-  /// 3) 하단: 다가오는 덕질 일정 컴팩트 리스트 + [일정 추가] (UnifiedScheduleItem 시트 연동)
+  /// 2) 중단: 슬림 멤버 프로필 & 생일 D-Day 카드 (검색 + 직접 추가 지원)
+  /// 3) 하단: 덕질 일정 컴팩트 리스트 (전 멤버 생일 + 데뷔 N주년 + 직접 추가 일정 자동 연동)
   Widget _buildFandomBody(List<PlanItem> rawItems) {
     final members = _getFandomMembers();
     final artistName = _category.metadata?['starName'] as String? ?? _category.name;
     final fandomName = _category.metadata?['fandomName'] as String? ?? '팬덤';
-    final debutDate = _category.metadata?['debutDate'] != null
-        ? DateTime.tryParse(_category.metadata!['debutDate'] as String)
-        : null;
-    final fandomStartDate = _category.metadata?['fandomStartDate'] != null
-        ? DateTime.tryParse(_category.metadata!['fandomStartDate'] as String)
-        : null;
+    final groupId = _category.metadata?['groupId'] as String?;
+    final rawDebut = _category.metadata?['debutDate']?.toString();
+    final debutDate = rawDebut != null ? DateTime.tryParse(rawDebut) : null;
+    final rawStart = _category.metadata?['fandomStartDate']?.toString();
+    final fandomStartDate = rawStart != null ? DateTime.tryParse(rawStart) : null;
 
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final upcomingSchedules = buildFandomUpcomingSchedules(
+      categoryId: _category.id,
+      members: members,
+      debutDate: debutDate,
+      rawItems: rawItems,
+    );
 
-    // 다가오는 주요 덕질 일정(컴백·콘서트·티켓팅 등) + 다가오는 멤버 생일 통합
-    final upcomingSchedules = <({
-      String title,
-      DateTime date,
-      int daysLeft,
-      bool isBirthday,
-      PlanItem? planItem,
-    })>[];
-
-    for (final item in rawItems) {
-      final d = DateTime(item.date.year, item.date.month, item.date.day);
-      final diff = d.difference(today).inDays;
-      if (diff >= 0) {
-        upcomingSchedules.add((
-          title: item.title,
-          date: d,
-          daysLeft: diff,
-          isBirthday: false,
-          planItem: item,
-        ));
-      }
-    }
-
-    for (final member in members) {
-      var nextBday = DateTime(today.year, member.birthDate.month, member.birthDate.day);
-      if (nextBday.isBefore(today)) {
-        nextBday = DateTime(today.year + 1, member.birthDate.month, member.birthDate.day);
-      }
-      final diff = nextBday.difference(today).inDays;
-      if (diff <= 60) {
-        upcomingSchedules.add((
-          title: '${member.name} 생일',
-          date: nextBday,
-          daysLeft: diff,
-          isBirthday: true,
-          planItem: null,
-        ));
-      }
-    }
-
-    upcomingSchedules.sort((a, b) => a.daysLeft.compareTo(b.daysLeft));
-
-    const lavenderBg = Color(0xFFEDE9FE);
-    const lavenderText = Color(0xFF6D28D9);
-    const softGoldBg = Color(0xFFFEF9C3);
-    const softGoldText = Color(0xFF92400E);
+    final tokens = _themeTokens;
+    final lavenderBg = tokens.borderAndBadgeColor;
+    final lavenderText = tokens.accentTextColor;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2897,19 +3244,22 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
           debutDate: debutDate,
           onPhotosChanged: _saveFandomAlbumPhotos,
           onTapSettings: _openCategorySpecificSettings,
+          themeTokens: tokens,
         ),
         const SizedBox(height: 10),
 
         // 2. 중단: 슬림 멤버 프로필 & 생일 D-Day 카드
         FandomMemberListWidget(
           members: members,
+          groupId: groupId,
           onMembersChanged: _saveFandomMembers,
+          themeTokens: tokens,
         ),
         const SizedBox(height: 10),
 
-        // 3. 하단: 덕질 일정 컴팩트 리스트 (다가오는 일정 있을 때만 칩 노출 + 일정 추가 버튼)
+        // 3. 하단: 덕질 일정 컴팩트 리스트 (전 멤버 생일 + 데뷔 N주년 + 직접 추가 일정)
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 10),
           decoration: BoxDecoration(
             color: AppColors.cleanWhiteBg,
             borderRadius: BorderRadius.circular(16),
@@ -2938,7 +3288,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                       ),
                       child: Text(
                         '${upcomingSchedules.length}건',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w700,
                           color: lavenderText,
@@ -2952,6 +3302,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                     onTap: () => showAddEventBottomSheet(
                       context,
                       categoryKey: 'fandom',
+                      categoryInstanceId: _category.id,
                     ),
                     borderRadius: BorderRadius.circular(8),
                     child: Container(
@@ -2960,11 +3311,11 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                         color: lavenderBg,
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(Icons.add_rounded, size: 13, color: lavenderText),
-                          SizedBox(width: 2),
+                          const SizedBox(width: 2),
                           Text(
                             '일정 추가',
                             style: TextStyle(
@@ -2979,25 +3330,81 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                   ),
                 ],
               ),
-              if (upcomingSchedules.isNotEmpty) ...[
-                const SizedBox(height: 8),
+              if (upcomingSchedules.isEmpty) ...[
+                const SizedBox(height: AppSpacing.sm),
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                  child: Center(
+                    child: Text(
+                      '멤버 생일, 데뷔 기념일 또는 덕질 일정을 추가해보세요',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.protoSubtitle,
+                      ),
+                    ),
+                  ),
+                ),
+              ] else ...[
+                const SizedBox(height: AppSpacing.sm),
                 ...upcomingSchedules.map((ev) {
                   final dateText =
                       '${ev.date.month.toString().padLeft(2, '0')}.${ev.date.day.toString().padLeft(2, '0')}';
-                  final dDayText = ev.daysLeft == 0 ? 'D-Day' : 'D-${ev.daysLeft}';
-                  final chipBg = ev.isBirthday ? softGoldBg : lavenderBg;
-                  final chipFg = ev.isBirthday ? softGoldText : lavenderText;
+                  final dDayText = ev.dDayLabel;
+
+                  final (chipBg, chipBorder, chipFg) = switch (ev.type) {
+                    FandomScheduleType.birthday => (
+                        tokens.subTones.milkRose.background,
+                        tokens.subTones.milkRose.border,
+                        tokens.subTones.milkRose.foreground,
+                      ),
+                    FandomScheduleType.anniversary => (
+                        tokens.subTones.milkButter.background,
+                        tokens.subTones.milkButter.border,
+                        tokens.subTones.milkButter.foreground,
+                      ),
+                    FandomScheduleType.schedule => (
+                        tokens.borderAndBadgeColor,
+                        tokens.borderColor,
+                        tokens.accentTextColor,
+                      ),
+                  };
+
+                  VoidCallback? onTapRow;
+                  if (ev.planItem != null) {
+                    onTapRow = () => showAddEventBottomSheet(
+                          context,
+                          categoryKey: 'fandom',
+                          categoryInstanceId: _category.id,
+                          existingItem: ev.planItem,
+                        );
+                  } else if (ev.member != null) {
+                    final targetMember = ev.member!;
+                    onTapRow = () => showFandomMemberEditSheet(
+                          context,
+                          existingMember: targetMember,
+                          onSave: (saved) {
+                            final next = List<FandomMember>.from(members);
+                            final idx = next.indexWhere((m) => m.id == targetMember.id);
+                            if (idx != -1) {
+                              next[idx] = saved;
+                              _saveFandomMembers(next);
+                            }
+                          },
+                          onDelete: () {
+                            final next = List<FandomMember>.from(members)
+                              ..removeWhere((m) => m.id == targetMember.id);
+                            _saveFandomMembers(next);
+                          },
+                        );
+                  } else if (ev.type == FandomScheduleType.anniversary) {
+                    onTapRow = _openCategorySpecificSettings;
+                  }
 
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 6),
                     child: InkWell(
-                      onTap: ev.planItem != null
-                          ? () => showAddEventBottomSheet(
-                                context,
-                                categoryKey: 'fandom',
-                                existingItem: ev.planItem,
-                              )
-                          : null,
+                      key: Key('fandom_schedule_item_${ev.id}'),
+                      onTap: onTapRow,
                       borderRadius: BorderRadius.circular(10),
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
@@ -3012,9 +3419,10 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                               decoration: BoxDecoration(
                                 color: chipBg,
                                 borderRadius: BorderRadius.circular(6),
+                                border: Border.all(color: chipBorder, width: 0.7),
                               ),
                               child: Text(
-                                ev.isBirthday ? '생일' : '일정',
+                                ev.badgeLabel,
                                 style: TextStyle(
                                   fontSize: 10,
                                   fontWeight: FontWeight.w700,
@@ -3022,7 +3430,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: AppSpacing.sm),
                             Expanded(
                               child: Text(
                                 ev.title,
@@ -3101,14 +3509,16 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
       displayExams.sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
     }
 
+    final tokens = _themeTokens;
     if (exams.isEmpty) {
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 20),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: AppColors.cleanWhiteBg,
+          color: tokens.cardTintColor,
           borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: tokens.borderColor),
           boxShadow: AppLayoutTokens.luxuryCardShadow,
         ),
         child: Column(
@@ -3116,13 +3526,13 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: AppColors.examBg,
+                color: tokens.borderAndBadgeColor,
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.event_note_rounded,
                 size: 26,
-                color: AppColors.examAccent,
+                color: tokens.accentTextColor,
               ),
             ),
             const SizedBox(height: 10),
@@ -3148,9 +3558,9 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                 OutlinedButton(
                   onPressed: _openExamOfficialDbModal,
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.examText,
-                    backgroundColor: AppColors.examBg,
-                    side: const BorderSide(color: AppColors.examBorder),
+                    foregroundColor: tokens.accentTextColor,
+                    backgroundColor: tokens.borderAndBadgeColor,
+                    side: BorderSide(color: tokens.borderColor),
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
@@ -3161,8 +3571,8 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                   icon: const Icon(Icons.add_rounded, size: 16),
                   label: const Text('직접 추가', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.examAccent,
-                    foregroundColor: Colors.white,
+                    backgroundColor: tokens.accentColor,
+                    foregroundColor: tokens.onAccentColor,
                     elevation: 0,
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -3195,15 +3605,15 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
                 decoration: BoxDecoration(
-                  color: AppColors.examBg,
+                  color: tokens.borderAndBadgeColor,
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
                   '${displayExams.length}개',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.examText,
+                    color: tokens.accentTextColor,
                   ),
                 ),
               ),
@@ -3220,10 +3630,10 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4.5),
                     decoration: BoxDecoration(
-                      color: _showHiddenExamsOnly ? AppColors.examBg : AppColors.cleanWhiteBg,
+                      color: _showHiddenExamsOnly ? tokens.borderAndBadgeColor : AppColors.cleanWhiteBg,
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                        color: _showHiddenExamsOnly ? AppColors.examAccent : AppColors.border,
+                        color: _showHiddenExamsOnly ? tokens.accentColor : AppColors.border,
                       ),
                     ),
                     child: Row(
@@ -3232,7 +3642,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                         Icon(
                           _showHiddenExamsOnly ? Icons.visibility_rounded : Icons.visibility_off_outlined,
                           size: 13,
-                          color: _showHiddenExamsOnly ? AppColors.examText : AppColors.protoSubtitle,
+                          color: _showHiddenExamsOnly ? tokens.accentTextColor : AppColors.protoSubtitle,
                         ),
                         const SizedBox(width: 4),
                         Text(
@@ -3240,7 +3650,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
-                            color: _showHiddenExamsOnly ? AppColors.examText : AppColors.protoSubtitle,
+                            color: _showHiddenExamsOnly ? tokens.accentTextColor : AppColors.protoSubtitle,
                           ),
                         ),
                       ],
@@ -3260,10 +3670,10 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4.5),
                   decoration: BoxDecoration(
-                    color: _isExamEditMode ? AppColors.examBg : AppColors.cleanWhiteBg,
+                    color: _isExamEditMode ? tokens.borderAndBadgeColor : AppColors.cleanWhiteBg,
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(
-                      color: _isExamEditMode ? AppColors.examAccent : AppColors.border,
+                      color: _isExamEditMode ? tokens.accentColor : AppColors.border,
                     ),
                   ),
                   child: Row(
@@ -3272,7 +3682,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                       Icon(
                         _isExamEditMode ? Icons.check_rounded : Icons.sort_rounded,
                         size: 13,
-                        color: _isExamEditMode ? AppColors.examText : AppColors.protoCardText,
+                        color: _isExamEditMode ? tokens.accentTextColor : AppColors.protoCardText,
                       ),
                       const SizedBox(width: 4),
                       Text(
@@ -3280,7 +3690,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: _isExamEditMode ? AppColors.examText : AppColors.protoCardText,
+                          color: _isExamEditMode ? tokens.accentTextColor : AppColors.protoCardText,
                         ),
                       ),
                     ],
@@ -3491,52 +3901,60 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const Text(
-                '다가오는 시험 일정',
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.protoHeading,
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '다가오는 시험 일정',
+                      style: AppTypography.body.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.protoHeading,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.xs + 2),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 1.5),
+                      decoration: BoxDecoration(
+                        color: _themeTokens.borderAndBadgeColor,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '${upcomingEvents.length}건',
+                        style: AppTypography.micro.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: _themeTokens.accentTextColor,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 1.5),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE0E7FF),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  '${upcomingEvents.length}건',
-                  style: const TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF4338CA),
-                  ),
-                ),
-              ),
-              const Spacer(),
-              if (pastEvents.isNotEmpty)
-                InkWell(
-                  onTap: () => setState(() => _showPastTimelineEvents = !_showPastTimelineEvents),
-                  borderRadius: BorderRadius.circular(6),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                    child: Text(
-                      _showPastTimelineEvents
-                          ? '지난 일정 숨기기'
-                          : '지난 일정 보기 (${pastEvents.length})',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.protoSubtitle,
+                if (pastEvents.isNotEmpty)
+                  InkWell(
+                    onTap: () => setState(() => _showPastTimelineEvents = !_showPastTimelineEvents),
+                    borderRadius: BorderRadius.circular(6),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                      child: Text(
+                        _showPastTimelineEvents
+                            ? '지난 일정 숨기기'
+                            : '지난 일정 보기 (${pastEvents.length})',
+                        style: AppTypography.label.copyWith(
+                          fontSize: 11,
+                          color: AppColors.protoSubtitle,
+                        ),
                       ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 8),
           if (visibleUpcoming.isEmpty)
@@ -3551,13 +3969,16 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
             ...visibleUpcoming.map((ev) {
               final isReg = ev.stageType == ExamStageType.application;
               final isExamDay = ev.stageType?.isExamDay ?? false;
-              // 뱃지 컬러: 원서접수(#FFEDD5/#C2410C), 본시험(#E0E7FF/#4338CA), 발표(#F3F4F6/#4B5563)
               final badgeBg = isReg
-                  ? const Color(0xFFFFEDD5)
-                  : (isExamDay ? const Color(0xFFE0E7FF) : const Color(0xFFF3F4F6));
+                  ? _themeTokens.subTones.statusWarning.background
+                  : (isExamDay
+                      ? _themeTokens.borderAndBadgeColor
+                      : const Color(0xFFF3F4F6));
               final badgeFg = isReg
-                  ? const Color(0xFFC2410C)
-                  : (isExamDay ? const Color(0xFF4338CA) : const Color(0xFF4B5563));
+                  ? _themeTokens.subTones.statusWarning.foreground
+                  : (isExamDay
+                      ? _themeTokens.accentTextColor
+                      : const Color(0xFF4B5563));
               final dDayLabel = ev.daysRemaining == 0 ? 'D-Day' : 'D-${ev.daysRemaining}';
 
               final mainTitle = ExamTitleFormatter.formatStageTitle(
@@ -3657,10 +4078,10 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                       _showAllTimelineEvents
                           ? '먼 일정 접기'
                           : '+ 먼 일정 ${farEvents.length}개 더보기',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF4338CA),
+                        color: _themeTokens.accentTextColor,
                       ),
                     ),
                     const SizedBox(width: 3),
@@ -3669,7 +4090,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                           ? Icons.keyboard_arrow_up_rounded
                           : Icons.keyboard_arrow_down_rounded,
                       size: 15,
-                      color: const Color(0xFF4338CA),
+                      color: _themeTokens.accentTextColor,
                     ),
                   ],
                 ),

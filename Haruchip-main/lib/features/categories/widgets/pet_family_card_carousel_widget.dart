@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
 import '../models/pet_profile.dart';
 
-/// 하루칩 파스텔 웜베이지/소프트 버터 톤 토큰
-const Color _kPetButterBg = Color(0xFFFDE68A);
-const Color _kPetButterSoft = Color(0xFFFEF3C7);
-const Color _kPetButterText = Color(0xFF78350F);
-const Color _kPetButterBorder = Color(0xFFFCD34D);
+/// 반려동물 전역 테마 토큰 동적 게터
+CategoryThemeTokens get _petTokens =>
+    CategoryThemeRegistry.instance.activeTokensForKey('pet');
+Color get _kPetButterBg => _petTokens.borderAndBadgeColor;
+Color get _kPetButterSoft => _petTokens.cardTintColor;
+Color get _kPetButterText => _petTokens.accentTextColor;
+Color get _kPetButterBorder => _petTokens.borderColor;
 
 /// 반려동물 패밀리 슬림 카드 가로 스와이프 캐러셀 위젯
 class PetFamilyCardCarouselWidget extends StatefulWidget {
@@ -78,7 +82,7 @@ class _PetFamilyCardCarouselWidgetState
                 height: 5,
                 decoration: BoxDecoration(
                   color: isSelected
-                      ? const Color(0xFFF59E0B)
+                      ? _petTokens.accentColor
                       : const Color(0xFFD1D5DB),
                   borderRadius: BorderRadius.circular(3),
                 ),
@@ -147,12 +151,13 @@ class _PetFamilyCardCarouselWidgetState
       margin: const EdgeInsets.symmetric(horizontal: 3),
       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
       decoration: BoxDecoration(
-        color: AppColors.cleanWhiteBg,
+        color: _petTokens.cardTintColor,
         borderRadius: BorderRadius.circular(18),
-        gradient: const LinearGradient(
+        border: Border.all(color: _petTokens.borderColor),
+        gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFFFFFEFA), Color(0xFFFFFBEB)],
+          colors: [_petTokens.cardTintColor, _petTokens.cardTintStrongColor],
         ),
         boxShadow: AppLayoutTokens.luxuryCardShadow,
       ),
@@ -247,7 +252,7 @@ class _PetFamilyCardCarouselWidgetState
                       ),
                       child: Text(
                         '함께한 지 D+${pet.daysTogether}일째',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w700,
                           color: _kPetButterText,
@@ -284,11 +289,11 @@ class _PetFamilyCardCarouselWidgetState
                     borderRadius: BorderRadius.circular(20),
                     child: Container(
                       padding: const EdgeInsets.all(5.5),
-                      decoration: const BoxDecoration(
+                      decoration: BoxDecoration(
                         color: _kPetButterBg,
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.add_rounded,
                         size: 13,
                         color: _kPetButterText,
@@ -326,15 +331,15 @@ class _PetFamilyCardCarouselWidgetState
                   padding:
                       const EdgeInsets.symmetric(horizontal: 5.5, vertical: 1.5),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFCE7F3),
+                    color: _petTokens.subTones.milkRose.background,
                     borderRadius: BorderRadius.circular(5),
                   ),
                   child: Text(
                     '생일 ${pet.nextBirthdayDDayLabel}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFFBE185D),
+                      color: _petTokens.subTones.milkRose.foreground,
                     ),
                   ),
                 ),

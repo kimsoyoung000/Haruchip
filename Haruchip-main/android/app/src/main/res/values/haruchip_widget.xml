@@ -1,39 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 하루칩 홈 화면 위젯 문구·스타일 (soyung.md §26) -->
+<!-- 하루칩 홈·잠금화면 위젯 문자열 리소스 -->
 <resources>
-    <string name="haruchip_widget_dday_label">하루칩 D-Day</string>
-    <string name="haruchip_widget_dday_desc">대표 D-Day 1개와 내가 고른 아이콘·사진</string>
-    <string name="haruchip_widget_list_label">하루칩 다가오는 D-Day</string>
-    <string name="haruchip_widget_list_desc">다가오는 D-Day 최대 4개</string>
-    <string name="haruchip_widget_list_title">다가오는 D-Day</string>
-    <string name="haruchip_widget_empty">등록된 D-Day가 없어요</string>
-    <string name="haruchip_widget_icon_desc">위젯 아이콘</string>
-    <string name="haruchip_widget_photo_desc">위젯 배경 사진</string>
-
-    <style name="HaruchipWidgetRow">
-        <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">0dp</item>
-        <item name="android:layout_weight">1</item>
-        <item name="android:gravity">center_vertical</item>
-        <item name="android:orientation">horizontal</item>
-    </style>
-
-    <style name="HaruchipWidgetRowTitle">
-        <item name="android:layout_width">0dp</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_weight">1</item>
-        <item name="android:ellipsize">end</item>
-        <item name="android:maxLines">1</item>
-        <item name="android:textColor">#2B2320</item>
-        <item name="android:textSize">13sp</item>
-    </style>
-
-    <style name="HaruchipWidgetRowDday">
-        <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginStart">8dp</item>
-        <item name="android:textColor">#FF7A59</item>
-        <item name="android:textSize">14sp</item>
-        <item name="android:textStyle">bold</item>
-    </style>
+    <string name="haruchip_widget_dday_label">하루칩 디데이 위젯 (2x1 · 2x2)</string>
+    <string name="haruchip_widget_dday_desc">하나의 디데이를 앱에서 꾸민 스타일 그대로 홈 화면에 고정해요</string>
+    <string name="haruchip_widget_today_label">하루칩 오늘 일정 (2x2)</string>
+    <string name="haruchip_widget_today_desc">오늘 날짜와 오늘 일정을 한눈에 확인해요</string>
+    <string name="haruchip_widget_today_minical_label">하루칩 오늘 일정 + 미니 달력 (4x2)</string>
+    <string name="haruchip_widget_today_minical_desc">좌측 오늘 일정과 우측 이번 달 미니 달력을 함께 확인해요</string>
+    <string name="haruchip_widget_week_label">하루칩 이번 주 캘린더 (4x2)</string>
+    <string name="haruchip_widget_week_desc">한 주간 스케줄을 요일별 칩으로 한눈에 확인해요</string>
+    <string name="haruchip_widget_month_label">하루칩 이번 달 캘린더 (4x4)</string>
+    <string name="haruchip_widget_month_desc">한 달 전체 일정을 월간 달력 뷰로 확인해요</string>
+    <string name="haruchip_widget_lock_summary_label">하루칩 잠금화면 · 미니 디데이</string>
+    <string name="haruchip_widget_lock_summary_desc">제목 · 큰 숫자 D-Day · 날짜 3줄 미니멀 레이아웃으로 깔끔하게 확인해요</string>
+    <string name="haruchip_widget_list_label">하루칩 다가오는 일정</string>
+    <string name="haruchip_widget_list_desc">오늘 날짜와 다가오는 일정 요약 (4x2 · 4x4)</string>
+    <string name="haruchip_widget_list_title">다가오는 일정</string>
+    <string name="haruchip_widget_empty">예정된 일정이 없어요</string>
+    <string name="haruchip_widget_today_empty">오늘 일정이 없어요</string>
+    <string name="haruchip_widget_dday_empty">앱에서 D-Day를 추가해 보세요</string>
+    <string name="haruchip_widget_preview_title">우리의 하루</string>
+    <string name="haruchip_widget_preview_dday">D-14</string>
+    <string name="haruchip_widget_preview_date">2027.01.12(화)</string>
+    <string name="haruchip_widget_icon_desc">하루칩 아이콘</string>
+    <string name="haruchip_widget_configure_title">디데이 위젯</string>
+    <string name="haruchip_widget_configure_brand">하루칩</string>
+    <string name="haruchip_widget_configure_subtitle">하나의 디데이를 하나의 위젯에서 확인할 수 있습니다.</string>
+    <string name="haruchip_widget_configure_auto">앱 기본 설정 자동 연동</string>
+    <string name="haruchip_widget_configure_empty">아직 동기화된 D-Day가 없어요.\n하루칩 앱에서 일정을 등록하면 바로 선택할 수 있어요.</string>
+    <string name="haruchip_widget_style_app">앱 설정 유지</string>
+    <string name="haruchip_widget_style_white">화이트</string>
+    <string name="haruchip_widget_style_glass">투명</string>
+    <string name="haruchip_widget_apply">위젯에 적용</string>
+    <string name="haruchip_widget_open_studio">앱에서 더 꾸미기</string>
 </resources>

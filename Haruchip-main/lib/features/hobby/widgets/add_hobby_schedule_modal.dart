@@ -1,15 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
+import '../../friends/providers/friend_system_provider.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
+import '../../trash/logic/trash_service.dart';
 import '../models/hobby_item.dart';
 import '../providers/hobby_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
-const Color _kSageBg = Color(0xFFECFDF5);
-const Color _kSageAccent = Color(0xFF059669);
-const Color _kSageBorder = Color(0xFFA7F3D0);
+CategoryThemeTokens get _hobbyTokens =>
+    CategoryThemeRegistry.instance.activeTokensForKey('hobby');
+Color get _kSageBg => _hobbyTokens.borderAndBadgeColor;
+Color get _kSageAccent => _hobbyTokens.accentTextColor;
+Color get _kSageBorder => _hobbyTokens.borderColor;
 
 /// 취미 세부 일정 추가 및 수정 모달 (직접 입력 지원 + 파스텔 세이지)
 class AddHobbyScheduleModal extends ConsumerStatefulWidget {
@@ -27,7 +34,7 @@ class AddHobbyScheduleModal extends ConsumerStatefulWidget {
     required String hobbyId,
     HobbyScheduleItem? initialSchedule,
   }) {
-    return showModalBottomSheet(
+    return showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -137,11 +144,23 @@ class _AddHobbyScheduleModalState extends ConsumerState<AddHobbyScheduleModal> {
   }
 
   void _onDelete() {
-    if (widget.initialSchedule == null) return;
-    ref
-        .read(hobbyScheduleListProvider.notifier)
-        .deleteSchedule(widget.initialSchedule!.id);
+    final target = widget.initialSchedule;
+    if (target == null) return;
+    FocusScope.of(context).unfocus();
+    final myUid = ref.read(friendSystemProvider).myProfile.id;
+    ref.read(trashServiceProvider).trashHobbySchedule(
+          schedule: target,
+          ownerUserId: myUid,
+        );
+    final messenger = ScaffoldMessenger.maybeOf(context);
     Navigator.pop(context);
+    messenger?.showSnackBar(
+      const SnackBar(
+        content: Text('취미 일정이 휴지통으로 이동되었습니다. (30일 이내 복원 가능)'),
+        behavior: SnackBarBehavior.floating,
+        duration: Duration(seconds: 2),
+      ),
+    );
   }
 
   InputDecoration _inputDeco(String hint, {Widget? prefixIcon}) =>
@@ -164,14 +183,14 @@ class _AddHobbyScheduleModalState extends ConsumerState<AddHobbyScheduleModal> {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(11),
-          borderSide: const BorderSide(color: _kSageAccent, width: 1.3),
+          borderSide: BorderSide(color: _kSageAccent, width: 1.3),
         ),
       );
 
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.initialSchedule != null;
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     return Container(
       decoration: const BoxDecoration(
@@ -208,7 +227,7 @@ class _AddHobbyScheduleModalState extends ConsumerState<AddHobbyScheduleModal> {
                   constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                   icon: const Icon(Icons.close_rounded,
                       size: 20, color: AppColors.protoSubtitle),
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: () => dismissBottomSheetSafely(context),
                 ),
               ],
             ),
@@ -411,7 +430,7 @@ class _AddHobbyScheduleModalState extends ConsumerState<AddHobbyScheduleModal> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: _kSageBg,
                       foregroundColor: _kSageAccent,
-                      side: const BorderSide(color: _kSageBorder),
+                      side: BorderSide(color: _kSageBorder),
                       padding: const EdgeInsets.symmetric(vertical: 13),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),

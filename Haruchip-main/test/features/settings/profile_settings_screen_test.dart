@@ -62,10 +62,11 @@ void main() {
       expect(find.text('위젯 설정'), findsOneWidget);
       expect(find.text('화면 & 글꼴 설정'), findsOneWidget);
 
-      expect(find.text('데이터 관리 & 백업'), findsOneWidget);
+      expect(find.text('데이터 관리'), findsOneWidget);
       expect(find.text('휴지통 (삭제된 D-Day 복구/영구삭제)'), findsOneWidget);
       expect(find.text('1개 보관 중'), findsOneWidget);
-      expect(find.text('전체 데이터 백업 내보내기'), findsOneWidget);
+      expect(find.text('전체 데이터 백업 내보내기'), findsNothing);
+      expect(find.text('백업 데이터 복원하기'), findsNothing);
 
       // 계정 및 보안 (위험 영역 최하단 격리) + 버전 정보
       expect(find.text('계정 및 보안'), findsOneWidget);

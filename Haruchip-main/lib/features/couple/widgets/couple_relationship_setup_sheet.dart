@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
 import '../../../design_system/colors.dart';
+import '../../categories/providers/category_provider.dart';
+import '../../friends/providers/friend_system_provider.dart';
 import '../../shared/widgets/haru_calendar_picker.dart';
+import '../../shared/widgets/inline_friend_invite_sheet.dart';
 import '../models/couple_relationship.dart';
 import '../providers/couple_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 커플 "만난 날 및 재회 설정" 컴팩트 화이트 바텀시트
 ///
@@ -15,9 +20,18 @@ import '../providers/couple_provider.dart';
 Future<bool> showCoupleRelationshipSetupSheet(
   BuildContext context,
   WidgetRef ref, {
+  String? categoryId,
   bool isInitialized = true,
 }) async {
-  final couple = ref.read(coupleProvider);
+  final tokens = ref.read(
+    categoryThemeTokensByIdProvider((
+      categoryId: categoryId,
+      categoryKey: 'couple',
+    )),
+  );
+  final couple = (categoryId != null && categoryId.isNotEmpty)
+      ? ref.read(coupleByCategoryProvider(categoryId))
+      : ref.read(coupleProvider);
   final now = DateTime.now();
   final today = DateTime(now.year, now.month, now.day);
 
@@ -28,13 +42,14 @@ Future<bool> showCoupleRelationshipSetupSheet(
           !isInitialized);
 
   DateTime tempStartDate = isLegacyMockStart ? today : couple.startDate;
-  List<ReunionPeriod> tempReunions =
-      couple.reunions.map((r) => r.copyWith()).toList();
+  List<ReunionPeriod> tempReunions = isInitialized
+      ? couple.reunions.map((r) => r.copyWith()).toList()
+      : <ReunionPeriod>[];
 
   String formatDate(DateTime d) =>
       '${d.year}.${d.month.toString().padLeft(2, '0')}.${d.day.toString().padLeft(2, '0')}';
 
-  final saved = await showModalBottomSheet<bool>(
+  final saved = await showAppModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -111,7 +126,8 @@ Future<bool> showCoupleRelationshipSetupSheet(
                                 minWidth: 32,
                                 minHeight: 32,
                               ),
-                              onPressed: () => Navigator.pop(ctx, false),
+                              onPressed: () =>
+                                  dismissBottomSheetSafely(ctx, result: false),
                             ),
                           ],
                         ),
@@ -124,43 +140,206 @@ Future<bool> showCoupleRelationshipSetupSheet(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              // 현재 연애 일수 프리뷰 카드 (컴팩트 무테두리)
+                              // 현재 연애 일수 프리뷰 카드 (전역 테마 토큰 연동)
                               Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 14,
                                   vertical: 11,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFFFF5F7),
+                                  color: tokens.cardTintColor,
                                   borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: tokens.borderColor),
                                 ),
                                 child: Row(
                                   children: [
-                                    const Icon(
+                                    Icon(
                                       Icons.favorite_rounded,
-                                      color: Color(0xFFFF7A9C),
+                                      color: tokens.accentColor,
                                       size: 20,
                                     ),
                                     const SizedBox(width: 10),
-                                    const Text(
+                                    Text(
                                       '현재 연애 일수',
                                       style: TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.w600,
-                                        color: Color(0xFF7D6B70),
+                                        color: tokens.mutedTextColor,
                                       ),
                                     ),
                                     const Spacer(),
                                     Text(
                                       '${previewDays + 1}일',
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 18,
                                         fontWeight: FontWeight.w900,
-                                        color: Color(0xFFD6336C),
+                                        color: tokens.accentTextColor,
                                       ),
                                     ),
                                   ],
                                 ),
+                              ),
+                              const SizedBox(height: 14),
+
+                              // 섹션 0: 함께하는 연인 인라인 친구 검색·초대 (`categoryId` 우선 분리)
+                              Consumer(
+                                builder: (consumerCtx, cRef, _) {
+                                  final hasCatId =
+                                      categoryId != null && categoryId.isNotEmpty;
+                                  final allowLegacy = !hasCatId ||
+                                      cRef.watch(
+                                        isPrimaryLegacyCategoryProvider((
+                                          categoryId: categoryId,
+                                          categoryKey: 'couple',
+                                        )),
+                                      );
+                                  final link = cRef.watch(
+                                    friendSystemProvider.select(
+                                      (s) => s.partnerForCategory(
+                                        categoryId: categoryId,
+                                        categoryKey: 'couple',
+                                        allowLegacyKeyFallback: allowLegacy,
+                                      ),
+                                    ),
+                                  );
+                                  return Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 10,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.cleanCanvasBg,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.person_add_alt_1_rounded,
+                                          size: 18,
+                                          color: AppColors.protoHeading,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              const Text(
+                                                '함께하는 연인 연결',
+                                                style: TextStyle(
+                                                  fontSize: 12.5,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: AppColors.protoHeading,
+                                                ),
+                                              ),
+                                              Text(
+                                                link != null
+                                                    ? '${link.partner.fullHandle} 연결됨'
+                                                    : '내 친구 선택 또는 닉네임#태그로 바로 초대',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontSize: 11,
+                                                  color: AppColors.protoSubtitle,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        ElevatedButton(
+                                          key: const Key(
+                                            'couple_setup_invite_partner_btn',
+                                          ),
+                                          onPressed: () async {
+                                            final picked =
+                                                await showInlineFriendInviteSheet(
+                                              consumerCtx,
+                                              title: '커플 파트너 초대',
+                                              subtitle:
+                                                  '내 친구에서 선택하거나 닉네임#태그로 검색해 바로 추가·초대하세요.',
+                                              allowMultiSelect: false,
+                                              singleActionLabel: '연결',
+                                            );
+                                            if (picked == null ||
+                                                picked.isEmpty) {
+                                              return;
+                                            }
+                                            final partner = picked.first;
+                                            await cRef
+                                                .read(friendSystemProvider
+                                                    .notifier)
+                                                .connectCategoryPartner(
+                                                  categoryKey: 'couple',
+                                                  categoryId: categoryId,
+                                                  partner: partner,
+                                                );
+                                            if (hasCatId) {
+                                              cRef
+                                                  .read(
+                                                    coupleByCategoryProvider(
+                                                      categoryId,
+                                                    ).notifier,
+                                                  )
+                                                  .updatePartner(
+                                                    partnerName:
+                                                        partner.nickname,
+                                                    partnerIcon:
+                                                        partner.avatarIcon,
+                                                  );
+                                            } else {
+                                              cRef
+                                                  .read(coupleProvider.notifier)
+                                                  .updatePartner(
+                                                    partnerName:
+                                                        partner.nickname,
+                                                    partnerIcon:
+                                                        partner.avatarIcon,
+                                                  );
+                                            }
+                                            if (consumerCtx.mounted) {
+                                              ScaffoldMessenger.of(consumerCtx)
+                                                  .showSnackBar(
+                                                SnackBar(
+                                                  content: Text(
+                                                    '${partner.nickname}님과 커플 동기화가 연결되었습니다.',
+                                                  ),
+                                                  behavior:
+                                                      SnackBarBehavior.floating,
+                                                ),
+                                              );
+                                            }
+                                          },
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor:
+                                                tokens.borderAndBadgeColor,
+                                            foregroundColor:
+                                                tokens.accentTextColor,
+                                            elevation: 0,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 6,
+                                            ),
+                                            minimumSize: Size.zero,
+                                            tapTargetSize: MaterialTapTargetSize
+                                                .shrinkWrap,
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                            ),
+                                          ),
+                                          child: Text(
+                                            link != null ? '변경' : '친구 초대',
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
                               ),
                               const SizedBox(height: 14),
 
@@ -210,10 +389,10 @@ Future<bool> showCoupleRelationshipSetupSheet(
                                           color: AppColors.protoHeading,
                                         ),
                                       ),
-                                      const Icon(
+                                      Icon(
                                         Icons.calendar_today_rounded,
                                         size: 16,
-                                        color: AppColors.chipYellowText,
+                                        color: tokens.accentTextColor,
                                       ),
                                     ],
                                   ),
@@ -255,14 +434,14 @@ Future<bool> showCoupleRelationshipSetupSheet(
                                       minimumSize: Size.zero,
                                       tapTargetSize:
                                           MaterialTapTargetSize.shrinkWrap,
-                                      foregroundColor: AppColors.chipYellowText,
+                                      foregroundColor: tokens.accentTextColor,
                                     ),
-                                    child: const Text(
+                                    child: Text(
                                       '+ 재회 추가',
                                       style: TextStyle(
                                         fontWeight: FontWeight.w800,
                                         fontSize: 12.5,
-                                        color: AppColors.chipYellowText,
+                                        color: tokens.accentTextColor,
                                       ),
                                     ),
                                   ),
@@ -324,9 +503,9 @@ Future<bool> showCoupleRelationshipSetupSheet(
                                               padding: EdgeInsets.zero,
                                               constraints:
                                                   const BoxConstraints(),
-                                              icon: const Icon(
+                                              icon: Icon(
                                                 Icons.close_rounded,
-                                                color: Color(0xFFEF4444),
+                                                color: tokens.subTones.statusDanger.foreground,
                                                 size: 16,
                                               ),
                                               onPressed: () {
@@ -500,7 +679,7 @@ Future<bool> showCoupleRelationshipSetupSheet(
                           ),
                         ),
                       ),
-                      // 하단 설정 완료 버튼 (하루칩 시그니처 웜 파스텔 옐로우 #FFE699 + 다크 브라운 #3A2E1A)
+                      // 하단 설정 완료 버튼 (전역 테마 토큰 연동)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(18, 6, 18, 12),
                         child: SizedBox(
@@ -508,8 +687,8 @@ Future<bool> showCoupleRelationshipSetupSheet(
                           child: ElevatedButton(
                             key: const Key('couple_setup_submit_button'),
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.chipYellowBg,
-                              foregroundColor: AppColors.chipYellowText,
+                              backgroundColor: tokens.accentColor,
+                              foregroundColor: tokens.onAccentColor,
                               elevation: 0,
                               padding: const EdgeInsets.symmetric(vertical: 13),
                               shape: RoundedRectangleBorder(
@@ -517,20 +696,32 @@ Future<bool> showCoupleRelationshipSetupSheet(
                               ),
                             ),
                             onPressed: () {
-                              ref
-                                  .read(coupleProvider.notifier)
-                                  .updateRelationship(
-                                    startDate: tempStartDate,
-                                    reunions: tempReunions,
-                                  );
+                              if (categoryId != null && categoryId.isNotEmpty) {
+                                ref
+                                    .read(
+                                      coupleByCategoryProvider(categoryId)
+                                          .notifier,
+                                    )
+                                    .updateRelationship(
+                                      startDate: tempStartDate,
+                                      reunions: tempReunions,
+                                    );
+                              } else {
+                                ref
+                                    .read(coupleProvider.notifier)
+                                    .updateRelationship(
+                                      startDate: tempStartDate,
+                                      reunions: tempReunions,
+                                    );
+                              }
                               Navigator.pop(ctx, true);
                             },
-                            child: const Text(
+                            child: Text(
                               '설정 완료',
                               style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w800,
-                                color: AppColors.chipYellowText,
+                                color: tokens.onAccentColor,
                               ),
                             ),
                           ),

@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
@@ -7,34 +10,42 @@ import '../models/routine_model.dart';
 import 'add_routine_modal.dart';
 
 /// 루틴 / 주간 계획표 카테고리 뷰 (1시간 단위 + 24시간 동적 확장 타임테이블 & 요일별 리스트)
-class RoutineCategoryView extends StatefulWidget {
+class RoutineCategoryView extends ConsumerStatefulWidget {
   const RoutineCategoryView({
     super.key,
+    this.categoryId,
     required this.routines,
     required this.onRoutinesChanged,
     required this.onOpenAddModal,
   });
 
+  final String? categoryId;
   final List<RoutineItem> routines;
   final ValueChanged<List<RoutineItem>> onRoutinesChanged;
   final VoidCallback onOpenAddModal;
 
   @override
-  State<RoutineCategoryView> createState() => _RoutineCategoryViewState();
+  ConsumerState<RoutineCategoryView> createState() => _RoutineCategoryViewState();
 }
 
-class _RoutineCategoryViewState extends State<RoutineCategoryView> {
+class _RoutineCategoryViewState extends ConsumerState<RoutineCategoryView> {
   bool _isTimetableView = true;
   int _selectedDayFilter = DateTime.now().weekday;
+  bool _isSelectionMode = false;
+  final Set<String> _selectedIds = {};
 
   static const List<String> _dayNames = ['월', '화', '수', '목', '금', '토', '일'];
   static const int _defaultStartHour = 8;
   static const int _defaultEndHour = 22;
   static const double _hourRowHeight = 28.0;
 
+  List<RoutineItem> get _activeRoutines =>
+      widget.routines.where((r) => !r.isArchived).toList();
+
   RoutineItem? _getClosestUpcomingRoutine() {
-    if (widget.routines.isEmpty) return null;
-    final list = List<RoutineItem>.from(widget.routines);
+    final active = _activeRoutines;
+    if (active.isEmpty) return null;
+    final list = List<RoutineItem>.from(active);
     list.sort((a, b) => a.nextUpcomingDate().compareTo(b.nextUpcomingDate()));
     return list.first;
   }
@@ -45,7 +56,7 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
     int startHour = _defaultStartHour;
     int endHour = _defaultEndHour;
 
-    for (final r in widget.routines) {
+    for (final r in _activeRoutines) {
       if (r.startTime.hour < startHour) {
         startHour = r.startTime.hour;
       }
@@ -61,6 +72,57 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
       endHour = (startHour + 1).clamp(1, 24);
     }
     return (startHour: startHour, endHour: endHour);
+  }
+
+  void _toggleSelectionMode() {
+    setState(() {
+      _isSelectionMode = !_isSelectionMode;
+      _selectedIds.clear();
+    });
+  }
+
+  void _toggleSelectItem(String id) {
+    setState(() {
+      if (_selectedIds.contains(id)) {
+        _selectedIds.remove(id);
+      } else {
+        _selectedIds.add(id);
+      }
+    });
+  }
+
+  void _bulkArchiveSelected() {
+    if (_selectedIds.isEmpty) return;
+    final count = _selectedIds.length;
+    final newList = widget.routines
+        .map((r) => _selectedIds.contains(r.id) ? r.copyWith(isArchived: true) : r)
+        .toList();
+    widget.onRoutinesChanged(newList);
+    setState(() {
+      _isSelectionMode = false;
+      _selectedIds.clear();
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$count개 루틴을 루틴 보관함으로 숨겼습니다.')),
+    );
+  }
+
+  void _bulkDeleteSelected() {
+    if (_selectedIds.isEmpty) return;
+    final count = _selectedIds.length;
+    final newList = widget.routines
+        .where((r) => !_selectedIds.contains(r.id))
+        .toList();
+    widget.onRoutinesChanged(newList);
+    setState(() {
+      _isSelectionMode = false;
+      _selectedIds.clear();
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('$count개 루틴이 휴지통으로 이동되었습니다. (설정 > 휴지통에서 30일 이내 복원 가능)'),
+      ),
+    );
   }
 
   Future<void> _editRoutine(RoutineItem routine) async {
@@ -84,6 +146,11 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ref.watch(
+      categoryThemeTokensByIdProvider(
+        (categoryId: widget.categoryId, categoryKey: 'routine'),
+      ),
+    );
     final closest = _getClosestUpcomingRoutine();
 
     return Column(
@@ -94,16 +161,16 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             decoration: BoxDecoration(
-              color: AppColors.examBg,
+              color: tokens.cardTintColor,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppColors.examBorder),
+              border: Border.all(color: tokens.borderColor),
             ),
             child: Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.schedule_rounded,
                   size: 16,
-                  color: AppColors.examText,
+                  color: tokens.accentTextColor,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -111,10 +178,10 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
                     '다음 루틴 · ${closest.title}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.examText,
+                      color: tokens.accentTextColor,
                     ),
                   ),
                 ),
@@ -128,10 +195,10 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
                   ),
                   child: Text(
                     closest.nextDDayLabel,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w800,
-                      color: AppColors.examText,
+                      color: tokens.accentTextColor,
                     ),
                   ),
                 ),
@@ -215,35 +282,71 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
               ),
             ),
             const SizedBox(width: 8),
-            Text(
-              '총 ${widget.routines.length}개',
-              style: const TextStyle(
-                fontSize: 11.5,
-                color: AppColors.protoSubtitle,
-                fontWeight: FontWeight.w600,
-              ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '총 ${_activeRoutines.length}개',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppColors.protoSubtitle,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (_activeRoutines.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  InkWell(
+                    key: const Key('routine_selection_mode_btn'),
+                    onTap: _toggleSelectionMode,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 4.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _isSelectionMode
+                            ? tokens.accentColor
+                            : tokens.iconBadgeBgColor,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        _isSelectionMode ? '취소' : '선택',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: _isSelectionMode
+                              ? tokens.onAccentColor
+                              : tokens.accentTextColor,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ],
         ),
         const SizedBox(height: 10),
 
         // 3. 메인 뷰 컨텐츠
-        if (widget.routines.isEmpty)
+        if (_activeRoutines.isEmpty)
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 14),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: AppColors.cleanWhiteBg,
+              color: tokens.cardTintColor,
               borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: tokens.borderColor),
               boxShadow: AppLayoutTokens.luxuryCardShadow,
             ),
             child: Column(
               children: [
-                const Icon(
+                Icon(
                   Icons.alarm_outlined,
                   size: 32,
-                  color: AppColors.protoSubtitle,
+                  color: tokens.accentTextColor,
                 ),
                 const SizedBox(height: 8),
                 const Text(
@@ -259,8 +362,8 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
                     style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
                   ),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.examBg,
-                    foregroundColor: AppColors.examText,
+                    backgroundColor: tokens.accentColor,
+                    foregroundColor: tokens.onAccentColor,
                     elevation: 0,
                     padding:
                         const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
@@ -272,16 +375,216 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
               ],
             ),
           )
+        else if (_isSelectionMode)
+          _buildSelectionChecklistView(tokens)
         else if (_isTimetableView)
-          _buildWeeklyTimetableGrid()
+          _buildWeeklyTimetableGrid(tokens)
         else
-          _buildDailyListView(),
+          _buildDailyListView(tokens),
+      ],
+    );
+  }
+
+  /// 일괄 선택 모드: 전체 활성 루틴을 체크박스로 선택해 일괄 숨김(보관) / 일괄 삭제
+  Widget _buildSelectionChecklistView(CategoryThemeTokens tokens) {
+    final active = _activeRoutines;
+    final allSelected =
+        active.isNotEmpty && active.every((r) => _selectedIds.contains(r.id));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            InkWell(
+              onTap: () {
+                setState(() {
+                  if (allSelected) {
+                    _selectedIds.clear();
+                  } else {
+                    _selectedIds.addAll(active.map((r) => r.id));
+                  }
+                });
+              },
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      allSelected
+                          ? Icons.check_box_rounded
+                          : Icons.check_box_outline_blank_rounded,
+                      size: 18,
+                      color: const Color(0xFF1E293B),
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      allSelected ? '전체 해제' : '전체 선택',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF334155),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const Spacer(),
+            Text(
+              '${_selectedIds.length}개 선택됨',
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF1E293B),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        ListView.separated(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: active.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 7),
+          itemBuilder: (context, index) {
+            final routine = active[index];
+            final isSelected = _selectedIds.contains(routine.id);
+            return InkWell(
+              onTap: () => _toggleSelectItem(routine.id),
+              borderRadius: BorderRadius.circular(13),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                decoration: BoxDecoration(
+                  color: isSelected ? const Color(0xFFF2F5F9) : Colors.white,
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(
+                    color: isSelected
+                        ? const Color(0xFF1E293B)
+                        : const Color(0xFFE5E8EB),
+                    width: isSelected ? 1.4 : 1,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      isSelected
+                          ? Icons.check_circle_rounded
+                          : Icons.radio_button_unchecked_rounded,
+                      size: 20,
+                      color: isSelected
+                          ? const Color(0xFF1E293B)
+                          : const Color(0xFFCBD5E1),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            routine.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF191F28),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${routine.formattedDays} · ${routine.formattedTimeRange}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: Color(0xFF6B7280),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFE5E8EB)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  key: const Key('routine_bulk_archive_btn'),
+                  onPressed:
+                      _selectedIds.isNotEmpty ? _bulkArchiveSelected : null,
+                  icon: const Icon(Icons.visibility_off_outlined, size: 16),
+                  label: Text(
+                    _selectedIds.isNotEmpty
+                        ? '숨김 (보관) ${_selectedIds.length}'
+                        : '숨김 (보관)',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF1E293B),
+                    side: const BorderSide(color: Color(0xFFE5E8EB)),
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: ElevatedButton.icon(
+                  key: const Key('routine_bulk_delete_btn'),
+                  onPressed:
+                      _selectedIds.isNotEmpty ? _bulkDeleteSelected : null,
+                  icon: const Icon(Icons.delete_outline_rounded, size: 16),
+                  label: Text(
+                    _selectedIds.isNotEmpty
+                        ? '삭제 ${_selectedIds.length}'
+                        : '삭제',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: tokens.subTones.statusDanger.foreground,
+                    foregroundColor: Colors.white,
+                    disabledBackgroundColor: const Color(0xFFF1F5F9),
+                    disabledForegroundColor: const Color(0xFF94A3B8),
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }
 
   /// 주간 타임테이블 그리드 (1시간 단위, 기본 08:00~22:00 + 새벽/심야 동적 24시간 확장)
-  Widget _buildWeeklyTimetableGrid() {
+  Widget _buildWeeklyTimetableGrid(CategoryThemeTokens tokens) {
     final bounds = _computeDynamicHourBounds();
     final startHour = bounds.startHour;
     final endHour = bounds.endHour;
@@ -320,9 +623,9 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
                               ? FontWeight.w800
                               : FontWeight.w600,
                           color: (i + 1) == DateTime.now().weekday
-                              ? const Color(0xFF4338CA)
+                              ? tokens.accentTextColor
                               : (i >= 5
-                                  ? const Color(0xFFEF4444)
+                                  ? tokens.subTones.statusDanger.foreground
                                   : AppColors.protoCardText),
                         ),
                       ),
@@ -387,8 +690,8 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
                           }).toList(),
                         ),
 
-                        // 루틴 컬러 블록들 (00:00~24:00 전 시간대 지원)
-                        ...widget.routines.expand((routine) {
+                        // 루틴 컬러 블록들 (00:00~24:00 전 시간대 지원, 숨김 제외)
+                        ..._activeRoutines.expand((routine) {
                           return routine.daysOfWeek.map((day) {
                             final colIndex = day - 1;
                             final left = labelWidth + (colIndex * colWidth);
@@ -465,7 +768,7 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
   }
 
   /// 요일별 슬림 리스트 뷰
-  Widget _buildDailyListView() {
+  Widget _buildDailyListView(CategoryThemeTokens tokens) {
     return Column(
       children: [
         SingleChildScrollView(
@@ -474,7 +777,7 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
             children: List.generate(7, (index) {
               final day = index + 1;
               final isSelected = _selectedDayFilter == day;
-              final count = widget.routines
+              final count = _activeRoutines
                   .where((r) => r.daysOfWeek.contains(day))
                   .length;
 
@@ -490,12 +793,12 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
                     ),
                     decoration: BoxDecoration(
                       color: isSelected
-                          ? const Color(0xFFE0E7FF)
+                          ? tokens.borderAndBadgeColor
                           : AppColors.cleanWhiteBg,
                       borderRadius: BorderRadius.circular(9),
                       border: Border.all(
                         color: isSelected
-                            ? const Color(0xFF6366F1)
+                            ? tokens.accentColor
                             : AppColors.border,
                       ),
                     ),
@@ -504,7 +807,7 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
                       style: TextStyle(
                         fontSize: 11.5,
                         color: isSelected
-                            ? const Color(0xFF4338CA)
+                            ? tokens.accentTextColor
                             : AppColors.protoCardText,
                         fontWeight:
                             isSelected ? FontWeight.w700 : FontWeight.w500,
@@ -518,7 +821,7 @@ class _RoutineCategoryViewState extends State<RoutineCategoryView> {
         ),
         const SizedBox(height: 10),
         () {
-          final routinesForDay = widget.routines
+          final routinesForDay = _activeRoutines
               .where((r) => r.daysOfWeek.contains(_selectedDayFilter))
               .toList()
             ..sort((a, b) {

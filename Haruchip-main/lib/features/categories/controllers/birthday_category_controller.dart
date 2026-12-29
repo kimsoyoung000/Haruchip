@@ -1,3 +1,4 @@
+import '../logic/fandom_schedule_builder.dart';
 import '../models/dday_model.dart';
 
 /// 생일 카테고리 특화 컨트롤러 (자동 매년 반복 & 인물 이모티콘)
@@ -33,16 +34,10 @@ class BirthdayCategoryController {
     );
   }
 
-  /// 매년 다가오는 다음 생일 날짜 계산
+  /// 매년 다가오는 다음 생일 날짜 계산 (윤년 2/29 안전 처리)
   DateTime calculateNextBirthdayDate(DateTime birthDate, [DateTime? relativeTo]) {
     final now = relativeTo ?? DateTime.now();
-    final todayOnly = DateTime(now.year, now.month, now.day);
-    var candidate = DateTime(now.year, birthDate.month, birthDate.day);
-
-    if (candidate.isBefore(todayOnly)) {
-      candidate = DateTime(now.year + 1, birthDate.month, birthDate.day);
-    }
-    return candidate;
+    return nextAnnualOccurrence(now, birthDate);
   }
 
   /// 실시간 D-Day 계산 (예: D-12)

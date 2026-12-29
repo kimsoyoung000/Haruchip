@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../design_system/colors.dart';
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
+import '../../categories/providers/category_provider.dart';
+import '../../friends/providers/friend_system_provider.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
+import '../../shared/widgets/smart_delete_confirmation_sheet.dart';
+import '../../trash/logic/trash_service.dart';
 import '../models/wedding_item.dart';
 import '../providers/wedding_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 단일 결혼 준비 항목 3초 빠른 수정/추가 바텀시트
 /// (일정명, 날짜/시간, 장소, 담당자[공동/신랑/신부], 시기 그룹, 메모)
@@ -12,16 +18,25 @@ class WeddingItemEditModal extends ConsumerStatefulWidget {
   const WeddingItemEditModal({
     super.key,
     this.item,
+    this.categoryId,
   });
 
   final WeddingItem? item;
+  final String? categoryId;
 
-  static Future<void> show(BuildContext context, [WeddingItem? item]) {
-    return showModalBottomSheet(
+  static Future<void> show(
+    BuildContext context, [
+    WeddingItem? item,
+    String? categoryId,
+  ]) {
+    return showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => WeddingItemEditModal(item: item),
+      builder: (_) => WeddingItemEditModal(
+        item: item,
+        categoryId: categoryId,
+      ),
     );
   }
 
@@ -31,9 +46,15 @@ class WeddingItemEditModal extends ConsumerStatefulWidget {
 }
 
 class _WeddingItemEditModalState extends ConsumerState<WeddingItemEditModal> {
-  static const Color _butterYellow = AppColors.chipYellowBg; // #FFE699
-  static const Color _deepBrown = AppColors.chipYellowText; // #3A2E1A
+  CategoryThemeTokens _resolvedTokens =
+      CategoryThemeTokens.forCategoryKey('wedding');
+  CategoryThemeTokens get _tokens => _resolvedTokens;
+  Color get _butterYellow => _tokens.borderAndBadgeColor;
+  Color get _deepBrown => _tokens.accentTextColor;
   static const Color _softGray = Color(0xFFF8F9FA);
+
+  bool get _hasCategoryId =>
+      widget.categoryId != null && widget.categoryId!.isNotEmpty;
 
   late final TextEditingController _titleController;
   late final TextEditingController _locationController;
@@ -71,6 +92,7 @@ class _WeddingItemEditModalState extends ConsumerState<WeddingItemEditModal> {
   }
 
   void _save() {
+    FocusScope.of(context).unfocus();
     final title = _titleController.text.trim();
     if (title.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -98,9 +120,17 @@ class _WeddingItemEditModalState extends ConsumerState<WeddingItemEditModal> {
         clearDate: _selectedDate == null,
         clearTime: _isAllDay || deadlineTime == null,
       );
-      ref.read(weddingListProvider.notifier).updateItem(updated);
+      if (_hasCategoryId) {
+        ref
+            .read(weddingListByCategoryProvider(widget.categoryId!).notifier)
+            .updateItem(updated);
+      } else {
+        ref.read(weddingListProvider.notifier).updateItem(updated);
+      }
     } else {
-      final currentItems = ref.read(weddingListProvider);
+      final currentItems = _hasCategoryId
+          ? ref.read(weddingListByCategoryProvider(widget.categoryId!))
+          : ref.read(weddingListProvider);
       final newItem = WeddingItem(
         id: 'wedding-custom-${DateTime.now().microsecondsSinceEpoch}',
         orderIndex: currentItems.length + 1,
@@ -115,7 +145,13 @@ class _WeddingItemEditModalState extends ConsumerState<WeddingItemEditModal> {
         standardOffsetDays: 30,
         stage: WeddingStage.finalCheckAndCeremony,
       );
-      ref.read(weddingListProvider.notifier).addItem(newItem);
+      if (_hasCategoryId) {
+        ref
+            .read(weddingListByCategoryProvider(widget.categoryId!).notifier)
+            .addItem(newItem);
+      } else {
+        ref.read(weddingListProvider.notifier).addItem(newItem);
+      }
     }
 
     Navigator.of(context).pop();
@@ -129,14 +165,98 @@ class _WeddingItemEditModalState extends ConsumerState<WeddingItemEditModal> {
     );
   }
 
-  void _delete() {
-    if (widget.item == null) return;
-    ref.read(weddingListProvider.notifier).removeItem(widget.item!.id);
-    Navigator.of(context).pop();
+  Future<void> _delete() async {
+    final targetItem = widget.item;
+    if (targetItem == null) return;
+    FocusScope.of(context).unfocus();
 
-    ScaffoldMessenger.of(context).showSnackBar(
+    final effectiveCatId = _hasCategoryId
+        ? widget.categoryId!
+        : (ref
+                .read(categoryListProvider)
+                .where((c) => !c.isDeleted && c.categoryKey == 'wedding')
+                .firstOrNull
+                ?.id ??
+            'wedding');
+    final liveCat = ref
+        .read(categoryListProvider)
+        .where((c) => !c.isDeleted && c.id == effectiveCatId)
+        .firstOrNull;
+    final partnerLink =
+        ref.read(friendSystemProvider.notifier).resolvePartnerLink(
+              categoryKey: 'wedding',
+              categoryId: effectiveCatId,
+              categoryMetadata: liveCat?.metadata,
+            );
+
+    final targets = <SmartDeleteTarget>[
+      SmartDeleteTarget(
+        scope: DeleteTargetScope.linkedCategory,
+        title: '결혼 준비 체크리스트 (${liveCat?.name ?? '결혼 준비'})',
+        subtitle: '체크리스트에서 제거하고 30일 휴지통으로 이동해요',
+        initialSelected: true,
+      ),
+      if (targetItem.targetDate != null || targetItem.syncedPlanId != null)
+        const SmartDeleteTarget(
+          scope: DeleteTargetScope.personalCalendar,
+          title: '내 캘린더 연동 일정',
+          subtitle: '캘린더에 연동된 일정도 함께 정리해요',
+          initialSelected: true,
+        ),
+      if (partnerLink != null)
+        SmartDeleteTarget(
+          scope: DeleteTargetScope.sharedPartnerOrCompanions,
+          title: '상대방(${partnerLink.partner.nickname})에게서도 함께 삭제',
+          subtitle: '해제하면 내 것만 삭제(공유 격리)되고 상대방 데이터는 유지돼요',
+          initialSelected: false,
+        ),
+    ];
+
+    final selection = await showSmartDeleteConfirmationSheet(
+      context,
+      itemTitle: targetItem.title,
+      targets: targets,
+      themeTokens: _tokens,
+    );
+    if (selection == null || !mounted) return;
+
+    final myUid = ref.read(friendSystemProvider).myProfile.id;
+    if (selection.deleteLinkedCategory || selection.deletePersonalCalendar) {
+      if (_hasCategoryId ||
+          ref
+              .read(categoryListProvider)
+              .any((c) => !c.isDeleted && c.id == effectiveCatId)) {
+        ref.read(trashServiceProvider).trashWeddingItem(
+              categoryId: effectiveCatId,
+              item: targetItem,
+              ownerUserId: myUid,
+              detachedFromShared: !selection.deleteForSharedOthers,
+            );
+      } else {
+        ref.read(weddingListProvider.notifier).removeItem(targetItem.id);
+      }
+    }
+
+    if (selection.deleteForSharedOthers && partnerLink != null) {
+      ref.read(friendSystemProvider.notifier).syncSharedCalendarEvent(
+            eventId: 'shared-del-wed-${targetItem.id}',
+            categoryKey: 'wedding',
+            categoryId: effectiveCatId,
+            title: targetItem.title,
+            startDate: targetItem.targetDate ?? DateTime.now(),
+            sourceType: 'shared_event_delete',
+            targetUids: [partnerLink.partner.id],
+            targetNames: [partnerLink.partner.nickname],
+            explicitRoomId: partnerLink.roomId,
+          );
+    }
+
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    Navigator.of(context).pop();
+    messenger?.showSnackBar(
       const SnackBar(
-        content: Text('일정이 삭제되었습니다.'),
+        content: Text('일정이 휴지통으로 이동되었습니다. (30일 이내 개별 복원 가능)'),
         behavior: SnackBarBehavior.floating,
         duration: Duration(seconds: 2),
       ),
@@ -145,6 +265,12 @@ class _WeddingItemEditModalState extends ConsumerState<WeddingItemEditModal> {
 
   @override
   Widget build(BuildContext context) {
+    _resolvedTokens = ref.watch(
+      categoryThemeTokensByIdProvider((
+        categoryId: widget.categoryId,
+        categoryKey: 'wedding',
+      )),
+    );
     return Container(
       decoration: const BoxDecoration(
         color: Colors.white,
@@ -154,7 +280,7 @@ class _WeddingItemEditModalState extends ConsumerState<WeddingItemEditModal> {
         18,
         10,
         18,
-        MediaQuery.of(context).viewInsets.bottom + 20,
+        MediaQuery.viewInsetsOf(context).bottom + 20,
       ),
       child: SingleChildScrollView(
         child: Column(
@@ -187,7 +313,7 @@ class _WeddingItemEditModalState extends ConsumerState<WeddingItemEditModal> {
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: _isCompleted
-                        ? const Icon(Icons.check_rounded, size: 15, color: _deepBrown)
+                        ? Icon(Icons.check_rounded, size: 15, color: _deepBrown)
                         : null,
                   ),
                 ),
@@ -195,7 +321,7 @@ class _WeddingItemEditModalState extends ConsumerState<WeddingItemEditModal> {
                 Expanded(
                   child: Text(
                     widget.item != null ? '일정 수정' : '새 일정 추가',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
                       color: _deepBrown,
@@ -224,7 +350,7 @@ class _WeddingItemEditModalState extends ConsumerState<WeddingItemEditModal> {
             TextField(
               key: const Key('wedding_item_title_input'),
               controller: _titleController,
-              style: const TextStyle(fontSize: 13.5, color: _deepBrown),
+              style: TextStyle(fontSize: 13.5, color: _deepBrown),
               decoration: _inputDecoration('예: 드레스 투어, 스튜디오 촬영'),
             ),
             const SizedBox(height: 10),
@@ -235,7 +361,7 @@ class _WeddingItemEditModalState extends ConsumerState<WeddingItemEditModal> {
             TextField(
               key: const Key('wedding_item_location_input'),
               controller: _locationController,
-              style: const TextStyle(fontSize: 13.5, color: _deepBrown),
+              style: TextStyle(fontSize: 13.5, color: _deepBrown),
               decoration: _inputDecoration('예: 아펠가모 공덕, 로브드K'),
             ),
             const SizedBox(height: 10),
@@ -294,7 +420,7 @@ class _WeddingItemEditModalState extends ConsumerState<WeddingItemEditModal> {
               hasEndDate: false,
               isAllDay: _isAllDay,
               showAllDayToggle: true,
-              accentColor: const Color(0xFFF2B84B),
+              accentColor: _tokens.accentColor,
               onDateTimeChanged: (start, _, isAllDay) {
                 setState(() {
                   _selectedDate = DateTime(start.year, start.month, start.day);
@@ -313,7 +439,7 @@ class _WeddingItemEditModalState extends ConsumerState<WeddingItemEditModal> {
             TextField(
               controller: _memoController,
               maxLines: 2,
-              style: const TextStyle(fontSize: 13, color: _deepBrown),
+              style: TextStyle(fontSize: 13, color: _deepBrown),
               decoration: _inputDecoration('담당자 연락처, 준비물, 특이사항'),
             ),
             const SizedBox(height: 16),

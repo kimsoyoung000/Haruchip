@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 class GroupCategoryItem {
   const GroupCategoryItem({
     required this.id,
+    this.categoryId,
     required this.name,
     this.icon = '👥',
     this.imagePath,
@@ -14,9 +15,13 @@ class GroupCategoryItem {
     this.memo,
     required this.createdAt,
     this.memberCount = 1,
+    this.invitedMemberHandles = const [],
   });
 
   final String id;
+
+  /// 소속 모임 카테고리 인스턴스 ID (`null`이면 레거시 1번째 모임 인스턴스 전용)
+  final String? categoryId;
   final String name;
   final String icon;
   final String? imagePath;
@@ -26,6 +31,7 @@ class GroupCategoryItem {
   final String? memo;
   final DateTime createdAt;
   final int memberCount;
+  final List<String> invitedMemberHandles;
 
   /// 모임 결성일 기준 경과 일수 (결성일을 1일째로 계산)
   int daysSinceFoundation([DateTime? now]) {
@@ -52,6 +58,7 @@ class GroupCategoryItem {
 
   GroupCategoryItem copyWith({
     String? id,
+    String? categoryId,
     String? name,
     String? icon,
     String? imagePath,
@@ -61,9 +68,11 @@ class GroupCategoryItem {
     String? memo,
     DateTime? createdAt,
     int? memberCount,
+    List<String>? invitedMemberHandles,
   }) {
     return GroupCategoryItem(
       id: id ?? this.id,
+      categoryId: categoryId ?? this.categoryId,
       name: name ?? this.name,
       icon: icon ?? this.icon,
       imagePath: imagePath ?? this.imagePath,
@@ -73,12 +82,14 @@ class GroupCategoryItem {
       memo: memo ?? this.memo,
       createdAt: createdAt ?? this.createdAt,
       memberCount: memberCount ?? this.memberCount,
+      invitedMemberHandles: invitedMemberHandles ?? this.invitedMemberHandles,
     );
   }
 
   Map<String, dynamic> toJson() {
     return {
       'id': id,
+      if (categoryId != null) 'categoryId': categoryId,
       'name': name,
       'icon': icon,
       'imagePath': imagePath,
@@ -88,12 +99,14 @@ class GroupCategoryItem {
       'memo': memo,
       'createdAt': createdAt.toIso8601String(),
       'memberCount': memberCount,
+      'invitedMemberHandles': invitedMemberHandles,
     };
   }
 
   factory GroupCategoryItem.fromJson(Map<String, dynamic> json) {
     return GroupCategoryItem(
       id: json['id'] as String,
+      categoryId: json['categoryId'] as String?,
       name: json['name'] as String,
       icon: (json['icon'] as String?) ?? '👥',
       imagePath: json['imagePath'] as String?,
@@ -103,6 +116,9 @@ class GroupCategoryItem {
       memo: json['memo'] as String?,
       createdAt: DateTime.parse(json['createdAt'] as String),
       memberCount: (json['memberCount'] as int?) ?? 1,
+      invitedMemberHandles: (json['invitedMemberHandles'] as List<dynamic>? ?? const [])
+          .map((e) => e.toString())
+          .toList(growable: false),
     );
   }
 }

@@ -4,10 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../categories/providers/category_provider.dart';
 import '../models/calendar_event.dart';
 import '../providers/calendar_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 칩 캘린더 일정 검색 모달/페이지 (과거·미래 전 카테고리 실시간 검색 & 해당 날짜 즉시 이동)
 Future<void> showCalendarSearchSheet(BuildContext context) {
-  return showModalBottomSheet<void>(
+  return showAppModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,

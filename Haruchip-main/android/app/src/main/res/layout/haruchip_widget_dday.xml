@@ -1,62 +1,86 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 하루칩 2x2 D-Day 위젯 (HaruchipDdayWidget). 코너 20dp, 파스텔 배경 (CLAUDE.md 디자인 규칙) -->
+<!-- 하루칩 고정 D-Day 위젯 (RemoteViews 100% 호환: FrameLayout, LinearLayout, ImageView, TextView만 사용) -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/haruchip_widget_bg"
-    android:clipToOutline="true">
+    android:background="@drawable/haruchip_widget_bg">
 
     <ImageView
-        android:id="@+id/widget_photo"
+        android:id="@+id/widget_bg_image"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:contentDescription="@null"
         android:scaleType="centerCrop"
-        android:contentDescription="@string/haruchip_widget_photo_desc"
         android:visibility="gone" />
 
-    <View
-        android:id="@+id/widget_scrim"
+    <ImageView
+        android:id="@+id/widget_bg_scrim"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@drawable/haruchip_widget_scrim"
+        android:contentDescription="@null"
+        android:scaleType="fitXY"
         android:visibility="gone" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:gravity="center_vertical"
         android:orientation="vertical"
-        android:padding="14dp">
+        android:paddingStart="11dp"
+        android:paddingTop="9dp"
+        android:paddingEnd="11dp"
+        android:paddingBottom="9dp">
 
-        <ImageView
-            android:id="@+id/widget_icon"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
-            android:scaleType="fitCenter"
-            android:contentDescription="@string/haruchip_widget_icon_desc" />
-
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
-
-        <TextView
-            android:id="@+id/widget_title"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="#2B2320"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/widget_icon"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:contentDescription="@string/haruchip_widget_icon_desc"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_haruchip_widget_mark" />
+
+            <TextView
+                android:id="@+id/widget_title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/haruchip_widget_preview_title"
+                android:textColor="#191F28"
+                android:textSize="12.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/widget_dday"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="#FF7A59"
-            android:textSize="30sp"
+            android:text="@string/haruchip_widget_preview_dday"
+            android:textColor="#1E293B"
+            android:textSize="24sp"
             android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_date"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/haruchip_widget_preview_date"
+            android:textColor="#5B6472"
+            android:textSize="10.5sp" />
     </LinearLayout>
 </FrameLayout>

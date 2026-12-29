@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:haruchip/features/categories/models/category.dart';
+import 'package:haruchip/features/categories/providers/category_provider.dart';
 import 'package:haruchip/features/categories/screens/category_detail_screen.dart';
 import 'package:haruchip/features/home/widgets/category_summary_dashboard_card.dart';
 import 'package:haruchip/features/military/models/military_rank.dart';
 import 'package:haruchip/features/military/models/military_service.dart';
 import 'package:haruchip/features/military/providers/military_provider.dart';
+import 'package:haruchip/features/military/widgets/military_setup_dialog.dart';
 import 'package:haruchip/features/plan/models/plan_item.dart';
 import 'package:haruchip/features/plan/providers/plan_provider.dart';
 
@@ -416,6 +418,166 @@ void main() {
           await tester.pump(const Duration(milliseconds: 50));
           expect(tester.takeException(), isNull);
         }
+      },
+    );
+
+    testWidgets(
+      '8. 휴가 통계 요약(남은 정기휴가/포상휴가/외박·외출) 탭 직접 수정 + 군대 설정 동기화 + category_id 독립 저장',
+      (tester) async {
+        final container = ProviderContainer();
+        addTearDown(container.dispose);
+
+        final catNotifier = container.read(categoryListProvider.notifier);
+        final milARaw = catNotifier.addCategory(
+          categoryKey: 'military',
+          name: '군대 A',
+          emoji: '🎖️',
+          colorHex: '#84CC16',
+        );
+        final milA = milARaw.copyWith(
+          metadata: {...?milARaw.metadata, 'isInitialized': true},
+        );
+        catNotifier.upsertCategory(milA);
+        final milB = catNotifier.addCategory(
+          categoryKey: 'military',
+          name: '군대 B',
+          emoji: '⚓',
+          colorHex: '#38BDF8',
+        );
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              home: CategoryDetailScreen(category: milA),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 250));
+
+        // 힌트 텍스트 '탭하여 수정' 표시 확인
+        expect(find.text('탭하여 수정'), findsOneWidget);
+
+        // 1) 남은 정기휴가 탭 -> 총 부여 30일, 사용 5일 -> 남은 정기휴가 25일 즉시 반영
+        await tester.ensureVisible(
+          find.byKey(const Key('military_stat_regular_vacation')),
+        );
+        await tester.tap(
+          find.byKey(const Key('military_stat_regular_vacation')),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(
+          find.byKey(const Key('military_regular_vacation_edit_sheet')),
+          findsOneWidget,
+        );
+
+        await tester.enterText(
+          find.byKey(const Key('military_regular_total_input')),
+          '30',
+        );
+        await tester.enterText(
+          find.byKey(const Key('military_regular_used_input')),
+          '5',
+        );
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('military_regular_save_btn')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(
+          container.read(militaryServiceByCategoryProvider(milA.id)).remainingVacationDays,
+          25,
+        );
+        expect(find.text('25일'), findsWidgets);
+
+        // 2) 남은 포상휴가 탭 -> + 버튼 2회 -> 12일 저장
+        await tester.tap(
+          find.byKey(const Key('military_stat_reward_vacation')),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(
+          find.byKey(const Key('military_reward_vacation_edit_sheet')),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const Key('military_reward_plus_btn')));
+        await tester.tap(find.byKey(const Key('military_reward_plus_btn')));
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('military_reward_save_btn')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(
+          container
+              .read(militaryServiceByCategoryProvider(milA.id))
+              .remainingRewardVacationDays,
+          12,
+        );
+        expect(find.text('12일'), findsWidgets);
+
+        // 3) 외박/외출 탭 -> 직접 4회 입력 후 저장 (음수 방지: -10 전달 시 0 클램프)
+        await tester.tap(
+          find.byKey(const Key('military_stat_overnight_outing')),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(
+          find.byKey(const Key('military_overnight_edit_sheet')),
+          findsOneWidget,
+        );
+        await tester.enterText(
+          find.byKey(const Key('military_overnight_input')),
+          '4',
+        );
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('military_overnight_save_btn')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(
+          container
+              .read(militaryServiceByCategoryProvider(milA.id))
+              .overnightAndOutingCount,
+          4,
+        );
+        expect(find.text('4회'), findsWidgets);
+
+        // 4) 군대 B(별도 category_id)에는 A의 수정이 전혀 섞이지 않음 확인
+        final serviceB =
+            container.read(militaryServiceByCategoryProvider(milB.id));
+        expect(serviceB.remainingVacationDays, 24);
+        expect(serviceB.remainingRewardVacationDays, 10);
+        expect(serviceB.overnightAndOutingCount, 0);
+
+        // 5) 음수 방지 클램프 검증
+        container
+            .read(militaryServiceByCategoryProvider(milB.id).notifier)
+            .updateRemainingRewardVacation(-5);
+        container
+            .read(militaryServiceByCategoryProvider(milB.id).notifier)
+            .updateOvernightAndOutingCount(-3);
+        expect(
+          container
+              .read(militaryServiceByCategoryProvider(milB.id))
+              .remainingRewardVacationDays,
+          0,
+        );
+        expect(
+          container
+              .read(militaryServiceByCategoryProvider(milB.id))
+              .overnightAndOutingCount,
+          0,
+        );
+
+        // 6) 군대 설정 다이얼로그(military_setup_dialog)와 정기휴가 값 동기화 확인
+        showMilitarySetupDialog(
+          tester.element(find.byType(CategoryDetailScreen)),
+          categoryId: milA.id,
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('남은 휴가 25일'), findsOneWidget);
       },
     );
   });

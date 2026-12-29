@@ -1,20 +1,24 @@
+import 'dart:async';
+import 'dart:developer' as developer;
 import 'dart:io' show Platform;
+import 'dart:ui' show PlatformDispatcher;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:home_widget/home_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/services/home_widget_sync_service.dart';
 import 'core/theme/app_font_settings_provider.dart';
 import 'design_system/colors.dart';
 import 'features/calendar/data/room_remote.dart';
 import 'features/onboarding/screens/splash_screen.dart';
 import 'features/onboarding/screens/login_screen.dart';
-import 'features/widgets/logic/home_widget_data.dart';
 import 'features/widgets/providers/home_widget_provider.dart';
-import 'features/widgets/services/home_widget_sync_service.dart';
-import 'models/user/app_user.dart';
+import 'features/widgets/screens/widget_simulator_screen.dart';
 import 'services/api/haruchip_api.dart';
 import 'services/api/token_store.dart';
 import 'services/auth/auth_service.dart';
@@ -26,6 +30,7 @@ import 'services/storage/local_store.dart';
 import 'services/storage/user_data_remote.dart';
 import 'services/storage/user_scoped_local_store.dart';
 import 'services/storage/user_session.dart';
+import 'services/session_restore_gate.dart';
 
 final _appNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -67,9 +72,37 @@ class HaruAppScrollBehavior extends MaterialScrollBehavior {
 /// 서버 주소: `--dart-define=HARUCHIP_API_BASE_URL=...` (없으면 로컬 개발 서버, api_config.dart 참고)
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // 미처리 Flutter/비동기 예외로 인한 에뮬레이터·실기기 즉시 종료 방어 및 원인 로깅
+  FlutterError.onError = (FlutterErrorDetails details) {
+    developer.log(
+      'FlutterError: ${details.exceptionAsString()}',
+      name: 'Haruchip.Error',
+      error: details.exception,
+      stackTrace: details.stack,
+    );
+    if (kDebugMode) {
+      FlutterError.presentError(details);
+    }
+  };
+  PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+    developer.log(
+      'Unhandled platform error: $error',
+      name: 'Haruchip.Error',
+      error: error,
+      stackTrace: stack,
+    );
+    return true;
+  };
   // 카테고리/일정/휴지통 로컬 저장소 — Notifier.build()가 동기로 읽을 수
-  // 있도록 runApp 전에 미리 로드한다.
-  final prefs = await SharedPreferences.getInstance();
+  // 있도록 runApp 전에 미리 로드하되, 지연/오류 시 메모리 저장소로 폴백해 부팅을 막지 않는다.
+  SharedPreferences? prefs;
+  try {
+    prefs = await SharedPreferences.getInstance().timeout(const Duration(seconds: 2));
+  } catch (e) {
+    developer.log('SharedPreferences init failed, using in-memory fallback: $e', name: 'Haruchip.Boot');
+  }
+  final LocalStore baseStore =
+      prefs != null ? SharedPrefsLocalStore(prefs) : InMemoryLocalStore();
 
   final api = HaruchipApi(tokens: SecureTokenStore());
   AuthService.instance.configure(api, onSessionExpired: () {
@@ -81,6 +114,7 @@ void main() async {
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }, onAccountDeleted: (uid) async {
+    if (prefs == null) return;
     // 다른 계정의 기기 캐시는 유지하고 탈퇴한 계정의 로컬 데이터만 제거한다.
     final keys = prefs.getKeys().where((key) => key.startsWith('u.$uid.')).toList();
     for (final key in keys) {
@@ -92,19 +126,12 @@ void main() async {
     ExternalCalendarPushService.instance.configureGoogle(
       auth: const SdkGoogleCalendarAuth(),
       api: GoogleCalendarApi(),
-      eventIds: GoogleEventIdStore(SharedPrefsLocalStore(prefs)),
+      eventIds: GoogleEventIdStore(baseStore),
     );
   }
-  try {
-    await KakaoAuthService.instance.init();
-  } catch (_) {
-    // 카카오 키 오류여도 앱은 뜬다 — 카카오 버튼에서 안내
-  }
-  await AuthService.instance.restoreSession().timeout(const Duration(seconds: 5), onTimeout: () {});
-
   final container = ProviderContainer(
     overrides: [
-      baseLocalStoreProvider.overrideWithValue(SharedPrefsLocalStore(prefs)),
+      baseLocalStoreProvider.overrideWithValue(baseStore),
       // 카테고리·일정·휴지통은 항목별 API(`/api/users/me/{categories,schedules,trash}`),
       // 나머지 설정은 `/api/users/me/app-data` 덩어리 저장 (soyung.md §25)
       userDataRemoteProvider.overrideWithValue(ItemSyncUserDataRemote(
@@ -132,19 +159,140 @@ void main() async {
         AuthService.instance.authStateChanges
             .map((u) => u == null ? null : AuthIdentity.fromAppUser(u)),
       );
+
+  // 네트워크·SDK 초기화가 첫 프레임(runApp)을 블로킹하지 않도록 즉시 앱을 띄우고,
+  // 스플래시 애니메이션(1.9초)과 병렬로 세션 복원 및 카카오 SDK 초기화를 진행한다.
   runApp(UncontrolledProviderScope(container: container, child: const HaruChipApp()));
-  _startHomeWidgetSync(container);
+  sessionRestore = AuthService.instance.restoreSession().catchError((Object e) {
+    developer.log('session restore failed: $e', name: 'Haruchip.Boot');
+  });
+  unawaited(_initKakaoSafely());
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    _startHomeWidgetSync(container);
+    _startWidgetStudioDeepLinkListener();
+  });
 }
 
-/// 일정·위젯 설정이 바뀔 때마다 Android 홈 화면 위젯을 갱신한다 (soyung.md §26).
-/// iOS(WidgetKit)는 아직 없어서 Android 에서만 동작한다. 갱신은 한 번에 하나씩 순서대로.
+const MethodChannel _kWidgetNavChannel =
+    MethodChannel('com.haruchip.app/widget_nav');
+
+void _openWidgetSimulatorFromDeepLink() {
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final nav = _appNavigatorKey.currentState;
+    if (nav == null) return;
+    nav.push(
+      MaterialPageRoute(builder: (_) => const WidgetSimulatorScreen()),
+    );
+  });
+}
+
+/// 위젯 설정 화면(`앱에서 더 꾸미기`) 또는 `haruchip://widget-studio` 딥링크 수신 시
+/// 모바일 위젯 시뮬레이터 화면으로 즉시 이동한다.
+void _startWidgetStudioDeepLinkListener() {
+  if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return;
+
+  bool isWidgetStudioUri(Uri? uri) =>
+      uri != null && uri.scheme == 'haruchip' && uri.host == 'widget-studio';
+
+  try {
+    HomeWidget.widgetClicked.listen((uri) {
+      if (isWidgetStudioUri(uri)) {
+        _openWidgetSimulatorFromDeepLink();
+      }
+    });
+    unawaited(
+      HomeWidget.initiallyLaunchedFromHomeWidget().then((uri) {
+        if (isWidgetStudioUri(uri)) {
+          Future<void>.delayed(
+            const Duration(milliseconds: 2100),
+            _openWidgetSimulatorFromDeepLink,
+          );
+        }
+      }).catchError((_) {}),
+    );
+  } catch (_) {}
+
+  if (Platform.isAndroid) {
+    _kWidgetNavChannel.setMethodCallHandler((call) async {
+      if (call.method == 'openRoute' && call.arguments == 'widget_studio') {
+        _openWidgetSimulatorFromDeepLink();
+      }
+    });
+    unawaited(
+      _kWidgetNavChannel
+          .invokeMethod<String>('consumePendingRoute')
+          .then((route) {
+        if (route == 'widget_studio') {
+          Future<void>.delayed(
+            const Duration(milliseconds: 2100),
+            _openWidgetSimulatorFromDeepLink,
+          );
+        }
+      }).catchError((_) {}),
+    );
+  }
+}
+
+Future<void> _initKakaoSafely() async {
+  try {
+    await KakaoAuthService.instance.init().timeout(const Duration(seconds: 2));
+  } catch (e) {
+    // 카카오 키 오류·타임아웃이어도 앱은 정상 부팅 — 카카오 버튼에서 안내
+    developer.log('Kakao SDK init skipped: $e', name: 'Haruchip.Boot');
+  }
+}
+
+/// 일정·카테고리·사진·위젯 설정이 바뀔 때마다 Android/iOS 네이티브 홈·잠금화면 위젯을
+/// 안전하게 동기화한다. 부팅 직후 첫 프레임과 경합하지 않도록 초기 동기화를 짧게 지연하고,
+/// 연속 변경(슬라이더·입력 등)은 디바운스·병합해 최신 페이로드 1건만 순서대로 반영한다.
 void _startHomeWidgetSync(ProviderContainer container) {
-  if (kIsWeb || !Platform.isAndroid) return;
-  final service = HomeWidgetSyncService();
-  var chain = Future<void>.value();
-  container.listen<HomeWidgetSnapshot>(
-    homeWidgetSnapshotProvider,
-    (_, next) => chain = chain.then((_) => service.push(next)),
+  if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return;
+  final service = HomeWidgetSyncService.shared;
+  Timer? debounceTimer;
+  HomeWidgetSyncPayload? pending;
+  String? lastScheduledFingerprint;
+  var running = false;
+
+  Future<void> flush() async {
+    if (running) return;
+    running = true;
+    try {
+      while (pending != null) {
+        final next = pending!;
+        pending = null;
+        try {
+          await service.syncAll(next);
+        } catch (e) {
+          developer.log(
+            'home widget sync failed: $e',
+            name: 'Haruchip.HomeWidget',
+          );
+        }
+      }
+    } finally {
+      running = false;
+    }
+  }
+
+  void schedule(HomeWidgetSyncPayload payload, Duration delay) {
+    final fp = payload.fingerprint;
+    if (fp == lastScheduledFingerprint) return;
+    lastScheduledFingerprint = fp;
+    pending = payload;
+    debounceTimer?.cancel();
+    debounceTimer = Timer(delay, () {
+      unawaited(flush());
+    });
+  }
+
+  container.listen<HomeWidgetSyncPayload>(
+    homeWidgetSyncPayloadProvider,
+    (previous, next) {
+      final delay = previous == null
+          ? const Duration(milliseconds: 2500)
+          : const Duration(milliseconds: 750);
+      schedule(next, delay);
+    },
     fireImmediately: true,
   );
 }
@@ -200,13 +348,7 @@ class AuthGate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<AppUser?>(
-      stream: AuthService.instance.authStateChanges,
-      initialData: AuthService.instance.currentUser,
-      builder: (context, snapshot) {
-        final isLoggedIn = snapshot.data != null;
-        return SplashScreen(isLoggedIn: isLoggedIn);
-      },
-    );
+    // SplashScreen이 1.9초 애니메이션 뒤 진행 중인 세션 복원 결과를 확인해 라우팅한다.
+    return const SplashScreen();
   }
 }

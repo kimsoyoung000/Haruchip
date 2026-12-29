@@ -4,17 +4,21 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/icons/haruchip_icon_picker.dart';
 import '../../../core/icons/haruchip_icon_registry.dart';
 import '../../../core/icons/haruchip_icon_viewer.dart';
+import '../../../core/theme/category_theme_config.dart';
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../core/utils/safe_image_widget.dart';
 import '../../../design_system/colors.dart';
 import '../../calendar/widgets/themed_color_palette_sheet.dart';
 import '../models/category.dart';
 import 'skin_theme_card_container.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 Future<CategoryModel?> showCategoryEditModal(
   BuildContext context, {
   required CategoryModel category,
 }) {
-  return showModalBottomSheet<CategoryModel>(
+  return showAppModalBottomSheet<CategoryModel>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -69,10 +73,16 @@ class _CategoryEditModalState extends State<CategoryEditModal>
     _selectedIcon = widget.category.icon;
 
     final existingSkin = widget.category.skinTheme;
-    _selectedBgHex = existingSkin?.backgroundColor ??
+    final rawStoredHex = existingSkin?.backgroundColor ??
         (widget.category.background.colorValues.isNotEmpty
             ? widget.category.background.colorValues.first
-            : '#FFF0F3');
+            : null);
+    // 기본 색상은 반드시 6×6 팔레트 표 안의 스와치에 체크(✓) 표시되도록 정규화
+    _selectedBgHex = CategoryThemeRegistry.instance.resolveCategorySeedHex(
+      categoryKey: widget.category.categoryKey,
+      storedHex: rawStoredHex,
+      storedPaletteKey: widget.category.metadata?['paletteKey'] as String?,
+    );
     _patternType = existingSkin?.patternTypeEnum ?? SkinPatternType.none;
     if (_patternType == SkinPatternType.pixelHeart) {
       _patternType = SkinPatternType.dot;
@@ -118,45 +128,64 @@ class _CategoryEditModalState extends State<CategoryEditModal>
     }
   }
 
+  CategoryThemeTokens get _tokens => CategoryThemeTokens.fromHex(
+        _selectedBgHex,
+        categoryKey: widget.category.categoryKey,
+      );
+
   CategorySkinTheme _buildCurrentSkinTheme() {
-    final bgColor = colorFromHex(_selectedBgHex);
-    final isDarkBg = bgColor.computeLuminance() < 0.45;
-    final textHex = isDarkBg ? '#FFFFFF' : '#2C2C2E';
-    final patternHex = isDarkBg ? '#FFFFFF' : '#1F2937';
+    final normalizedHex = normalizeCategoryHex(_selectedBgHex);
+    final tokens = _tokens;
 
     return CategorySkinTheme(
       id: widget.category.skinTheme?.id ?? 'custom_skin_${widget.category.id}',
       name: _nameController.text.trim().isNotEmpty
           ? _nameController.text.trim()
           : widget.category.name,
-      backgroundColor: _selectedBgHex,
+      backgroundColor: normalizedHex,
       patternType: _patternType.name,
-      patternColor: patternHex,
+      patternColor: _colorToHex(tokens.accentColor),
       patternOpacity: _patternOpacity,
       borderStyle: SkinBorderStyle.none.name,
-      borderColor: _selectedBgHex,
-      borderWidth: 0.0,
+      borderColor: _colorToHex(tokens.borderColor),
+      borderWidth: 1.0,
       borderRadius: 18.0,
-      textColor: textHex,
+      textColor: '#1F2937',
       accentEmoji: _selectedIcon,
     );
+  }
+
+  static String _colorToHex(Color c) {
+    final r = (c.r * 255.0).round().toRadixString(16).padLeft(2, '0');
+    final g = (c.g * 255.0).round().toRadixString(16).padLeft(2, '0');
+    final b = (c.b * 255.0).round().toRadixString(16).padLeft(2, '0');
+    return '#${(r + g + b).toUpperCase()}';
   }
 
   void _saveAndClose() {
     final name = _nameController.text.trim();
     final hasPhoto = _photoBgPath != null && _photoBgPath!.isNotEmpty;
+    final normalizedHex = normalizeCategoryHex(_selectedBgHex);
+    final matchedSwatch =
+        CategoryThemeRegistry.instance.config.swatchByHex(normalizedHex);
     final currentMeta = Map<String, dynamic>.from(
       widget.category.metadata ?? const <String, dynamic>{},
     );
     currentMeta['skinTheme'] = _buildCurrentSkinTheme().toJson();
+    if (matchedSwatch != null) {
+      currentMeta['paletteKey'] = matchedSwatch.paletteKey;
+    } else {
+      currentMeta.remove('paletteKey');
+    }
 
     final updatedCategory = widget.category.copyWith(
       name: name.isEmpty ? widget.category.name : name,
       icon: _selectedIcon,
+      colorHex: normalizedHex,
       metadata: currentMeta,
       background: BackgroundConfig(
         type: hasPhoto ? BackgroundType.image : BackgroundType.singleColor,
-        colorValues: [_selectedBgHex],
+        colorValues: [normalizedHex],
         imageUrl: hasPhoto ? _photoBgPath : null,
         decorations: const <StickerConfig>[],
       ),
@@ -168,6 +197,7 @@ class _CategoryEditModalState extends State<CategoryEditModal>
   @override
   Widget build(BuildContext context) {
     final mediaQuery = MediaQuery.of(context);
+    final tokens = _tokens;
 
     return Container(
       height: mediaQuery.size.height * 0.90,
@@ -197,7 +227,7 @@ class _CategoryEditModalState extends State<CategoryEditModal>
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: () => dismissBottomSheetSafely(context),
                   child: const Text(
                     '취소',
                     style: TextStyle(
@@ -217,10 +247,10 @@ class _CategoryEditModalState extends State<CategoryEditModal>
                 ),
                 TextButton(
                   onPressed: _saveAndClose,
-                  child: const Text(
+                  child: Text(
                     '완료',
                     style: TextStyle(
-                      color: AppColors.chipYellowText,
+                      color: tokens.accentTextColor,
                       fontSize: 15.5,
                       fontWeight: FontWeight.w800,
                     ),
@@ -241,9 +271,9 @@ class _CategoryEditModalState extends State<CategoryEditModal>
             color: AppColors.cleanWhiteBg,
             child: TabBar(
               controller: _tabController,
-              labelColor: AppColors.chipYellowText,
+              labelColor: tokens.accentTextColor,
               unselectedLabelColor: AppColors.protoSubtitle,
-              indicatorColor: AppColors.chipGoldOutline,
+              indicatorColor: tokens.accentColor,
               indicatorWeight: 2.8,
               labelStyle: const TextStyle(
                 fontSize: 14,
@@ -276,136 +306,153 @@ class _CategoryEditModalState extends State<CategoryEditModal>
     );
   }
 
-  /// 상단 실시간 무테두리 라운드 프리뷰 카드
+  /// 상단 실시간 3단계 테마 프리뷰 카드 (60% cardTintColor / 30% borderAndBadge / 10% accentText)
   Widget _buildLivePreviewCard() {
-    final skin = _buildCurrentSkinTheme();
-    final bgColor = colorFromHex(_selectedBgHex);
+    final tokens = _tokens;
     final hasPhoto = _photoBgPath != null && _photoBgPath!.isNotEmpty;
-    final textColor =
-        hasPhoto ? Colors.white : colorFromHex(skin.textColor);
+    final previewSkin = _buildCurrentSkinTheme().copyWith(
+      backgroundColor: _colorToHex(tokens.cardTintColor),
+      borderColor: _colorToHex(tokens.borderColor),
+      borderWidth: 1.0,
+    );
+    final headingColor = hasPhoto ? Colors.white : AppColors.protoHeading;
     final displayName = _nameController.text.trim().isNotEmpty
         ? _nameController.text.trim()
         : widget.category.name;
 
-    return SkinThemeCardContainer(
-      theme: skin,
-      height: 124,
-      width: double.infinity,
-      borderless: true,
-      backgroundImageUrl: hasPhoto ? _photoBgPath : null,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 30,
-                height: 30,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: hasPhoto ? 0.9 : 0.72),
-                  shape: BoxShape.circle,
-                ),
-                child: HaruChipIconViewer(
-                  iconKey: _selectedIcon,
-                  size: 18,
-                  circular: true,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  displayName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w800,
-                    color: textColor,
-                    shadows: hasPhoto
-                        ? [
-                            Shadow(
-                              color: Colors.black.withValues(alpha: 0.35),
-                              blurRadius: 4,
-                            ),
-                          ]
-                        : null,
-                  ),
-                ),
-              ),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 18,
-                color: textColor.withValues(alpha: 0.7),
-              ),
-            ],
-          ),
-          Row(
-            children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.85),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  '함께한 지 100일째',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    color: bgColor.computeLuminance() < 0.45
-                        ? const Color(0xFF1F2937)
-                        : const Color(0xFF374151),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        border: hasPhoto ? null : Border.all(color: tokens.borderColor, width: 1.0),
+      ),
+      child: SkinThemeCardContainer(
+        theme: previewSkin,
+        height: 124,
+        width: double.infinity,
+        borderless: true,
+        backgroundImageUrl: hasPhoto ? _photoBgPath : null,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 30,
+                  height: 30,
+                  alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.9),
-                    borderRadius: BorderRadius.circular(10),
+                    color: hasPhoto
+                        ? Colors.white.withValues(alpha: 0.9)
+                        : tokens.iconBadgeBgColor,
+                    shape: BoxShape.circle,
                   ),
-                  child: const Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '다가오는 D-Day 일정',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF374151),
+                  child: HaruChipIconViewer(
+                    iconKey: _selectedIcon,
+                    size: 18,
+                    circular: true,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                      color: headingColor,
+                      shadows: hasPhoto
+                          ? [
+                              Shadow(
+                                color: Colors.black.withValues(alpha: 0.35),
+                                blurRadius: 4,
+                              ),
+                            ]
+                          : null,
+                    ),
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: headingColor.withValues(alpha: 0.65),
+                ),
+              ],
+            ),
+            Row(
+              children: [
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: hasPhoto
+                        ? Colors.white.withValues(alpha: 0.88)
+                        : tokens.borderAndBadgeColor,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '함께한 지 100일째',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: tokens.accentTextColor,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: hasPhoto ? 0.9 : 0.84),
+                      borderRadius: BorderRadius.circular(10),
+                      border: hasPhoto
+                          ? null
+                          : Border.all(
+                              color: tokens.borderColor.withValues(alpha: 0.7),
+                            ),
+                    ),
+                    child: Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            '다가오는 D-Day 일정',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF374151),
+                            ),
                           ),
                         ),
-                      ),
-                      Text(
-                        'D-12',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.chipYellowText,
+                        Text(
+                          'D-12',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: tokens.accentTextColor,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
 
   /// TAB 1: 기본 정보 (이름 · 대표 아이콘/사진)
   Widget _buildBasicInfoTab() {
+    final tokens = _tokens;
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
@@ -435,8 +482,8 @@ class _CategoryEditModalState extends State<CategoryEditModal>
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(
-                color: AppColors.chipGoldOutline,
+              borderSide: BorderSide(
+                color: tokens.accentColor,
                 width: 1.5,
               ),
             ),
@@ -472,7 +519,7 @@ class _CategoryEditModalState extends State<CategoryEditModal>
                       height: 48,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: AppColors.chipYellowBg,
+                        color: tokens.iconBadgeBgColor,
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: HaruChipIconViewer(
@@ -494,11 +541,9 @@ class _CategoryEditModalState extends State<CategoryEditModal>
                         ),
                       ),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.chipYellowText,
-                        backgroundColor: const Color(0xFFFFFBF0),
-                        side: const BorderSide(
-                          color: AppColors.chipGoldOutline,
-                        ),
+                        foregroundColor: tokens.accentTextColor,
+                        backgroundColor: tokens.cardTintColor,
+                        side: BorderSide(color: tokens.borderColor),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
@@ -523,12 +568,12 @@ class _CategoryEditModalState extends State<CategoryEditModal>
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: isSelected
-                            ? AppColors.chipYellowBg
+                            ? tokens.borderAndBadgeColor
                             : AppColors.surfaceMuted,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
                           color: isSelected
-                              ? AppColors.chipGoldOutline
+                              ? tokens.accentColor
                               : Colors.transparent,
                           width: 1.6,
                         ),
@@ -560,6 +605,7 @@ class _CategoryEditModalState extends State<CategoryEditModal>
   /// TAB 2: 통합 스킨 탭 ([카드 배경색] · [배경 패턴 & 투명도] · [사진 배경])
   Widget _buildUnifiedSkinTab() {
     final hasPhoto = _photoBgPath != null && _photoBgPath!.isNotEmpty;
+    final tokens = _tokens;
 
     return ListView(
       padding: const EdgeInsets.all(20),
@@ -614,12 +660,12 @@ class _CategoryEditModalState extends State<CategoryEditModal>
                           padding: const EdgeInsets.symmetric(vertical: 10),
                           decoration: BoxDecoration(
                             color: isSelected
-                                ? AppColors.chipYellowBg
+                                ? tokens.borderAndBadgeColor
                                 : AppColors.surfaceMuted,
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: isSelected
-                                  ? AppColors.chipGoldOutline
+                                  ? tokens.accentColor
                                   : Colors.transparent,
                               width: 1.5,
                             ),
@@ -631,7 +677,7 @@ class _CategoryEditModalState extends State<CategoryEditModal>
                                 p.icon,
                                 size: 18,
                                 color: isSelected
-                                    ? AppColors.chipYellowText
+                                    ? tokens.accentTextColor
                                     : AppColors.protoCardText,
                               ),
                               const SizedBox(height: 4),
@@ -643,7 +689,7 @@ class _CategoryEditModalState extends State<CategoryEditModal>
                                       ? FontWeight.w800
                                       : FontWeight.w600,
                                   color: isSelected
-                                      ? AppColors.chipYellowText
+                                      ? tokens.accentTextColor
                                       : AppColors.protoCardText,
                                 ),
                               ),
@@ -670,20 +716,20 @@ class _CategoryEditModalState extends State<CategoryEditModal>
                     ),
                     Text(
                       '${(_patternOpacity * 100).round()}%',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.chipYellowText,
+                        color: tokens.accentTextColor,
                       ),
                     ),
                   ],
                 ),
                 SliderTheme(
                   data: SliderTheme.of(context).copyWith(
-                    activeTrackColor: AppColors.chipGoldOutline,
-                    inactiveTrackColor: AppColors.surfaceMuted,
-                    thumbColor: AppColors.chipYellowText,
-                    overlayColor: AppColors.chipYellowBg.withValues(alpha: 0.4),
+                    activeTrackColor: tokens.accentColor,
+                    inactiveTrackColor: tokens.progressTrackColor,
+                    thumbColor: tokens.accentColor,
+                    overlayColor: tokens.borderAndBadgeColor.withValues(alpha: 0.45),
                   ),
                   child: Slider(
                     value: _patternOpacity,
@@ -745,8 +791,8 @@ class _CategoryEditModalState extends State<CategoryEditModal>
                         ),
                       ),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.chipYellowBg,
-                        foregroundColor: AppColors.chipYellowText,
+                        backgroundColor: tokens.borderAndBadgeColor,
+                        foregroundColor: tokens.accentTextColor,
                         elevation: 0,
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         shape: RoundedRectangleBorder(
@@ -760,8 +806,8 @@ class _CategoryEditModalState extends State<CategoryEditModal>
                     OutlinedButton(
                       onPressed: () => setState(() => _photoBgPath = null),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFFE11D48),
-                        side: const BorderSide(color: Color(0xFFFECDD3)),
+                        foregroundColor: tokens.subTones.statusDanger.foreground,
+                        side: BorderSide(color: tokens.subTones.statusDanger.border),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 14,
                           vertical: 12,

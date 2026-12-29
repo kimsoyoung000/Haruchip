@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../logic/fandom_schedule_builder.dart';
+
 /// 친구 프로필 아바타 타입 (방식 A/B/C)
 enum BirthdayAvatarType {
   photo, // 방식 A: 갤러리/카메라 사진
@@ -121,9 +123,9 @@ class BirthdayProfile {
       return solarCandidate;
     }
 
-    var candidate = DateTime(today.year, birthDate.month, birthDate.day);
+    var candidate = safeDateForYear(today.year, birthDate.month, birthDate.day);
     if (candidate.isBefore(today)) {
-      candidate = DateTime(today.year + 1, birthDate.month, birthDate.day);
+      candidate = safeDateForYear(today.year + 1, birthDate.month, birthDate.day);
     }
     return candidate;
   }
@@ -131,7 +133,7 @@ class BirthdayProfile {
   /// 음력 -> 양력 변환 (한국 천문연구원 음양력 알고리즘 근사치)
   DateTime _approximateLunarToSolar(int year, int lunarMonth, int lunarDay) {
     // 윤달 및 음력 편차 보정 (+29일 기본 오프셋 기준 유효 날짜 계산)
-    final base = DateTime(year, lunarMonth, lunarDay);
+    final base = safeDateForYear(year, lunarMonth, lunarDay);
     final approxSolar = base.add(const Duration(days: 29));
     return DateTime(year, approxSolar.month, approxSolar.day);
   }

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/icons/haruchip_icon_viewer.dart';
+import '../../../design_system/colors.dart';
+import '../../shared/widgets/inline_friend_invite_sheet.dart';
 import '../models/group_category_item.dart';
 import '../providers/group_category_provider.dart';
 import 'add_group_modal.dart';
@@ -10,7 +12,9 @@ import 'add_group_meeting_modal.dart';
 
 /// 모임(Group) 카테고리 메인 뷰: 복수 모임 관리 & D-Day 스케줄러 & 참여/불참 체크 & 지난 일정 아카이브
 class GroupCategoryView extends ConsumerStatefulWidget {
-  const GroupCategoryView({super.key});
+  const GroupCategoryView({super.key, this.categoryId});
+
+  final String? categoryId;
 
   @override
   ConsumerState<GroupCategoryView> createState() => _GroupCategoryViewState();
@@ -22,11 +26,39 @@ class _GroupCategoryViewState extends ConsumerState<GroupCategoryView> {
 
   @override
   Widget build(BuildContext context) {
-    final groups = ref.watch(groupListProvider);
-    final selectedGroup = ref.watch(selectedGroupProvider);
-    final selectedGroupId = ref.watch(selectedGroupIdProvider);
-    final upcomingSchedules = ref.watch(upcomingSchedulesForSelectedGroupProvider);
-    final pastSchedules = ref.watch(pastSchedulesForSelectedGroupProvider);
+    final categoryId = widget.categoryId;
+    final groups = categoryId != null && categoryId.isNotEmpty
+        ? ref.watch(groupListForCategoryProvider(categoryId))
+        : ref.watch(groupListProvider);
+    final selectedGroup = categoryId != null && categoryId.isNotEmpty
+        ? ref.watch(selectedGroupByCategoryProvider(categoryId))
+        : ref.watch(selectedGroupProvider);
+    final selectedGroupId = categoryId != null && categoryId.isNotEmpty
+        ? (selectedGroup?.id ??
+            ref.watch(selectedGroupIdByCategoryProvider(categoryId)))
+        : ref.watch(selectedGroupIdProvider);
+
+    final List<GroupMeetingScheduleItem> upcomingSchedules;
+    final List<GroupMeetingScheduleItem> pastSchedules;
+    if (categoryId != null && categoryId.isNotEmpty) {
+      final allSchedules = ref.watch(groupScheduleListProvider);
+      if (selectedGroup == null) {
+        upcomingSchedules = const [];
+        pastSchedules = const [];
+      } else {
+        upcomingSchedules = allSchedules
+            .where((s) => s.groupId == selectedGroup.id && !s.isPassed)
+            .toList()
+          ..sort((a, b) => a.dateTime.compareTo(b.dateTime));
+        pastSchedules = allSchedules
+            .where((s) => s.groupId == selectedGroup.id && s.isPassed)
+            .toList()
+          ..sort((a, b) => b.dateTime.compareTo(a.dateTime));
+      }
+    } else {
+      upcomingSchedules = ref.watch(upcomingSchedulesForSelectedGroupProvider);
+      pastSchedules = ref.watch(pastSchedulesForSelectedGroupProvider);
+    }
 
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
@@ -106,7 +138,17 @@ class _GroupCategoryViewState extends ConsumerState<GroupCategoryView> {
                 selected: selectedGroupId == group.id,
                 onSelected: (selected) {
                   if (selected) {
-                    ref.read(selectedGroupIdProvider.notifier).state = group.id;
+                    final catId = widget.categoryId;
+                    if (catId != null && catId.isNotEmpty) {
+                      ref
+                          .read(
+                            selectedGroupIdByCategoryProvider(catId).notifier,
+                          )
+                          .state = group.id;
+                    } else {
+                      ref.read(selectedGroupIdProvider.notifier).state =
+                          group.id;
+                    }
                   }
                 },
                 selectedColor: const Color(0xFFFFE2D9),
@@ -138,7 +180,10 @@ class _GroupCategoryViewState extends ConsumerState<GroupCategoryView> {
             backgroundColor: const Color(0xFFFFF5F2),
             side: const BorderSide(color: Color(0xFFFFE2D9), width: 1.2),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            onPressed: () => AddGroupModal.show(context),
+            onPressed: () => AddGroupModal.show(
+              context,
+              categoryId: widget.categoryId,
+            ),
           ),
         ],
       ),
@@ -322,9 +367,107 @@ class _GroupCategoryViewState extends ConsumerState<GroupCategoryView> {
                   ),
                 ),
               ),
+              const SizedBox(width: 6),
+              // 인라인 친구 다중 초대 버튼
+              InkWell(
+                key: const Key('group_category_inline_invite_btn'),
+                onTap: () => _openInlineInviteSheet(context, group),
+                borderRadius: BorderRadius.circular(9),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4.5),
+                  decoration: BoxDecoration(
+                    color: AppColors.chipYellowBg,
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(color: AppColors.chipGoldOutline),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.person_add_alt_1_rounded,
+                        size: 13,
+                        color: AppColors.chipYellowText,
+                      ),
+                      SizedBox(width: 4),
+                      Text(
+                        '친구 초대',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.chipYellowText,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
+          if (group.invitedMemberHandles.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 5,
+              runSpacing: 5,
+              children: [
+                for (final handle in group.invitedMemberHandles)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.cleanWhiteBg,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFFFE2D9)),
+                    ),
+                    child: Text(
+                      handle,
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.protoHeading,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
         ],
+      ),
+    );
+  }
+
+  Future<void> _openInlineInviteSheet(
+    BuildContext context,
+    GroupCategoryItem group,
+  ) async {
+    final picked = await showInlineFriendInviteSheet(
+      context,
+      title: '${group.name} 친구 초대',
+      subtitle: '내 친구를 여러 명 선택하거나 닉네임#태그로 새 친구를 추가해 바로 초대하세요.',
+      allowMultiSelect: true,
+      multiSubmitLabelPrefix: '선택한 친구 초대',
+    );
+    if (picked == null || picked.isEmpty || !context.mounted) return;
+
+    final merged = <String>{
+      ...group.invitedMemberHandles,
+      ...picked.map((u) => u.fullHandle),
+    }.toList(growable: false);
+    final nextMemberCount =
+        merged.length + 1 > group.memberCount ? merged.length + 1 : group.memberCount;
+
+    ref.read(groupListProvider.notifier).updateGroup(
+          group.copyWith(
+            invitedMemberHandles: merged,
+            memberCount: nextMemberCount,
+          ),
+        );
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('친구 ${picked.length}명을 ${group.name}에 초대했습니다.'),
+        behavior: SnackBarBehavior.floating,
       ),
     );
   }
@@ -395,7 +538,10 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
           ),
           const SizedBox(height: 16),
           ElevatedButton.icon(
-            onPressed: () => AddGroupModal.show(context),
+            onPressed: () => AddGroupModal.show(
+              context,
+              categoryId: widget.categoryId,
+            ),
             icon: const Icon(Icons.add, size: 16),
             label: const Text('첫 모임 등록하기', style: TextStyle(fontWeight: FontWeight.bold)),
             style: ElevatedButton.styleFrom(

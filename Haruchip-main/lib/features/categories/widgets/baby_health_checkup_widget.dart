@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../data/baby_health_database.dart';
 import '../models/baby_profile.dart';
@@ -11,11 +12,13 @@ class BabyHealthCheckupWidget extends StatefulWidget {
     required this.profile,
     required this.onToggleCheckup,
     this.onOpenAddGrowthRecord,
+    this.themeTokens,
   });
 
   final BabyProfile profile;
   final ValueChanged<HealthCheckupDose> onToggleCheckup;
   final VoidCallback? onOpenAddGrowthRecord;
+  final CategoryThemeTokens? themeTokens;
 
   @override
   State<BabyHealthCheckupWidget> createState() =>
@@ -24,6 +27,9 @@ class BabyHealthCheckupWidget extends StatefulWidget {
 
 class _BabyHealthCheckupWidgetState extends State<BabyHealthCheckupWidget> {
   bool _isExpanded = false; // 기본값: 간략히 보기
+
+  CategoryThemeTokens get _tokens =>
+      widget.themeTokens ?? CategoryThemeTokens.forCategoryKey('baby');
 
   List<HealthCheckupDose> get _effectiveDoses {
     final existing = widget.profile.checkupDoses;
@@ -93,15 +99,15 @@ class _BabyHealthCheckupWidgetState extends State<BabyHealthCheckupWidget> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFEF3C7),
+                  color: _tokens.borderAndBadgeColor,
                   borderRadius: BorderRadius.circular(7),
                 ),
                 child: Text(
                   '$completedCount/${doses.length}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
-                    color: Color(0xFFB45309),
+                    color: _tokens.accentTextColor,
                   ),
                 ),
               ),
@@ -114,14 +120,14 @@ class _BabyHealthCheckupWidgetState extends State<BabyHealthCheckupWidget> {
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   minimumSize: Size.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  foregroundColor: AppColors.chipYellowText,
+                  foregroundColor: _tokens.accentTextColor,
                 ),
                 child: Text(
                   _isExpanded ? '간략히 보기' : '펼치기',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.chipYellowText,
+                    color: _tokens.accentTextColor,
                   ),
                 ),
               ),
@@ -161,8 +167,8 @@ class _BabyHealthCheckupWidgetState extends State<BabyHealthCheckupWidget> {
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.info_outline_rounded,
-                                size: 12, color: Color(0xFFB45309)),
+                            Icon(Icons.info_outline_rounded,
+                                size: 12, color: _tokens.accentTextColor),
                             const SizedBox(width: 5),
                             Expanded(
                               child: Text(
@@ -198,20 +204,21 @@ class _BabyHealthCheckupWidgetState extends State<BabyHealthCheckupWidget> {
     Color badgeBg;
     Color badgeTextClr;
 
+    final tokens = _tokens;
     if (dose.isCompleted) {
       badgeText = '검진 완료';
-      badgeBg = const Color(0xFFE2E8F0);
-      badgeTextClr = const Color(0xFF64748B);
+      badgeBg = tokens.subTones.neutral.background;
+      badgeTextClr = tokens.subTones.neutral.foreground;
     } else if (isPeriodActive) {
       final daysLeft = endDate.difference(today).inDays;
       badgeText = '마감 D-$daysLeft';
-      badgeBg = const Color(0xFFFEF2F2);
-      badgeTextClr = const Color(0xFFDC2626);
+      badgeBg = tokens.subTones.statusDanger.background;
+      badgeTextClr = tokens.subTones.statusDanger.foreground;
     } else if (isUpcoming) {
       final startLeft = startDate.difference(today).inDays;
       badgeText = 'D-$startLeft';
-      badgeBg = AppColors.chipYellowBg.withValues(alpha: 0.75);
-      badgeTextClr = AppColors.chipYellowText;
+      badgeBg = tokens.borderAndBadgeColor;
+      badgeTextClr = tokens.accentTextColor;
     } else {
       badgeText = '기간 경과';
       badgeBg = const Color(0xFFF1F5F9);
@@ -224,7 +231,7 @@ class _BabyHealthCheckupWidgetState extends State<BabyHealthCheckupWidget> {
         color: dose.isCompleted
             ? const Color(0xFFF8FAFC)
             : (isPeriodActive
-                ? const Color(0xFFFFF7ED)
+                ? tokens.cardTintColor
                 : const Color(0xFFFAFAFA)),
         borderRadius: BorderRadius.circular(12),
       ),
@@ -235,7 +242,7 @@ class _BabyHealthCheckupWidgetState extends State<BabyHealthCheckupWidget> {
             height: 24,
             child: Checkbox(
               value: dose.isCompleted,
-              activeColor: const Color(0xFFD97706),
+              activeColor: tokens.accentColor,
               visualDensity: VisualDensity.compact,
               materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               shape: RoundedRectangleBorder(

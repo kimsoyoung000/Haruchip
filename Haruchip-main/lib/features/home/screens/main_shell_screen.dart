@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../design_system/app_spacing.dart';
+import '../../../design_system/app_touch_target.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
@@ -141,11 +143,12 @@ class _TopAppBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
+      // 48dp 투명 터치 영역의 좌우 패딩(6dp)을 보정해 시각적 외곽선을 16dp 그리드에 정확히 정렬
       padding: const EdgeInsets.fromLTRB(
         AppLayoutTokens.screenHorizontalMargin,
-        6,
-        AppLayoutTokens.screenHorizontalMargin,
-        4,
+        AppSpacing.xs,
+        AppLayoutTokens.screenHorizontalMargin - 6,
+        0,
       ),
       decoration: const BoxDecoration(
         color: AppColors.protoBackground,
@@ -153,36 +156,39 @@ class _TopAppBar extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
-          // 새 카테고리 추가 미니멀 [+] 아이콘 (캘린더 필터 및 알림 좌측 배치)
-          Tooltip(
-            message: '새 카테고리 추가',
-            child: InkWell(
-              key: const Key('dashboard_add_category_button'),
-              onTap: onAddCategoryTap,
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: AppLayoutTokens.luxuryCardShadow,
-                ),
-                child: const Icon(
-                  Icons.add_rounded,
-                  size: 19,
-                  color: Color(0xFF1F2937),
-                ),
+          // 새 카테고리 추가 미니멀 [+] 아이콘 (48x48dp 투명 터치 영역 확보)
+          AppTouchTarget(
+            key: const Key('dashboard_add_category_button'),
+            tooltip: '새 카테고리 추가',
+            semanticLabel: '새 카테고리 추가',
+            onTap: onAddCategoryTap,
+            child: Container(
+              width: 36,
+              height: 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                boxShadow: AppLayoutTokens.luxuryCardShadow,
+              ),
+              child: const Icon(
+                Icons.add_rounded,
+                size: 19,
+                color: Color(0xFF1F2937),
               ),
             ),
           ),
-          const SizedBox(width: 8),
-          // 카테고리 필터 아이콘 (칩 캘린더와 동일한 에셋)
-          InkWell(
+          const SizedBox(width: AppSpacing.xs),
+          // 카테고리 필터 아이콘 (48x48dp 투명 터치 영역 확보)
+          AppTouchTarget(
             key: const Key('dashboard_category_filter_button'),
+            tooltip: '카테고리 필터',
+            semanticLabel: '카테고리 필터',
             onTap: onFilterTap,
-            borderRadius: BorderRadius.circular(12),
             child: Container(
-              padding: const EdgeInsets.all(8),
+              width: 36,
+              height: 36,
+              alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(12),
@@ -213,7 +219,7 @@ class _TopAppBar extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpacing.xs),
           _IconButtonBadge(
             icon: Icons.notifications_rounded,
             onTap: onNotificationTap,
@@ -224,7 +230,7 @@ class _TopAppBar extends StatelessWidget {
   }
 }
 
-/// 알림 버튼 전용 — 우측 상단 점(뱃지) 포함
+/// 알림 버튼 전용 — 우측 상단 점(뱃지) 포함 (48x48dp 투명 터치 영역 확보)
 class _IconButtonBadge extends StatelessWidget {
   const _IconButtonBadge({required this.icon, required this.onTap});
 
@@ -233,11 +239,14 @@ class _IconButtonBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
+    return AppTouchTarget(
+      tooltip: '알림 센터',
+      semanticLabel: '알림 센터',
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
       child: Container(
-        padding: const EdgeInsets.all(8),
+        width: 36,
+        height: 36,
+        alignment: Alignment.center,
         decoration: BoxDecoration(
           color: AppColors.chipYellowBg,
           borderRadius: BorderRadius.circular(12),
@@ -280,7 +289,10 @@ class _BottomNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       key: const Key('main_bottom_nav_bar'),
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.lg,
+        vertical: AppSpacing.xs + 2,
+      ),
       decoration: BoxDecoration(
         color: AppColors.cleanWhiteBg,
         border: AppLayoutTokens.navBarTopDivider,
@@ -331,32 +343,45 @@ class _NavBarButton extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-              decoration: BoxDecoration(
-                color: selected ? AppColors.chipYellowBg : Colors.transparent,
-                borderRadius: BorderRadius.circular(999),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minHeight: AppSpacing.minTouchTarget,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            vertical: 2,
+            horizontal: AppSpacing.xs,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: 3,
+                ),
+                decoration: BoxDecoration(
+                  color:
+                      selected ? AppColors.chipYellowBg : Colors.transparent,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Icon(displayIcon, size: 22, color: color),
               ),
-              child: Icon(displayIcon, size: 22, color: color),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              tab.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTypography.caption.copyWith(
-                fontSize: 11,
-                color: color,
-                fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+              const SizedBox(height: 3),
+              Text(
+                tab.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.micro.copyWith(
+                  fontSize: 11,
+                  color: color,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

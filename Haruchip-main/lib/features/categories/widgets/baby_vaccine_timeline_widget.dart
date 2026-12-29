@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../controllers/baby_category_controller.dart';
 import '../data/baby_health_database.dart';
@@ -12,11 +13,13 @@ class BabyVaccineTimelineWidget extends StatefulWidget {
     required this.profile,
     required this.onToggleVaccine,
     required this.onUpdateVaccine,
+    this.themeTokens,
   });
 
   final BabyProfile profile;
   final ValueChanged<VaccineDose> onToggleVaccine;
   final ValueChanged<VaccineDose> onUpdateVaccine;
+  final CategoryThemeTokens? themeTokens;
 
   @override
   State<BabyVaccineTimelineWidget> createState() =>
@@ -27,6 +30,9 @@ class _BabyVaccineTimelineWidgetState extends State<BabyVaccineTimelineWidget> {
   bool _isExpanded = false; // 기본값: 간략히 보기
   int _tabIndex = 0; // 0: 미접종, 1: 완료, 2: 전체, 3: 0~6개월, 4: 12~36개월, 5: 만 4~12세
   static const _controller = BabyCategoryController();
+
+  CategoryThemeTokens get _tokens =>
+      widget.themeTokens ?? CategoryThemeTokens.forCategoryKey('baby');
 
   List<VaccineDose> get _effectiveDoses {
     final existing = widget.profile.vaccineDoses;
@@ -167,15 +173,15 @@ class _BabyVaccineTimelineWidgetState extends State<BabyVaccineTimelineWidget> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE0F2FE),
+                  color: _tokens.borderAndBadgeColor,
                   borderRadius: BorderRadius.circular(7),
                 ),
                 child: Text(
                   '$completedCount/$totalCount',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
-                    color: Color(0xFF0369A1),
+                    color: _tokens.accentTextColor,
                   ),
                 ),
               ),
@@ -188,14 +194,14 @@ class _BabyVaccineTimelineWidgetState extends State<BabyVaccineTimelineWidget> {
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   minimumSize: Size.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  foregroundColor: AppColors.chipYellowText,
+                  foregroundColor: _tokens.accentTextColor,
                 ),
                 child: Text(
                   _isExpanded ? '간략히 보기' : '펼치기',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.chipYellowText,
+                    color: _tokens.accentTextColor,
                   ),
                 ),
               ),
@@ -208,9 +214,9 @@ class _BabyVaccineTimelineWidgetState extends State<BabyVaccineTimelineWidget> {
             child: LinearProgressIndicator(
               value: progress,
               minHeight: 5,
-              backgroundColor: const Color(0xFFF1F5F9),
+              backgroundColor: _tokens.progressTrackColor,
               valueColor:
-                  const AlwaysStoppedAnimation<Color>(Color(0xFF0284C7)),
+                  AlwaysStoppedAnimation<Color>(_tokens.accentColor),
             ),
           ),
 
@@ -323,7 +329,7 @@ class _BabyVaccineTimelineWidgetState extends State<BabyVaccineTimelineWidget> {
       decoration: BoxDecoration(
         color: dose.isCompleted
             ? const Color(0xFFF8FAFC)
-            : (isDdayOrPast ? const Color(0xFFFFFBEB) : const Color(0xFFFAFAFA)),
+            : (isDdayOrPast ? _tokens.cardTintColor : const Color(0xFFFAFAFA)),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
@@ -333,7 +339,7 @@ class _BabyVaccineTimelineWidgetState extends State<BabyVaccineTimelineWidget> {
             height: 24,
             child: Checkbox(
               value: dose.isCompleted,
-              activeColor: const Color(0xFF059669),
+              activeColor: _tokens.accentColor,
               visualDensity: VisualDensity.compact,
               materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               shape: RoundedRectangleBorder(
@@ -406,10 +412,10 @@ class _BabyVaccineTimelineWidgetState extends State<BabyVaccineTimelineWidget> {
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3.5),
             decoration: BoxDecoration(
               color: dose.isCompleted
-                  ? const Color(0xFFECFDF5)
+                  ? _tokens.subTones.statusDone.background
                   : (isDdayOrPast
-                      ? AppColors.chipYellowBg
-                      : const Color(0xFFE0F2FE)),
+                      ? _tokens.subTones.statusWarning.background
+                      : _tokens.borderAndBadgeColor),
               borderRadius: BorderRadius.circular(7),
             ),
             child: Text(
@@ -418,10 +424,10 @@ class _BabyVaccineTimelineWidgetState extends State<BabyVaccineTimelineWidget> {
                 fontSize: 10.5,
                 fontWeight: FontWeight.w800,
                 color: dose.isCompleted
-                    ? const Color(0xFF059669)
+                    ? _tokens.subTones.statusDone.foreground
                     : (isDdayOrPast
-                        ? AppColors.chipYellowText
-                        : const Color(0xFF0369A1)),
+                        ? _tokens.subTones.statusWarning.foreground
+                        : _tokens.accentTextColor),
               ),
             ),
           ),
@@ -438,7 +444,9 @@ class _BabyVaccineTimelineWidgetState extends State<BabyVaccineTimelineWidget> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.chipYellowBg : const Color(0xFFF1F5F9),
+          color: isSelected
+              ? _tokens.borderAndBadgeColor
+              : const Color(0xFFF1F5F9),
           borderRadius: BorderRadius.circular(9),
         ),
         child: Text(
@@ -446,8 +454,9 @@ class _BabyVaccineTimelineWidgetState extends State<BabyVaccineTimelineWidget> {
           style: TextStyle(
             fontSize: 11.5,
             fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
-            color:
-                isSelected ? AppColors.chipYellowText : const Color(0xFF475569),
+            color: isSelected
+                ? _tokens.accentTextColor
+                : const Color(0xFF475569),
           ),
         ),
       ),

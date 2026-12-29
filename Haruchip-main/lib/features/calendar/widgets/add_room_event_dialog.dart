@@ -4,6 +4,7 @@ import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
 import '../models/schedule_room.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 모임 공유 일정 추가 다이얼로그
 Future<RoomSharedEvent?> showAddRoomEventDialog(
@@ -12,7 +13,7 @@ Future<RoomSharedEvent?> showAddRoomEventDialog(
   required String authorUid,
   DateTime? initialDate,
 }) {
-  return showModalBottomSheet<RoomSharedEvent>(
+  return showAppModalBottomSheet<RoomSharedEvent>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -133,7 +134,7 @@ class _AddRoomEventDialogState extends State<_AddRoomEventDialog> {
   Widget build(BuildContext context) {
     return Container(
       constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.88,
+        maxHeight: MediaQuery.sizeOf(context).height * 0.88,
       ),
       decoration: const BoxDecoration(
         color: Colors.white,
@@ -174,7 +175,7 @@ class _AddRoomEventDialogState extends State<_AddRoomEventDialog> {
                     ),
                   ),
                   IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
+                    onPressed: () => dismissBottomSheetSafely(context),
                     icon: const Icon(Icons.close_rounded, size: 22, color: Colors.grey),
                   ),
                 ],

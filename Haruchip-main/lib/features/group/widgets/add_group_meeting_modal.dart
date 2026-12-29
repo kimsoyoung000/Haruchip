@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
 import '../models/group_category_item.dart';
 import '../providers/group_category_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 class AddGroupMeetingModal extends ConsumerStatefulWidget {
   const AddGroupMeetingModal({
@@ -20,7 +21,7 @@ class AddGroupMeetingModal extends ConsumerStatefulWidget {
     required String groupId,
     GroupMeetingScheduleItem? existingSchedule,
   }) {
-    return showModalBottomSheet(
+    return showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -130,7 +131,7 @@ class _AddGroupMeetingModalState extends ConsumerState<AddGroupMeetingModal> {
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.existingSchedule != null;
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     return Material(
       color: Colors.white,

@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../design_system/colors.dart';
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../data/wedding_budget_master_items.dart';
 import '../models/wedding_budget_item.dart';
 import '../models/wedding_item.dart' show matchesKoreanQuery;
 import '../providers/wedding_budget_provider.dart';
 import 'wedding_budget_edit_modal.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 금액 천단위 쉼표 포맷터
 String _formatWon(int amount) {
@@ -15,14 +17,16 @@ String _formatWon(int amount) {
 
 /// 60개 표준 마스터 템플릿 기반 예산 항목 추가 및 커스텀 추가 바텀시트 모달
 class WeddingBudgetTemplateModal extends ConsumerStatefulWidget {
-  const WeddingBudgetTemplateModal({super.key});
+  const WeddingBudgetTemplateModal({super.key, this.categoryId});
 
-  static Future<void> show(BuildContext context) {
-    return showModalBottomSheet(
+  final String? categoryId;
+
+  static Future<void> show(BuildContext context, {String? categoryId}) {
+    return showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => const WeddingBudgetTemplateModal(),
+      builder: (_) => WeddingBudgetTemplateModal(categoryId: categoryId),
     );
   }
 
@@ -33,9 +37,15 @@ class WeddingBudgetTemplateModal extends ConsumerStatefulWidget {
 
 class _WeddingBudgetTemplateModalState
     extends ConsumerState<WeddingBudgetTemplateModal> {
-  static const Color _butterYellow = AppColors.chipYellowBg; // #FFE699
-  static const Color _deepBrown = AppColors.chipYellowText; // #3A2E1A
+  CategoryThemeTokens _resolvedTokens =
+      CategoryThemeTokens.forCategoryKey('wedding');
+  CategoryThemeTokens get _tokens => _resolvedTokens;
+  Color get _butterYellow => _tokens.borderAndBadgeColor;
+  Color get _deepBrown => _tokens.accentTextColor;
   static const Color _softGray = Color(0xFFF8F9FA);
+
+  bool get _hasCategoryId =>
+      widget.categoryId != null && widget.categoryId!.isNotEmpty;
 
   late final List<WeddingBudgetMasterTemplate> _allTemplates;
   WeddingBudgetCategory? _selectedCategoryFilter;
@@ -56,7 +66,15 @@ class _WeddingBudgetTemplateModalState
 
   @override
   Widget build(BuildContext context) {
-    final addedItems = ref.watch(weddingBudgetListProvider);
+    _resolvedTokens = ref.watch(
+      categoryThemeTokensByIdProvider((
+        categoryId: widget.categoryId,
+        categoryKey: 'wedding',
+      )),
+    );
+    final addedItems = _hasCategoryId
+        ? ref.watch(weddingBudgetListByCategoryProvider(widget.categoryId!))
+        : ref.watch(weddingBudgetListProvider);
     final addedTitles = addedItems.map((i) => i.title).toSet();
 
     final filtered = _allTemplates.where((tpl) {
@@ -72,12 +90,12 @@ class _WeddingBudgetTemplateModalState
     }).toList();
 
     return Container(
-      height: MediaQuery.of(context).size.height * 0.86,
+      height: MediaQuery.sizeOf(context).height * 0.86,
       decoration: const BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
         children: [
           // 1. 헤더 (타이틀, 직접 입력 버튼, 닫기)
@@ -100,7 +118,7 @@ class _WeddingBudgetTemplateModalState
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Column(
+                    Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
@@ -126,7 +144,11 @@ class _WeddingBudgetTemplateModalState
                         ElevatedButton.icon(
                           onPressed: () {
                             Navigator.pop(context);
-                            WeddingBudgetEditModal.show(context);
+                            WeddingBudgetEditModal.show(
+                              context,
+                              null,
+                              widget.categoryId,
+                            );
                           },
                           icon: const Icon(Icons.edit_note_rounded, size: 15),
                           label: const Text(
@@ -174,7 +196,7 @@ class _WeddingBudgetTemplateModalState
                 // 검색 바 (키워드/초성 지원)
                 TextField(
                   controller: _searchController,
-                  style: const TextStyle(fontSize: 13, color: _deepBrown),
+                  style: TextStyle(fontSize: 13, color: _deepBrown),
                   onChanged: (val) => setState(() => _searchQuery = val.trim()),
                   decoration: InputDecoration(
                     hintText: '예산 항목 검색 (예: 웨딩홀, 스드메, ㅎㅂ)',
@@ -256,7 +278,7 @@ class _WeddingBudgetTemplateModalState
                         ),
                         decoration: BoxDecoration(
                           color: isAdded
-                              ? const Color(0xFFFFFBF0)
+                              ? _tokens.cardTintColor
                               : _softGray,
                           borderRadius: BorderRadius.circular(13),
                         ),
@@ -342,9 +364,19 @@ class _WeddingBudgetTemplateModalState
                             else
                               ElevatedButton(
                                 onPressed: () {
-                                  ref
-                                      .read(weddingBudgetListProvider.notifier)
-                                      .addTemplateItem(tpl);
+                                  if (_hasCategoryId) {
+                                    ref
+                                        .read(
+                                          weddingBudgetListByCategoryProvider(
+                                            widget.categoryId!,
+                                          ).notifier,
+                                        )
+                                        .addTemplateItem(tpl);
+                                  } else {
+                                    ref
+                                        .read(weddingBudgetListProvider.notifier)
+                                        .addTemplateItem(tpl);
+                                  }
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
                                       content: Text(

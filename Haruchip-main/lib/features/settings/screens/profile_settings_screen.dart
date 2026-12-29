@@ -1,7 +1,4 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/icons/haruchip_icon_picker.dart';
@@ -10,14 +7,15 @@ import '../../../core/icons/haruchip_icon_viewer.dart';
 import '../../../core/security/input_sanitizer.dart';
 import '../../../core/theme/app_font_settings_provider.dart';
 import '../../../core/utils/safe_image_widget.dart';
+import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
+import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../calendar/providers/calendar_display_settings_provider.dart';
 import '../../calendar/providers/schedule_room_provider.dart';
 import '../../calendar/services/external_calendar_connector.dart';
 import '../../calendar/widgets/calendar_display_settings_sheet.dart';
-import '../../categories/models/category.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../friends/models/battle_tag_user.dart';
 import '../../friends/providers/friend_system_provider.dart';
@@ -29,12 +27,11 @@ import '../../onboarding/providers/calendar_integration_provider.dart';
 import '../../onboarding/providers/dashboard_view_mode_provider.dart';
 import '../../onboarding/screens/app_permission_screen.dart';
 import '../../onboarding/screens/splash_screen.dart';
-import '../../plan/models/plan_item.dart';
-import '../../plan/providers/plan_provider.dart';
 import '../../trash/providers/trash_provider.dart';
 import '../../widgets/screens/widget_simulator_screen.dart';
 import 'hidden_categories_screen.dart';
 import 'storage_manager_screen.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 메인 셸의 4번째 탭 "프로필 & 설정"
 ///
@@ -46,7 +43,7 @@ import 'storage_manager_screen.dart';
 ///   3) 칩 모임 설정
 ///   4) 위젯 설정
 ///   5) 화면 & 글꼴 설정
-///   6) 데이터 관리 & 백업
+///   6) 데이터 관리
 /// - [구역 3: 최하단] 계정 및 보안 (위험 영역 격리) + 앱 버전/카피라이트
 class ProfileSettingsScreen extends ConsumerStatefulWidget {
   const ProfileSettingsScreen({super.key});
@@ -297,284 +294,9 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
     );
   }
 
-  /// 전체 데이터 백업 내보내기 (JSON Export — 민감한 내부 UID/유저코드 미포함)
-  void _exportBackupData() {
-    final categories = ref.read(categoryListProvider);
-    final plans = ref.read(planListProvider);
-
-    final backupMap = <String, dynamic>{
-      'appName': 'Haruchip',
-      'version': '2.5.0',
-      'exportedAt': DateTime.now().toIso8601String(),
-      'categories': categories.map((c) => c.toJson()).toList(),
-      'plans': plans.map((p) => p.toJson()).toList(),
-    };
-
-    final jsonStr = const JsonEncoder.withIndent('  ').convert(backupMap);
-
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        height: MediaQuery.of(ctx).size.height * 0.75,
-        padding: const EdgeInsets.all(24),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  '전체 데이터 백업 내보내기',
-                  style: AppTypography.heading2.copyWith(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.protoHeading,
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close_rounded),
-                  onPressed: () => Navigator.of(ctx).pop(),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '카테고리 ${categories.length}개, 일정 및 D-Day ${plans.length}개가 백업 데이터로 추출되었습니다.',
-              style: AppTypography.caption.copyWith(
-                color: AppColors.protoSubtitle,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Expanded(
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.cleanCanvasBg,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: SingleChildScrollView(
-                  child: SelectableText(
-                    jsonStr,
-                    style: const TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 11,
-                      color: Color(0xFF374151),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      Clipboard.setData(ClipboardData(text: jsonStr));
-                      Navigator.of(ctx).pop();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('백업 JSON 데이터가 클립보드에 복사되었습니다.'),
-                          behavior: SnackBarBehavior.floating,
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.copy_rounded, size: 18),
-                    label: const Text('클립보드에 복사'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.protoHeading,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: () {
-                      Navigator.of(ctx).pop();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'haruchip_backup_latest.json 파일로 안전하게 내보냈습니다.',
-                          ),
-                          behavior: SnackBarBehavior.floating,
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.download_rounded, size: 18),
-                    label: const Text('백업 파일 저장'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.chipYellowBg,
-                      foregroundColor: AppColors.chipYellowText,
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// 백업 데이터 복원하기 (JSON Import)
-  void _importBackupData() {
-    final textController = TextEditingController();
-    showDialog<void>(
-      context: context,
-      builder: (dialogCtx) => AlertDialog(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          '백업 데이터 복원하기',
-          style: AppTypography.heading2.copyWith(
-            fontSize: 18,
-            color: AppColors.protoHeading,
-          ),
-        ),
-        content: SizedBox(
-          width: double.maxFinite,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '이전에 복사한 Haruchip 백업 JSON 텍스트를 아래에 붙여넣어 주세요.',
-                style: AppTypography.caption.copyWith(
-                  color: AppColors.protoSubtitle,
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: textController,
-                maxLines: 7,
-                decoration: InputDecoration(
-                  hintText: '{\n  "appName": "Haruchip",\n  ...\n}',
-                  hintStyle: const TextStyle(
-                    fontSize: 12,
-                    color: Color(0xFF9CA3AF),
-                  ),
-                  filled: true,
-                  fillColor: AppColors.cleanCanvasBg,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none,
-                  ),
-                ),
-                style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogCtx).pop(),
-            child: const Text(
-              '취소',
-              style: TextStyle(color: AppColors.protoSubtitle),
-            ),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final raw = textController.text.trim();
-              if (raw.isEmpty) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('JSON 데이터를 입력해주세요.'),
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
-                return;
-              }
-
-              try {
-                final dynamic parsed = jsonDecode(raw);
-                if (parsed is! Map<String, dynamic> ||
-                    parsed['appName'] != 'Haruchip') {
-                  throw const FormatException('유효하지 않은 Haruchip 백업 포맷입니다.');
-                }
-
-                int restoredCategoriesCount = 0;
-                int restoredPlansCount = 0;
-
-                if (parsed['categories'] is List) {
-                  final list = (parsed['categories'] as List)
-                      .whereType<Map<String, dynamic>>()
-                      .map((m) => Category.fromJson(m))
-                      .toList();
-                  if (list.isNotEmpty) {
-                    ref.read(categoryListProvider.notifier).replaceAll(list);
-                    restoredCategoriesCount = list.length;
-                  }
-                }
-
-                if (parsed['plans'] is List) {
-                  final list = (parsed['plans'] as List)
-                      .whereType<Map<String, dynamic>>()
-                      .map((m) => PlanItem.fromJson(m))
-                      .toList();
-                  if (list.isNotEmpty) {
-                    ref.read(planListProvider.notifier).replaceAll(list);
-                    restoredPlansCount = list.length;
-                  }
-                }
-
-                Navigator.of(dialogCtx).pop();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      '백업 복원 완료! 카테고리 $restoredCategoriesCount개, 일정 $restoredPlansCount개가 복원되었습니다.',
-                    ),
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
-              } catch (e) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('복원 실패: 올바른 JSON 데이터인지 확인해주세요. ($e)'),
-                    backgroundColor: Colors.redAccent,
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.chipYellowBg,
-              foregroundColor: AppColors.chipYellowText,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-            child: const Text(
-              '데이터 복원 적용',
-              style: TextStyle(fontWeight: FontWeight.w800),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   /// 약관 / 개인정보 / 연동 계정 안내 모달
   void _showPolicyInfoSheet(String title, String body) {
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
@@ -786,7 +508,7 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
     final appUser = ref.watch(currentAppUserProvider);
     final userEmail = appUser.email.isNotEmpty
         ? appUser.email
-        : 'haruchip_user@gmail.com';
+        : '이메일 미등록';
     final providerId =
         appUser.provider == 'local' ? null : appUser.provider;
     final providerBadgeLabel = _resolveProviderLabel(providerId);
@@ -805,21 +527,19 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
       backgroundColor: AppColors.cleanCanvasBg,
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 36),
+          padding: AppLayoutTokens.listScreenPadding,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 상단 화면 타이틀
+              // 상단 화면 타이틀 (16dp 왼쪽 시작선 + 20sp 화면 제목 계층)
               Text(
                 '프로필 & 설정',
-                style: AppTypography.heading1.copyWith(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w900,
+                style: AppTypography.screenTitle.copyWith(
+                  fontWeight: FontWeight.w700,
                   color: AppColors.protoHeading,
-                  letterSpacing: -0.5,
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: AppSpacing.md),
 
               // ===============================================================
               // [구역 1: 최상단] 내 프로필 요약 카드 (고유 유저 코드 영구 제거)
@@ -1460,9 +1180,9 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
               const SizedBox(height: 20),
 
               // ===============================================================
-              // [구역 2-6] 데이터 관리 & 백업
+              // [구역 2-6] 데이터 관리
               // ===============================================================
-              _buildSectionHeader('데이터 관리 & 백업'),
+              _buildSectionHeader('데이터 관리'),
               const SizedBox(height: 8),
               _buildWhiteGroupCard(
                 child: Column(
@@ -1492,20 +1212,6 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
                           ),
                         );
                       },
-                    ),
-                    _buildDivider(),
-                    _buildSettingsTile(
-                      icon: Icons.file_upload_outlined,
-                      title: '전체 데이터 백업 내보내기',
-                      subtitle: '카테고리와 D-Day 데이터를 JSON으로 내보냅니다.',
-                      onTap: _exportBackupData,
-                    ),
-                    _buildDivider(),
-                    _buildSettingsTile(
-                      icon: Icons.file_download_outlined,
-                      title: '백업 데이터 복원하기',
-                      subtitle: '저장해둔 JSON 백업 데이터를 불러와 복원합니다.',
-                      onTap: _importBackupData,
                     ),
                   ],
                 ),
@@ -1596,7 +1302,7 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
                       subtitle: '$providerBadgeLabel ($userEmail)',
                       onTap: () => _showPolicyInfoSheet(
                         '연동된 계정 관리',
-                        '현재 계정: $userEmail\n연동 상태: $providerBadgeLabel\n\n하루칩은 소셜 로그인 인증 토큰을 안전하게 암호화하여 관리하며, 내부 UID는 백엔드 인가 용도로만 격리 사용됩니다.',
+                        '현재 계정: $userEmail\n연동 상태: $providerBadgeLabel\n\n하루칩은 소셜 로그인 인증 정보를 안전하게 암호화하여 관리합니다.',
                       ),
                     ),
                     _buildDivider(),

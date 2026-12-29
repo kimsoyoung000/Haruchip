@@ -7,7 +7,11 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/icons/haruchip_icon_picker.dart';
 import '../../../core/icons/haruchip_icon_registry.dart';
 import '../../../core/icons/haruchip_icon_viewer.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../core/utils/safe_image_widget.dart';
+import '../../../design_system/app_spacing.dart';
+import '../../../design_system/app_touch_target.dart';
+import '../../../design_system/app_typography.dart';
 import '../../../design_system/colors.dart';
 import '../../military/models/military_rank.dart';
 import '../../military/providers/military_provider.dart';
@@ -16,14 +20,16 @@ import '../../plan/providers/plan_provider.dart';
 import '../../shared/widgets/haru_calendar_picker.dart';
 import '../controllers/baby_category_controller.dart';
 import '../data/baby_health_database.dart';
-import '../data/kpop_artist_presets.dart';
+import '../data/fandom_catalog_repository.dart';
 import '../logic/repeat_rule.dart';
 import '../models/baby_profile.dart';
 import '../models/category.dart';
+import '../models/fandom_catalog_spec.dart';
 import '../models/fandom_profile.dart';
 import '../models/pet_profile.dart';
 import '../models/solo_profile.dart';
 import '../providers/category_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 1. 군대 (Military) 온보딩 설정 바텀시트
 Future<bool?> showMilitaryOnboardingSheet(
@@ -31,7 +37,7 @@ Future<bool?> showMilitaryOnboardingSheet(
   required CategoryModel category,
   required WidgetRef ref,
 }) {
-  return showModalBottomSheet<bool>(
+  return showAppModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -60,21 +66,23 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
   void initState() {
     super.initState();
     final meta = widget.category.metadata;
-    final service = ref.read(militaryServiceProvider);
+    final service = ref.read(militaryServiceByCategoryProvider(widget.category.id));
 
-    if (meta != null && meta['enlistDate'] != null) {
+    if (meta != null && meta['enlistDate'] is String) {
       _branch = MilitaryBranch.values.firstWhere(
         (b) => b.name == meta['branch'],
         orElse: () => MilitaryBranch.army,
       );
-      _enlistDate = DateTime.parse(meta['enlistDate'] as String);
-      _dischargeDate = meta['dischargeDate'] != null
-          ? DateTime.parse(meta['dischargeDate'] as String)
+      _enlistDate =
+          DateTime.tryParse(meta['enlistDate'] as String) ?? service.enlistDate;
+      _dischargeDate = meta['dischargeDate'] is String
+          ? (DateTime.tryParse(meta['dischargeDate'] as String) ??
+              defaultDischargeDate(_enlistDate, _branch))
           : defaultDischargeDate(_enlistDate, _branch);
       _totalVacationDays = meta['totalVacationDays'] as int? ?? service.totalVacationDays;
       _usedVacationDays = meta['usedVacationDays'] as int? ?? service.usedVacationDays;
-      if (meta['nextLeaveDate'] != null) {
-        _nextLeaveDate = DateTime.parse(meta['nextLeaveDate'] as String);
+      if (meta['nextLeaveDate'] is String) {
+        _nextLeaveDate = DateTime.tryParse(meta['nextLeaveDate'] as String);
       }
     } else {
       _branch = service.branch;
@@ -106,21 +114,11 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
       '${d.year}.${d.month.toString().padLeft(2, '0')}.${d.day.toString().padLeft(2, '0')}';
 
   void _save() {
-    // 1. 군대 서비스 프로바이더 갱신
-    ref.read(militaryServiceProvider.notifier).setService(
-          enlistDate: _enlistDate,
-          dischargeDate: _dischargeDate,
-          branch: _branch,
-          totalVacationDays: _totalVacationDays,
-          usedVacationDays: _usedVacationDays,
-        );
-    if (_nextLeaveDate != null) {
-      ref.read(militaryServiceProvider.notifier).setNextLeave(_nextLeaveDate);
-    }
-
-    // 2. 카테고리 메타데이터 갱신
+    final categoryId = widget.category.id;
+    // 1. 카테고리 메타데이터 갱신 (기존 paletteKey/isolatedInstance 보존)
     final updated = widget.category.copyWith(
       metadata: {
+        ...?widget.category.metadata,
         'isInitialized': true,
         'branch': _branch.name,
         'enlistDate': _enlistDate.toIso8601String(),
@@ -132,18 +130,38 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
     );
     ref.read(categoryListProvider.notifier).upsertCategory(updated);
 
-    // 3. 플랜 아이템 자동 추가/보정
-    final existingItems = ref.read(planItemsByCategoryProvider(widget.category.categoryKey));
+    // 2. 고유 categoryId 기준 군대 서비스 프로바이더 갱신
+    final scopedMilitary =
+        ref.read(militaryServiceByCategoryProvider(categoryId).notifier);
+    scopedMilitary.setService(
+      enlistDate: _enlistDate,
+      dischargeDate: _dischargeDate,
+      branch: _branch,
+      totalVacationDays: _totalVacationDays,
+      usedVacationDays: _usedVacationDays,
+    );
+    if (_nextLeaveDate != null) {
+      scopedMilitary.setNextLeave(_nextLeaveDate);
+    }
+
+    // 3. 플랜 아이템 자동 추가/보정 (categoryId 격리)
+    final existingItems = ref.read(
+      planItemsForCategoryProvider((
+        categoryId: categoryId,
+        categoryKey: widget.category.categoryKey,
+      )),
+    );
 
     // [A] 입대일 (N일째 카운트업)
     final hasEnlist = existingItems.any((i) => i.title.contains('입대'));
     if (!hasEnlist) {
       ref.read(planListProvider.notifier).addItem(
             PlanItem(
-              id: 'plan-enlist-${DateTime.now().microsecondsSinceEpoch}',
+              id: 'mil-$categoryId-enlist-${DateTime.now().microsecondsSinceEpoch}',
               title: '입대일',
               date: _enlistDate,
               categoryKey: widget.category.categoryKey,
+              categoryInstanceId: categoryId,
               isAllDay: true,
               displayMode: DdayDisplayMode.daysCount,
             ),
@@ -158,10 +176,11 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
     if (!existingItems.any((i) => i.title.contains('일병 진급'))) {
       ref.read(planListProvider.notifier).addItem(
             PlanItem(
-              id: 'plan-pfc-${DateTime.now().microsecondsSinceEpoch}',
+              id: 'mil-$categoryId-pfc-${DateTime.now().microsecondsSinceEpoch}',
               title: '일병 진급',
               date: pfcDate,
               categoryKey: widget.category.categoryKey,
+              categoryInstanceId: categoryId,
               isAllDay: true,
               displayMode: DdayDisplayMode.dday,
             ),
@@ -171,10 +190,11 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
     if (!existingItems.any((i) => i.title.contains('상병 진급'))) {
       ref.read(planListProvider.notifier).addItem(
             PlanItem(
-              id: 'plan-corp-${DateTime.now().microsecondsSinceEpoch}',
+              id: 'mil-$categoryId-corp-${DateTime.now().microsecondsSinceEpoch}',
               title: '상병 진급',
               date: corpDate,
               categoryKey: widget.category.categoryKey,
+              categoryInstanceId: categoryId,
               isAllDay: true,
               displayMode: DdayDisplayMode.dday,
             ),
@@ -184,10 +204,11 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
     if (!existingItems.any((i) => i.title.contains('병장 진급'))) {
       ref.read(planListProvider.notifier).addItem(
             PlanItem(
-              id: 'plan-sgt-${DateTime.now().microsecondsSinceEpoch}',
+              id: 'mil-$categoryId-sgt-${DateTime.now().microsecondsSinceEpoch}',
               title: '병장 진급',
               date: sgtDate,
               categoryKey: widget.category.categoryKey,
+              categoryInstanceId: categoryId,
               isAllDay: true,
               displayMode: DdayDisplayMode.dday,
             ),
@@ -199,10 +220,11 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
     if (!hasDischarge) {
       ref.read(planListProvider.notifier).addItem(
             PlanItem(
-              id: 'plan-discharge-${DateTime.now().microsecondsSinceEpoch}',
+              id: 'mil-$categoryId-discharge-${DateTime.now().microsecondsSinceEpoch}',
               title: '전역일 (만기제대)',
               date: _dischargeDate,
               categoryKey: widget.category.categoryKey,
+              categoryInstanceId: categoryId,
               isAllDay: true,
               displayMode: DdayDisplayMode.dday,
             ),
@@ -213,10 +235,11 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
     if (_nextLeaveDate != null && !existingItems.any((i) => i.title.contains('휴가') && i.date == _nextLeaveDate)) {
       ref.read(planListProvider.notifier).addItem(
             PlanItem(
-              id: 'plan-leave-${DateTime.now().microsecondsSinceEpoch}',
+              id: 'mil-$categoryId-leave-${DateTime.now().microsecondsSinceEpoch}',
               title: '휴가 (정기/포상)',
               date: _nextLeaveDate!,
               categoryKey: widget.category.categoryKey,
+              categoryInstanceId: categoryId,
               isAllDay: true,
               displayMode: DdayDisplayMode.dday,
             ),
@@ -228,6 +251,7 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
 
   @override
   Widget build(BuildContext context) {
+    final tokens = CategoryThemeTokens.fromCategory(widget.category);
     final mediaQuery = MediaQuery.of(context);
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -280,7 +304,7 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
                         icon: const Icon(Icons.close, color: Colors.grey, size: 20),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                        onPressed: () => Navigator.of(context).pop(),
+                        onPressed: () => dismissBottomSheetSafely(context),
                       ),
                     ],
                   ),
@@ -296,9 +320,9 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF0FDF4),
+                    color: tokens.cardTintColor,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFBBF7D0)),
+                    border: Border.all(color: tokens.borderColor),
                   ),
                   child: Column(
                     // 폭을 꽉 채워야 Wrap의 양끝 정렬이 원래 Row처럼 보인다
@@ -311,11 +335,11 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
                         children: [
                           Text(
                             '${_branch.labelKo} 복무율 ${(progress * 100).toStringAsFixed(1)}%',
-                            style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF166534), fontSize: 15),
+                            style: TextStyle(fontWeight: FontWeight.bold, color: tokens.accentTextColor, fontSize: 15),
                           ),
                           Text(
                             daysLeft > 0 ? '전역 D-$daysLeft' : (daysLeft == 0 ? '전역 D-Day' : 'D+${-daysLeft}'),
-                            style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF15803D), fontSize: 15),
+                            style: TextStyle(fontWeight: FontWeight.w800, color: tokens.accentTextColor, fontSize: 15),
                           ),
                         ],
                       ),
@@ -325,8 +349,8 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
                         child: LinearProgressIndicator(
                           value: progress,
                           minHeight: 8,
-                          backgroundColor: const Color(0xFFDCFCE7),
-                          valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF22C55E)),
+                          backgroundColor: tokens.progressTrackColor,
+                          valueColor: AlwaysStoppedAnimation<Color>(tokens.accentColor),
                         ),
                       ),
                       const SizedBox(height: 10),
@@ -337,12 +361,12 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
                         children: [
                           Text(
                             '남은 휴가: $remainingVacation일 (총 $_totalVacationDays일 중)',
-                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF166534)),
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: tokens.accentTextColor),
                           ),
                           if (_nextLeaveDate != null)
                             Text(
                               '휴가 ${_formatDate(_nextLeaveDate!)}',
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF15803D)),
+                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: tokens.accentTextColor),
                             ),
                         ],
                       ),
@@ -362,10 +386,10 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
                       ChoiceChip(
                         label: Text('${branch.labelKo} (${totalServiceMonths[branch]}개월)'),
                         selected: _branch == branch,
-                        selectedColor: const Color(0xFF16A34A),
+                        selectedColor: tokens.accentColor,
                         backgroundColor: const Color(0xFFF2F2F7),
                         labelStyle: TextStyle(
-                          color: _branch == branch ? Colors.white : AppColors.protoHeading,
+                          color: _branch == branch ? tokens.onAccentColor : AppColors.protoHeading,
                           fontWeight: FontWeight.w600,
                           fontSize: 13,
                         ),
@@ -405,9 +429,9 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
                       children: [
                         Text(
                           _formatDate(_enlistDate),
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFF16A34A)),
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: tokens.accentTextColor),
                         ),
-                        const Icon(Icons.calendar_today_rounded, size: 18, color: Color(0xFF16A34A)),
+                        Icon(Icons.calendar_today_rounded, size: 18, color: tokens.accentTextColor),
                       ],
                     ),
                   ),
@@ -453,9 +477,9 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
                       children: [
                         Text(
                           _formatDate(_dischargeDate),
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFF16A34A)),
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: tokens.accentTextColor),
                         ),
-                        const Icon(Icons.edit_calendar_rounded, size: 18, color: Color(0xFF16A34A)),
+                        Icon(Icons.edit_calendar_rounded, size: 18, color: tokens.accentTextColor),
                       ],
                     ),
                   ),
@@ -557,12 +581,12 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
-                              color: _nextLeaveDate != null ? const Color(0xFF16A34A) : Colors.grey,
+                              color: _nextLeaveDate != null ? tokens.accentTextColor : Colors.grey,
                             ),
                           ),
                         ),
                         const SizedBox(width: 8),
-                        const Icon(Icons.beach_access_rounded, size: 18, color: Color(0xFF16A34A)),
+                        Icon(Icons.beach_access_rounded, size: 18, color: tokens.accentTextColor),
                       ],
                     ),
                   ),
@@ -575,8 +599,9 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF16A34A),
-                      foregroundColor: Colors.white,
+                      backgroundColor: tokens.accentColor,
+                      foregroundColor: tokens.onAccentColor,
+                      elevation: 0,
                       minimumSize: const Size(double.infinity, 46),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     ),
@@ -600,7 +625,7 @@ Future<bool?> showBabyOnboardingSheet(
   required WidgetRef ref,
   BabyProfile? editProfile,
 }) {
-  return showModalBottomSheet<bool>(
+  return showAppModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -645,9 +670,9 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
     final meta = widget.category.metadata;
     BabyProfile? initialProfile = widget.editProfile;
 
-    if (initialProfile == null && meta?['babyProfile'] != null) {
+    if (initialProfile == null && meta?['babyProfile'] is Map) {
       try {
-        final profileMap = meta!['babyProfile'] as Map<String, dynamic>;
+        final profileMap = Map<String, dynamic>.from(meta!['babyProfile'] as Map);
         initialProfile = BabyProfile.fromJson(profileMap);
       } catch (_) {}
     }
@@ -662,9 +687,9 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
       _photoUrl = initialProfile.photoUrl;
     } else {
       _nameController = TextEditingController(text: meta?['babyName'] as String? ?? '우리 아기 👶');
-      _birthDate = meta?['birthDate'] != null
-          ? DateTime.parse(meta!['birthDate'] as String)
-          : DateTime.now().subtract(const Duration(days: 100));
+      final rawBirthDate = meta?['birthDate']?.toString();
+      _birthDate = (rawBirthDate != null ? DateTime.tryParse(rawBirthDate) : null) ??
+          DateTime.now().subtract(const Duration(days: 100));
       _birthTime = meta?['birthTime'] as String?;
       _gender = BabyGender.fromJson(meta?['gender'] as String?);
       _bloodType = meta?['bloodType'] as String?;
@@ -723,7 +748,7 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
     }
     DateTime tempTime = initialTime;
 
-    final picked = await showModalBottomSheet<DateTime>(
+    final picked = await showAppModalBottomSheet<DateTime>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
@@ -761,8 +786,8 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                     key: const Key('baby_birth_time_done_button'),
                     onPressed: () => Navigator.pop(ctx, tempTime),
                     style: TextButton.styleFrom(
-                      backgroundColor: AppColors.chipYellowBg,
-                      foregroundColor: AppColors.chipYellowText,
+                      backgroundColor: CategoryThemeTokens.fromCategory(widget.category).accentColor,
+                      foregroundColor: CategoryThemeTokens.fromCategory(widget.category).onAccentColor,
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                       minimumSize: Size.zero,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -800,8 +825,9 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
     }
   }
 
-  /// 혈액형 선택 부드러운 라운드(18dp) 화이트 바텀시트 (하루칩 시그니처 옐로우 통일)
+  /// 혈액형 선택 부드러운 라운드(18dp) 화이트 바텀시트 (전역 테마 토큰 연동)
   Future<void> _showBloodTypeBottomSheet() async {
+    final tokens = CategoryThemeTokens.fromCategory(widget.category);
     String? tempBlood = _bloodType;
     const options = <({String? value, String label})>[
       (value: 'A', label: 'A형'),
@@ -811,7 +837,7 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
       (value: null, label: '미정'),
     ];
 
-    final result = await showModalBottomSheet<({bool confirmed, String? value})>(
+    final result = await showAppModalBottomSheet<({bool confirmed, String? value})>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => StatefulBuilder(
@@ -857,8 +883,12 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                         selected: tempBlood == opt.value,
                         showCheckmark: false,
                         backgroundColor: const Color(0xFFF8F9FA),
-                        selectedColor: AppColors.chipYellowBg,
-                        side: BorderSide.none,
+                        selectedColor: tokens.borderAndBadgeColor,
+                        side: BorderSide(
+                          color: tempBlood == opt.value
+                              ? tokens.accentColor
+                              : Colors.transparent,
+                        ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
@@ -866,7 +896,7 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                           fontSize: 13.5,
                           fontWeight: FontWeight.w700,
                           color: tempBlood == opt.value
-                              ? AppColors.chipYellowText
+                              ? tokens.accentTextColor
                               : const Color(0xFF4B5563),
                         ),
                         onSelected: (_) {
@@ -878,8 +908,8 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                 const SizedBox(height: 18),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.chipYellowBg,
-                    foregroundColor: AppColors.chipYellowText,
+                    backgroundColor: tokens.accentColor,
+                    foregroundColor: tokens.onAccentColor,
                     elevation: 0,
                     minimumSize: const Size(double.infinity, 46),
                     shape: RoundedRectangleBorder(
@@ -906,7 +936,8 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
   }
 
   void _showImagePickerActionSheet() {
-    showModalBottomSheet<void>(
+    final tokens = CategoryThemeTokens.fromCategory(widget.category);
+    showAppModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
@@ -936,11 +967,11 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
               ListTile(
                 leading: Container(
                   padding: const EdgeInsets.all(8),
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFFEF3C7),
+                  decoration: BoxDecoration(
+                    color: tokens.iconBadgeBgColor,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.photo_library_rounded, color: Color(0xFFD97706), size: 20),
+                  child: Icon(Icons.photo_library_rounded, color: tokens.accentTextColor, size: 20),
                 ),
                 title: const Text('사진 보관함에서 선택', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
                 onTap: () {
@@ -951,11 +982,11 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
               ListTile(
                 leading: Container(
                   padding: const EdgeInsets.all(8),
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFFEF3C7),
+                  decoration: BoxDecoration(
+                    color: tokens.iconBadgeBgColor,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.camera_alt_rounded, color: Color(0xFFD97706), size: 20),
+                  child: Icon(Icons.camera_alt_rounded, color: tokens.accentTextColor, size: 20),
                 ),
                 title: const Text('카메라로 촬영하기', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
                 onTap: () {
@@ -967,13 +998,13 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                 ListTile(
                   leading: Container(
                     padding: const EdgeInsets.all(8),
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFFEE2E2),
+                    decoration: BoxDecoration(
+                      color: tokens.subTones.statusDanger.background,
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(Icons.delete_outline_rounded, color: Color(0xFFEF4444), size: 20),
+                    child: Icon(Icons.delete_outline_rounded, color: tokens.subTones.statusDanger.foreground, size: 20),
                   ),
-                  title: const Text('기본 이모티콘으로 변경 (사진 삭제)', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: Color(0xFFEF4444))),
+                  title: Text('기본 이모티콘으로 변경 (사진 삭제)', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: tokens.subTones.statusDanger.foreground)),
                   onTap: () {
                     Navigator.of(ctx).pop();
                     setState(() {
@@ -1007,9 +1038,11 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
           ? widget.editProfile!.checkupDoses
           : kDefaultHealthCheckupDoses;
       existingGrowthRecords = widget.editProfile!.growthRecords;
-    } else if (meta?['babyProfile'] != null) {
+    } else if (meta?['babyProfile'] is Map) {
       try {
-        final prof = BabyProfile.fromJson(meta!['babyProfile'] as Map<String, dynamic>);
+        final prof = BabyProfile.fromJson(
+          Map<String, dynamic>.from(meta!['babyProfile'] as Map),
+        );
         existingCareLogs = prof.careLogs;
         existingVaccines = prof.vaccineDoses.isNotEmpty ? prof.vaccineDoses : kDefaultVaccineDoses;
         existingCheckups = prof.checkupDoses.isNotEmpty ? prof.checkupDoses : kDefaultHealthCheckupDoses;
@@ -1053,18 +1086,25 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
     final updated = widget.category.copyWith(metadata: mergedMeta);
     ref.read(categoryListProvider.notifier).upsertCategory(updated);
 
-    // D-Day & Milestone Auto Generation
-    final existingItems = ref.read(planItemsByCategoryProvider(widget.category.categoryKey));
+    // D-Day & Milestone Auto Generation (categoryId 격리)
+    final categoryId = widget.category.id;
+    final existingItems = ref.read(
+      planItemsForCategoryProvider((
+        categoryId: categoryId,
+        categoryKey: widget.category.categoryKey,
+      )),
+    );
 
     // [1] 태어난 날 (Days Count)
     final hasBirth = existingItems.any((i) => i.title.contains('탄생') || i.title.contains('태어난'));
     if (!hasBirth) {
       ref.read(planListProvider.notifier).addItem(
             PlanItem(
-              id: 'plan-baby-${DateTime.now().microsecondsSinceEpoch}',
+              id: 'baby-$categoryId-birth-${DateTime.now().microsecondsSinceEpoch}',
               title: '$name 태어난 날',
               date: _birthDate,
               categoryKey: widget.category.categoryKey,
+              categoryInstanceId: categoryId,
               isAllDay: true,
               displayMode: DdayDisplayMode.daysCount,
             ),
@@ -1077,10 +1117,11 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
       final date100 = _birthDate.add(const Duration(days: 99));
       ref.read(planListProvider.notifier).addItem(
             PlanItem(
-              id: 'plan-baby-100-${DateTime.now().microsecondsSinceEpoch}',
+              id: 'baby-$categoryId-100-${DateTime.now().microsecondsSinceEpoch}',
               title: '100일 (백일)',
               date: date100,
               categoryKey: widget.category.categoryKey,
+              categoryInstanceId: categoryId,
               isAllDay: true,
               displayMode: DdayDisplayMode.dday,
             ),
@@ -1093,10 +1134,11 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
       final dateDol = DateTime(_birthDate.year + 1, _birthDate.month, _birthDate.day);
       ref.read(planListProvider.notifier).addItem(
             PlanItem(
-              id: 'plan-baby-dol-${DateTime.now().microsecondsSinceEpoch}',
+              id: 'baby-$categoryId-dol-${DateTime.now().microsecondsSinceEpoch}',
               title: '첫돌 (1년)',
               date: dateDol,
               categoryKey: widget.category.categoryKey,
+              categoryInstanceId: categoryId,
               isAllDay: true,
               displayMode: DdayDisplayMode.dday,
             ),
@@ -1109,10 +1151,11 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
       final dateCheckup2 = _birthDate.add(const Duration(days: 120));
       ref.read(planListProvider.notifier).addItem(
             PlanItem(
-              id: 'plan-baby-chk2-${DateTime.now().microsecondsSinceEpoch}',
+              id: 'baby-$categoryId-chk2-${DateTime.now().microsecondsSinceEpoch}',
               title: '2차 영유아 건강검진 시작',
               date: dateCheckup2,
               categoryKey: widget.category.categoryKey,
+              categoryInstanceId: categoryId,
               isAllDay: true,
               displayMode: DdayDisplayMode.dday,
             ),
@@ -1124,12 +1167,10 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = CategoryThemeTokens.fromCategory(widget.category);
     final mediaQuery = MediaQuery.of(context);
     final daysCountText = _controller.formatBabyDaysCount(_birthDate);
     final detailedAgeText = _controller.formatBabyAgeDetailed(_birthDate);
-
-    final isBoy = _gender == BabyGender.boy;
-    final isGirl = _gender == BabyGender.girl;
 
     final ImageProvider? avatarImage = resolveSafeImageProvider(_photoUrl);
 
@@ -1173,7 +1214,7 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                         icon: const Icon(Icons.close, color: Colors.grey, size: 20),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                        onPressed: () => Navigator.of(context).pop(),
+                        onPressed: () => dismissBottomSheetSafely(context),
                       ),
                     ],
                   ),
@@ -1185,18 +1226,14 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                // 1. 성장 프리뷰 카드
+                // 1. 성장 프리뷰 카드 (메인 카테고리 테마 연동)
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: isBoy
-                        ? const Color(0xFFF0F9FF)
-                        : (isGirl ? const Color(0xFFFDF2F8) : const Color(0xFFFFFBEB)),
+                    color: tokens.cardTintColor,
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: isBoy
-                          ? const Color(0xFFBAE6FD)
-                          : (isGirl ? const Color(0xFFFBCFE8) : const Color(0xFFFDE68A)),
+                      color: tokens.borderColor,
                       width: 1.5,
                     ),
                   ),
@@ -1212,10 +1249,9 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                               height: 64,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
+                                color: tokens.iconBadgeBgColor,
                                 border: Border.all(
-                                  color: isBoy
-                                      ? const Color(0xFF0284C7)
-                                      : (isGirl ? const Color(0xFFDB2777) : const Color(0xFFD97706)),
+                                  color: tokens.accentColor,
                                   width: 2,
                                 ),
                               ),
@@ -1274,9 +1310,7 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                               style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w900,
-                                color: isBoy
-                                    ? const Color(0xFF0284C7)
-                                    : (isGirl ? const Color(0xFFDB2777) : const Color(0xFFD97706)),
+                                color: tokens.accentTextColor,
                               ),
                             ),
                             const SizedBox(height: 2),
@@ -1312,16 +1346,16 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                 ),
                 const SizedBox(height: 18),
 
-                // 3. 성별 선택
+                // 3. 성별 선택 (저채도 밀크 파스텔 톤)
                 const Text('성별 선택', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.protoHeading)),
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    _buildGenderChip(BabyGender.boy, '남아 🩵', const Color(0xFF0284C7), const Color(0xFFE0F2FE)),
+                    _buildGenderChip(BabyGender.boy, '남아 🩵', tokens.subTones.milkSky.foreground, tokens.subTones.milkSky.background),
                     const SizedBox(width: 8),
-                    _buildGenderChip(BabyGender.girl, '여아 🩷', const Color(0xFFDB2777), const Color(0xFFFCE7F3)),
+                    _buildGenderChip(BabyGender.girl, '여아 🩷', tokens.subTones.milkRose.foreground, tokens.subTones.milkRose.background),
                     const SizedBox(width: 8),
-                    _buildGenderChip(BabyGender.none, '미지정', const Color(0xFF64748B), const Color(0xFFF1F5F9)),
+                    _buildGenderChip(BabyGender.none, '미지정', tokens.subTones.neutral.foreground, tokens.subTones.neutral.background),
                   ],
                 ),
                 const SizedBox(height: 18),
@@ -1354,9 +1388,9 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                       children: [
                         Text(
                           _formatDate(_birthDate),
-                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Color(0xFF0284C7)),
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: tokens.accentTextColor),
                         ),
-                        const Icon(Icons.calendar_today_rounded, size: 18, color: Color(0xFF0284C7)),
+                        Icon(Icons.calendar_today_rounded, size: 18, color: tokens.accentTextColor),
                       ],
                     ),
                   ),
@@ -1393,7 +1427,7 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                                       color: _birthTime != null ? AppColors.protoHeading : Colors.grey,
                                     ),
                                   ),
-                                  const Icon(Icons.access_time_rounded, size: 18, color: AppColors.chipYellowText),
+                                  Icon(Icons.access_time_rounded, size: 18, color: tokens.accentTextColor),
                                 ],
                               ),
                             ),
@@ -1429,7 +1463,7 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                                       color: _bloodType != null ? AppColors.protoHeading : Colors.grey,
                                     ),
                                   ),
-                                  const Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: AppColors.chipYellowText),
+                                  Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: tokens.accentTextColor),
                                 ],
                               ),
                             ),
@@ -1441,7 +1475,7 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                 ),
                 const SizedBox(height: 18),
 
-                // 6. 기본 수유 텀 설정 ([수유 텀 없음] 최우선 배치 + 하루칩 시그니처 옐로우)
+                // 6. 기본 수유 텀 설정 (전역 테마 토큰 연동)
                 const Text('기본 수유 텀 (시간)', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.protoHeading)),
                 const SizedBox(height: 8),
                 Wrap(
@@ -1454,8 +1488,12 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                         selected: _feedingIntervalMinutes == opt.minutes,
                         showCheckmark: false,
                         backgroundColor: const Color(0xFFF8F9FA),
-                        selectedColor: AppColors.chipYellowBg,
-                        side: BorderSide.none,
+                        selectedColor: tokens.borderAndBadgeColor,
+                        side: BorderSide(
+                          color: _feedingIntervalMinutes == opt.minutes
+                              ? tokens.accentColor
+                              : Colors.transparent,
+                        ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
@@ -1467,7 +1505,7 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                         labelStyle: TextStyle(
                           fontSize: 13,
                           color: _feedingIntervalMinutes == opt.minutes
-                              ? AppColors.chipYellowText
+                              ? tokens.accentTextColor
                               : const Color(0xFF4B5563),
                           fontWeight: FontWeight.w700,
                         ),
@@ -1483,8 +1521,8 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                   child: ElevatedButton(
                     key: const Key('baby_onboarding_submit_button'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.chipYellowBg,
-                      foregroundColor: AppColors.chipYellowText,
+                      backgroundColor: tokens.accentColor,
+                      foregroundColor: tokens.onAccentColor,
                       elevation: 0,
                       minimumSize: const Size(double.infinity, 46),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -1539,7 +1577,7 @@ Future<bool?> showSoloOnboardingSheet(
   required CategoryModel category,
   required WidgetRef ref,
 }) {
-  return showModalBottomSheet<bool>(
+  return showAppModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -1567,13 +1605,18 @@ class _SoloOnboardingSheetState extends ConsumerState<_SoloOnboardingSheet> {
     final meta = widget.category.metadata;
     final now = DateTime.now();
 
-    final profile = meta?['soloProfile'] != null
-        ? SoloProfile.fromJson(Map<String, dynamic>.from(meta!['soloProfile'] as Map))
-        : null;
+    SoloProfile? profile;
+    if (meta?['soloProfile'] is Map) {
+      try {
+        profile = SoloProfile.fromJson(
+          Map<String, dynamic>.from(meta!['soloProfile'] as Map),
+        );
+      } catch (_) {}
+    }
 
-    final legacySoloStart = meta?['soloStartDate'] != null
-        ? DateTime.parse(meta!['soloStartDate'] as String)
-        : null;
+    final rawSoloStart = meta?['soloStartDate']?.toString();
+    final legacySoloStart =
+        rawSoloStart != null ? DateTime.tryParse(rawSoloStart) : null;
 
     _mode = profile?.mode ?? SoloMode.selfCare;
     _selfCareStartDate = profile?.selfCareStartDate ?? (legacySoloStart ?? now.subtract(const Duration(days: 30)));
@@ -1599,16 +1642,23 @@ class _SoloOnboardingSheetState extends ConsumerState<_SoloOnboardingSheet> {
     final updated = widget.category.copyWith(metadata: currentMeta);
     ref.read(categoryListProvider.notifier).upsertCategory(updated);
 
-    final existingItems = ref.read(planItemsByCategoryProvider(widget.category.categoryKey));
+    final categoryId = widget.category.id;
+    final existingItems = ref.read(
+      planItemsForCategoryProvider((
+        categoryId: categoryId,
+        categoryKey: widget.category.categoryKey,
+      )),
+    );
     final hasSolo = existingItems.any((i) => i.title.contains('집중') || i.title.contains('설레') || i.title.contains('솔로'));
     if (!hasSolo) {
       final initialTitle = _mode == SoloMode.selfCare ? '나에게 집중하기 시작한 날' : '마음이 설레기 시작한 날';
       ref.read(planListProvider.notifier).addItem(
             PlanItem(
-              id: 'plan-solo-${DateTime.now().microsecondsSinceEpoch}',
+              id: 'solo-$categoryId-${DateTime.now().microsecondsSinceEpoch}',
               title: initialTitle,
               date: profile.activeStartDate,
               categoryKey: widget.category.categoryKey,
+              categoryInstanceId: categoryId,
               isAllDay: true,
               displayMode: DdayDisplayMode.daysCount,
             ),
@@ -1629,9 +1679,10 @@ class _SoloOnboardingSheetState extends ConsumerState<_SoloOnboardingSheet> {
     final start = DateTime(activeDate.year, activeDate.month, activeDate.day);
     final days = today.difference(start).inDays + 1;
 
-    final themeColor = isSelfCare ? const Color(0xFF9333EA) : const Color(0xFFE11D48);
-    final cardBgColor = isSelfCare ? const Color(0xFFFAF5FF) : const Color(0xFFFFF1F2);
-    final borderColor = isSelfCare ? const Color(0xFFE9D5FF) : const Color(0xFFFFE4E6);
+    final tokens = CategoryThemeTokens.fromCategory(widget.category);
+    final themeColor = isSelfCare ? tokens.accentColor : tokens.subTones.milkRose.foreground;
+    final cardBgColor = isSelfCare ? tokens.cardTintColor : tokens.subTones.milkRose.background;
+    final borderColor = isSelfCare ? tokens.borderColor : tokens.subTones.milkRose.border;
 
     return Padding(
       padding: EdgeInsets.only(bottom: mediaQuery.viewInsets.bottom),
@@ -1673,7 +1724,7 @@ class _SoloOnboardingSheetState extends ConsumerState<_SoloOnboardingSheet> {
                         icon: const Icon(Icons.close, color: Colors.grey, size: 20),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                        onPressed: () => Navigator.of(context).pop(),
+                        onPressed: () => dismissBottomSheetSafely(context),
                       ),
                     ],
                   ),
@@ -1899,7 +1950,7 @@ Future<bool?> showFandomOnboardingSheet(
   required CategoryModel category,
   required WidgetRef ref,
 }) {
-  return showModalBottomSheet<bool>(
+  return showAppModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -1922,9 +1973,13 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
   late TextEditingController _searchController;
   late DateTime _fandomStartDate;
   DateTime? _debutDate;
-  KpopArtistPreset? _selectedPreset;
+  FandomGroupSpec? _selectedGroup;
+  String? _initialGroupId;
   bool _isManualMode = false;
-  List<KpopArtistPreset> _filteredPresets = KpopArtistDatabase.presets;
+  List<FandomGroupSpec> _filteredGroups = const <FandomGroupSpec>[];
+
+  FandomCatalogRepository get _catalogRepo =>
+      ref.read(fandomCatalogRepositoryProvider);
 
   @override
   void initState() {
@@ -1933,11 +1988,18 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
     _starNameController = TextEditingController(text: meta?['starName'] as String? ?? '');
     _fandomNameController = TextEditingController(text: meta?['fandomName'] as String? ?? '');
     _searchController = TextEditingController();
-    _fandomStartDate = meta?['fandomStartDate'] != null
-        ? DateTime.parse(meta!['fandomStartDate'] as String)
-        : DateTime.now().subtract(const Duration(days: 100));
-    if (meta?['debutDate'] != null) {
-      _debutDate = DateTime.parse(meta!['debutDate'] as String);
+    final rawFandomStart = meta?['fandomStartDate']?.toString();
+    _fandomStartDate =
+        (rawFandomStart != null ? DateTime.tryParse(rawFandomStart) : null) ??
+            DateTime.now().subtract(const Duration(days: 100));
+    final rawDebut = meta?['debutDate']?.toString();
+    if (rawDebut != null && rawDebut.isNotEmpty) {
+      _debutDate = DateTime.tryParse(rawDebut);
+    }
+    _initialGroupId = meta?['groupId'] as String?;
+    _filteredGroups = _catalogRepo.getSyncGroups();
+    if (_initialGroupId != null && _initialGroupId!.isNotEmpty) {
+      _selectedGroup = _catalogRepo.findGroupById(_initialGroupId!);
     }
   }
 
@@ -1952,85 +2014,138 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
   String _formatDate(DateTime d) =>
       '${d.year}.${d.month.toString().padLeft(2, '0')}.${d.day.toString().padLeft(2, '0')}';
 
-  void _onSelectPreset(KpopArtistPreset preset) {
+  void _onSelectGroup(FandomGroupSpec group) {
     setState(() {
-      _selectedPreset = preset;
-      _starNameController.text = preset.groupName;
-      _fandomNameController.text = preset.fandomName;
-      _debutDate = preset.debutDate;
+      _selectedGroup = group;
+      _starNameController.text = group.displayName;
+      _fandomNameController.text = group.fandomName;
+      _debutDate = group.debutDate;
     });
+  }
+
+  Future<void> _openDirectAddGroupSheet(String initialQuery) async {
+    final tokens = CategoryThemeTokens.fromCategory(widget.category);
+    final created = await showAppModalBottomSheet<FandomGroupSpec>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => _DirectAddFandomGroupSheet(
+        initialQuery: initialQuery,
+        tokens: tokens,
+      ),
+    );
+    if (created != null && mounted) {
+      _catalogRepo.registerCustomGroup(created);
+      setState(() {
+        _searchController.clear();
+        _filteredGroups = _catalogRepo.getSyncGroups();
+      });
+      _onSelectGroup(created);
+    }
   }
 
   void _save() {
     final starName = _starNameController.text.trim().isEmpty
-        ? (_selectedPreset?.groupName ?? '최애 ⭐')
+        ? (_selectedGroup?.displayName ?? '최애 ⭐')
         : _starNameController.text.trim();
     final fandomName = _fandomNameController.text.trim().isEmpty
-        ? (_selectedPreset?.fandomName ?? '팬덤')
+        ? (_selectedGroup?.fandomName.isNotEmpty == true
+            ? _selectedGroup!.fandomName
+            : '팬덤')
         : _fandomNameController.text.trim();
 
-    List<FandomMember> memberList = [];
-    if (_selectedPreset != null) {
-      memberList = _selectedPreset!.members.asMap().entries.map((e) {
+    final prevMeta = widget.category.metadata;
+    final existingMembersRaw = prevMeta?['members'];
+    final existingMembers = existingMembersRaw is List
+        ? existingMembersRaw
+            .whereType<Map>()
+            .map((m) => FandomMember.fromJson(Map<String, dynamic>.from(m)))
+            .toList()
+        : <FandomMember>[];
+
+    List<FandomMember> memberList;
+    final switchedToDifferentPreset = _selectedGroup != null &&
+        (_selectedGroup!.id != _initialGroupId || existingMembers.isEmpty);
+    if (switchedToDifferentPreset && _selectedGroup!.members.isNotEmpty) {
+      memberList = _selectedGroup!.members.asMap().entries.map((e) {
         final idx = e.key;
         final m = e.value;
-        return FandomMember(
-          id: 'member_${presetMemberId(m.name)}_${DateTime.now().microsecondsSinceEpoch + idx}',
-          name: m.name,
-          birthDate: m.birthDate,
-          position: m.position,
-          emoji: m.emoji,
-          biasRank: idx == 0 ? BiasRank.first : (idx == 1 ? BiasRank.second : (idx == 2 ? BiasRank.third : BiasRank.member)),
+        return m.toFandomMember(
+          idOverride:
+              'member_${presetMemberId(m.displayName)}_${DateTime.now().microsecondsSinceEpoch + idx}',
+          biasRank: idx == 0
+              ? BiasRank.first
+              : (idx == 1
+                  ? BiasRank.second
+                  : (idx == 2 ? BiasRank.third : BiasRank.member)),
         );
       }).toList();
+    } else {
+      memberList = existingMembers;
     }
 
-    final topkku = FandomTopkkuCard(
-      customOverlayText: '$starName 입덕 1일째 ✨',
-      musicTrack: FandomMusicTrack(
-        title: '$starName의 대표곡',
-        artist: starName,
-      ),
-    );
+    final topkku = prevMeta?['topkku'] is Map
+        ? Map<String, dynamic>.from(prevMeta!['topkku'] as Map)
+        : FandomTopkkuCard(
+            customOverlayText: '$starName 입덕 1일째 ✨',
+            musicTrack: FandomMusicTrack(
+              title: '$starName의 대표곡',
+              artist: starName,
+            ),
+          ).toJson();
 
-    final updated = widget.category.copyWith(
-      metadata: {
-        'isInitialized': true,
-        'starName': starName,
-        'fandomName': fandomName,
-        'fandomStartDate': _fandomStartDate.toIso8601String(),
-        if (_debutDate != null) 'debutDate': _debutDate!.toIso8601String(),
-        'members': memberList.map((m) => m.toJson()).toList(),
-        'topkku': topkku.toJson(),
-      },
-    );
+    final nextMeta = Map<String, dynamic>.from(prevMeta ?? {});
+    nextMeta['isInitialized'] = true;
+    nextMeta['starName'] = starName;
+    nextMeta['fandomName'] = fandomName;
+    nextMeta['fandomStartDate'] = _fandomStartDate.toIso8601String();
+    if (_selectedGroup != null) {
+      nextMeta['groupId'] = _selectedGroup!.id;
+    }
+    if (_debutDate != null) {
+      nextMeta['debutDate'] = _debutDate!.toIso8601String();
+    } else {
+      nextMeta.remove('debutDate');
+    }
+    nextMeta['members'] = memberList.map((m) => m.toJson()).toList();
+    nextMeta['topkku'] = topkku;
+
+    final categoryId = widget.category.id;
+    final updated = widget.category.copyWith(metadata: nextMeta);
     ref.read(categoryListProvider.notifier).upsertCategory(updated);
 
-    final existingItems = ref.read(planItemsByCategoryProvider(widget.category.categoryKey));
+    final existingItems = ref.read(
+      planItemsForCategoryProvider((
+        categoryId: categoryId,
+        categoryKey: widget.category.categoryKey,
+      )),
+    );
 
-    // 1. 입덕일 (N일째 카운트업)
+    // 1. 입덕일 (N일째 카운트업) — 고유 categoryId로 완전 격리
     final hasFandom = existingItems.any((i) => i.title.contains('입덕'));
     if (!hasFandom) {
       ref.read(planListProvider.notifier).addItem(
             PlanItem(
-              id: 'plan-fandom-start-${DateTime.now().microsecondsSinceEpoch}',
+              id: 'fandom-$categoryId-start-${DateTime.now().microsecondsSinceEpoch}',
               title: '$starName 입덕일',
               date: _fandomStartDate,
               categoryKey: widget.category.categoryKey,
+              categoryInstanceId: categoryId,
               isAllDay: true,
               displayMode: DdayDisplayMode.daysCount,
             ),
           );
     }
 
-    // 2. 데뷔일 (매년 반복 D-Day)
+    // 2. 데뷔일 (매년 반복 D-Day) — 고유 categoryId로 완전 격리
     if (_debutDate != null && !existingItems.any((i) => i.title.contains('데뷔'))) {
       ref.read(planListProvider.notifier).addItem(
             PlanItem(
-              id: 'plan-fandom-debut-${DateTime.now().microsecondsSinceEpoch}',
+              id: 'fandom-$categoryId-debut-${DateTime.now().microsecondsSinceEpoch}',
               title: '$starName 데뷔 기념일',
               date: _debutDate!,
               categoryKey: widget.category.categoryKey,
+              categoryInstanceId: categoryId,
               isAllDay: true,
               repeatConfig: RepeatConfig.yearlyDefault,
               displayMode: DdayDisplayMode.dday,
@@ -2038,16 +2153,17 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
           );
     }
 
-    // 3. 멤버 생일 자동 등록
+    // 3. 멤버 생일 자동 등록 — 고유 categoryId로 완전 격리
     for (final member in memberList) {
       final title = '${member.name} 생일';
       if (!existingItems.any((i) => i.title == title)) {
         ref.read(planListProvider.notifier).addItem(
               PlanItem(
-                id: 'plan-fandom-bday-${member.id}-${DateTime.now().microsecondsSinceEpoch}',
+                id: 'fandom-$categoryId-bday-${member.id}-${DateTime.now().microsecondsSinceEpoch}',
                 title: title,
                 date: member.birthDate,
                 categoryKey: widget.category.categoryKey,
+                categoryInstanceId: categoryId,
                 isAllDay: true,
                 repeatConfig: RepeatConfig.yearlyDefault,
                 displayMode: DdayDisplayMode.dday,
@@ -2065,11 +2181,13 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
 
   @override
   Widget build(BuildContext context) {
+    final tokens = CategoryThemeTokens.fromCategory(widget.category);
     final mediaQuery = MediaQuery.of(context);
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final start = DateTime(_fandomStartDate.year, _fandomStartDate.month, _fandomStartDate.day);
     final days = today.difference(start).inDays + 1;
+    final trimmedQuery = _searchController.text.trim();
 
     return Padding(
       padding: EdgeInsets.only(bottom: mediaQuery.viewInsets.bottom),
@@ -2119,7 +2237,7 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                         icon: const Icon(Icons.close, color: Colors.grey, size: 20),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                        onPressed: () => Navigator.of(context).pop(),
+                        onPressed: () => dismissBottomSheetSafely(context),
                       ),
                     ],
                   ),
@@ -2143,19 +2261,19 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                           padding: const EdgeInsets.symmetric(vertical: 10),
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: !_isManualMode ? const Color(0xFFFAF5FF) : const Color(0xFFF9FAFB),
+                            color: !_isManualMode ? tokens.cardTintColor : const Color(0xFFF9FAFB),
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
-                              color: !_isManualMode ? const Color(0xFF9333EA) : const Color(0xFFE5E7EB),
+                              color: !_isManualMode ? tokens.accentColor : const Color(0xFFE5E7EB),
                               width: !_isManualMode ? 1.5 : 1.0,
                             ),
                           ),
                           child: Text(
-                            '✨ K-POP 공식 DB 프리셋',
+                            '✨ K-POP 그룹 프리셋',
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: !_isManualMode ? FontWeight.bold : FontWeight.normal,
-                              color: !_isManualMode ? const Color(0xFF9333EA) : AppColors.protoSubtitle,
+                              color: !_isManualMode ? tokens.accentTextColor : AppColors.protoSubtitle,
                             ),
                           ),
                         ),
@@ -2170,10 +2288,10 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                           padding: const EdgeInsets.symmetric(vertical: 10),
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: _isManualMode ? const Color(0xFFFAF5FF) : const Color(0xFFF9FAFB),
+                            color: _isManualMode ? tokens.cardTintColor : const Color(0xFFF9FAFB),
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
-                              color: _isManualMode ? const Color(0xFF9333EA) : const Color(0xFFE5E7EB),
+                              color: _isManualMode ? tokens.accentColor : const Color(0xFFE5E7EB),
                               width: _isManualMode ? 1.5 : 1.0,
                             ),
                           ),
@@ -2182,7 +2300,7 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: _isManualMode ? FontWeight.bold : FontWeight.normal,
-                              color: _isManualMode ? const Color(0xFF9333EA) : AppColors.protoSubtitle,
+                              color: _isManualMode ? tokens.accentTextColor : AppColors.protoSubtitle,
                             ),
                           ),
                         ),
@@ -2193,12 +2311,24 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                 const SizedBox(height: 16),
 
                 if (!_isManualMode) ...[
-                  // K-POP 아티스트 검색창
+                  // K-POP 아티스트 검색창 (한글/영문/약칭/멤버명 통합 검색)
                   TextField(
+                    key: const Key('fandom_group_search_input'),
                     controller: _searchController,
                     decoration: InputDecoration(
-                      hintText: '아티스트 / 팬덤명 검색 (예: 방탄, 뉴진스, IVE)',
-                      prefixIcon: const Icon(Icons.search_rounded, size: 20, color: Color(0xFF9333EA)),
+                      hintText: '그룹명(한/영)·약칭·멤버 검색 (예: 투바투, TXT, GIDLE)',
+                      prefixIcon: Icon(Icons.search_rounded, size: 20, color: tokens.accentTextColor),
+                      suffixIcon: trimmedQuery.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.close_rounded, size: 18, color: AppColors.protoSubtitle),
+                              onPressed: () {
+                                setState(() {
+                                  _searchController.clear();
+                                  _filteredGroups = _catalogRepo.getSyncGroups();
+                                });
+                              },
+                            )
+                          : null,
                       filled: true,
                       fillColor: const Color(0xFFF9FAFB),
                       border: OutlineInputBorder(
@@ -2207,87 +2337,158 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
-                        borderSide: const BorderSide(color: Color(0xFF9333EA), width: 1.5),
+                        borderSide: BorderSide(color: tokens.accentColor, width: 1.5),
                       ),
                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                     ),
                     onChanged: (q) {
                       setState(() {
-                        _filteredPresets = KpopArtistDatabase.search(q);
+                        _filteredGroups = _catalogRepo.searchGroups(q);
                       });
                     },
                   ),
                   const SizedBox(height: 12),
 
-                  // K-POP 아티스트 리스트 (가로 스크롤 칩 및 카드)
-                  const Text('주요 K-POP 아티스트 원터치 선택', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.protoSubtitle)),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    height: MediaQuery.textScalerOf(context).scale(100),
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: _filteredPresets.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 10),
-                      itemBuilder: (ctx, idx) {
-                        final p = _filteredPresets[idx];
-                        final isSel = _selectedPreset?.id == p.id;
-                        return InkWell(
-                          onTap: () => _onSelectPreset(p),
-                          borderRadius: BorderRadius.circular(16),
-                          child: Container(
-                            width: 130,
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: isSel ? const Color(0xFFFAF5FF) : const Color(0xFFF9FAFB),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: isSel ? const Color(0xFF9333EA) : const Color(0xFFF3F4F6),
-                                width: isSel ? 1.5 : 1.0,
-                              ),
-                            ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(p.emoji, style: const TextStyle(fontSize: 22)),
-                                const SizedBox(height: 4),
-                                Text(
-                                  p.groupName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: isSel ? FontWeight.bold : FontWeight.w600,
-                                    color: isSel ? const Color(0xFF9333EA) : AppColors.protoHeading,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  p.fandomName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 10, color: AppColors.protoSubtitle),
-                                ),
-                              ],
+                  if (_filteredGroups.isEmpty && trimmedQuery.isNotEmpty) ...[
+                    Container(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      decoration: BoxDecoration(
+                        color: tokens.cardTintColor,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: tokens.borderColor),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '찾는 그룹/멤버가 없나요?',
+                            style: AppTypography.label.copyWith(
+                              color: AppColors.protoSubtitle,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                        );
-                      },
+                          const SizedBox(height: AppSpacing.sm),
+                          AppTouchTarget(
+                            minHeight: 42,
+                            onTap: () => _openDirectAddGroupSheet(trimmedQuery),
+                            borderRadius: BorderRadius.circular(12),
+                            child: Container(
+                              key: const Key('fandom_group_direct_add_btn'),
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.md,
+                                vertical: AppSpacing.sm,
+                              ),
+                              decoration: BoxDecoration(
+                                color: tokens.accentColor,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                "+ '$trimmedQuery' 직접 추가",
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.label.copyWith(
+                                  color: tokens.onAccentColor,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
+                    const SizedBox(height: 16),
+                  ] else ...[
+                    // K-POP 아티스트 리스트 (가로 스크롤 칩 및 카드)
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            '주요 K-POP 아티스트 원터치 선택',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.protoSubtitle),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Text(
+                          '${_filteredGroups.length}팀',
+                          style: AppTypography.micro.copyWith(
+                            color: tokens.accentTextColor,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: MediaQuery.textScalerOf(context).scale(100),
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: _filteredGroups.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 10),
+                        itemBuilder: (ctx, idx) {
+                          final g = _filteredGroups[idx];
+                          final isSel = _selectedGroup?.id == g.id;
+                          return InkWell(
+                            onTap: () => _onSelectGroup(g),
+                            borderRadius: BorderRadius.circular(16),
+                            child: Container(
+                              width: 130,
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: isSel ? tokens.cardTintColor : const Color(0xFFF9FAFB),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: isSel ? tokens.accentColor : const Color(0xFFF3F4F6),
+                                  width: isSel ? 1.5 : 1.0,
+                                ),
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(g.emoji, style: const TextStyle(fontSize: 22)),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    g.displayName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: isSel ? FontWeight.bold : FontWeight.w600,
+                                      color: isSel ? tokens.accentTextColor : AppColors.protoHeading,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    g.fandomName.isNotEmpty ? g.fandomName : '팬덤명 직접 입력',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 10, color: AppColors.protoSubtitle),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                 ],
 
                 // 선택/입력 요약 프리뷰 카드
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFAF5FF),
+                    color: tokens.cardTintColor,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFF3E8FF)),
+                    border: Border.all(color: tokens.borderColor),
                   ),
                   child: Row(
                     children: [
-                      Text(_selectedPreset?.emoji ?? '💜', style: const TextStyle(fontSize: 32)),
+                      Text(_selectedGroup?.emoji ?? '💜', style: const TextStyle(fontSize: 32)),
                       const SizedBox(width: 14),
                       Expanded(
                         child: Column(
@@ -2300,12 +2501,12 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                             const SizedBox(height: 2),
                             Text(
                               '팬덤: ${_fandomNameController.text.trim().isEmpty ? "팬덤" : _fandomNameController.text.trim()} · 함께한 지 ${days > 0 ? days : 1}일째',
-                              style: const TextStyle(fontSize: 12, color: Color(0xFF9333EA), fontWeight: FontWeight.bold),
+                              style: TextStyle(fontSize: 12, color: tokens.accentTextColor, fontWeight: FontWeight.bold),
                             ),
-                            if (_selectedPreset != null) ...[
+                            if (_selectedGroup != null && _selectedGroup!.members.isNotEmpty) ...[
                               const SizedBox(height: 2),
                               Text(
-                                '멤버 ${_selectedPreset!.members.length}명 자동 등록 예정',
+                                '멤버 ${_selectedGroup!.members.length}명 자동 등록 예정',
                                 style: const TextStyle(fontSize: 11, color: AppColors.protoSubtitle),
                               ),
                             ],
@@ -2377,9 +2578,9 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                       children: [
                         Text(
                           _formatDate(_fandomStartDate),
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFF9333EA)),
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: tokens.accentTextColor),
                         ),
-                        const Icon(Icons.favorite_rounded, size: 18, color: Color(0xFF9333EA)),
+                        Icon(Icons.favorite_rounded, size: 18, color: tokens.accentTextColor),
                       ],
                     ),
                   ),
@@ -2417,10 +2618,10 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
-                            color: _debutDate != null ? const Color(0xFF9333EA) : Colors.grey,
+                            color: _debutDate != null ? tokens.accentTextColor : Colors.grey,
                           ),
                         ),
-                        const Icon(Icons.cake_outlined, size: 18, color: Color(0xFF9333EA)),
+                        Icon(Icons.cake_outlined, size: 18, color: tokens.accentTextColor),
                       ],
                     ),
                   ),
@@ -2434,8 +2635,9 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF9333EA),
-                      foregroundColor: Colors.white,
+                      backgroundColor: tokens.accentColor,
+                      foregroundColor: tokens.onAccentColor,
+                      elevation: 0,
                       minimumSize: const Size(double.infinity, 46),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     ),
@@ -2452,13 +2654,329 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
   }
 }
 
+/// 검색 결과 없음 → '[+ (검색어) 직접 추가]' 즉시 그룹 입력 바텀시트
+class _DirectAddFandomGroupSheet extends StatefulWidget {
+  const _DirectAddFandomGroupSheet({
+    required this.initialQuery,
+    required this.tokens,
+  });
+
+  final String initialQuery;
+  final CategoryThemeTokens tokens;
+
+  @override
+  State<_DirectAddFandomGroupSheet> createState() =>
+      _DirectAddFandomGroupSheetState();
+}
+
+class _DirectAddFandomGroupSheetState extends State<_DirectAddFandomGroupSheet> {
+  late TextEditingController _nameKoController;
+  late TextEditingController _nameEnController;
+  late TextEditingController _fandomNameController;
+  DateTime? _debutDate;
+  String _emoji = '✨';
+
+  static const List<String> _emojiPresets = <String>[
+    '✨',
+    '💜',
+    '⭐',
+    '🎤',
+    '👑',
+    '🎀',
+    '🔥',
+    '🍀',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    final trimmed = widget.initialQuery.trim();
+    final hasHangul = RegExp(r'[가-힣ㄱ-ㅎㅏ-ㅣ]').hasMatch(trimmed);
+    _nameKoController = TextEditingController(text: hasHangul ? trimmed : '');
+    _nameEnController = TextEditingController(text: hasHangul ? '' : trimmed);
+    _fandomNameController = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _nameKoController.dispose();
+    _nameEnController.dispose();
+    _fandomNameController.dispose();
+    super.dispose();
+  }
+
+  String _formatDate(DateTime d) =>
+      '${d.year}.${d.month.toString().padLeft(2, '0')}.${d.day.toString().padLeft(2, '0')}';
+
+  void _submit() {
+    final nameKo = _nameKoController.text.trim();
+    final nameEn = _nameEnController.text.trim();
+    if (nameKo.isEmpty && nameEn.isEmpty) return;
+
+    final resolvedKo = nameKo.isNotEmpty ? nameKo : nameEn;
+    final fandomName = _fandomNameController.text.trim();
+    final aliases = <String>[
+      if (nameKo.isNotEmpty) nameKo,
+      if (nameEn.isNotEmpty) nameEn,
+      if (fandomName.isNotEmpty) fandomName,
+    ];
+    final slug = normalizeFandomSearchToken(
+      nameEn.isNotEmpty ? nameEn : resolvedKo,
+    );
+    final spec = FandomGroupSpec(
+      id: 'custom_${slug.isNotEmpty ? slug : DateTime.now().microsecondsSinceEpoch}',
+      nameKo: resolvedKo,
+      nameEn: nameEn,
+      groupType: 'other',
+      fandomName: fandomName,
+      debutDate: _debutDate,
+      officialColorHex: widget.tokens.seedHex,
+      emoji: _emoji,
+      searchAliases: aliases,
+      members: const <FandomMemberSpec>[],
+      isCustom: true,
+    );
+    Navigator.of(context).pop(spec);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = widget.tokens;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        padding: AppSpacing.sheetPadding,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    '그룹 직접 추가',
+                    style: AppTypography.cardTitle.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  AppTouchTarget(
+                    minWidth: 40,
+                    minHeight: 40,
+                    onTap: () => dismissBottomSheetSafely(context),
+                    child: const Icon(Icons.close, color: Colors.grey, size: 20),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                '대표 이모지',
+                style: AppTypography.label.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.protoSubtitle,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                children: _emojiPresets.map((e) {
+                  final selected = _emoji == e;
+                  return InkWell(
+                    onTap: () => setState(() => _emoji = e),
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? tokens.borderAndBadgeColor
+                            : const Color(0xFFF9FAFB),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: selected
+                              ? tokens.accentColor
+                              : const Color(0xFFE5E7EB),
+                        ),
+                      ),
+                      child: Text(e, style: const TextStyle(fontSize: 16)),
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                '그룹명 (한글)',
+                style: AppTypography.label.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.protoHeading,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              TextField(
+                key: const Key('fandom_direct_group_ko_input'),
+                controller: _nameKoController,
+                decoration: InputDecoration(
+                  hintText: '예: 클로즈유어아이즈',
+                  isDense: true,
+                  filled: true,
+                  fillColor: const Color(0xFFF9FAFB),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: 10,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                '그룹명 (영문, 선택)',
+                style: AppTypography.label.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.protoHeading,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              TextField(
+                key: const Key('fandom_direct_group_en_input'),
+                controller: _nameEnController,
+                decoration: InputDecoration(
+                  hintText: '예: CLOSE YOUR EYES',
+                  isDense: true,
+                  filled: true,
+                  fillColor: const Color(0xFFF9FAFB),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: 10,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                '팬덤명 (선택)',
+                style: AppTypography.label.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.protoHeading,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              TextField(
+                key: const Key('fandom_direct_group_fandom_input'),
+                controller: _fandomNameController,
+                decoration: InputDecoration(
+                  hintText: '예: 클로저 (CLOSER)',
+                  isDense: true,
+                  filled: true,
+                  fillColor: const Color(0xFFF9FAFB),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: 10,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                '데뷔일 (선택)',
+                style: AppTypography.label.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.protoHeading,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              InkWell(
+                key: const Key('fandom_direct_group_debut_btn'),
+                onTap: () async {
+                  final picked = await showHaruDatePicker(
+                    context,
+                    initialDate: _debutDate ?? DateTime.now(),
+                    firstDate: DateTime(1950),
+                    lastDate: DateTime(2100),
+                  );
+                  if (picked != null && mounted) {
+                    setState(() => _debutDate = picked);
+                  }
+                },
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF9FAFB),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFE5E7EB)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        _debutDate != null
+                            ? _formatDate(_debutDate!)
+                            : '데뷔일 선택 (선택)',
+                        style: AppTypography.body.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: _debutDate != null
+                              ? tokens.accentTextColor
+                              : AppColors.protoSubtitle,
+                        ),
+                      ),
+                      Icon(
+                        Icons.cake_outlined,
+                        size: 18,
+                        color: tokens.accentTextColor,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              SizedBox(
+                width: double.infinity,
+                height: 46,
+                child: ElevatedButton(
+                  key: const Key('fandom_direct_group_save_btn'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: tokens.accentColor,
+                    foregroundColor: tokens.onAccentColor,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  onPressed: _submit,
+                  child: const Text(
+                    '그룹 저장 및 적용',
+                    style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 4.5 직접 설정하기 (Custom) 온보딩 설정 바텀시트
 Future<bool?> showCustomOnboardingSheet(
   BuildContext context, {
   required CategoryModel category,
   required WidgetRef ref,
 }) {
-  return showModalBottomSheet<bool>(
+  return showAppModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -2488,9 +3006,9 @@ class _CustomOnboardingSheetState extends ConsumerState<_CustomOnboardingSheet> 
     _nameController = TextEditingController(text: widget.category.name == '직접 설정하기' ? '' : widget.category.name);
     _selectedEmoji = widget.category.icon.isNotEmpty ? widget.category.icon : '✨';
     _showVisualCard = meta?['showVisualCard'] as bool? ?? true;
-    _startDate = meta?['startDate'] != null
-        ? DateTime.parse(meta!['startDate'] as String)
-        : DateTime.now();
+    final rawStart = meta?['startDate']?.toString();
+    _startDate = (rawStart != null ? DateTime.tryParse(rawStart) : null) ??
+        DateTime.now();
   }
 
   @override
@@ -2508,6 +3026,7 @@ class _CustomOnboardingSheetState extends ConsumerState<_CustomOnboardingSheet> 
       name: name,
       icon: _selectedEmoji,
       metadata: {
+        ...?widget.category.metadata,
         'isInitialized': true,
         'showVisualCard': _showVisualCard,
         'startDate': _startDate.toIso8601String(),
@@ -2519,6 +3038,7 @@ class _CustomOnboardingSheetState extends ConsumerState<_CustomOnboardingSheet> 
 
   @override
   Widget build(BuildContext context) {
+    final tokens = CategoryThemeTokens.fromCategory(widget.category);
     final mediaQuery = MediaQuery.of(context);
 
     return Padding(
@@ -2569,7 +3089,7 @@ class _CustomOnboardingSheetState extends ConsumerState<_CustomOnboardingSheet> 
                         icon: const Icon(Icons.close, color: Colors.grey, size: 20),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                        onPressed: () => Navigator.of(context).pop(),
+                        onPressed: () => dismissBottomSheetSafely(context),
                       ),
                     ],
                   ),
@@ -2601,7 +3121,7 @@ class _CustomOnboardingSheetState extends ConsumerState<_CustomOnboardingSheet> 
                       icon: const Icon(Icons.grid_view_rounded, size: 15),
                       label: const Text('전체 아이콘 · 사진', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                       style: TextButton.styleFrom(
-                        foregroundColor: AppColors.protoStepLabel,
+                        foregroundColor: tokens.accentTextColor,
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         minimumSize: Size.zero,
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -2626,10 +3146,10 @@ class _CustomOnboardingSheetState extends ConsumerState<_CustomOnboardingSheet> 
                         height: 42,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: isSel ? const Color(0xFFFEFCE8) : const Color(0xFFF9FAFB),
+                          color: isSel ? tokens.borderAndBadgeColor : const Color(0xFFF9FAFB),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: isSel ? const Color(0xFFFACC15) : const Color(0xFFE5E7EB),
+                            color: isSel ? tokens.accentColor : const Color(0xFFE5E7EB),
                             width: isSel ? 1.5 : 1.0,
                           ),
                         ),
@@ -2659,31 +3179,31 @@ class _CustomOnboardingSheetState extends ConsumerState<_CustomOnboardingSheet> 
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFFFDF4),
+                    color: tokens.cardTintColor,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFFDE68A)),
+                    border: Border.all(color: tokens.borderColor),
                   ),
                   child: Row(
                     children: [
                       Checkbox(
                         value: _showVisualCard,
-                        activeColor: const Color(0xFFD97706),
+                        activeColor: tokens.accentColor,
                         onChanged: (val) {
                           setState(() => _showVisualCard = val ?? true);
                         },
                       ),
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               '상단 꾸미기 박스 (비주얼 카드) 사용하기',
-                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF78350F)),
+                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: tokens.accentTextColor),
                             ),
-                            SizedBox(height: 2),
+                            const SizedBox(height: 2),
                             Text(
                               '해제 시 190px 상단 박스 없이 심플한 노션 스타일 D-Day 리스트로 바로 표시됩니다.',
-                              style: TextStyle(fontSize: 11, color: Color(0xFFB45309)),
+                              style: TextStyle(fontSize: 11, color: tokens.mutedTextColor),
                             ),
                           ],
                         ),
@@ -2721,9 +3241,9 @@ class _CustomOnboardingSheetState extends ConsumerState<_CustomOnboardingSheet> 
                       children: [
                         Text(
                           _formatDate(_startDate),
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFFD97706)),
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: tokens.accentTextColor),
                         ),
-                        const Icon(Icons.calendar_today_rounded, size: 18, color: Color(0xFFD97706)),
+                        Icon(Icons.calendar_today_rounded, size: 18, color: tokens.accentTextColor),
                       ],
                     ),
                   ),
@@ -2737,8 +3257,9 @@ class _CustomOnboardingSheetState extends ConsumerState<_CustomOnboardingSheet> 
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFFACC15),
-                      foregroundColor: const Color(0xFF451A03),
+                      backgroundColor: tokens.accentColor,
+                      foregroundColor: tokens.onAccentColor,
+                      elevation: 0,
                       minimumSize: const Size(double.infinity, 46),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     ),
@@ -2765,7 +3286,7 @@ Future<bool?> showPetOnboardingSheet(
   bool isAddingNewPet = false,
   String? targetPetId,
 }) {
-  return showModalBottomSheet<bool>(
+  return showAppModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -2803,16 +3324,21 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
   void initState() {
     super.initState();
     final meta = widget.category.metadata;
-    final petListJson = meta?['pets'] as List<dynamic>?;
+    final petListRaw = meta?['pets'];
+    final petListJson = petListRaw is List ? petListRaw : null;
 
     if (petListJson != null && petListJson.isNotEmpty) {
       for (final item in petListJson) {
-        final m = item as Map<String, dynamic>;
-        final p = PetProfile.fromJson(m);
-        _pets.add(p);
-        _selectedCategoryByPetId[p.id] = _findCategoryNameForPet(p);
+        if (item is! Map) continue;
+        try {
+          final m = Map<String, dynamic>.from(item);
+          final p = PetProfile.fromJson(m);
+          _pets.add(p);
+          _selectedCategoryByPetId[p.id] = _findCategoryNameForPet(p);
+        } catch (_) {}
       }
-    } else {
+    }
+    if (_pets.isEmpty) {
       final initialPet = PetProfile(
         id: 'pet_${DateTime.now().microsecondsSinceEpoch}',
         name: '댕댕이',
@@ -2875,7 +3401,7 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
   }
 
   void _showImagePickerActionSheet(int index) {
-    showModalBottomSheet(
+    showAppModalBottomSheet(
       context: context,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
@@ -2906,11 +3432,11 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
               ListTile(
                 leading: Container(
                   padding: const EdgeInsets.all(8),
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFFEF3C7),
+                  decoration: BoxDecoration(
+                    color: CategoryThemeTokens.fromCategory(widget.category).iconBadgeBgColor,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.photo_library_rounded, color: Color(0xFFD97706), size: 20),
+                  child: Icon(Icons.photo_library_rounded, color: CategoryThemeTokens.fromCategory(widget.category).accentTextColor, size: 20),
                 ),
                 title: const Text('사진 보관함에서 선택', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
                 onTap: () {
@@ -2921,11 +3447,11 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
               ListTile(
                 leading: Container(
                   padding: const EdgeInsets.all(8),
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFFEF3C7),
+                  decoration: BoxDecoration(
+                    color: CategoryThemeTokens.fromCategory(widget.category).iconBadgeBgColor,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.camera_alt_rounded, color: Color(0xFFD97706), size: 20),
+                  child: Icon(Icons.camera_alt_rounded, color: CategoryThemeTokens.fromCategory(widget.category).accentTextColor, size: 20),
                 ),
                 title: const Text('카메라로 촬영하기', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
                 onTap: () {
@@ -2937,13 +3463,13 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                 ListTile(
                   leading: Container(
                     padding: const EdgeInsets.all(8),
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFFEE2E2),
+                    decoration: BoxDecoration(
+                      color: CategoryThemeTokens.fromCategory(widget.category).subTones.statusDanger.background,
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(Icons.delete_outline_rounded, color: Color(0xFFEF4444), size: 20),
+                    child: Icon(Icons.delete_outline_rounded, color: CategoryThemeTokens.fromCategory(widget.category).subTones.statusDanger.foreground, size: 20),
                   ),
-                  title: const Text('기본 이모티콘으로 변경 (사진 삭제)', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: Color(0xFFEF4444))),
+                  title: Text('기본 이모티콘으로 변경 (사진 삭제)', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: CategoryThemeTokens.fromCategory(widget.category).subTones.statusDanger.foreground)),
                   onTap: () {
                     Navigator.of(ctx).pop();
                     setState(() {
@@ -2959,15 +3485,22 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
   }
 
   void _save() {
+    final categoryId = widget.category.id;
     final updated = widget.category.copyWith(
       metadata: {
+        ...?widget.category.metadata,
         'isInitialized': true,
         'pets': _pets.map((p) => p.toJson()).toList(),
       },
     );
     ref.read(categoryListProvider.notifier).upsertCategory(updated);
 
-    final existingItems = ref.read(planItemsByCategoryProvider(widget.category.categoryKey));
+    final existingItems = ref.read(
+      planItemsForCategoryProvider((
+        categoryId: categoryId,
+        categoryKey: widget.category.categoryKey,
+      )),
+    );
 
     for (final pet in _pets) {
       // 1. N일째 리스트 자동 등록 (데려온 날)
@@ -3081,7 +3614,7 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                         icon: const Icon(Icons.close, color: Colors.grey, size: 20),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                        onPressed: () => Navigator.of(context).pop(),
+                        onPressed: () => dismissBottomSheetSafely(context),
                       ),
                     ],
                   ),
@@ -3112,11 +3645,11 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                       _selectedCategoryByPetId[newP.id] = '강아지';
                     });
                   },
-                  icon: const Icon(Icons.add_rounded, size: 17, color: Color(0xFF78350F)),
-                  label: const Text('반려동물 추가 등록', style: TextStyle(color: Color(0xFF78350F), fontSize: 13, fontWeight: FontWeight.w700)),
+                  icon: Icon(Icons.add_rounded, size: 17, color: CategoryThemeTokens.fromCategory(widget.category).accentTextColor),
+                  label: Text('반려동물 추가 등록', style: TextStyle(color: CategoryThemeTokens.fromCategory(widget.category).accentTextColor, fontSize: 13, fontWeight: FontWeight.w700)),
                   style: OutlinedButton.styleFrom(
-                    backgroundColor: const Color(0xFFFEF3C7),
-                    side: const BorderSide(color: Color(0xFFFCD34D), width: 1),
+                    backgroundColor: CategoryThemeTokens.fromCategory(widget.category).cardTintColor,
+                    side: BorderSide(color: CategoryThemeTokens.fromCategory(widget.category).borderColor, width: 1),
                     padding: const EdgeInsets.symmetric(vertical: 11),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
@@ -3129,8 +3662,8 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                   padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFFDE68A),
-                      foregroundColor: const Color(0xFF78350F),
+                      backgroundColor: CategoryThemeTokens.fromCategory(widget.category).accentColor,
+                      foregroundColor: CategoryThemeTokens.fromCategory(widget.category).onAccentColor,
                       elevation: 0,
                       minimumSize: const Size(double.infinity, 44),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
@@ -3148,6 +3681,7 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
   }
 
   Widget _buildPetCard(int index) {
+    final tokens = CategoryThemeTokens.fromCategory(widget.category);
     final pet = _pets[index];
     final selectedCatName = _selectedCategoryByPetId[pet.id] ?? _findCategoryNameForPet(pet);
     final currentCatOption = kPetCategories.firstWhere(
@@ -3158,9 +3692,9 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFFDF9),
+        color: tokens.sheetHeaderTintColor,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFF3E8D8), width: 1.5),
+        border: Border.all(color: tokens.borderColor, width: 1.5),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.02),
@@ -3180,8 +3714,8 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                 children: [
                   Container(
                     padding: const EdgeInsets.all(6),
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFFEF3C7),
+                    decoration: BoxDecoration(
+                      color: tokens.iconBadgeBgColor,
                       shape: BoxShape.circle,
                     ),
                     child: Text(pet.icon, style: const TextStyle(fontSize: 18)),
@@ -3197,7 +3731,7 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                 IconButton(
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(),
-                  icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFEF4444), size: 22),
+                  icon: Icon(Icons.delete_outline_rounded, color: tokens.subTones.statusDanger.foreground, size: 22),
                   onPressed: () {
                     setState(() {
                       _selectedCategoryByPetId.remove(pet.id);
@@ -3220,8 +3754,8 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                     height: 84,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: const Color(0xFFFEF3C7),
-                      border: Border.all(color: const Color(0xFFFDE68A), width: 2.5),
+                      color: tokens.iconBadgeBgColor,
+                      border: Border.all(color: tokens.borderColor, width: 2.5),
                       boxShadow: [
                         BoxShadow(
                           color: Colors.black.withValues(alpha: 0.08),
@@ -3253,7 +3787,7 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                     child: Container(
                       padding: const EdgeInsets.all(7),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFD97706),
+                        color: tokens.accentColor,
                         shape: BoxShape.circle,
                         border: Border.all(color: Colors.white, width: 2),
                         boxShadow: [
@@ -3264,7 +3798,7 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                           ),
                         ],
                       ),
-                      child: const Icon(Icons.camera_alt_rounded, color: Colors.white, size: 15),
+                      child: Icon(Icons.camera_alt_rounded, color: tokens.onAccentColor, size: 15),
                     ),
                   ),
                 ),
@@ -3323,10 +3857,10 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                       margin: const EdgeInsets.only(right: 6),
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6.5),
                       decoration: BoxDecoration(
-                        color: selectedCatName == cat.categoryName ? const Color(0xFFFDE68A) : Colors.white,
+                        color: selectedCatName == cat.categoryName ? tokens.borderAndBadgeColor : Colors.white,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: selectedCatName == cat.categoryName ? const Color(0xFFF59E0B) : const Color(0xFFE5E7EB),
+                          color: selectedCatName == cat.categoryName ? tokens.accentColor : const Color(0xFFE5E7EB),
                           width: 1.2,
                         ),
                       ),
@@ -3340,7 +3874,7 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: selectedCatName == cat.categoryName ? FontWeight.w800 : FontWeight.w600,
-                              color: selectedCatName == cat.categoryName ? const Color(0xFF78350F) : AppColors.protoHeading,
+                              color: selectedCatName == cat.categoryName ? tokens.accentTextColor : AppColors.protoHeading,
                             ),
                           ),
                         ],
@@ -3377,10 +3911,10 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                         decoration: BoxDecoration(
-                          color: pet.species == breed ? const Color(0xFFFEF3C7) : const Color(0xFFF3F4F6),
+                          color: pet.species == breed ? tokens.borderAndBadgeColor : const Color(0xFFF3F4F6),
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
-                            color: pet.species == breed ? const Color(0xFFD97706) : Colors.transparent,
+                            color: pet.species == breed ? tokens.accentColor : Colors.transparent,
                             width: 1.2,
                           ),
                         ),
@@ -3389,7 +3923,7 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: pet.species == breed ? FontWeight.bold : FontWeight.normal,
-                            color: pet.species == breed ? const Color(0xFFB45309) : const Color(0xFF4B5563),
+                            color: pet.species == breed ? tokens.accentTextColor : const Color(0xFF4B5563),
                           ),
                         ),
                       ),
@@ -3447,9 +3981,9 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                 children: [
                   Text(
                     _formatDate(pet.adoptionDate),
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFFD97706)),
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: tokens.accentTextColor),
                   ),
-                  const Icon(Icons.calendar_today_rounded, size: 16, color: Color(0xFFD97706)),
+                  Icon(Icons.calendar_today_rounded, size: 16, color: tokens.accentTextColor),
                 ],
               ),
             ),
@@ -3465,7 +3999,7 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                 children: [
                   Checkbox(
                     value: pet.isBirthUnknown,
-                    activeColor: const Color(0xFFD97706),
+                    activeColor: tokens.accentColor,
                     onChanged: (val) {
                       setState(() {
                         _pets[index] = pet.copyWith(isBirthUnknown: val ?? false);
@@ -3523,9 +4057,9 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                   children: [
                     Text(
                       pet.birthDate != null ? _formatDate(pet.birthDate!) : '생일 날짜 선택',
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFFD97706)),
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: tokens.accentTextColor),
                     ),
-                    const Icon(Icons.cake_rounded, size: 16, color: Color(0xFFD97706)),
+                    Icon(Icons.cake_rounded, size: 16, color: tokens.accentTextColor),
                   ],
                 ),
               ),

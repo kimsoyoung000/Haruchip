@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../design_system/colors.dart';
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../data/wedding_standard_items.dart';
 import '../models/wedding_item.dart';
 import '../providers/wedding_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 57종 이상 웨딩 마스터 추천 라이브러리 스마트 피커 모달
 ///
@@ -13,14 +15,16 @@ import '../providers/wedding_provider.dart';
 /// 3) 5대 준비 영역 도메인 탭([1. 웨딩홀 & 본식] ~ [5. 뷰티 & 케어]) + 라운드 칩 그리드
 /// 4) 하단 하루칩 버터 옐로우 [선택한 N개 추가하기] CTA
 class WeddingTemplateManagerModal extends ConsumerStatefulWidget {
-  const WeddingTemplateManagerModal({super.key});
+  const WeddingTemplateManagerModal({super.key, this.categoryId});
 
-  static Future<void> show(BuildContext context) {
-    return showModalBottomSheet(
+  final String? categoryId;
+
+  static Future<void> show(BuildContext context, {String? categoryId}) {
+    return showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => const WeddingTemplateManagerModal(),
+      builder: (_) => WeddingTemplateManagerModal(categoryId: categoryId),
     );
   }
 
@@ -31,10 +35,16 @@ class WeddingTemplateManagerModal extends ConsumerStatefulWidget {
 
 class _WeddingTemplateManagerModalState
     extends ConsumerState<WeddingTemplateManagerModal> {
-  static const Color _butterYellow = AppColors.chipYellowBg; // #FFE699
-  static const Color _chipGold = Color(0xFFF2B84B);
-  static const Color _deepBrown = AppColors.chipYellowText; // #3A2E1A
+  CategoryThemeTokens _resolvedTokens =
+      CategoryThemeTokens.forCategoryKey('wedding');
+  CategoryThemeTokens get _tokens => _resolvedTokens;
+  Color get _butterYellow => _tokens.borderAndBadgeColor;
+  Color get _chipGold => _tokens.accentColor;
+  Color get _deepBrown => _tokens.accentTextColor;
   static const Color _softGray = Color(0xFFF8F9FA);
+
+  bool get _hasCategoryId =>
+      widget.categoryId != null && widget.categoryId!.isNotEmpty;
 
   late final List<WeddingItem> _allTemplates;
   late final Set<String> _selectedIds;
@@ -50,7 +60,9 @@ class _WeddingTemplateManagerModalState
   void initState() {
     super.initState();
     _allTemplates = createDefaultWeddingMasterItems();
-    final currentItems = ref.read(weddingListProvider);
+    final currentItems = _hasCategoryId
+        ? ref.read(weddingListByCategoryProvider(widget.categoryId!))
+        : ref.read(weddingListProvider);
     _selectedIds = currentItems.map((i) => i.id).toSet();
   }
 
@@ -117,10 +129,20 @@ class _WeddingTemplateManagerModalState
   }
 
   void _applySelection() {
-    ref.read(weddingListProvider.notifier).syncSelectedTemplates(
-          _selectedIds,
-          _newCustomItems,
-        );
+    FocusScope.of(context).unfocus();
+    if (_hasCategoryId) {
+      ref
+          .read(weddingListByCategoryProvider(widget.categoryId!).notifier)
+          .syncSelectedTemplates(
+            _selectedIds,
+            _newCustomItems,
+          );
+    } else {
+      ref.read(weddingListProvider.notifier).syncSelectedTemplates(
+            _selectedIds,
+            _newCustomItems,
+          );
+    }
 
     Navigator.pop(context);
 
@@ -136,6 +158,12 @@ class _WeddingTemplateManagerModalState
 
   @override
   Widget build(BuildContext context) {
+    _resolvedTokens = ref.watch(
+      categoryThemeTokensByIdProvider((
+        categoryId: widget.categoryId,
+        categoryKey: 'wedding',
+      )),
+    );
     final hasSearch = _searchQuery.trim().isNotEmpty;
 
     final visibleTemplates = _allTemplates.where((item) {
@@ -155,12 +183,12 @@ class _WeddingTemplateManagerModalState
     final totalSelected = _selectedIds.length + _newCustomItems.length;
 
     return Container(
-      height: MediaQuery.of(context).size.height * 0.86,
+      height: MediaQuery.sizeOf(context).height * 0.86,
       decoration: const BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
         children: [
           Padding(
@@ -182,7 +210,7 @@ class _WeddingTemplateManagerModalState
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Column(
+                    Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
@@ -204,7 +232,7 @@ class _WeddingTemplateManagerModalState
                       ],
                     ),
                     IconButton(
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: () => dismissBottomSheetSafely(context),
                       padding: EdgeInsets.zero,
                       constraints:
                           const BoxConstraints(minWidth: 32, minHeight: 32),
@@ -225,7 +253,7 @@ class _WeddingTemplateManagerModalState
                       child: TextField(
                         key: const Key('wedding_picker_custom_input'),
                         controller: _customTitleController,
-                        style: const TextStyle(fontSize: 13, color: _deepBrown),
+                        style: TextStyle(fontSize: 13, color: _deepBrown),
                         decoration: InputDecoration(
                           hintText: '나만의 일정 직접 입력 (예: 아이폰 스냅 예약)',
                           hintStyle: const TextStyle(
@@ -281,7 +309,7 @@ class _WeddingTemplateManagerModalState
                 TextField(
                   key: const Key('wedding_picker_search_input'),
                   controller: _searchController,
-                  style: const TextStyle(fontSize: 13, color: _deepBrown),
+                  style: TextStyle(fontSize: 13, color: _deepBrown),
                   onChanged: (v) => setState(() => _searchQuery = v),
                   decoration: InputDecoration(
                     hintText: '57종 추천 항목 검색 (예: 스냅, ㅅㄴ, 한복)',
@@ -499,7 +527,7 @@ class _WeddingTemplateManagerModalState
                   ),
                   child: Text(
                     '$selectedInGroup',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w800,
                       color: _deepBrown,
@@ -565,11 +593,11 @@ class _WeddingTemplateManagerModalState
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.add_task_rounded, size: 13, color: _chipGold),
+            Icon(Icons.add_task_rounded, size: 13, color: _chipGold),
             const SizedBox(width: 4),
             Text(
               custom.title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w800,
                 color: _deepBrown,

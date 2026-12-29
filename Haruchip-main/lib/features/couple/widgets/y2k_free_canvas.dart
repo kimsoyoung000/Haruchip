@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../../core/theme/category_theme_repository.dart';
 import '../models/y2k_diary_models.dart';
 
 /// Y2K 프리 다꾸 캔버스 (인터랙티브 멀티 제스처 스티커 & 테이프 조작기)
@@ -66,7 +67,16 @@ class _Y2KFreeCanvasState extends State<Y2KFreeCanvas> {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Text('🎨', style: TextStyle(fontSize: 40, color: Colors.pink.withValues(alpha: 0.4))),
+                        Text(
+                          '🎨',
+                          style: TextStyle(
+                            fontSize: 40,
+                            color: CategoryThemeRegistry.instance
+                                .activeTokensForKey('couple')
+                                .accentColor
+                                .withValues(alpha: 0.4),
+                          ),
+                        ),
                         const SizedBox(height: 8),
                         Text(
                           '하단 [+ 스티커북]을 눌러\n자유롭게 다이어리를 꾸며보세요!',
@@ -74,7 +84,9 @@ class _Y2KFreeCanvasState extends State<Y2KFreeCanvas> {
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.bold,
-                            color: Colors.pink.shade300,
+                            color: CategoryThemeRegistry.instance
+                                .activeTokensForKey('couple')
+                                .accentTextColor,
                           ),
                         ),
                       ],
@@ -127,7 +139,12 @@ class _Y2KFreeCanvasState extends State<Y2KFreeCanvas> {
                   padding: isSelected ? const EdgeInsets.all(6) : EdgeInsets.zero,
                   decoration: isSelected
                       ? BoxDecoration(
-                          border: Border.all(color: const Color(0xFFFF4081), width: 1.5),
+                          border: Border.all(
+                            color: CategoryThemeRegistry.instance
+                                .activeTokensForKey('couple')
+                                .accentColor,
+                            width: 1.5,
+                          ),
                           borderRadius: BorderRadius.circular(10),
                         )
                       : null,
@@ -156,7 +173,9 @@ class _Y2KFreeCanvasState extends State<Y2KFreeCanvas> {
                     width: 24,
                     height: 24,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFF4081),
+                      color: CategoryThemeRegistry.instance
+                          .activeTokensForKey('couple')
+                          .accentColor,
                       shape: BoxShape.circle,
                       border: Border.all(color: Colors.white, width: 2),
                       boxShadow: const [
@@ -180,7 +199,11 @@ class _Y2KFreeCanvasState extends State<Y2KFreeCanvas> {
                     width: 22,
                     height: 22,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFEF4444),
+                      color: CategoryThemeRegistry.instance
+                          .activeTokensForKey('couple')
+                          .subTones
+                          .statusDanger
+                          .foreground,
                       shape: BoxShape.circle,
                       border: Border.all(color: Colors.white, width: 2),
                       boxShadow: const [

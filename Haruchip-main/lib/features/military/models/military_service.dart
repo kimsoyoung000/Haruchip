@@ -127,9 +127,11 @@ class MilitaryService {
     this.nextLeaveDate,
     this.totalVacationDays = 24,
     this.usedVacationDays = 0,
+    this.manualRegularUsedAdjustment = 0,
     this.soldierName = '우리 군인',
     this.shortenedDays = 0,
     this.totalRewardVacationDays = 10,
+    this.manualOvernightAndOutingOffset = 0,
     this.leaves = const [],
     this.shareCode,
     this.connectedPartnerCode,
@@ -150,6 +152,9 @@ class MilitaryService {
   /// 수동 입력 사용 휴가 일수 (하위 호환 유지)
   final int usedVacationDays;
 
+  /// 출타 목록 기반 정기휴가 사용 일수에 대한 사용자 직접 보정값
+  final int manualRegularUsedAdjustment;
+
   /// 군인 닉네임
   final String soldierName;
 
@@ -158,6 +163,9 @@ class MilitaryService {
 
   /// 총 부여받은 포상휴가 일수
   final int totalRewardVacationDays;
+
+  /// 출타 목록 기반 외박/외출 횟수에 대한 사용자 직접 보정값
+  final int manualOvernightAndOutingOffset;
 
   /// 등록된 출타(정기휴가·포상휴가·외박·외출·직접입력) 목록
   final List<MilitaryLeaveRecord> leaves;
@@ -184,12 +192,18 @@ class MilitaryService {
   DateTime get effectiveDischargeDate =>
       shortenedDays > 0 ? dischargeDate.subtract(Duration(days: shortenedDays)) : dischargeDate;
 
-  /// 정기휴가 사용 일수 합계
+  /// 출타 목록에 등록된 정기휴가 일수 합계
+  int get regularLeaveDaysFromRecords => leaves
+      .where((l) => l.type == MilitaryLeaveType.regular)
+      .fold<int>(0, (sum, l) => sum + l.daysCount);
+
+  /// 정기휴가 사용 일수 합계 (출타 기록 + 사용자 직접 보정값 반영, 음수 방지)
   int get usedRegularLeaveDays {
-    final fromLeaves = leaves
-        .where((l) => l.type == MilitaryLeaveType.regular)
-        .fold<int>(0, (sum, l) => sum + l.daysCount);
-    return fromLeaves > 0 ? fromLeaves : usedVacationDays;
+    final fromLeaves = regularLeaveDaysFromRecords;
+    if (fromLeaves > 0) {
+      return (fromLeaves + manualRegularUsedAdjustment).clamp(0, 999);
+    }
+    return usedVacationDays.clamp(0, 999);
   }
 
   /// 남은 정기휴가 일수
@@ -205,12 +219,17 @@ class MilitaryService {
   int get remainingRewardVacationDays =>
       (totalRewardVacationDays - usedRewardLeaveDays).clamp(0, 999);
 
-  /// 외박/외출 등록 횟수
-  int get overnightAndOutingCount => leaves
+  /// 출타 목록에 등록된 외박/외출 건수
+  int get overnightAndOutingCountFromRecords => leaves
       .where((l) =>
           l.type == MilitaryLeaveType.overnight ||
           l.type == MilitaryLeaveType.outing)
       .length;
+
+  /// 외박/외출 표시 횟수 (출타 기록 + 사용자 직접 보정값 반영, 음수 방지)
+  int get overnightAndOutingCount =>
+      (overnightAndOutingCountFromRecords + manualOvernightAndOutingOffset)
+          .clamp(0, 999);
 
   MilitaryService copyWith({
     DateTime? enlistDate,
@@ -220,9 +239,11 @@ class MilitaryService {
     bool clearNextLeaveDate = false,
     int? totalVacationDays,
     int? usedVacationDays,
+    int? manualRegularUsedAdjustment,
     String? soldierName,
     int? shortenedDays,
     int? totalRewardVacationDays,
+    int? manualOvernightAndOutingOffset,
     List<MilitaryLeaveRecord>? leaves,
     String? shareCode,
     String? connectedPartnerCode,
@@ -242,10 +263,14 @@ class MilitaryService {
           clearNextLeaveDate ? null : (nextLeaveDate ?? this.nextLeaveDate),
       totalVacationDays: totalVacationDays ?? this.totalVacationDays,
       usedVacationDays: usedVacationDays ?? this.usedVacationDays,
+      manualRegularUsedAdjustment:
+          manualRegularUsedAdjustment ?? this.manualRegularUsedAdjustment,
       soldierName: soldierName ?? this.soldierName,
       shortenedDays: shortenedDays ?? this.shortenedDays,
       totalRewardVacationDays:
           totalRewardVacationDays ?? this.totalRewardVacationDays,
+      manualOvernightAndOutingOffset:
+          manualOvernightAndOutingOffset ?? this.manualOvernightAndOutingOffset,
       leaves: leaves ?? this.leaves,
       shareCode: shareCode ?? this.shareCode,
       connectedPartnerCode: clearConnectedPartnerCode
@@ -270,9 +295,13 @@ class MilitaryService {
           'nextLeaveDate': nextLeaveDate!.toIso8601String(),
         'totalVacationDays': totalVacationDays,
         'usedVacationDays': usedVacationDays,
+        if (manualRegularUsedAdjustment != 0)
+          'manualRegularUsedAdjustment': manualRegularUsedAdjustment,
         'soldierName': soldierName,
         'shortenedDays': shortenedDays,
         'totalRewardVacationDays': totalRewardVacationDays,
+        if (manualOvernightAndOutingOffset != 0)
+          'manualOvernightAndOutingOffset': manualOvernightAndOutingOffset,
         'leaves': leaves.map((l) => l.toJson()).toList(),
         if (shareCode != null) 'shareCode': shareCode,
         if (connectedPartnerCode != null)
@@ -309,9 +338,13 @@ class MilitaryService {
           : null,
       totalVacationDays: json['totalVacationDays'] as int? ?? 24,
       usedVacationDays: json['usedVacationDays'] as int? ?? 0,
+      manualRegularUsedAdjustment:
+          json['manualRegularUsedAdjustment'] as int? ?? 0,
       soldierName: json['soldierName'] as String? ?? '우리 군인',
       shortenedDays: json['shortenedDays'] as int? ?? 0,
       totalRewardVacationDays: json['totalRewardVacationDays'] as int? ?? 10,
+      manualOvernightAndOutingOffset:
+          json['manualOvernightAndOutingOffset'] as int? ?? 0,
       leaves: (json['leaves'] as List<dynamic>?)
               ?.map((e) => MilitaryLeaveRecord.fromJson(
                   Map<String, dynamic>.from(e as Map)))

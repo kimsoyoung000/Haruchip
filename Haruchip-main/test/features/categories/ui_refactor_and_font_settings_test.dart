@@ -246,5 +246,33 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('칩 모임'), findsOneWidget);
     });
+
+    test('개편된 카테고리 꾸미기 6x6 팔레트는 원색/형광색을 배제하고 명암 대비를 보장한다', () {
+      expect(kThemedColorPaletteGroups.length, 6);
+      expect(
+        kThemedColorPaletteGroups.map((g) => g.label).toList(),
+        ['기본', '단순', '화려한', '파스텔', '시원한', '세련된'],
+      );
+      const bannedHarshHexes = {
+        '#FF4B63',
+        '#FF4D4F',
+        '#FADB14',
+        '#5CDBD3',
+        '#6EE7B7',
+        '#BAFFC9',
+      };
+      for (final group in kThemedColorPaletteGroups) {
+        expect(group.hexColors.length, 6);
+        for (final hex in group.hexColors) {
+          expect(bannedHarshHexes.contains(hex.toUpperCase()), isFalse,
+              reason: 'Harsh/neon color should be excluded: $hex');
+        }
+      }
+      // 밝은 배경과 어두운 배경의 텍스트 대비 판별 검증
+      expect(isLightBackgroundColor(colorFromHex('#F6F3EE')), isTrue);
+      expect(isLightBackgroundColor(colorFromHex('#F7E4E6')), isTrue);
+      expect(isLightBackgroundColor(colorFromHex('#23252A')), isFalse);
+      expect(isLightBackgroundColor(colorFromHex('#6B5344')), isFalse);
+    });
   });
 }

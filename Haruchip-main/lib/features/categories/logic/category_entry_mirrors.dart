@@ -37,13 +37,18 @@ PlanItem appointmentMirror(AppointmentItem a, String categoryId) {
     categoryKey: 'plan',
     categoryInstanceId: categoryId,
     repeat: false,
+    deadlineTime: a.isAllDay ? null : a.time,
+    isAllDay: a.isAllDay || a.time == null,
   );
 }
 
 PlanItem birthdayMirror(BirthdayProfile f, String categoryId) {
+  final trimmed = f.name.trim();
+  final displayTitle =
+      trimmed.endsWith('생일') ? trimmed : '$trimmed 생일';
   return PlanItem(
     id: f.id,
-    title: '${f.name} 생일',
+    title: displayTitle,
     date: f.nextBirthdayDate(),
     categoryKey: 'birthday',
     categoryInstanceId: categoryId,

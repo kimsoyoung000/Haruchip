@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/calendar_display_settings.dart';
 import '../providers/calendar_display_settings_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 칩 캘린더 표시 설정 바텀시트 (최초 진입 1회 안내 및 프로필 & 설정 > 앱 환경설정에서 재진입 공용)
 ///
@@ -12,7 +13,7 @@ Future<void> showCalendarDisplaySettingsSheet(
   BuildContext context, {
   bool isOnboarding = false,
 }) {
-  return showModalBottomSheet<void>(
+  return showAppModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,

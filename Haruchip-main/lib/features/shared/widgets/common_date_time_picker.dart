@@ -1,6 +1,12 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../../../design_system/app_spacing.dart';
+import '../../../design_system/app_touch_target.dart';
+import '../../../design_system/app_typography.dart';
+import '../../calendar/logic/smart_time_shift.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
+
 /// 전사 공통 날짜/시간 인라인 휠 피커 활성 대상
 enum _PickerTarget {
   none,
@@ -28,6 +34,7 @@ class CommonDateTimePicker extends StatefulWidget {
     this.onTimeZoneChanged,
     this.minuteInterval = 1,
     this.accentColor = const Color(0xFFFF5A5F), // 소프트 오렌지/레드 포인트 컬러
+    this.externalValidationError,
     this.onDateTimeChanged,
     this.onStartChanged,
     this.onEndChanged,
@@ -48,6 +55,7 @@ class CommonDateTimePicker extends StatefulWidget {
   final ValueChanged<String>? onTimeZoneChanged;
   final int minuteInterval;
   final Color accentColor;
+  final String? externalValidationError;
 
   /// (시작일시, 종료일시, 하루종일여부) 콜백
   final void Function(DateTime start, DateTime? end, bool isAllDay)? onDateTimeChanged;
@@ -65,6 +73,7 @@ class _CommonDateTimePickerState extends State<CommonDateTimePicker> {
   late bool _isAllDay;
   late String _selectedTimeZone;
   _PickerTarget _activeTarget = _PickerTarget.none;
+  String? _inlineValidationError;
 
   late int _firstYear;
   late int _lastYear;
@@ -200,20 +209,7 @@ class _CommonDateTimePickerState extends State<CommonDateTimePicker> {
     });
   }
 
-  void _showValidationErrorToast() {
-    if (!mounted) return;
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (messenger != null) {
-      messenger.hideCurrentSnackBar();
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('종료일시는 시작일시 이후여야 합니다.'),
-          duration: Duration(seconds: 2),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    }
-  }
+  static const String _kEndBeforeStartMessage = '종료일시는 시작일시 이후여야 합니다.';
 
   void _updateActiveDate({int? year, int? month, int? day}) {
     final cur = _activeDateTime;
@@ -233,17 +229,30 @@ class _CommonDateTimePickerState extends State<CommonDateTimePicker> {
 
     setState(() {
       if (_activeTarget == _PickerTarget.endDate || _activeTarget == _PickerTarget.endTime) {
+        // 사용자가 종료 일시를 직접 수정하면 시작 일시는 건드리지 않고 새 소요 시간 기준으로 갱신한다.
         if (updated.isBefore(_startDate)) {
           _endDate = _startDate;
-          _showValidationErrorToast();
+          _inlineValidationError = _kEndBeforeStartMessage;
         } else {
           _endDate = updated;
+          _inlineValidationError = null;
         }
       } else {
-        _startDate = updated;
-        if (_endDate != null && _endDate!.isBefore(_startDate)) {
-          _endDate = _isAllDay ? _startDate : _startDate.add(const Duration(hours: 1));
+        final previousStart = _startDate;
+        if (_endDate != null) {
+          final result = shiftEndKeepingDuration(
+            previousStart: previousStart,
+            newStart: updated,
+            previousEnd: _endDate!,
+            isAllDay: _isAllDay,
+            allowNextDay: true,
+          );
+          _startDate = result.start;
+          _endDate = result.end;
+        } else {
+          _startDate = updated;
         }
+        _inlineValidationError = null;
       }
     });
     _notifyChange();
@@ -276,17 +285,34 @@ class _CommonDateTimePickerState extends State<CommonDateTimePicker> {
 
     setState(() {
       if (_activeTarget == _PickerTarget.endDate || _activeTarget == _PickerTarget.endTime) {
+        // 종료 시간을 직접 수정하면 시작 시간을 되돌리지 않고 새 소요 시간을 확정한다.
         if (updated.isBefore(_startDate)) {
           _endDate = _startDate.add(Duration(minutes: widget.minuteInterval));
-          _showValidationErrorToast();
+          _inlineValidationError = _kEndBeforeStartMessage;
         } else {
           _endDate = updated;
+          _inlineValidationError = null;
         }
       } else {
-        _startDate = updated;
-        if (_endDate != null && _endDate!.isBefore(_startDate)) {
-          _endDate = _startDate.add(const Duration(hours: 1));
+        // 시작 시간 변경 시 기존 소요 시간(duration)을 자동 유지해 종료 일시도 함께 시프트한다.
+        final previousStart = _startDate;
+        if (!_isAllDay && _endDate != null) {
+          final result = shiftEndKeepingDuration(
+            previousStart: previousStart,
+            newStart: updated,
+            previousEnd: _endDate!,
+            isAllDay: false,
+            allowNextDay: true,
+          );
+          _startDate = result.start;
+          _endDate = result.end;
+        } else {
+          _startDate = updated;
+          if (_endDate != null && _endDate!.isBefore(_startDate)) {
+            _endDate = _startDate.add(const Duration(hours: 1));
+          }
         }
+        _inlineValidationError = null;
       }
     });
     _notifyChange();
@@ -340,6 +366,7 @@ class _CommonDateTimePickerState extends State<CommonDateTimePicker> {
                   onChanged: (val) {
                     setState(() {
                       _isAllDay = val;
+                      _inlineValidationError = null;
                       if (_isAllDay &&
                           (_activeTarget == _PickerTarget.startTime ||
                               _activeTarget == _PickerTarget.endTime)) {
@@ -483,6 +510,34 @@ class _CommonDateTimePickerState extends State<CommonDateTimePicker> {
               ],
             ),
 
+            // [종료] 인라인 검증 안내 문구 (종료 일시 입력칸 바로 아래 즉시 표시)
+            if ((_inlineValidationError ?? widget.externalValidationError) != null &&
+                (_inlineValidationError ?? widget.externalValidationError)!.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.error_outline_rounded,
+                      size: 13.5,
+                      color: Color(0xFFE11D48),
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        _inlineValidationError ?? widget.externalValidationError!,
+                        key: const Key('date_time_inline_validation_error'),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: Color(0xFFE11D48),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
             // [종료] 날짜 또는 시간 인라인 피커 영역
             if (isEndDateActive) _buildInlineDatePicker(),
             if (isEndTimeActive && !_isAllDay) _buildInlineTimePicker(),
@@ -513,7 +568,7 @@ class _CommonDateTimePickerState extends State<CommonDateTimePicker> {
   ];
 
   void _showTimeZonePickerModal() {
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -534,7 +589,7 @@ class _CommonDateTimePickerState extends State<CommonDateTimePicker> {
               borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
               clipBehavior: Clip.antiAlias,
               child: SizedBox(
-                height: MediaQuery.of(context).size.height * 0.7,
+                height: MediaQuery.sizeOf(context).height * 0.7,
                 child: Column(
                   children: [
                   const SizedBox(height: 10),
@@ -561,7 +616,7 @@ class _CommonDateTimePickerState extends State<CommonDateTimePicker> {
                         ),
                         IconButton(
                           icon: const Icon(Icons.close, size: 20, color: Color(0xFF6B7280)),
-                          onPressed: () => Navigator.pop(ctx),
+                          onPressed: () => dismissBottomSheetSafely(ctx),
                         ),
                       ],
                     ),
@@ -903,7 +958,7 @@ Future<DateTime?> showCommonDatePickerModal(
   String title = '날짜 선택',
   Color accentColor = const Color(0xFF3A2E1A),
 }) async {
-  return showModalBottomSheet<DateTime>(
+  return showAppModalBottomSheet<DateTime>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -1003,7 +1058,12 @@ class _DirectWheelDatePickerSheetState
         color: Colors.white,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.md,
+        AppSpacing.lg,
+        AppSpacing.lg,
+      ),
       child: SafeArea(
         top: false,
         child: Column(
@@ -1020,46 +1080,59 @@ class _DirectWheelDatePickerSheetState
                 ),
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: AppSpacing.sm),
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Text(
-                  widget.title,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF1F2937),
+                Expanded(
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.xs,
+                    children: [
+                      Text(
+                        widget.title,
+                        style: AppTypography.cardTitle.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: const Color(0xFF1F2937),
+                        ),
+                      ),
+                      Text(
+                        '${_selected.year}. ${_selected.month}. ${_selected.day}.',
+                        style: AppTypography.body.copyWith(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: const Color(0xFF6B7280),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                Text(
-                  '${_selected.year}. ${_selected.month}. ${_selected.day}.',
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF6B7280),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.pop(context, _selected),
-                  style: TextButton.styleFrom(
-                    backgroundColor: const Color(0xFFFFE699),
-                    foregroundColor: const Color(0xFF3A2E1A),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    shape: RoundedRectangleBorder(
+                const SizedBox(width: AppSpacing.sm),
+                AppTouchTarget(
+                  onTap: () => Navigator.pop(context, _selected),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md + 2,
+                      vertical: AppSpacing.xs + 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFE699),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                  ),
-                  child: const Text(
-                    '완료',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                    child: Text(
+                      '완료',
+                      style: AppTypography.body.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: const Color(0xFF3A2E1A),
+                      ),
+                    ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: AppSpacing.sm),
             Container(
               padding: const EdgeInsets.symmetric(vertical: 6),
               decoration: BoxDecoration(
@@ -1187,7 +1260,7 @@ Future<DateTime?> showCommonDateTimePickerModal(
   DateTime selected = initialDateTime;
   bool allDay = isAllDay;
 
-  return showModalBottomSheet<DateTime>(
+  return showAppModalBottomSheet<DateTime>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -1197,7 +1270,10 @@ Future<DateTime?> showCommonDateTimePickerModal(
           color: Colors.white,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.lg,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1211,19 +1287,36 @@ Future<DateTime?> showCommonDateTimePickerModal(
                 ),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.md),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  title,
-                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF1F2937)),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: AppTypography.sectionTitle.copyWith(
+                      fontSize: 17,
+                      fontWeight: FontWeight.bold,
+                      color: const Color(0xFF1F2937),
+                    ),
+                  ),
                 ),
+                const SizedBox(width: AppSpacing.sm),
                 TextButton(
                   onPressed: () => Navigator.pop(ctx, selected),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(
+                      AppSpacing.minTouchTarget,
+                      AppSpacing.minTouchTarget,
+                    ),
+                  ),
                   child: Text(
                     '완료',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: accentColor),
+                    style: AppTypography.body.copyWith(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      color: accentColor,
+                    ),
                   ),
                 ),
               ],
@@ -1264,7 +1357,7 @@ Future<({DateTime start, DateTime end, bool isAllDay})?> showCommonDateRangePick
   DateTime end = initialEndDate ?? initialStartDate.add(const Duration(hours: 1));
   bool allDay = isAllDay;
 
-  final result = await showModalBottomSheet<bool>(
+  final result = await showAppModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -1274,7 +1367,10 @@ Future<({DateTime start, DateTime end, bool isAllDay})?> showCommonDateRangePick
           color: Colors.white,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.lg,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1288,19 +1384,36 @@ Future<({DateTime start, DateTime end, bool isAllDay})?> showCommonDateRangePick
                 ),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.md),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  title,
-                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF1F2937)),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: AppTypography.sectionTitle.copyWith(
+                      fontSize: 17,
+                      fontWeight: FontWeight.bold,
+                      color: const Color(0xFF1F2937),
+                    ),
+                  ),
                 ),
+                const SizedBox(width: AppSpacing.sm),
                 TextButton(
                   onPressed: () => Navigator.pop(ctx, true),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(
+                      AppSpacing.minTouchTarget,
+                      AppSpacing.minTouchTarget,
+                    ),
+                  ),
                   child: Text(
                     '완료',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: accentColor),
+                    style: AppTypography.body.copyWith(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      color: accentColor,
+                    ),
                   ),
                 ),
               ],

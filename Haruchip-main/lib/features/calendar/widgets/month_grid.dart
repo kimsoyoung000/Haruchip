@@ -53,6 +53,7 @@ class MonthGrid extends StatelessWidget {
     this.getEventsOnDate,
     this.allEvents,
     required this.onDateSelected,
+    this.onEventLongPress,
     required this.onPreviousMonth,
     required this.onNextMonth,
     this.startOnMonday,
@@ -65,6 +66,7 @@ class MonthGrid extends StatelessWidget {
   final List<CalendarEvent> Function(DateTime date)? getEventsOnDate;
   final List<CalendarEvent>? allEvents;
   final ValueChanged<DateTime> onDateSelected;
+  final ValueChanged<CalendarEvent>? onEventLongPress;
   final VoidCallback onPreviousMonth;
   final VoidCallback onNextMonth;
   final bool? startOnMonday;
@@ -475,28 +477,30 @@ class MonthGrid extends StatelessWidget {
           ],
         ),
 
-        // 2. 가로 연속 라벨 바 및 단일 일정 오버레이 (터치 이벤트는 하단 날짜 셀로 통과)
+        // 2. 가로 연속 라벨 바 및 단일 일정 오버레이
+        //    (onEventLongPress가 있으면 일정 바 꾹 누르기 지원 + 탭 시 해당 날짜 셀 선택 유지)
         if (maxLanes > 0)
-          IgnorePointer(
-            child: Stack(
-              children: [
-                for (final seg in layout.segments)
-                  _buildEventSegmentBar(
-                    seg: seg,
-                    colWidth: colWidth,
-                    dayHeaderH: dayHeaderH,
-                    barH: barH,
-                    chipFontSize: chipFontSize,
-                  ),
+          Stack(
+            children: [
+              for (final seg in layout.segments)
+                _buildEventSegmentBar(
+                  seg: seg,
+                  weekStart: weekStart,
+                  colWidth: colWidth,
+                  dayHeaderH: dayHeaderH,
+                  barH: barH,
+                  chipFontSize: chipFontSize,
+                ),
 
-                // 초과 일정 수 (+N) 표시
-                for (int col = 0; col < 7; col++)
-                  if (layout.totalCountPerCol[col] > maxLanes &&
-                      rowHeight >= dayHeaderH + maxLanes * barH + plusH)
-                    Positioned(
-                      left: col * colWidth + 4,
-                      top: dayHeaderH + maxLanes * barH,
-                      width: colWidth - 6,
+              // 초과 일정 수 (+N) 표시 (터치 통과)
+              for (int col = 0; col < 7; col++)
+                if (layout.totalCountPerCol[col] > maxLanes &&
+                    rowHeight >= dayHeaderH + maxLanes * barH + plusH)
+                  Positioned(
+                    left: col * colWidth + 4,
+                    top: dayHeaderH + maxLanes * barH,
+                    width: colWidth - 6,
+                    child: IgnorePointer(
                       child: Text(
                         '+${layout.totalCountPerCol[col] - maxLanes}',
                         maxLines: 1,
@@ -509,8 +513,8 @@ class MonthGrid extends StatelessWidget {
                         ),
                       ),
                     ),
-              ],
-            ),
+                  ),
+            ],
           ),
       ],
     );
@@ -518,6 +522,7 @@ class MonthGrid extends StatelessWidget {
 
   Widget _buildEventSegmentBar({
     required _WeekEventSegment seg,
+    required DateTime weekStart,
     required double colWidth,
     required double dayHeaderH,
     required double barH,
@@ -548,53 +553,71 @@ class MonthGrid extends StatelessWidget {
       right: seg.continuesToNextWeek ? Radius.zero : const Radius.circular(4),
     );
 
+    Widget barContent = Container(
+      padding: EdgeInsets.only(
+        left: seg.continuesFromPrevWeek ? 4 : 2,
+        right: 3,
+        top: 0.5,
+        bottom: 0.5,
+      ),
+      decoration: BoxDecoration(
+        color: shouldFillBg
+            ? resolveCalendarLabelPastelBg(chipColor)
+            : Colors.transparent,
+        borderRadius: borderRadius,
+      ),
+      child: Row(
+        children: [
+          if (!seg.continuesFromPrevWeek) ...[
+            Container(
+              width: 2.4,
+              height: chipFontSize + 1.5,
+              decoration: BoxDecoration(
+                color: chipColor,
+                borderRadius: BorderRadius.circular(1.5),
+              ),
+            ),
+            const SizedBox(width: 2.5),
+          ],
+          Expanded(
+            child: Text(
+              labelText,
+              style: TextStyle(
+                fontSize: chipFontSize,
+                fontWeight: displaySettings.fontWeight.weight,
+                color: kCalendarLabelDarkText,
+                height: 1.05,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (onEventLongPress != null) {
+      barContent = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapUp: (details) {
+          final spanCols = seg.endCol - seg.startCol + 1;
+          final colOffset =
+              (details.localPosition.dx ~/ colWidth).clamp(0, spanCols - 1);
+          onDateSelected(weekStart.add(Duration(days: seg.startCol + colOffset)));
+        },
+        onLongPress: () => onEventLongPress!(ev),
+        child: barContent,
+      );
+    } else {
+      barContent = IgnorePointer(child: barContent);
+    }
+
     return Positioned(
       left: left,
       top: top,
       width: width,
       height: barH - 1.5,
-      child: Container(
-        padding: EdgeInsets.only(
-          left: seg.continuesFromPrevWeek ? 4 : 2,
-          right: 3,
-          top: 0.5,
-          bottom: 0.5,
-        ),
-        decoration: BoxDecoration(
-          color: shouldFillBg
-              ? resolveCalendarLabelPastelBg(chipColor)
-              : Colors.transparent,
-          borderRadius: borderRadius,
-        ),
-        child: Row(
-          children: [
-            if (!seg.continuesFromPrevWeek) ...[
-              Container(
-                width: 2.4,
-                height: chipFontSize + 1.5,
-                decoration: BoxDecoration(
-                  color: chipColor,
-                  borderRadius: BorderRadius.circular(1.5),
-                ),
-              ),
-              const SizedBox(width: 2.5),
-            ],
-            Expanded(
-              child: Text(
-                labelText,
-                style: TextStyle(
-                  fontSize: chipFontSize,
-                  fontWeight: displaySettings.fontWeight.weight,
-                  color: kCalendarLabelDarkText,
-                  height: 1.05,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-      ),
+      child: barContent,
     );
   }
 }

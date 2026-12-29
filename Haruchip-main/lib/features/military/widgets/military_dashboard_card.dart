@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../providers/military_provider.dart';
 import 'military_setup_dialog.dart';
@@ -31,34 +30,44 @@ class MilitaryDashboardCard extends ConsumerWidget {
     final progressPercent = (progress * 100).round();
 
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       decoration: BoxDecoration(
-        color: AppColors.protoCardBg,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.protoCardSelectedBg, width: 2),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE5E8EB), width: 1),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x05000000),
+            blurRadius: 6,
+            offset: Offset(0, 2),
+          ),
+        ],
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Container(
-                width: 32,
-                height: 32,
+                width: 28,
+                height: 28,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.protoCardSelectedBg,
-                  borderRadius: BorderRadius.circular(12),
+                decoration: const BoxDecoration(
+                  color: Color(0xFFE3F0E7),
+                  shape: BoxShape.circle,
                 ),
                 child: const Text('🎖️', style: TextStyle(fontSize: 14)),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 9),
               Expanded(
                 child: Text(
                   '군대 (곰신)',
                   style: AppTypography.cardLabel.copyWith(
-                    color: AppColors.protoHeading,
+                    color: const Color(0xFF191F28),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -70,21 +79,21 @@ class MilitaryDashboardCard extends ConsumerWidget {
                   child: Icon(
                     Icons.settings_outlined,
                     size: 18,
-                    color: AppColors.protoSubtitle,
+                    color: Color(0xFFB0B8C1),
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           ClipRRect(
             borderRadius: BorderRadius.circular(999),
             child: LinearProgressIndicator(
               value: progress,
-              minHeight: 8,
-              backgroundColor: AppColors.surfaceMuted,
+              minHeight: 6,
+              backgroundColor: const Color(0xFFF2F4F6),
               valueColor: const AlwaysStoppedAnimation<Color>(
-                AppColors.protoButtonBg,
+                Color(0xFF256841),
               ),
             ),
           ),
@@ -92,7 +101,7 @@ class MilitaryDashboardCard extends ConsumerWidget {
           Text(
             '진급률 $progressPercent%',
             style: AppTypography.caption.copyWith(
-              color: AppColors.protoStepLabel,
+              color: const Color(0xFF256841),
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -103,24 +112,24 @@ class MilitaryDashboardCard extends ConsumerWidget {
             children: [
               Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
-                  color: AppColors.protoCardSelectedBg,
+                  color: const Color(0xFFE3F0E7),
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
                   '전역 $dischargeDday',
                   style: AppTypography.caption.copyWith(
-                    color: AppColors.protoCardSelectedText,
-                    fontWeight: FontWeight.w700,
+                    color: const Color(0xFF256841),
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
               Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
-                  color: AppColors.surfaceMuted,
+                  color: const Color(0xFFF2F4F6),
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
@@ -128,23 +137,23 @@ class MilitaryDashboardCard extends ConsumerWidget {
                       ? '${currentRank.labelKo} (진급 완료)'
                       : '${currentRank.labelKo} · 다음 진급 $nextRankDday',
                   style: AppTypography.caption.copyWith(
-                    color: AppColors.protoCardText,
-                    fontWeight: FontWeight.w700,
+                    color: const Color(0xFF191F28),
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
               if (leaveDday != null)
                 Container(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(
-                    color: AppColors.protoCoupleBg,
+                    color: const Color(0xFFFFE4EA),
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
                     '휴가까지 $leaveDday',
                     style: AppTypography.caption.copyWith(
-                      color: AppColors.protoCoupleTextStrong,
+                      color: const Color(0xFFC83E62),
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -153,7 +162,7 @@ class MilitaryDashboardCard extends ConsumerWidget {
                 Text(
                   '휴가일 미설정',
                   style: AppTypography.caption.copyWith(
-                    color: AppColors.protoSubtitle,
+                    color: const Color(0xFF8B95A1),
                   ),
                 ),
             ],

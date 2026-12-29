@@ -1,10 +1,22 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
 import '../data/official_exam_database.dart';
 import '../models/exam_model.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
+
+CategoryThemeTokens get _examTokens =>
+    CategoryThemeRegistry.instance.activeTokensForKey('exam');
+Color get _examBg => _examTokens.borderAndBadgeColor;
+Color get _examBorder => _examTokens.borderColor;
+Color get _examAccent => _examTokens.accentColor;
+Color get _examText => _examTokens.accentTextColor;
+Color get _examRegBg => _examTokens.subTones.statusWarning.background;
+Color get _examRegText => _examTokens.subTones.statusWarning.foreground;
 
 /// 공식 시험일정 데이터베이스 검색 및 원클릭 등록 모달
 ///
@@ -12,7 +24,7 @@ import '../models/exam_model.dart';
 /// `{ examName, round, registrationStartDate, registrationEndDate, examDate, resultDate }`
 /// 구조를 기준으로 핵심 일정(접수 마감 D-Day / 본 시험일 D-Day)을 표시한다.
 Future<ExamProfile?> showExamOfficialDbModal(BuildContext context) {
-  return showModalBottomSheet<ExamProfile>(
+  return showAppModalBottomSheet<ExamProfile>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -282,8 +294,8 @@ class _ExamOfficialDbModalContentState
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(
-                        color: AppColors.examAccent,
+                      borderSide: BorderSide(
+                        color: _examAccent,
                         width: 1.3,
                       ),
                     ),
@@ -313,12 +325,12 @@ class _ExamOfficialDbModalContentState
                           ),
                           decoration: BoxDecoration(
                             color: isSelected
-                                ? AppColors.examBg
+                                ? _examBg
                                 : AppColors.cleanWhiteBg,
                             borderRadius: BorderRadius.circular(9),
                             border: Border.all(
                               color: isSelected
-                                  ? AppColors.examAccent
+                                  ? _examAccent
                                   : AppColors.border,
                             ),
                           ),
@@ -326,7 +338,7 @@ class _ExamOfficialDbModalContentState
                             tab,
                             style: TextStyle(
                               color: isSelected
-                                  ? AppColors.examText
+                                  ? _examText
                                   : AppColors.protoCardText,
                               fontWeight:
                                   isSelected ? FontWeight.w700 : FontWeight.w500,
@@ -461,19 +473,19 @@ class _ExamOfficialDbModalContentState
                                           vertical: 6.5,
                                         ),
                                         decoration: BoxDecoration(
-                                          color: AppColors.examBg,
+                                          color: _examBg,
                                           borderRadius:
                                               BorderRadius.circular(9),
                                           border: Border.all(
-                                            color: AppColors.examBorder,
+                                            color: _examBorder,
                                           ),
                                         ),
-                                        child: const Text(
+                                        child: Text(
                                           '등록',
                                           style: TextStyle(
                                             fontSize: 12,
                                             fontWeight: FontWeight.w700,
-                                            color: AppColors.examText,
+                                            color: _examText,
                                           ),
                                         ),
                                       ),
@@ -516,13 +528,13 @@ class _ExamOfficialDbModalContentState
                                               ),
                                               decoration: BoxDecoration(
                                                 color: isRoundSelected
-                                                    ? AppColors.examBg
+                                                    ? _examBg
                                                     : AppColors.cleanCanvasBg,
                                                 borderRadius:
                                                     BorderRadius.circular(7),
                                                 border: Border.all(
                                                   color: isRoundSelected
-                                                      ? AppColors.examAccent
+                                                      ? _examAccent
                                                       : AppColors.border,
                                                 ),
                                               ),
@@ -534,7 +546,7 @@ class _ExamOfficialDbModalContentState
                                                       ? FontWeight.w700
                                                       : FontWeight.w500,
                                                   color: isRoundSelected
-                                                      ? AppColors.examText
+                                                      ? _examText
                                                       : AppColors.protoCardText,
                                                 ),
                                               ),
@@ -562,7 +574,7 @@ class _ExamOfficialDbModalContentState
                                           decoration: BoxDecoration(
                                             color: regDays < 0
                                                 ? AppColors.surfaceMuted
-                                                : AppColors.examRegBg,
+                                                : _examRegBg,
                                             borderRadius:
                                                 BorderRadius.circular(8),
                                           ),
@@ -575,7 +587,7 @@ class _ExamOfficialDbModalContentState
                                                   fontWeight: FontWeight.w700,
                                                   color: regDays < 0
                                                       ? AppColors.protoSubtitle
-                                                      : AppColors.examRegText,
+                                                      : _examRegText,
                                                 ),
                                               ),
                                               const SizedBox(width: 4),
@@ -600,7 +612,7 @@ class _ExamOfficialDbModalContentState
                                                   fontWeight: FontWeight.w800,
                                                   color: regDays < 0
                                                       ? AppColors.protoSubtitle
-                                                      : AppColors.examRegText,
+                                                      : _examRegText,
                                                 ),
                                               ),
                                             ],
@@ -618,7 +630,7 @@ class _ExamOfficialDbModalContentState
                                         decoration: BoxDecoration(
                                           color: examDays < 0
                                               ? AppColors.surfaceMuted
-                                              : AppColors.examBg,
+                                              : _examBg,
                                           borderRadius:
                                               BorderRadius.circular(8),
                                         ),
@@ -631,7 +643,7 @@ class _ExamOfficialDbModalContentState
                                                 fontWeight: FontWeight.w700,
                                                 color: examDays < 0
                                                     ? AppColors.protoSubtitle
-                                                    : AppColors.examText,
+                                                    : _examText,
                                               ),
                                             ),
                                             const SizedBox(width: 4),
@@ -655,7 +667,7 @@ class _ExamOfficialDbModalContentState
                                                 fontWeight: FontWeight.w800,
                                                 color: examDays < 0
                                                     ? AppColors.protoSubtitle
-                                                    : AppColors.examText,
+                                                    : _examText,
                                               ),
                                             ),
                                           ],

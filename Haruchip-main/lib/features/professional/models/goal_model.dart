@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
+
 /// 목표 분류 타입
 enum GoalType {
   yearly, // 올해 목표
@@ -33,17 +35,23 @@ enum GoalStatus {
         GoalStatus.completed => '달성 완료',
       };
 
-  Color get tagColor => switch (this) {
-        GoalStatus.notStarted => const Color(0xFF64748B),
-        GoalStatus.inProgress => const Color(0xFF2563EB),
-        GoalStatus.completed => const Color(0xFF16A34A),
-      };
+  Color get tagColor {
+    final tokens = CategoryThemeRegistry.instance.activeTokensForKey('goal');
+    return switch (this) {
+      GoalStatus.notStarted => tokens.subTones.neutral.foreground,
+      GoalStatus.inProgress => tokens.accentTextColor,
+      GoalStatus.completed => tokens.subTones.statusDone.foreground,
+    };
+  }
 
-  Color get tagBgColor => switch (this) {
-        GoalStatus.notStarted => const Color(0xFFF1F5F9),
-        GoalStatus.inProgress => const Color(0xFFEFF6FF),
-        GoalStatus.completed => const Color(0xFFF0FDF4),
-      };
+  Color get tagBgColor {
+    final tokens = CategoryThemeRegistry.instance.activeTokensForKey('goal');
+    return switch (this) {
+      GoalStatus.notStarted => tokens.subTones.neutral.background,
+      GoalStatus.inProgress => tokens.borderAndBadgeColor,
+      GoalStatus.completed => tokens.subTones.statusDone.background,
+    };
+  }
 
   String toJson() => name;
   static GoalStatus fromJson(String value) {
@@ -100,6 +108,7 @@ class GoalItem {
     this.highlighter = HighlighterColor.none,
     this.showInCalendar = false,
     this.memo,
+    this.isArchived = false,
   });
 
   final String id;
@@ -114,6 +123,7 @@ class GoalItem {
   final HighlighterColor highlighter;
   final bool showInCalendar;
   final String? memo;
+  final bool isArchived;
 
   /// D-Day 계산 및 라벨
   String get dDayLabel {
@@ -141,9 +151,11 @@ class GoalItem {
     GoalStatus? status,
     bool? isCompleted,
     DateTime? completedAt,
+    bool clearCompletedAt = false,
     HighlighterColor? highlighter,
     bool? showInCalendar,
     String? memo,
+    bool? isArchived,
   }) {
     return GoalItem(
       id: id ?? this.id,
@@ -154,10 +166,12 @@ class GoalItem {
       deadline: clearDeadline ? null : (deadline ?? this.deadline),
       status: status ?? this.status,
       isCompleted: isCompleted ?? this.isCompleted,
-      completedAt: completedAt ?? this.completedAt,
+      completedAt:
+          clearCompletedAt ? null : (completedAt ?? this.completedAt),
       highlighter: highlighter ?? this.highlighter,
       showInCalendar: showInCalendar ?? this.showInCalendar,
       memo: memo ?? this.memo,
+      isArchived: isArchived ?? this.isArchived,
     );
   }
 
@@ -174,6 +188,7 @@ class GoalItem {
         'highlighter': highlighter.toJson(),
         'showInCalendar': showInCalendar,
         'memo': memo,
+        'isArchived': isArchived,
       };
 
   factory GoalItem.fromJson(Map<String, dynamic> json) {
@@ -190,6 +205,7 @@ class GoalItem {
       highlighter: HighlighterColor.fromJson(json['highlighter'] as String? ?? 'none'),
       showInCalendar: json['showInCalendar'] as bool? ?? false,
       memo: json['memo'] as String?,
+      isArchived: json['isArchived'] as bool? ?? false,
     );
   }
 }

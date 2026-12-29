@@ -382,11 +382,20 @@ class SkinThemeCardContainer extends StatelessWidget {
         borderRadius: BorderRadius.all(radius),
         child: Stack(
           children: [
-            // 사진 배경 가독성 소프트 오버레이
+            // 사진 배경 가독성 소프트 오버레이 (어두운 스크림으로 밝은 사진에서도 흰 텍스트·아이콘 선명 유지)
             if (photoImage != null)
               Positioned.fill(
-                child: Container(
-                  color: Colors.white.withValues(alpha: 0.25),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.black.withValues(alpha: 0.22),
+                        Colors.black.withValues(alpha: 0.40),
+                      ],
+                    ),
+                  ),
                 ),
               ),
 

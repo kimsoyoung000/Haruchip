@@ -1,22 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
 import '../models/inter_trip_plan.dart';
 import '../providers/travel_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 여행 사이사이 계획(사전 준비 마일스톤) 추가 및 수정 모달
 class AddInterPlanModal extends ConsumerStatefulWidget {
   const AddInterPlanModal({
     super.key,
+    this.categoryId,
     this.initialPlan,
     this.beforeTripId,
     this.afterTripId,
     this.suggestedDate,
   });
 
+  final String? categoryId;
   final InterTripPlan? initialPlan;
   final String? beforeTripId;
   final String? afterTripId;
@@ -24,16 +28,18 @@ class AddInterPlanModal extends ConsumerStatefulWidget {
 
   static Future<void> show(
     BuildContext context, {
+    String? categoryId,
     InterTripPlan? initialPlan,
     String? beforeTripId,
     String? afterTripId,
     DateTime? suggestedDate,
   }) {
-    return showModalBottomSheet(
+    return showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => AddInterPlanModal(
+        categoryId: categoryId,
         initialPlan: initialPlan,
         beforeTripId: beforeTripId,
         afterTripId: afterTripId,
@@ -88,12 +94,18 @@ class _AddInterPlanModalState extends ConsumerState<AddInterPlanModal> {
   }
 
   Future<void> _pickDate() async {
+    final tokens = ref.read(
+      categoryThemeTokensByIdProvider((
+        categoryId: widget.categoryId,
+        categoryKey: 'travel',
+      )),
+    );
     final picked = await showCommonDatePickerModal(
       context,
       initialDate: _selectedDate,
       firstDate: DateTime(2020),
       lastDate: DateTime(2035),
-      accentColor: const Color(0xFF0284C7),
+      accentColor: tokens.accentColor,
       title: '일정 날짜 선택',
     );
 
@@ -103,6 +115,12 @@ class _AddInterPlanModalState extends ConsumerState<AddInterPlanModal> {
   }
 
   Future<void> _pickTime() async {
+    final tokens = ref.read(
+      categoryThemeTokensByIdProvider((
+        categoryId: widget.categoryId,
+        categoryKey: 'travel',
+      )),
+    );
     final currentDt = DateTime(
       _selectedDate.year,
       _selectedDate.month,
@@ -115,7 +133,7 @@ class _AddInterPlanModalState extends ConsumerState<AddInterPlanModal> {
       initialDateTime: currentDt,
       isAllDay: false,
       showAllDayToggle: false,
-      accentColor: const Color(0xFF0284C7),
+      accentColor: tokens.accentColor,
       title: '일정 시간 선택',
     );
     if (picked != null) {
@@ -168,6 +186,12 @@ class _AddInterPlanModalState extends ConsumerState<AddInterPlanModal> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ref.watch(
+      categoryThemeTokensByIdProvider((
+        categoryId: widget.categoryId,
+        categoryKey: 'travel',
+      )),
+    );
     final dateStr = '${_selectedDate.year}.${_selectedDate.month.toString().padLeft(2, '0')}.${_selectedDate.day.toString().padLeft(2, '0')}';
     final timeStr = _selectedTime != null
         ? '${_selectedTime!.hour.toString().padLeft(2, '0')}:${_selectedTime!.minute.toString().padLeft(2, '0')}'
@@ -182,7 +206,7 @@ class _AddInterPlanModalState extends ConsumerState<AddInterPlanModal> {
         20,
         20,
         20,
-        MediaQuery.of(context).viewInsets.bottom + 24,
+        MediaQuery.viewInsetsOf(context).bottom + 24,
       ),
       child: SingleChildScrollView(
         child: Column(
@@ -219,7 +243,7 @@ class _AddInterPlanModalState extends ConsumerState<AddInterPlanModal> {
                 ),
                 IconButton(
                   icon: const Icon(Icons.close_rounded),
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: () => dismissBottomSheetSafely(context),
                 ),
               ],
             ),
@@ -242,8 +266,8 @@ class _AddInterPlanModalState extends ConsumerState<AddInterPlanModal> {
                       padding: const EdgeInsets.only(right: 6),
                       child: ActionChip(
                         label: Text(preset, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
-                        backgroundColor: const Color(0xFFF0F9FF),
-                        side: const BorderSide(color: Color(0xFFBAE6FD)),
+                        backgroundColor: tokens.cardTintColor,
+                        side: BorderSide(color: tokens.borderColor),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                         onPressed: () {
                           setState(() {
@@ -273,7 +297,7 @@ class _AddInterPlanModalState extends ConsumerState<AddInterPlanModal> {
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: Color(0xFF0284C7), width: 1.5),
+                  borderSide: BorderSide(color: tokens.accentColor, width: 1.5),
                 ),
               ),
             ),
@@ -300,7 +324,7 @@ class _AddInterPlanModalState extends ConsumerState<AddInterPlanModal> {
                           ),
                           child: Row(
                             children: [
-                              const Icon(Icons.event_rounded, size: 16, color: Color(0xFF0284C7)),
+                              Icon(Icons.event_rounded, size: 16, color: tokens.accentTextColor),
                               const SizedBox(width: 8),
                               Text(dateStr, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.protoHeading)),
                             ],
@@ -329,7 +353,7 @@ class _AddInterPlanModalState extends ConsumerState<AddInterPlanModal> {
                           ),
                           child: Row(
                             children: [
-                              const Icon(Icons.access_time_rounded, size: 16, color: Color(0xFF0284C7)),
+                              Icon(Icons.access_time_rounded, size: 16, color: tokens.accentTextColor),
                               const SizedBox(width: 8),
                               Text(timeStr, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.protoHeading)),
                             ],
@@ -368,8 +392,8 @@ class _AddInterPlanModalState extends ConsumerState<AddInterPlanModal> {
               child: ElevatedButton(
                 onPressed: _savePlan,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0284C7),
-                  foregroundColor: Colors.white,
+                  backgroundColor: tokens.accentColor,
+                  foregroundColor: tokens.onAccentColor,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   elevation: 0,
                 ),

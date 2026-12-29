@@ -3,14 +3,28 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
+import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
+import '../../../shared/widgets/app_skeleton.dart';
 import '../logic/receipt_ocr_parser.dart';
 import '../logic/remittance_links.dart';
 import '../logic/settlement_calculator.dart';
 import '../models/schedule_room.dart';
 import '../providers/schedule_room_provider.dart';
 import 'settlement_transfer_screen.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
+
+/// 정산 금액 입력 문자열을 검증해 1원 이상의 양수 정수로 반환한다.
+/// 음수, 0, 빈 문자열, 비숫자 입력은 null을 반환한다.
+int? parsePositiveSettlementAmount(String raw) {
+  final cleaned = raw.replaceAll(',', '').trim();
+  if (cleaned.isEmpty) return null;
+  final value = int.tryParse(cleaned);
+  if (value == null || value <= 0) return null;
+  return value;
+}
 
 /// 다차수 & 예외 공제 스마트 정산 화면
 class SettlementScreen extends ConsumerStatefulWidget {
@@ -36,12 +50,17 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
     final kakaoCtrl = TextEditingController(text: me.payoutKakaoPayLink ?? '');
     String? error;
 
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
         builder: (modalCtx, setModalState) => Padding(
-          padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(modalCtx).viewInsets.bottom + 20),
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.lg,
+            AppSpacing.lg,
+            MediaQuery.viewInsetsOf(modalCtx).bottom + AppSpacing.xl,
+          ),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -49,17 +68,28 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
               children: [
                 Row(
                   children: [
-                    const Expanded(
-                      child: Text('내 송금 받을 정보', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    Expanded(
+                      child: Text(
+                        '내 송금 받을 정보',
+                        style: AppTypography.sectionTitle,
+                      ),
                     ),
-                    IconButton(onPressed: () => Navigator.of(ctx).pop(), icon: const Icon(Icons.close_rounded)),
+                    IconButton(
+                      tooltip: '닫기',
+                      constraints: const BoxConstraints(
+                        minWidth: AppSpacing.minTouchTarget,
+                        minHeight: AppSpacing.minTouchTarget,
+                      ),
+                      onPressed: () => dismissBottomSheetSafely(ctx),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
                   ],
                 ),
-                const Text(
+                Text(
                   '이 모임방 멤버에게만 보여요. 등록하면 멤버들이 토스·카카오페이로 바로 보낼 수 있어요.',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                  style: AppTypography.label.copyWith(color: const Color(0xFF64748B)),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpacing.lg),
                 TextField(controller: bankCtrl, decoration: const InputDecoration(labelText: '은행 (예: 토스뱅크, 국민)')),
                 TextField(
                   controller: accountCtrl,
@@ -109,9 +139,19 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                       const SnackBar(content: Text('송금 받을 정보를 저장했어요.')),
                     );
                   },
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size(0, AppSpacing.minTouchTarget),
+                  ),
                   child: const Text('저장'),
                 ),
-                TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('닫기')),
+                const SizedBox(height: AppSpacing.sm),
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, AppSpacing.minTouchTarget),
+                  ),
+                  child: const Text('닫기'),
+                ),
               ],
             ),
           ),
@@ -137,8 +177,10 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
     final tempExceptions = <SettlementException>[...?existing?.exceptions];
     bool readingReceipt = false;
     String? receiptMessage;
+    String? exceptionError;
+    String? roundValidationError;
 
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -146,7 +188,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
         builder: (modalCtx, setModalState) {
           return Container(
             constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(modalCtx).size.height * 0.90,
+              maxHeight: MediaQuery.sizeOf(modalCtx).height * 0.90,
             ),
             decoration: const BoxDecoration(
               color: Colors.white,
@@ -168,16 +210,24 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.lg,
+                      vertical: AppSpacing.sm,
+                    ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
                           existing == null ? '🧾 정산 차수 추가' : '🧾 정산 차수 수정',
-                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                          style: AppTypography.sectionTitle,
                         ),
                         IconButton(
-                          onPressed: () => Navigator.of(modalCtx).pop(),
+                          tooltip: '닫기',
+                          constraints: const BoxConstraints(
+                            minWidth: AppSpacing.minTouchTarget,
+                            minHeight: AppSpacing.minTouchTarget,
+                          ),
+                          onPressed: () => dismissBottomSheetSafely(modalCtx),
                           icon: const Icon(Icons.close_rounded, size: 22, color: Colors.grey),
                         ),
                       ],
@@ -186,7 +236,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                   const Divider(height: 1, color: Color(0xFFF1F5F9)),
                   Expanded(
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(20),
+                      padding: const EdgeInsets.all(AppSpacing.lg),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -319,20 +369,35 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                               const Text('특정 항목 예외 공제 (술값 등)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF64748B))),
                               TextButton.icon(
                                 onPressed: () {
-                                  if (exceptionNameController.text.trim().isNotEmpty &&
-                                      int.tryParse(exceptionAmountController.text) != null) {
+                                  final title = exceptionNameController.text.trim();
+                                  final parsedAmount = parsePositiveSettlementAmount(
+                                    exceptionAmountController.text,
+                                  );
+                                  if (title.isEmpty) {
                                     setModalState(() {
-                                      tempExceptions.add(SettlementException(
-                                        id: 'exp-${DateTime.now().microsecondsSinceEpoch}',
-                                        title: exceptionNameController.text.trim(),
-                                        amount: int.parse(exceptionAmountController.text),
-                                        exemptMemberUids: exemptMembers.toList(),
-                                      ));
-                                      exceptionNameController.clear();
-                                      exceptionAmountController.clear();
-                                      exemptMembers.clear();
+                                      exceptionError = '예외 항목명을 입력해 주세요.';
                                     });
+                                    return;
                                   }
+                                  if (parsedAmount == null) {
+                                    setModalState(() {
+                                      exceptionError =
+                                          '예외 공제 금액은 1원 이상의 양수로 입력해 주세요.';
+                                    });
+                                    return;
+                                  }
+                                  setModalState(() {
+                                    exceptionError = null;
+                                    tempExceptions.add(SettlementException(
+                                      id: 'exp-${DateTime.now().microsecondsSinceEpoch}',
+                                      title: title,
+                                      amount: parsedAmount,
+                                      exemptMemberUids: exemptMembers.toList(),
+                                    ));
+                                    exceptionNameController.clear();
+                                    exceptionAmountController.clear();
+                                    exemptMembers.clear();
+                                  });
                                 },
                                 icon: const Icon(Icons.add, size: 14),
                                 label: const Text('예외 추가', style: TextStyle(fontSize: 12)),
@@ -371,6 +436,17 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                               ),
                             ],
                           ),
+                          if (exceptionError != null) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              exceptionError!,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFFDC2626),
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 6),
                           const Text('비참여(미부담) 멤버 선택:', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
                           Wrap(
@@ -427,41 +503,85 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                   ),
                   Container(
                     padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: readingReceipt ? null : () {
-                          final totalAmt = int.tryParse(amountController.text) ?? 0;
-                          if (titleController.text.trim().isEmpty || totalAmt <= 0) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('⚠️ 차수 이름과 유효한 금액을 입력해주세요.')),
-                            );
-                            return;
-                          }
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (roundValidationError != null) ...[
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Text(
+                              roundValidationError!,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFFDC2626),
+                              ),
+                            ),
+                          ),
+                        ],
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton(
+                            onPressed: readingReceipt ? null : () {
+                              final title = titleController.text.trim();
+                              final totalAmt = parsePositiveSettlementAmount(
+                                amountController.text,
+                              );
+                              if (title.isEmpty) {
+                                setModalState(() {
+                                  roundValidationError = '차수 이름을 입력해 주세요.';
+                                });
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('⚠️ 차수 이름을 입력해 주세요.')),
+                                );
+                                return;
+                              }
+                              if (totalAmt == null) {
+                                setModalState(() {
+                                  roundValidationError =
+                                      '총 결제 금액은 1원 이상의 양수로 입력해 주세요.';
+                                });
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('⚠️ 총 결제 금액은 1원 이상의 양수로 입력해 주세요.'),
+                                  ),
+                                );
+                                return;
+                              }
+                              if (tempExceptions.any((e) => e.amount <= 0)) {
+                                setModalState(() {
+                                  roundValidationError =
+                                      '예외 공제 금액은 1원 이상의 양수여야 합니다.';
+                                });
+                                return;
+                              }
 
-                          final newRound = SettlementRound(
-                            id: existing?.id ?? 'round-${DateTime.now().microsecondsSinceEpoch}',
-                            roundNumber: existing?.roundNumber ?? room.rounds.length + 1,
-                            title: titleController.text.trim(),
-                            payerUid: selectedPayerUid,
-                            totalAmount: totalAmt,
-                            attendeeUids: selectedAttendees.toList(),
-                            exceptions: tempExceptions,
-                          );
+                              final newRound = SettlementRound(
+                                id: existing?.id ?? 'round-${DateTime.now().microsecondsSinceEpoch}',
+                                roundNumber: existing?.roundNumber ?? room.rounds.length + 1,
+                                title: title,
+                                payerUid: selectedPayerUid,
+                                totalAmount: totalAmt,
+                                attendeeUids: selectedAttendees.toList(),
+                                exceptions: tempExceptions,
+                              );
 
-                          final updatedRounds = existing == null ? [...room.rounds, newRound] : [for (final r in room.rounds) if (r.id == existing.id) newRound else r];
-                          ref.read(scheduleRoomsProvider.notifier).saveMultiRoundSettlement(room.id, updatedRounds);
-                          Navigator.of(modalCtx).pop();
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.chipYellowBg,
-                          foregroundColor: AppColors.chipYellowText,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                          elevation: 0,
+                              final updatedRounds = existing == null ? [...room.rounds, newRound] : [for (final r in room.rounds) if (r.id == existing.id) newRound else r];
+                              ref.read(scheduleRoomsProvider.notifier).saveMultiRoundSettlement(room.id, updatedRounds);
+                              Navigator.of(modalCtx).pop();
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.chipYellowBg,
+                              foregroundColor: AppColors.chipYellowText,
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              elevation: 0,
+                            ),
+                            child: const Text('차수 저장하기', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                          ),
                         ),
-                        child: const Text('차수 저장하기', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-                      ),
+                      ],
                     ),
                   ),
                 ],
@@ -476,6 +596,8 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
   @override
   Widget build(BuildContext context) {
     final rooms = ref.watch(scheduleRoomsProvider);
+    final isRoomsLoading = ref.watch(scheduleRoomsLoadingProvider);
+    final hasRoom = rooms.any((r) => r.id == widget.roomId);
     final room = rooms.firstWhere(
       (r) => r.id == widget.roomId,
       orElse: () => ScheduleRoom(
@@ -486,6 +608,24 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
         dates: const {},
       ),
     );
+
+    if (isRoomsLoading && !hasRoom) {
+      return Scaffold(
+        backgroundColor: AppColors.cleanCanvasBg,
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          elevation: 0,
+          foregroundColor: const Color(0xFF0F172A),
+          title: Text(
+            '스마트 정산',
+            style: AppTypography.sectionTitle.copyWith(
+              color: const Color(0xFF0F172A),
+            ),
+          ),
+        ),
+        body: const SafeArea(child: SettlementSkeleton()),
+      );
+    }
 
     final multiResult = calculateMultiRoundSettlement(
       rounds: room.rounds,
@@ -503,22 +643,24 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.cleanCanvasBg,
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
         foregroundColor: const Color(0xFF0F172A),
         title: Text(
           '${room.name} 스마트 정산',
-          style: AppTypography.cardLabel.copyWith(
+          style: AppTypography.sectionTitle.copyWith(
             color: const Color(0xFF0F172A),
-            fontSize: 17,
-            fontWeight: FontWeight.bold,
           ),
         ),
         actions: [
           IconButton(
             tooltip: '차수 추가',
+            constraints: const BoxConstraints(
+              minWidth: AppSpacing.minTouchTarget,
+              minHeight: AppSpacing.minTouchTarget,
+            ),
             icon: const Icon(Icons.add_circle_outline_rounded, size: 22),
             onPressed: () => _showAddRoundDialog(room),
           ),
@@ -526,7 +668,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 32),
+          padding: AppLayoutTokens.detailScreenPadding,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

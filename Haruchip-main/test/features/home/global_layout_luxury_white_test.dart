@@ -120,12 +120,12 @@ void main() {
     );
 
     testWidgets(
-      '3. 전 카테고리 & 메인 대시보드 좌우 여백 14dp 전역 표준화 검증',
+      '3. 전 카테고리 & 메인 대시보드 좌우 여백 16dp 전역 표준화 검증',
       (tester) async {
         final container = ProviderContainer();
         addTearDown(container.dispose);
 
-        // 1) DashboardScreen 좌우 여백 14dp 확인
+        // 1) DashboardScreen 좌우 여백 16dp 확인
         await tester.pumpWidget(
           UncontrolledProviderScope(
             container: container,
@@ -146,7 +146,7 @@ void main() {
           AppLayoutTokens.screenHorizontalMargin,
         );
 
-        // 2) CoupleCategoryDetailScreen 좌우 여백 14dp 확인
+        // 2) CoupleCategoryDetailScreen 좌우 여백 16dp 확인
         final coupleCat = CategoryModel(
           id: 'cat_couple',
           categoryKey: 'couple',
@@ -168,8 +168,14 @@ void main() {
         final coupleScroll = tester.widget<SingleChildScrollView>(
           find.byType(SingleChildScrollView).first,
         );
-        expect((coupleScroll.padding as EdgeInsets).left, 14.0);
-        expect((coupleScroll.padding as EdgeInsets).right, 14.0);
+        expect(
+          (coupleScroll.padding as EdgeInsets).left,
+          AppLayoutTokens.screenHorizontalMargin,
+        );
+        expect(
+          (coupleScroll.padding as EdgeInsets).right,
+          AppLayoutTokens.screenHorizontalMargin,
+        );
       },
     );
   });

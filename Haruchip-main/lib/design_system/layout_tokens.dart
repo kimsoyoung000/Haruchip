@@ -1,38 +1,45 @@
 import 'package:flutter/material.dart';
 
+import 'app_spacing.dart';
+
 /// 하루칩 전역 레이아웃 & 럭셔리 화이트 디자인 토큰.
 ///
-/// 모든 메인 대시보드 및 카테고리 상세 화면이 동일한 좌우 여백,
-/// 카드 간 간격, 카드 내부 패딩, 플랫 섀도우를 공유하도록 표준화한다.
+/// 모든 메인 대시보드, 캘린더, 모임, 상세 화면이 동일한 좌우 시작선(16dp),
+/// 컴팩트 카드 간격(12dp), 카드 내부 패딩(12dp), 플랫 섀도우를 공유하도록 표준화한다.
 class AppLayoutTokens {
   AppLayoutTokens._();
 
-  /// 전 화면 표준 좌우 여백 (14dp)
-  static const double screenHorizontalMargin = 14.0;
+  /// 전 화면 표준 좌우 여백 (16dp — [AppSpacing.lg], 일관된 수직 시작선)
+  static const double screenHorizontalMargin = AppSpacing.lg;
 
-  /// 카드와 카드 사이 표준 상하 간격 (9dp, 8~10dp 범위)
-  static const double cardVerticalGap = 9.0;
+  /// 카드와 카드 사이 표준 상하 간격 (12dp — [AppSpacing.md])
+  static const double cardVerticalGap = AppSpacing.md;
 
-  /// 카드 내부 표준 패딩 (horizontal: 14dp, vertical: 12dp)
-  static const EdgeInsets cardInternalPadding = EdgeInsets.symmetric(
-    horizontal: 14,
-    vertical: 12,
-  );
+  /// 카드 내부 표준 패딩 (12dp — [AppSpacing.md])
+  static const EdgeInsets cardInternalPadding = AppSpacing.compactCardPadding;
 
   /// 카테고리 상세 화면 표준 스크롤 뷰 패딩
   static const EdgeInsets detailScreenPadding = EdgeInsets.fromLTRB(
     screenHorizontalMargin,
-    10,
+    AppSpacing.sm,
     screenHorizontalMargin,
-    32,
+    AppSpacing.xl,
   );
 
   /// 메인 대시보드 표준 스크롤 뷰 패딩
   static const EdgeInsets dashboardScreenPadding = EdgeInsets.fromLTRB(
     screenHorizontalMargin,
-    6,
+    AppSpacing.sm,
     screenHorizontalMargin,
-    24,
+    AppSpacing.xl,
+  );
+
+  /// 일반 리스트/설정 화면 표준 스크롤 뷰 패딩
+  static const EdgeInsets listScreenPadding = EdgeInsets.fromLTRB(
+    screenHorizontalMargin,
+    AppSpacing.md,
+    screenHorizontalMargin,
+    AppSpacing.xl,
   );
 
   /// 무테두리 카테고리 카드용 초미세 소프트 섀도우 (배경 #F8F9FA 위 입체감)

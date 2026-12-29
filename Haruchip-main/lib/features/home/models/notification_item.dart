@@ -1,6 +1,5 @@
 /// 알림 센터(haruchip_app.html openModal('notificationModal'), 683~706줄)
-/// 에 뜨는 알림 1건. 지금은 목록 노출만 다루므로 제목/본문 두 필드로 충분하다
-/// — 읽음 여부·딥링크 등은 화면 담당자가 필요해지면 별도로 확장한다.
+/// 에 뜨는 알림 1건. 로컬 영속화를 위해 JSON 직렬화(`toJson`/`fromJson`)를 지원한다.
 class NotificationItem {
   const NotificationItem({
     required this.id,
@@ -15,4 +14,36 @@ class NotificationItem {
 
   /// 본문 설명. 예: "커플룸에서 다가오는 기념일을 확인하세요!".
   final String body;
+
+  NotificationItem copyWith({
+    String? id,
+    String? title,
+    String? body,
+  }) {
+    return NotificationItem(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      body: body ?? this.body,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'body': body,
+      };
+
+  factory NotificationItem.fromJson(Map<String, dynamic> json) {
+    final id = (json['id'] as String?)?.trim() ?? '';
+    final title = (json['title'] as String?) ?? '';
+    final body = (json['body'] as String?) ?? '';
+    if (id.isEmpty) {
+      throw const FormatException('NotificationItem id is empty');
+    }
+    return NotificationItem(
+      id: id,
+      title: title,
+      body: body,
+    );
+  }
 }

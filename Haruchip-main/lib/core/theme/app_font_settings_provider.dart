@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../design_system/colors.dart';
 import '../../services/storage/local_store.dart';
+import '../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 앱 전역 글꼴 종류 프리셋
 enum AppFontFamilyOption {
@@ -127,7 +128,7 @@ final appFontSettingsProvider =
 
 /// [프로필 & 설정] > [앱 환경설정] > [글꼴 및 글자 크기 설정] 바텀시트
 Future<void> showAppFontSettingsSheet(BuildContext context) {
-  return showModalBottomSheet<void>(
+  return showAppModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -145,7 +146,7 @@ class _AppFontSettingsSheet extends ConsumerWidget {
 
     return Container(
       constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.80,
+        maxHeight: MediaQuery.sizeOf(context).height * 0.80,
       ),
       decoration: const BoxDecoration(
         color: Colors.white,

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../controllers/pet_category_controller.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 반려동물 패밀리 프로필 (신분증 / 포토카드 형태) 위젯
 class PetProfileCardWidget extends StatefulWidget {
@@ -39,7 +40,7 @@ class _PetProfileCardWidgetState extends State<PetProfileCardWidget> {
   }
 
   void _showIconPickerModal(BuildContext context) {
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (modalContext) {

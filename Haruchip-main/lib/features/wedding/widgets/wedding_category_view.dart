@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../models/wedding_extras_models.dart';
 import '../models/wedding_item.dart';
@@ -10,6 +12,7 @@ import 'wedding_budget_section_widget.dart';
 import 'wedding_invitation_meeting_section.dart';
 import 'wedding_item_edit_modal.dart';
 import 'wedding_template_manager_modal.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 결혼 준비 전용 카테고리 뷰 위젯 (D-Day 임박순 단일 리스트 + 청모 + 통합 예산표)
 ///
@@ -18,7 +21,9 @@ import 'wedding_template_manager_modal.dart';
 /// 3) 웨딩 예산·지출표: 본식 전 준비 지출 + 본식 당일/사후 정산 완전 통합
 /// 4) 3대 메인 섹션 순서 편집 & 독립 숨김 커스터마이징
 class WeddingCategoryView extends ConsumerStatefulWidget {
-  const WeddingCategoryView({super.key});
+  const WeddingCategoryView({super.key, this.categoryId});
+
+  final String? categoryId;
 
   @override
   ConsumerState<WeddingCategoryView> createState() =>
@@ -35,9 +40,24 @@ class _WeddingCategoryViewState extends ConsumerState<WeddingCategoryView> {
 
   @override
   Widget build(BuildContext context) {
-    final items = ref.watch(weddingListProvider);
-    final stats = ref.watch(weddingStatsProvider);
-    final extras = ref.watch(weddingExtrasProvider);
+    final categoryId = widget.categoryId;
+    final tokens = categoryId != null && categoryId.isNotEmpty
+        ? ref.watch(
+            categoryThemeTokensByIdProvider((
+              categoryId: categoryId,
+              categoryKey: 'wedding',
+            )),
+          )
+        : ref.watch(categoryThemeTokensByKeyProvider('wedding'));
+    final items = categoryId != null && categoryId.isNotEmpty
+        ? ref.watch(weddingListByCategoryProvider(categoryId))
+        : ref.watch(weddingListProvider);
+    final stats = categoryId != null && categoryId.isNotEmpty
+        ? ref.watch(weddingStatsByCategoryProvider(categoryId))
+        : ref.watch(weddingStatsProvider);
+    final extras = categoryId != null && categoryId.isNotEmpty
+        ? ref.watch(weddingExtrasByCategoryProvider(categoryId))
+        : ref.watch(weddingExtrasProvider);
 
     final order = extras.sectionOrder.isNotEmpty
         ? extras.sectionOrder
@@ -49,13 +69,13 @@ class _WeddingCategoryViewState extends ConsumerState<WeddingCategoryView> {
       Widget? section;
       switch (secKey) {
         case 'checklist':
-          section = _buildChronologicalChecklistSection(items, stats);
+          section = _buildChronologicalChecklistSection(tokens, items, stats);
           break;
         case 'invitationMeetings':
-          section = const WeddingInvitationMeetingSection();
+          section = WeddingInvitationMeetingSection(categoryId: categoryId);
           break;
         case 'budget':
-          section = const WeddingBudgetSectionWidget();
+          section = WeddingBudgetSectionWidget(categoryId: categoryId);
           break;
       }
       if (section != null) {
@@ -77,6 +97,7 @@ class _WeddingCategoryViewState extends ConsumerState<WeddingCategoryView> {
 
   /// 단일 D-Day 임박순(오름차순) 체크리스트 + 하단 [날짜 미정 항목 (N개)] 접기/펼치기
   Widget _buildChronologicalChecklistSection(
+    CategoryThemeTokens tokens,
     List<WeddingItem> items,
     ({int completed, int total, double ratio}) stats,
   ) {
@@ -104,7 +125,7 @@ class _WeddingCategoryViewState extends ConsumerState<WeddingCategoryView> {
                     style: TextStyle(
                       fontSize: 15.5,
                       fontWeight: FontWeight.w800,
-                      color: _deepBrown,
+                      color: AppColors.protoHeading,
                     ),
                   ),
                   const SizedBox(width: 6),
@@ -112,15 +133,15 @@ class _WeddingCategoryViewState extends ConsumerState<WeddingCategoryView> {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFFF8E1),
+                      color: tokens.borderAndBadgeColor,
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
                       '${stats.completed}/${stats.total}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
-                        color: _deepBrown,
+                        color: tokens.accentTextColor,
                       ),
                     ),
                   ),
@@ -130,20 +151,23 @@ class _WeddingCategoryViewState extends ConsumerState<WeddingCategoryView> {
             const SizedBox(width: 8),
             InkWell(
               key: const Key('wedding_open_smart_picker_btn'),
-              onTap: () => WeddingTemplateManagerModal.show(context),
+              onTap: () => WeddingTemplateManagerModal.show(
+                context,
+                categoryId: widget.categoryId,
+              ),
               borderRadius: BorderRadius.circular(999),
               child: Container(
                 width: 32,
                 height: 32,
-                decoration: const BoxDecoration(
-                  color: _butterYellow,
+                decoration: BoxDecoration(
+                  color: tokens.borderAndBadgeColor,
                   shape: BoxShape.circle,
                 ),
                 alignment: Alignment.center,
-                child: const Icon(
+                child: Icon(
                   Icons.add_rounded,
                   size: 19,
-                  color: _deepBrown,
+                  color: tokens.accentTextColor,
                 ),
               ),
             ),
@@ -285,7 +309,11 @@ class _WeddingCategoryViewState extends ConsumerState<WeddingCategoryView> {
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           key: Key('wedding_slim_tile_${item.id}'),
-          onTap: () => WeddingItemEditModal.show(context, item),
+          onTap: () => WeddingItemEditModal.show(
+            context,
+            item,
+            widget.categoryId,
+          ),
           borderRadius: BorderRadius.circular(10),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
@@ -294,9 +322,18 @@ class _WeddingCategoryViewState extends ConsumerState<WeddingCategoryView> {
                 // 라운드 체크박스
                 InkWell(
                   key: Key('wedding_tile_checkbox_${item.id}'),
-                  onTap: () => ref
-                      .read(weddingListProvider.notifier)
-                      .toggleItemCompletion(item.id),
+                  onTap: () {
+                    final catId = widget.categoryId;
+                    if (catId != null && catId.isNotEmpty) {
+                      ref
+                          .read(weddingListByCategoryProvider(catId).notifier)
+                          .toggleItemCompletion(item.id);
+                    } else {
+                      ref
+                          .read(weddingListProvider.notifier)
+                          .toggleItemCompletion(item.id);
+                    }
+                  },
                   borderRadius: BorderRadius.circular(6),
                   child: Container(
                     width: 19,
@@ -360,27 +397,40 @@ class _WeddingCategoryViewState extends ConsumerState<WeddingCategoryView> {
                 const SizedBox(width: 6),
 
                 // 우측 날짜(요일) · D-Day 슬림 뱃지
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 2.5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: item.isCompleted
-                        ? const Color(0xFFECEEF1)
-                        : (hasDate ? const Color(0xFFFFF4CC) : Colors.white),
-                    borderRadius: BorderRadius.circular(7),
-                  ),
-                  child: Text(
-                    badgeText,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w800,
-                      color: item.isCompleted
-                          ? const Color(0xFF9CA3AF)
-                          : (hasDate ? _deepBrown : const Color(0xFF9CA3AF)),
-                    ),
-                  ),
+                Builder(
+                  builder: (_) {
+                    final catId = widget.categoryId;
+                    final tokens = catId != null && catId.isNotEmpty
+                        ? ref.watch(
+                            categoryThemeTokensByIdProvider((
+                              categoryId: catId,
+                              categoryKey: 'wedding',
+                            )),
+                          )
+                        : ref.watch(categoryThemeTokensByKeyProvider('wedding'));
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: item.isCompleted
+                            ? const Color(0xFFECEEF1)
+                            : (hasDate ? tokens.borderAndBadgeColor : Colors.white),
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      child: Text(
+                        badgeText,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          color: item.isCompleted
+                              ? const Color(0xFF9CA3AF)
+                              : (hasDate ? tokens.accentTextColor : const Color(0xFF9CA3AF)),
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ],
             ),
@@ -394,9 +444,19 @@ class _WeddingCategoryViewState extends ConsumerState<WeddingCategoryView> {
 /// 결혼 준비 카테고리 3대 메인 섹션 순서 변경 & 숨김 관리 바텀시트
 Future<void> showWeddingSectionManagementModal(
   BuildContext context,
-  WidgetRef ref,
-) async {
-  final current = ref.read(weddingExtrasProvider);
+  WidgetRef ref, {
+  String? categoryId,
+}) async {
+  final hasCategoryId = categoryId != null && categoryId.isNotEmpty;
+  final tokens = ref.read(
+    categoryThemeTokensByIdProvider((
+      categoryId: categoryId,
+      categoryKey: 'wedding',
+    )),
+  );
+  final current = hasCategoryId
+      ? ref.read(weddingExtrasByCategoryProvider(categoryId))
+      : ref.read(weddingExtrasProvider);
   final order = List<String>.from(
     current.sectionOrder.isNotEmpty
         ? current.sectionOrder
@@ -423,7 +483,7 @@ Future<void> showWeddingSectionManagementModal(
     ),
   };
 
-  await showModalBottomSheet<void>(
+  await showAppModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -533,8 +593,8 @@ Future<void> showWeddingSectionManagementModal(
                           Switch.adaptive(
                             key: Key('wedding_section_toggle_$key'),
                             value: isVisible,
-                            activeTrackColor: AppColors.chipYellowBg,
-                            activeThumbColor: AppColors.chipYellowText,
+                            activeTrackColor: tokens.borderAndBadgeColor,
+                            activeThumbColor: tokens.accentColor,
                             onChanged: (val) {
                               setModalState(() {
                                 if (val) {
@@ -558,17 +618,25 @@ Future<void> showWeddingSectionManagementModal(
                 child: ElevatedButton(
                   key: const Key('wedding_section_save_button'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.chipYellowBg,
-                    foregroundColor: AppColors.chipYellowText,
+                    backgroundColor: tokens.accentColor,
+                    foregroundColor: tokens.onAccentColor,
                     elevation: 0,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(13),
                     ),
                   ),
                   onPressed: () {
-                    ref
-                        .read(weddingExtrasProvider.notifier)
-                        .updateSectionConfig(order: order, hidden: hidden);
+                    if (hasCategoryId) {
+                      ref
+                          .read(
+                            weddingExtrasByCategoryProvider(categoryId).notifier,
+                          )
+                          .updateSectionConfig(order: order, hidden: hidden);
+                    } else {
+                      ref
+                          .read(weddingExtrasProvider.notifier)
+                          .updateSectionConfig(order: order, hidden: hidden);
+                    }
                     Navigator.pop(ctx);
                   },
                   child: const Text(

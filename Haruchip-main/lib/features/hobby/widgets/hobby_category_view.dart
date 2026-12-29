@@ -3,44 +3,71 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
+import '../../friends/providers/friend_system_provider.dart';
+import '../../trash/logic/trash_service.dart';
 import '../models/hobby_item.dart';
 import '../providers/hobby_provider.dart';
 import 'add_hobby_modal.dart';
 import 'add_hobby_schedule_modal.dart';
 
-const Color _kSageBg = Color(0xFFECFDF5);
-const Color _kSageSoft = Color(0xFFF0FDF4);
-const Color _kSageAccent = Color(0xFF059669);
-const Color _kSageBorder = Color(0xFFA7F3D0);
+/// 취미(Hobby) 카테고리 슬림 뷰: 고유 `categoryId` 테마 토큰 + 취미 기록 보관함 + 개별 수정/삭제 액션
+class HobbyCategoryView extends ConsumerStatefulWidget {
+  const HobbyCategoryView({super.key, this.categoryId});
 
-/// 취미(Hobby) 카테고리 슬림 뷰: 중복 버튼 제거 & 파스텔 세이지 톤앤매너
-class HobbyCategoryView extends ConsumerWidget {
-  const HobbyCategoryView({super.key});
+  final String? categoryId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final hobbies = ref.watch(hobbyListProvider);
-    final selectedHobby = ref.watch(selectedHobbyProvider);
-    final selectedHobbyId = ref.watch(selectedHobbyIdProvider);
+  ConsumerState<HobbyCategoryView> createState() => _HobbyCategoryViewState();
+}
+
+class _HobbyCategoryViewState extends ConsumerState<HobbyCategoryView> {
+  bool _isArchiveExpanded = false;
+  CategoryThemeTokens _hobbyTokens = CategoryThemeTokens.forCategoryKey('hobby');
+
+  Color get _kSageBg => _hobbyTokens.borderAndBadgeColor;
+  Color get _kSageSoft => _hobbyTokens.cardTintColor;
+  Color get _kSageAccent => _hobbyTokens.accentTextColor;
+  Color get _kSageBorder => _hobbyTokens.borderColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final categoryId = widget.categoryId;
+    _hobbyTokens = ref.watch(
+      categoryThemeTokensByIdProvider((
+        categoryId: categoryId,
+        categoryKey: 'hobby',
+      )),
+    );
+    final hobbies = categoryId != null && categoryId.isNotEmpty
+        ? ref.watch(hobbiesForCategoryProvider(categoryId))
+        : ref.watch(hobbyListProvider);
+    final selectedHobby = categoryId != null && categoryId.isNotEmpty
+        ? ref.watch(selectedHobbyByCategoryProvider(categoryId))
+        : ref.watch(selectedHobbyProvider);
+    final selectedHobbyId = categoryId != null && categoryId.isNotEmpty
+        ? ref.watch(selectedHobbyIdByCategoryProvider(categoryId))
+        : ref.watch(selectedHobbyIdProvider);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // 1. 복수 취미 가로 선택 칩 바 (+ 새 취미 버튼은 여기만 유지)
         _buildHobbySelectorBar(context, ref, hobbies, selectedHobbyId),
-        const SizedBox(height: 9),
+        const SizedBox(height: 10),
 
-        // 2. 상단 대표 취미 슬림 카드 (중복 '+ 취미 추가' 제거, 수정 아이콘만 배치)
+        // 2. 상단 대표 취미 슬림 카드 (수정 아이콘 배치)
         if (selectedHobby != null)
           _buildTopHobbyCard(context, selectedHobby)
         else
           _buildEmptyHobbyCard(context),
 
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
 
-        // 3. 다가오는 취미 일정 리스트
+        // 3. 다가오는 취미 일정 리스트 + 취미 기록 보관함
         if (selectedHobby != null)
           _buildScheduleSection(context, ref, selectedHobby),
       ],
@@ -63,7 +90,14 @@ class HobbyCategoryView extends ConsumerWidget {
               padding: const EdgeInsets.only(right: 6),
               child: InkWell(
                 onTap: () {
-                  ref.read(selectedHobbyIdProvider.notifier).state = hobby.id;
+                  final catId = widget.categoryId;
+                  if (catId != null && catId.isNotEmpty) {
+                    ref
+                        .read(selectedHobbyIdByCategoryProvider(catId).notifier)
+                        .state = hobby.id;
+                  } else {
+                    ref.read(selectedHobbyIdProvider.notifier).state = hobby.id;
+                  }
                 },
                 borderRadius: BorderRadius.circular(18),
                 child: Container(
@@ -106,7 +140,10 @@ class HobbyCategoryView extends ConsumerWidget {
 
           // 유일한 [+ 새 취미] 액션 칩
           InkWell(
-            onTap: () => AddHobbyModal.show(context),
+            onTap: () => AddHobbyModal.show(
+              context,
+              categoryId: widget.categoryId,
+            ),
             borderRadius: BorderRadius.circular(18),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -115,7 +152,7 @@ class HobbyCategoryView extends ConsumerWidget {
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(color: _kSageBorder),
               ),
-              child: const Row(
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(Icons.add_rounded, size: 14, color: _kSageAccent),
@@ -204,7 +241,7 @@ class HobbyCategoryView extends ConsumerWidget {
                       ),
                       child: Text(
                         hobby.daysSinceStartText(now),
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: _kSageAccent,
                           fontSize: 11,
                           fontWeight: FontWeight.w800,
@@ -229,13 +266,17 @@ class HobbyCategoryView extends ConsumerWidget {
             visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-            icon: const Icon(
+            icon: Icon(
               Icons.edit_outlined,
               size: 18,
               color: _kSageAccent,
             ),
             tooltip: '취미 수정',
-            onPressed: () => AddHobbyModal.show(context, initialHobby: hobby),
+            onPressed: () => AddHobbyModal.show(
+              context,
+              initialHobby: hobby,
+              categoryId: widget.categoryId,
+            ),
           ),
         ],
       ),
@@ -266,14 +307,17 @@ class HobbyCategoryView extends ConsumerWidget {
           ),
           const SizedBox(height: 10),
           ElevatedButton.icon(
-            onPressed: () => AddHobbyModal.show(context),
+            onPressed: () => AddHobbyModal.show(
+              context,
+              categoryId: widget.categoryId,
+            ),
             icon: const Icon(Icons.add_rounded, size: 16),
             label: const Text('취미 등록하기',
                 style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
             style: ElevatedButton.styleFrom(
               backgroundColor: _kSageBg,
               foregroundColor: _kSageAccent,
-              side: const BorderSide(color: _kSageBorder),
+              side: BorderSide(color: _kSageBorder),
               elevation: 0,
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(11)),
@@ -291,8 +335,11 @@ class HobbyCategoryView extends ConsumerWidget {
   ) {
     final schedules = ref.watch(schedulesForHobbyProvider(hobby.id));
     final now = DateTime.now();
-    final upcomingCount =
-        schedules.where((s) => !s.isCompleted && !s.isPast(now)).length;
+    final activeSchedules =
+        schedules.where((s) => !s.isCompleted && !s.isPast(now)).toList();
+    final archivedSchedules =
+        schedules.where((s) => s.isCompleted || s.isPast(now)).toList();
+    final upcomingCount = activeSchedules.length;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -316,7 +363,7 @@ class HobbyCategoryView extends ConsumerWidget {
               ),
               child: Text(
                 '$upcomingCount',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.w700,
                   color: _kSageAccent,
@@ -336,7 +383,7 @@ class HobbyCategoryView extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: _kSageBorder),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(Icons.add_rounded, size: 13, color: _kSageAccent),
@@ -357,14 +404,14 @@ class HobbyCategoryView extends ConsumerWidget {
         ),
         const SizedBox(height: 8),
 
-        if (schedules.isEmpty)
+        if (activeSchedules.isEmpty)
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 14),
+            padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 14),
             decoration: BoxDecoration(
-              color: AppColors.cleanWhiteBg,
+              color: Colors.white,
               borderRadius: BorderRadius.circular(14),
-              boxShadow: AppLayoutTokens.luxuryCardShadow,
+              border: Border.all(color: const Color(0xFFE5E8EB)),
             ),
             alignment: Alignment.center,
             child: const Text(
@@ -376,11 +423,92 @@ class HobbyCategoryView extends ConsumerWidget {
           ListView.separated(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            itemCount: schedules.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 6),
+            itemCount: activeSchedules.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 7),
             itemBuilder: (context, index) =>
-                _buildScheduleCard(context, ref, schedules[index], now),
+                _buildScheduleCard(context, ref, activeSchedules[index], now),
           ),
+
+        // 취미 기록 보관함 (완료·지난 일정 분리)
+        if (archivedSchedules.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFE5E8EB)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                InkWell(
+                  key: const Key('hobby_archive_toggle_header'),
+                  onTap: () => setState(
+                    () => _isArchiveExpanded = !_isArchiveExpanded,
+                  ),
+                  borderRadius: BorderRadius.circular(14),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 11,
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.inventory_2_outlined,
+                          size: 16,
+                          color: Color(0xFF6B7280),
+                        ),
+                        const SizedBox(width: 7),
+                        Text(
+                          '취미 보관함 (${archivedSchedules.length})',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF191F28),
+                          ),
+                        ),
+                        const Spacer(),
+                        Icon(
+                          _isArchiveExpanded
+                              ? Icons.keyboard_arrow_up_rounded
+                              : Icons.keyboard_arrow_down_rounded,
+                          size: 20,
+                          color: const Color(0xFFB0B8C1),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (_isArchiveExpanded) ...[
+                  const Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: Color(0xFFF2F4F6),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                    child: Column(
+                      children: [
+                        for (int i = 0; i < archivedSchedules.length; i++) ...[
+                          _buildScheduleCard(
+                            context,
+                            ref,
+                            archivedSchedules[i],
+                            now,
+                            inArchive: true,
+                          ),
+                          if (i < archivedSchedules.length - 1)
+                            const SizedBox(height: 6),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -389,8 +517,9 @@ class HobbyCategoryView extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     HobbyScheduleItem item,
-    DateTime now,
-  ) {
+    DateTime now, {
+    bool inArchive = false,
+  }) {
     final isPast = item.isPast(now);
     final isDone = item.isCompleted || isPast;
     final dDayText = item.dDayBadge(now);
@@ -404,11 +533,13 @@ class HobbyCategoryView extends ConsumerWidget {
       borderRadius: BorderRadius.circular(13),
       child: Container(
         decoration: BoxDecoration(
-          color: isDone ? AppColors.cleanCanvasBg : AppColors.cleanWhiteBg,
+          color: Colors.white,
           borderRadius: BorderRadius.circular(13),
-          boxShadow: isDone ? null : AppLayoutTokens.luxuryCardShadow,
+          border: Border.all(
+            color: inArchive ? const Color(0xFFF2F4F6) : const Color(0xFFE5E8EB),
+          ),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(
           children: [
             InkWell(
@@ -449,7 +580,8 @@ class HobbyCategoryView extends ConsumerWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 13,
-                      fontWeight: FontWeight.w700,
+                      fontWeight:
+                          item.isCompleted ? FontWeight.w500 : FontWeight.w600,
                       color: item.isCompleted
                           ? const Color(0xFF9CA3AF)
                           : (isPast
@@ -473,7 +605,7 @@ class HobbyCategoryView extends ConsumerWidget {
                 ],
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 7.5, vertical: 3),
               decoration: BoxDecoration(
@@ -484,10 +616,51 @@ class HobbyCategoryView extends ConsumerWidget {
                 item.isCompleted ? '완료' : dDayText,
                 style: TextStyle(
                   fontSize: 11,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   color: isDone ? AppColors.protoSubtitle : _kSageAccent,
                 ),
               ),
+            ),
+            const SizedBox(width: 2),
+            IconButton(
+              icon: const Icon(
+                Icons.edit_outlined,
+                size: 15,
+                color: Color(0xFFB0B8C1),
+              ),
+              tooltip: '일정 수정',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+              onPressed: () => AddHobbyScheduleModal.show(
+                context,
+                hobbyId: item.hobbyId,
+                initialSchedule: item,
+              ),
+            ),
+            IconButton(
+              key: Key('hobby_schedule_delete_btn_${item.id}'),
+              icon: const Icon(
+                Icons.delete_outline_rounded,
+                size: 16,
+                color: Color(0xFFB0B8C1),
+              ),
+              tooltip: '일정 삭제',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+              onPressed: () {
+                final myUid = ref.read(friendSystemProvider).myProfile.id;
+                ref.read(trashServiceProvider).trashHobbySchedule(
+                      schedule: item,
+                      ownerUserId: myUid,
+                    );
+                ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                  const SnackBar(
+                    content: Text('취미 일정이 휴지통으로 이동되었습니다. (30일 이내 복원 가능)'),
+                    behavior: SnackBarBehavior.floating,
+                    duration: Duration(seconds: 2),
+                  ),
+                );
+              },
             ),
           ],
         ),

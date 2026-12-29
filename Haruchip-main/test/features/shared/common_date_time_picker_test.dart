@@ -156,6 +156,48 @@ void main() {
       expect(find.text('시간대 설정'), findsNothing);
       expect(find.text('시간대: 도쿄 >'), findsOneWidget);
     });
+
+    testWidgets('shows inline validation error below end row without SnackBar and clears on valid edit', (tester) async {
+      final initialStart = DateTime(2026, 11, 2, 14, 0); // 오후 2:00
+      final initialEnd = DateTime(2026, 11, 2, 15, 0); // 오후 3:00
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: CommonDateTimePicker(
+                initialStartDate: initialStart,
+                initialEndDate: initialEnd,
+                isAllDay: false,
+                hasEndDate: true,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 종료 시간 피커 열기
+      await tester.tap(find.text('오후 3:00'));
+      await tester.pumpAndSettle();
+
+      // 오전/오후 휠을 '오전'으로 드래그 → 종료(오전 3:00) < 시작(오후 2:00) 역전 발생
+      final amPmPicker = find.byType(CupertinoPicker).first;
+      await tester.drag(amPmPicker, const Offset(0, 40));
+      await tester.pumpAndSettle();
+
+      // 스낵바가 아닌 종료 행 바로 아래 인라인 에러 문구가 즉시 표시됨
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.byKey(const Key('date_time_inline_validation_error')), findsOneWidget);
+      expect(find.text('종료일시는 시작일시 이후여야 합니다.'), findsOneWidget);
+
+      // 다시 '오후'로 올바르게 수정하면 인라인 문구가 즉시 사라짐
+      await tester.drag(amPmPicker, const Offset(0, -40));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('date_time_inline_validation_error')), findsNothing);
+      expect(find.text('종료일시는 시작일시 이후여야 합니다.'), findsNothing);
+    });
   });
 
   group('CommonDateTimePicker Modal Helpers', () {

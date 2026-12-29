@@ -5,6 +5,7 @@ import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../models/plan_item.dart';
 import '../providers/plan_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 계획 카테고리 칸반 보드(핸드오프 문서 §5.7) — "할일 / 진행중 / 완료"
 /// 3개 세로 컬럼. 드래그앤드롭은 범위 밖이라 카드를 탭하면 뜨는 시트에서
@@ -48,7 +49,7 @@ class KanbanBoard extends ConsumerWidget {
 /// 배경 클릭(`showModalBottomSheet` 기본 `isDismissible: true`) 3가지를
 /// 모두 지원한다.
 void _showMoveSheet(BuildContext context, WidgetRef ref, PlanItem item) {
-  showModalBottomSheet<void>(
+  showAppModalBottomSheet<void>(
     context: context,
     backgroundColor: Colors.transparent,
     builder: (sheetContext) {
@@ -76,7 +77,7 @@ void _showMoveSheet(BuildContext context, WidgetRef ref, PlanItem item) {
                   ),
                 ),
                 GestureDetector(
-                  onTap: () => Navigator.of(sheetContext).pop(),
+                  onTap: () => dismissBottomSheetSafely(sheetContext),
                   child: const Padding(
                     padding: EdgeInsets.all(4),
                     child: Icon(

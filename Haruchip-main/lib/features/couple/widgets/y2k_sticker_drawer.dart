@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/category_theme_repository.dart';
 import '../models/y2k_diary_models.dart';
 import 'y2k_decorations.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// Y2K 스티커북 서랍 바텀시트
 Future<void> showY2KStickerDrawer(
   BuildContext context, {
   required void Function(StickerItemModel model, {String? customText, String? tapeColor}) onSelectSticker,
 }) {
-  return showModalBottomSheet<void>(
+  return showAppModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -51,18 +53,23 @@ class _Y2KStickerDrawerContentState extends State<_Y2KStickerDrawerContent> with
   }
 
   void _showProModal(StickerItemModel sticker) {
+    final tokens = CategoryThemeRegistry.instance.activeTokensForKey('couple');
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        backgroundColor: const Color(0xFFFFFDF5),
+        backgroundColor: Colors.white,
         title: Row(
           children: [
             const Text('👑', style: TextStyle(fontSize: 24)),
             const SizedBox(width: 8),
             Text(
               'PRO 전용 스티커',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Colors.pink.shade700),
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+                color: tokens.accentTextColor,
+              ),
             ),
           ],
         ),
@@ -74,9 +81,9 @@ class _Y2KStickerDrawerContentState extends State<_Y2KStickerDrawerContent> with
               child: Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFF0F5),
+                  color: tokens.cardTintColor,
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: const Color(0xFFFFB6C1)),
+                  border: Border.all(color: tokens.borderColor),
                 ),
                 child: Text(sticker.icon, style: const TextStyle(fontSize: 48)),
               ),
@@ -198,7 +205,7 @@ class _Y2KStickerDrawerContentState extends State<_Y2KStickerDrawerContent> with
                 ),
                 IconButton(
                   icon: const Icon(Icons.close_rounded, color: Colors.grey),
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: () => dismissBottomSheetSafely(context),
                 ),
               ],
             ),

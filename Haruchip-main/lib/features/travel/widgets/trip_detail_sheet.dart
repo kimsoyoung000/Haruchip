@@ -1,18 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
+import '../../friends/providers/friend_system_provider.dart';
+import '../../shared/widgets/smart_delete_confirmation_sheet.dart';
+import '../../trash/logic/trash_service.dart';
 import '../models/trip_item.dart';
 import '../providers/travel_provider.dart';
 import 'add_day_schedule_modal.dart';
 import 'add_trip_modal.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
-const Color _kSkyBg = Color(0xFFE0F2FE);
-const Color _kSkySoftBg = Color(0xFFF0F9FF);
-const Color _kSkyText = Color(0xFF0369A1);
-const Color _kSkyBorder = Color(0xFFBAE6FD);
+CategoryThemeTokens get _travelTokens =>
+    CategoryThemeRegistry.instance.activeTokensForKey('travel');
+Color get _kSkyBg => _travelTokens.borderAndBadgeColor;
+Color get _kSkySoftBg => _travelTokens.cardTintColor;
+Color get _kSkyText => _travelTokens.accentTextColor;
+Color get _kSkyBorder => _travelTokens.borderColor;
+Color get _kDangerText => _travelTokens.subTones.statusDanger.foreground;
 
 String _formatDetailWon(int amount) {
   final str = amount.toString();
@@ -39,7 +48,7 @@ class TripDetailSheet extends ConsumerStatefulWidget {
   final String tripId;
 
   static Future<void> show(BuildContext context, String tripId) {
-    return showModalBottomSheet(
+    return showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -70,39 +79,53 @@ class _TripDetailSheetState extends ConsumerState<TripDetailSheet>
     super.dispose();
   }
 
-  void _confirmDeleteTrip(TripItem trip) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.cleanWhiteBg,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text(
-          '여행 삭제',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-        ),
-        content: Text(
-          '[${trip.destination}] 여행을 삭제할까요?',
-          style: const TextStyle(fontSize: 13),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('취소'),
-          ),
-          TextButton(
-            onPressed: () {
-              ref.read(travelTripListProvider.notifier).deleteTrip(trip.id);
-              Navigator.of(ctx).pop();
-              Navigator.of(context).pop();
-            },
-            style:
-                TextButton.styleFrom(foregroundColor: const Color(0xFFEF4444)),
-            child: const Text('삭제'),
-          ),
-        ],
+  Future<void> _confirmDeleteTrip(TripItem trip) async {
+    final companionLabel = trip.companionNames.isNotEmpty
+        ? trip.companionNames.join(', ')
+        : '${trip.companionUserIds.length}명';
+    final targets = <SmartDeleteTarget>[
+      const SmartDeleteTarget(
+        scope: DeleteTargetScope.personalCalendar,
+        title: '내 캘린더',
+        initialSelected: true,
       ),
+      const SmartDeleteTarget(
+        scope: DeleteTargetScope.linkedCategory,
+        title: '지난 여행 보관함 (내 목록)',
+        subtitle: '휴지통으로 이동하며 30일 이내 개별 복구 가능',
+        initialSelected: true,
+      ),
+      if (trip.linkedRoomId != null && trip.linkedRoomId!.isNotEmpty)
+        const SmartDeleteTarget(
+          scope: DeleteTargetScope.roomShared,
+          title: '모임 공유 일정',
+          initialSelected: false,
+        ),
+      if (trip.companionUserIds.isNotEmpty)
+        SmartDeleteTarget(
+          scope: DeleteTargetScope.sharedPartnerOrCompanions,
+          title: '동행인($companionLabel) 보관함에서도 함께 삭제',
+          subtitle: '해제하면 내 보관함에서만 삭제되고 동행인 기록은 그대로 남아요',
+          initialSelected: false,
+        ),
+    ];
+
+    final selection = await showSmartDeleteConfirmationSheet(
+      context,
+      itemTitle: trip.destination,
+      targets: targets,
     );
+    if (selection == null || !mounted) return;
+    if (selection.deleteLinkedCategory || selection.deletePersonalCalendar) {
+      final myUid = ref.read(friendSystemProvider).myProfile.id;
+      ref.read(trashServiceProvider).trashTravelTrip(
+            trip: trip,
+            ownerUserId: myUid,
+            deleteForCompanions: selection.deleteForSharedOthers,
+            deleteRoomMirrors: selection.deleteRoomShared,
+          );
+      Navigator.of(context).pop();
+    }
   }
 
   @override
@@ -115,7 +138,7 @@ class _TripDetailSheetState extends ConsumerState<TripDetailSheet>
     final trip = matches.first;
 
     return Container(
-      height: MediaQuery.of(context).size.height * 0.82,
+      height: MediaQuery.sizeOf(context).height * 0.82,
       decoration: const BoxDecoration(
         color: AppColors.protoBackground,
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
@@ -182,7 +205,7 @@ class _TripDetailSheetState extends ConsumerState<TripDetailSheet>
                       ),
                       child: Text(
                         trip.dDayBadge(),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w800,
                           color: _kSkyText,
@@ -210,8 +233,8 @@ class _TripDetailSheetState extends ConsumerState<TripDetailSheet>
                           _confirmDeleteTrip(trip);
                         }
                       },
-                      itemBuilder: (_) => const [
-                        PopupMenuItem<String>(
+                      itemBuilder: (_) => [
+                        const PopupMenuItem<String>(
                           value: 'edit',
                           height: 40,
                           child: Text(
@@ -230,7 +253,7 @@ class _TripDetailSheetState extends ConsumerState<TripDetailSheet>
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
-                              color: Color(0xFFEF4444),
+                              color: _kDangerText,
                             ),
                           ),
                         ),
@@ -323,7 +346,7 @@ class _TripDetailSheetState extends ConsumerState<TripDetailSheet>
                     ),
                     child: Text(
                       'Day $dayNumber',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
                         color: _kSkyText,
@@ -345,7 +368,7 @@ class _TripDetailSheetState extends ConsumerState<TripDetailSheet>
                       trip: trip,
                       dayNumber: dayNumber,
                     ),
-                    icon: const Icon(Icons.add_rounded,
+                    icon: Icon(Icons.add_rounded,
                         size: 18, color: _kSkyText),
                     padding: EdgeInsets.zero,
                     constraints:
@@ -384,13 +407,13 @@ class _TripDetailSheetState extends ConsumerState<TripDetailSheet>
                             width: 20,
                             height: 20,
                             alignment: Alignment.center,
-                            decoration: const BoxDecoration(
+                            decoration: BoxDecoration(
                               color: _kSkyBg,
                               shape: BoxShape.circle,
                             ),
                             child: Text(
                               '${i + 1}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w800,
                                 color: _kSkyText,
@@ -494,7 +517,7 @@ class _TripDetailSheetState extends ConsumerState<TripDetailSheet>
                       ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
-                        side: const BorderSide(color: _kSkyBorder),
+                        side: BorderSide(color: _kSkyBorder),
                       ),
                     ),
                     child: const Text(
@@ -600,7 +623,7 @@ class _TripDetailSheetState extends ConsumerState<TripDetailSheet>
                         children: [
                           Text(
                             '1인당 정산 (${trip.participantCount}명)',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
                               color: _kSkyText,
                               fontWeight: FontWeight.w600,
@@ -609,7 +632,7 @@ class _TripDetailSheetState extends ConsumerState<TripDetailSheet>
                           const SizedBox(height: 2),
                           Text(
                             _formatDetailWon(trip.perPersonExpenseAmount),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w800,
                               color: _kSkyText,
@@ -644,7 +667,7 @@ class _TripDetailSheetState extends ConsumerState<TripDetailSheet>
                           ),
                           child: Text(
                             exp.payerName,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
                               color: _kSkyText,

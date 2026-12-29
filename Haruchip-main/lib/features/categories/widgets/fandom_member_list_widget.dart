@@ -1,36 +1,97 @@
-import '../../../services/api/protected_image.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
+import '../../../design_system/app_spacing.dart';
+import '../../../design_system/app_touch_target.dart';
+import '../../../design_system/app_typography.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
+import '../../../services/api/protected_image.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
+import '../data/fandom_catalog_repository.dart';
+import '../logic/fandom_schedule_builder.dart';
+import '../models/fandom_catalog_spec.dart';
 import '../models/fandom_profile.dart';
 
-/// 하루칩 파스텔 라벤더 & 실버-화이트 톤 토큰
-const Color _kPastelLavenderBg = Color(0xFFEDE9FE);
-const Color _kPastelLavenderBorder = Color(0xFFDDD6FE);
-const Color _kPastelLavenderText = Color(0xFF6D28D9);
-const Color _kSoftGoldHighlightBg = Color(0xFFFFFBEB);
-const Color _kSoftGoldHighlightBorder = Color(0xFFF59E0B);
+/// 덕질 전역 테마 토큰 동적 게터
+CategoryThemeTokens get _fandomTokens =>
+    CategoryThemeRegistry.instance.activeTokensForKey('fandom');
+Color get _kPastelLavenderBg => _fandomTokens.borderAndBadgeColor;
+Color get _kPastelLavenderBorder => _fandomTokens.borderColor;
+Color get _kPastelLavenderText => _fandomTokens.accentTextColor;
 const Color _kSilverWhiteBg = Color(0xFFF8F9FA);
 const Color _kSilverBorder = Color(0xFFE5E7EB);
 
-/// 덕질 멤버 프로필 & 생일 D-Day 초슬림 가로 스크롤 목록 위젯
-class FandomMemberListWidget extends StatelessWidget {
+/// 멤버 추가/수정 시트 공용 진입점
+Future<void> showFandomMemberEditSheet(
+  BuildContext context, {
+  FandomMember? existingMember,
+  String? initialName,
+  required ValueChanged<FandomMember> onSave,
+  VoidCallback? onDelete,
+}) {
+  return showAppModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (ctx) => _MemberEditSheet(
+      member: existingMember,
+      initialName: initialName,
+      onSave: onSave,
+      onDelete: onDelete,
+    ),
+  );
+}
+
+/// 덕질 멤버 프로필 & 생일 D-Day 초슬림 가로 스크롤 목록 위젯 (멤버 검색 + 직접 추가 지원)
+class FandomMemberListWidget extends StatefulWidget {
   const FandomMemberListWidget({
     super.key,
     required this.members,
     required this.onMembersChanged,
+    this.groupId,
+    this.catalogRepository,
+    this.themeTokens,
   });
 
   final List<FandomMember> members;
   final ValueChanged<List<FandomMember>> onMembersChanged;
 
+  /// 현재 연결된 카탈로그 그룹 ID (있으면 멤버 검색 시 카탈로그 추천 연동)
+  final String? groupId;
+
+  /// 테스트/DI 주입용 카탈로그 저장소 (미지정 시 전역 레지스트리 사용)
+  final FandomCatalogRepository? catalogRepository;
+
+  /// 현재 덕질 카테고리 인스턴스의 3단계 테마 토큰
+  final CategoryThemeTokens? themeTokens;
+
+  @override
+  State<FandomMemberListWidget> createState() => _FandomMemberListWidgetState();
+}
+
+class _FandomMemberListWidgetState extends State<FandomMemberListWidget> {
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+
+  FandomCatalogRepository get _repo =>
+      widget.catalogRepository ?? FandomCatalogRegistry.instance.repository;
+
+  CategoryThemeTokens get _tokens => widget.themeTokens ?? _fandomTokens;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
   List<FandomMember> get _sortedMembers {
-    final list = List<FandomMember>.from(members);
+    final list = List<FandomMember>.from(widget.members);
     list.sort((a, b) {
       final rankComp = a.biasRank.priority.compareTo(b.biasRank.priority);
       if (rankComp != 0) return rankComp;
@@ -39,45 +100,114 @@ class FandomMemberListWidget extends StatelessWidget {
     return list;
   }
 
-  void _showAddOrEditMemberDialog(
-    BuildContext context, {
+  bool _memberMatchesQuery(FandomMember member, String rawQuery) {
+    final trimmed = rawQuery.trim();
+    if (trimmed.isEmpty) return true;
+    final norm = normalizeFandomSearchToken(trimmed);
+    if (norm.isEmpty) return true;
+    final lower = trimmed.toLowerCase();
+    return member.name.toLowerCase().contains(lower) ||
+        normalizeFandomSearchToken(member.name).contains(norm) ||
+        member.position.toLowerCase().contains(lower);
+  }
+
+  void _openAddOrEditMemberSheet({
     FandomMember? existingMember,
+    String? initialName,
   }) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => _MemberEditSheet(
-        member: existingMember,
-        onSave: (savedMember) {
-          final list = List<FandomMember>.from(members);
-          if (existingMember != null) {
-            final idx = list.indexWhere((m) => m.id == existingMember.id);
-            if (idx != -1) {
-              list[idx] = savedMember;
-            }
-          } else {
-            list.add(savedMember);
+    showFandomMemberEditSheet(
+      context,
+      existingMember: existingMember,
+      initialName: initialName,
+      onSave: (savedMember) {
+        final list = List<FandomMember>.from(widget.members);
+        if (existingMember != null) {
+          final idx = list.indexWhere((m) => m.id == existingMember.id);
+          if (idx != -1) {
+            list[idx] = savedMember;
           }
-          onMembersChanged(list);
-        },
-        onDelete: existingMember != null
-            ? () {
-                final list = List<FandomMember>.from(members)
-                  ..removeWhere((m) => m.id == existingMember.id);
-                onMembersChanged(list);
-              }
-            : null,
-      ),
+        } else {
+          list.add(savedMember);
+          if (widget.groupId != null && widget.groupId!.trim().isNotEmpty) {
+            _repo.registerCustomMember(
+              widget.groupId!,
+              FandomMemberSpec(
+                id: savedMember.id,
+                nameKo: savedMember.name,
+                birthDate: savedMember.birthDate,
+                position: savedMember.position,
+                emoji: savedMember.emoji,
+              ),
+            );
+          }
+        }
+        widget.onMembersChanged(list);
+        if (_searchQuery.isNotEmpty) {
+          setState(() {
+            _searchController.clear();
+            _searchQuery = '';
+          });
+        }
+      },
+      onDelete: existingMember != null
+          ? () {
+              final list = List<FandomMember>.from(widget.members)
+                ..removeWhere((m) => m.id == existingMember.id);
+              widget.onMembersChanged(list);
+            }
+          : null,
     );
+  }
+
+  void _addCatalogMember(FandomMemberSpec spec) {
+    final list = List<FandomMember>.from(widget.members);
+    final newMember = spec.toFandomMember(
+      idOverride:
+          'member_${spec.id}_${DateTime.now().microsecondsSinceEpoch}',
+      biasRank: list.isEmpty ? BiasRank.first : BiasRank.member,
+    );
+    list.add(newMember);
+    widget.onMembersChanged(list);
+    setState(() {
+      _searchController.clear();
+      _searchQuery = '';
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    final tokens = _tokens;
+    final badgeBg = tokens.borderAndBadgeColor;
+    final badgeBorder = tokens.borderColor;
+    final badgeText = tokens.accentTextColor;
     final sorted = _sortedMembers;
+    final trimmedQuery = _searchQuery.trim();
+    final isSearching = trimmedQuery.isNotEmpty;
+
+    final filteredMembers = isSearching
+        ? sorted.where((m) => _memberMatchesQuery(m, trimmedQuery)).toList()
+        : sorted;
+
+    // 검색 중일 때 아직 등록되지 않은 카탈로그 멤버 후보 조회
+    final existingNormNames = sorted
+        .map((m) => normalizeFandomSearchToken(m.name))
+        .toSet();
+    final catalogSuggestions = isSearching
+        ? _repo
+            .searchMembers(trimmedQuery, groupId: widget.groupId)
+            .where(
+              (hit) => !existingNormNames
+                  .contains(normalizeFandomSearchToken(hit.member.displayName)),
+            )
+            .take(6)
+            .toList(growable: false)
+        : const <({FandomGroupSpec group, FandomMemberSpec member})>[];
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
       decoration: BoxDecoration(
         color: AppColors.cleanWhiteBg,
         borderRadius: BorderRadius.circular(16),
@@ -103,46 +233,48 @@ class FandomMemberListWidget extends StatelessWidget {
               ),
               const SizedBox(width: 6),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
                 decoration: BoxDecoration(
-                  color: _kPastelLavenderBg,
+                  color: badgeBg,
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
                   '${sorted.length}명',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10.5,
                     fontWeight: FontWeight.w700,
-                    color: _kPastelLavenderText,
+                    color: badgeText,
                   ),
                 ),
               ),
               const SizedBox(width: 6),
               InkWell(
                 key: const Key('fandom_add_member_btn'),
-                onTap: () => _showAddOrEditMemberDialog(context),
+                onTap: () => _openAddOrEditMemberSheet(),
                 borderRadius: BorderRadius.circular(8),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
-                    color: _kPastelLavenderBg,
+                    color: badgeBg,
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
                         Icons.add_rounded,
                         size: 13,
-                        color: _kPastelLavenderText,
+                        color: badgeText,
                       ),
-                      SizedBox(width: 2),
+                      const SizedBox(width: 2),
                       Text(
                         '추가',
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: _kPastelLavenderText,
+                          color: badgeText,
                         ),
                       ),
                     ],
@@ -151,9 +283,81 @@ class FandomMemberListWidget extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.sm),
 
-          if (sorted.isEmpty)
+          // 컴팩트 멤버 검색창 (검색 결과 없으면 즉시 직접 추가 유도)
+          SizedBox(
+            height: 36,
+            child: TextField(
+              key: const Key('fandom_member_search_input'),
+              controller: _searchController,
+              style: AppTypography.label.copyWith(
+                color: AppColors.protoHeading,
+                fontWeight: FontWeight.w500,
+              ),
+              decoration: InputDecoration(
+                hintText: '멤버 검색 (예: 수빈, 카리나)',
+                hintStyle: AppTypography.label.copyWith(
+                  color: AppColors.protoSubtitle,
+                ),
+                prefixIcon: Icon(
+                  Icons.search_rounded,
+                  size: 16,
+                  color: tokens.accentTextColor,
+                ),
+                prefixIconConstraints: const BoxConstraints(
+                  minWidth: 32,
+                  minHeight: 32,
+                ),
+                suffixIcon: isSearching
+                    ? IconButton(
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          size: 15,
+                          color: AppColors.protoSubtitle,
+                        ),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 32,
+                          minHeight: 32,
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            _searchController.clear();
+                            _searchQuery = '';
+                          });
+                        },
+                      )
+                    : null,
+                isDense: true,
+                filled: true,
+                fillColor: _kSilverWhiteBg,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                  vertical: 6,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: _kSilverBorder),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: _kSilverBorder),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide(
+                    color: tokens.accentColor,
+                    width: 1.2,
+                  ),
+                ),
+              ),
+              onChanged: (value) => setState(() => _searchQuery = value),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+
+          if (filteredMembers.isEmpty && !isSearching)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 10),
               child: Row(
@@ -166,9 +370,9 @@ class FandomMemberListWidget extends StatelessWidget {
                       color: AppColors.protoSubtitle,
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: AppSpacing.sm),
                   InkWell(
-                    onTap: () => _showAddOrEditMemberDialog(context),
+                    onTap: () => _openAddOrEditMemberSheet(),
                     borderRadius: BorderRadius.circular(8),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
@@ -176,16 +380,16 @@ class FandomMemberListWidget extends StatelessWidget {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: _kPastelLavenderBg,
+                        color: badgeBg,
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: _kPastelLavenderBorder),
+                        border: Border.all(color: badgeBorder),
                       ),
-                      child: const Text(
+                      child: Text(
                         '멤버 등록',
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: _kPastelLavenderText,
+                          color: badgeText,
                         ),
                       ),
                     ),
@@ -193,17 +397,122 @@ class FandomMemberListWidget extends StatelessWidget {
                 ],
               ),
             )
+          else if (filteredMembers.isEmpty && isSearching)
+            _buildEmptySearchState(
+              context,
+              query: trimmedQuery,
+              tokens: tokens,
+              catalogSuggestions: catalogSuggestions,
+            )
           else
             SizedBox(
               height: 98,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 clipBehavior: Clip.none,
-                itemCount: sorted.length,
+                itemCount: filteredMembers.length,
                 separatorBuilder: (_, __) => const SizedBox(width: 7),
-                itemBuilder: (ctx, idx) => _buildMemberCard(context, sorted[idx]),
+                itemBuilder: (ctx, idx) =>
+                    _buildMemberCard(context, filteredMembers[idx]),
               ),
             ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptySearchState(
+    BuildContext context, {
+    required String query,
+    required CategoryThemeTokens tokens,
+    required List<({FandomGroupSpec group, FandomMemberSpec member})>
+        catalogSuggestions,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: tokens.cardTintColor,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: tokens.borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (catalogSuggestions.isNotEmpty) ...[
+            Text(
+              '카탈로그에서 바로 추가',
+              style: AppTypography.micro.copyWith(
+                fontWeight: FontWeight.w700,
+                color: tokens.accentTextColor,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Wrap(
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
+              children: catalogSuggestions.map((hit) {
+                return InkWell(
+                  onTap: () => _addCatalogMember(hit.member),
+                  borderRadius: BorderRadius.circular(999),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.cleanWhiteBg,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: tokens.borderColor),
+                    ),
+                    child: Text(
+                      '+ ${hit.member.emoji} ${hit.member.displayName}',
+                      style: AppTypography.label.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.protoHeading,
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+          Text(
+            '찾는 그룹/멤버가 없나요?',
+            style: AppTypography.label.copyWith(
+              color: AppColors.protoSubtitle,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          AppTouchTarget(
+            minHeight: 40,
+            onTap: () => _openAddOrEditMemberSheet(initialName: query),
+            borderRadius: BorderRadius.circular(10),
+            child: Container(
+              key: const Key('fandom_member_direct_add_btn'),
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm,
+              ),
+              decoration: BoxDecoration(
+                color: tokens.accentColor,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                "+ '$query' 직접 추가",
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.label.copyWith(
+                  color: tokens.onAccentColor,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -212,34 +521,38 @@ class FandomMemberListWidget extends StatelessWidget {
   Widget _buildMemberCard(BuildContext context, FandomMember member) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    var nextBirthday =
-        DateTime(now.year, member.birthDate.month, member.birthDate.day);
-    if (nextBirthday.isBefore(today)) {
-      nextBirthday =
-          DateTime(now.year + 1, member.birthDate.month, member.birthDate.day);
-    }
+    final nextBirthday = nextAnnualOccurrence(today, member.birthDate);
     final daysUntilBirthday = nextBirthday.difference(today).inDays;
     final isBirthdayToday = daysUntilBirthday == 0;
 
+    final tokens = _tokens;
     final (badgeBg, badgeText) = switch (member.biasRank) {
-      BiasRank.first => (const Color(0xFFFEF9C3), const Color(0xFF854D0E)),
-      BiasRank.second => (const Color(0xFFFCE7F3), const Color(0xFFBE185D)),
-      BiasRank.third => (_kPastelLavenderBg, _kPastelLavenderText),
+      BiasRank.first => (
+          tokens.subTones.milkButter.background,
+          tokens.subTones.milkButter.foreground,
+        ),
+      BiasRank.second => (
+          tokens.subTones.milkRose.background,
+          tokens.subTones.milkRose.foreground,
+        ),
+      BiasRank.third => (tokens.borderAndBadgeColor, tokens.accentTextColor),
       BiasRank.member => (const Color(0xFFF1F5F9), const Color(0xFF64748B)),
     };
 
     return InkWell(
-      onTap: () => _showAddOrEditMemberDialog(context, existingMember: member),
+      onTap: () => _openAddOrEditMemberSheet(existingMember: member),
       borderRadius: BorderRadius.circular(13),
       child: Container(
         width: 78,
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
         decoration: BoxDecoration(
-          color: isBirthdayToday ? _kSoftGoldHighlightBg : _kSilverWhiteBg,
+          color: isBirthdayToday
+              ? tokens.subTones.milkButter.background
+              : _kSilverWhiteBg,
           borderRadius: BorderRadius.circular(13),
           border: Border.all(
             color: isBirthdayToday
-                ? _kSoftGoldHighlightBorder.withValues(alpha: 0.75)
+                ? tokens.subTones.milkButter.dot.withValues(alpha: 0.75)
                 : _kSilverBorder.withValues(alpha: 0.7),
             width: isBirthdayToday ? 1.4 : 0.9,
           ),
@@ -277,7 +590,7 @@ class FandomMemberListWidget extends StatelessWidget {
                 shape: BoxShape.circle,
                 border: Border.all(
                   color: isBirthdayToday
-                      ? _kSoftGoldHighlightBorder.withValues(alpha: 0.5)
+                      ? tokens.subTones.milkButter.dot.withValues(alpha: 0.5)
                       : _kSilverBorder,
                   width: 0.9,
                 ),
@@ -337,8 +650,8 @@ class FandomMemberListWidget extends StatelessWidget {
                 fontSize: 9.5,
                 fontWeight: FontWeight.w700,
                 color: isBirthdayToday
-                    ? const Color(0xFFB45309)
-                    : _kPastelLavenderText,
+                    ? tokens.subTones.milkButter.foreground
+                    : tokens.accentTextColor,
                 height: 1.15,
               ),
             ),
@@ -353,11 +666,13 @@ class FandomMemberListWidget extends StatelessWidget {
 class _MemberEditSheet extends StatefulWidget {
   const _MemberEditSheet({
     this.member,
+    this.initialName,
     required this.onSave,
     this.onDelete,
   });
 
   final FandomMember? member;
+  final String? initialName;
   final ValueChanged<FandomMember> onSave;
   final VoidCallback? onDelete;
 
@@ -386,7 +701,9 @@ class _MemberEditSheetState extends State<_MemberEditSheet> {
   @override
   void initState() {
     super.initState();
-    _nameController = TextEditingController(text: widget.member?.name ?? '');
+    _nameController = TextEditingController(
+      text: widget.member?.name ?? widget.initialName ?? '',
+    );
     _birthDate = widget.member?.birthDate ?? DateTime(2000, 1, 1);
     _biasRank = widget.member?.biasRank ?? BiasRank.member;
     _emoji = widget.member?.emoji ?? '🎤';
@@ -428,13 +745,18 @@ class _MemberEditSheetState extends State<_MemberEditSheet> {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Container(
         decoration: const BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
         ),
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.md,
+          AppSpacing.lg,
+          AppSpacing.xl,
+        ),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -445,36 +767,32 @@ class _MemberEditSheetState extends State<_MemberEditSheet> {
                 children: [
                   Text(
                     widget.member != null ? '멤버 정보 수정' : '새 멤버 추가',
-                    style: const TextStyle(
-                      fontSize: 15.5,
+                    style: AppTypography.cardTitle.copyWith(
                       fontWeight: FontWeight.w800,
-                      color: AppColors.protoHeading,
                     ),
                   ),
                   if (widget.onDelete != null)
-                    IconButton(
-                      icon: const Icon(
-                        Icons.delete_outline_rounded,
-                        color: Color(0xFFDC2626),
-                        size: 19,
-                      ),
-                      padding: EdgeInsets.zero,
-                      constraints:
-                          const BoxConstraints(minWidth: 32, minHeight: 32),
-                      onPressed: () {
+                    AppTouchTarget(
+                      minWidth: 40,
+                      minHeight: 40,
+                      onTap: () {
                         widget.onDelete!();
                         Navigator.pop(context);
                       },
+                      child: Icon(
+                        Icons.delete_outline_rounded,
+                        color: _fandomTokens.subTones.statusDanger.foreground,
+                        size: 20,
+                      ),
                     ),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpacing.sm),
 
               // 1. 순위 선택 (최애/차애/삼애/멤버)
-              const Text(
+              Text(
                 '순위',
-                style: TextStyle(
-                  fontSize: 11.5,
+                style: AppTypography.label.copyWith(
                   fontWeight: FontWeight.w700,
                   color: AppColors.protoSubtitle,
                 ),
@@ -522,13 +840,12 @@ class _MemberEditSheetState extends State<_MemberEditSheet> {
                   );
                 }).toList(),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.md),
 
               // 2. 동물/기본 이모지 & 사진 선택
-              const Text(
+              Text(
                 '대표 이모지 / 사진',
-                style: TextStyle(
-                  fontSize: 11.5,
+                style: AppTypography.label.copyWith(
                   fontWeight: FontWeight.w700,
                   color: AppColors.protoSubtitle,
                 ),
@@ -591,7 +908,7 @@ class _MemberEditSheetState extends State<_MemberEditSheet> {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.md),
 
               // 3. 이름
               TextField(
@@ -604,22 +921,24 @@ class _MemberEditSheetState extends State<_MemberEditSheet> {
                   isDense: true,
                   filled: true,
                   fillColor: _kSilverWhiteBg,
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: 10,
+                  ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(11),
                     borderSide: const BorderSide(color: _kSilverBorder),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(11),
-                    borderSide: const BorderSide(
+                    borderSide: BorderSide(
                       color: _kPastelLavenderText,
                       width: 1.3,
                     ),
                   ),
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpacing.sm),
 
               // 4. 생일
               InkWell(
@@ -627,7 +946,7 @@ class _MemberEditSheetState extends State<_MemberEditSheet> {
                 borderRadius: BorderRadius.circular(11),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
+                    horizontal: AppSpacing.md,
                     vertical: 11,
                   ),
                   decoration: BoxDecoration(
@@ -646,7 +965,7 @@ class _MemberEditSheetState extends State<_MemberEditSheet> {
                           color: AppColors.protoHeading,
                         ),
                       ),
-                      const Icon(
+                      Icon(
                         Icons.cake_outlined,
                         size: 16,
                         color: _kPastelLavenderText,
@@ -655,12 +974,13 @@ class _MemberEditSheetState extends State<_MemberEditSheet> {
                   ),
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: AppSpacing.md),
 
               SizedBox(
                 width: double.infinity,
                 height: 44,
                 child: ElevatedButton(
+                  key: const Key('fandom_member_save_btn'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: _kPastelLavenderBg,
                     foregroundColor: _kPastelLavenderText,
@@ -680,6 +1000,8 @@ class _MemberEditSheetState extends State<_MemberEditSheet> {
                       birthDate: _birthDate,
                       photoUrl: _photoUrl,
                       emoji: _emoji,
+                      position: widget.member?.position ?? '',
+                      memo: widget.member?.memo ?? '',
                       biasRank: _biasRank,
                     );
                     widget.onSave(member);
@@ -687,7 +1009,8 @@ class _MemberEditSheetState extends State<_MemberEditSheet> {
                   },
                   child: const Text(
                     '저장하기',
-                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                    style:
+                        TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
                   ),
                 ),
               ),

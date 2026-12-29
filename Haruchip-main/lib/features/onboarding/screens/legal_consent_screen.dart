@@ -8,6 +8,7 @@ import '../providers/legal_consent_provider.dart';
 import '../widgets/toss_funnel_components.dart';
 import 'app_permission_screen.dart';
 import 'login_screen.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 법적 효력 약관 동의 화면 (개인정보보호법 · 정보통신망법 · 스토어 심사 준수)
 ///
@@ -29,7 +30,7 @@ class LegalConsentScreen extends ConsumerWidget {
     required String title,
     required String body,
   }) {
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -68,7 +69,7 @@ class LegalConsentScreen extends ConsumerWidget {
                     ),
                     IconButton(
                       icon: const Icon(Icons.close_rounded, size: 22),
-                      onPressed: () => Navigator.of(ctx).pop(),
+                      onPressed: () => dismissBottomSheetSafely(ctx),
                     ),
                   ],
                 ),

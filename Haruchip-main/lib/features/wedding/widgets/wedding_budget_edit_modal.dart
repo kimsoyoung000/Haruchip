@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../design_system/colors.dart';
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../shared/widgets/haru_calendar_picker.dart';
 import '../models/wedding_budget_item.dart';
 import '../providers/wedding_budget_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 스마트 지출 상세 관리 바텀시트 (모바일 엑셀 데이터 엔트리)
 ///
@@ -13,16 +15,24 @@ import '../providers/wedding_budget_provider.dart';
 /// 3) 결제 수단 및 혜택 관리: [신용카드/체크카드/계좌이체/현금], 할부(일시불/3/6/12개월), 현금영수증 토글
 /// 4) 정산 주체([공동/신랑/신부]) + 진행 상황([미정/예약완료/완납]) + 상세 메모
 class WeddingBudgetEditModal extends ConsumerStatefulWidget {
-  const WeddingBudgetEditModal({super.key, this.item});
+  const WeddingBudgetEditModal({super.key, this.item, this.categoryId});
 
   final WeddingBudgetItem? item;
+  final String? categoryId;
 
-  static Future<void> show(BuildContext context, [WeddingBudgetItem? item]) {
-    return showModalBottomSheet(
+  static Future<void> show(
+    BuildContext context, [
+    WeddingBudgetItem? item,
+    String? categoryIdArg,
+  ]) {
+    return showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => WeddingBudgetEditModal(item: item),
+      builder: (_) => WeddingBudgetEditModal(
+        item: item,
+        categoryId: categoryIdArg,
+      ),
     );
   }
 
@@ -33,8 +43,10 @@ class WeddingBudgetEditModal extends ConsumerStatefulWidget {
 
 class _WeddingBudgetEditModalState
     extends ConsumerState<WeddingBudgetEditModal> {
-  static const Color _butterYellow = AppColors.chipYellowBg; // #FFE699
-  static const Color _deepBrown = AppColors.chipYellowText; // #3A2E1A
+  CategoryThemeTokens get _tokens =>
+      CategoryThemeRegistry.instance.activeTokensForKey('wedding');
+  Color get _butterYellow => _tokens.borderAndBadgeColor;
+  Color get _deepBrown => _tokens.accentTextColor;
   static const Color _softGray = Color(0xFFF8F9FA);
 
   late final TextEditingController _titleController;
@@ -121,6 +133,7 @@ class _WeddingBudgetEditModalState
   }
 
   void _save() {
+    FocusScope.of(context).unfocus();
     final title = _titleController.text.trim();
     if (title.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -159,7 +172,13 @@ class _WeddingBudgetEditModalState
         installmentMonths: _installmentMonths,
         cashReceiptIssued: _cashReceiptIssued,
       );
-      ref.read(weddingBudgetListProvider.notifier).updateItem(updated);
+      final budgetNotifier = (widget.categoryId != null &&
+              widget.categoryId!.isNotEmpty)
+          ? ref.read(
+              weddingBudgetListByCategoryProvider(widget.categoryId!).notifier,
+            )
+          : ref.read(weddingBudgetListProvider.notifier);
+      budgetNotifier.updateItem(updated);
     } else {
       final newItem = WeddingBudgetItem(
         id: 'budget-custom-${DateTime.now().microsecondsSinceEpoch}',
@@ -179,7 +198,13 @@ class _WeddingBudgetEditModalState
         installmentMonths: _installmentMonths,
         cashReceiptIssued: _cashReceiptIssued,
       );
-      ref.read(weddingBudgetListProvider.notifier).addItem(newItem);
+      final budgetNotifier = (widget.categoryId != null &&
+              widget.categoryId!.isNotEmpty)
+          ? ref.read(
+              weddingBudgetListByCategoryProvider(widget.categoryId!).notifier,
+            )
+          : ref.read(weddingBudgetListProvider.notifier);
+      budgetNotifier.addItem(newItem);
     }
 
     Navigator.pop(context);
@@ -196,7 +221,15 @@ class _WeddingBudgetEditModalState
 
   void _delete() {
     if (widget.item == null) return;
-    ref.read(weddingBudgetListProvider.notifier).removeItem(widget.item!.id);
+    FocusScope.of(context).unfocus();
+    final budgetNotifier =
+        (widget.categoryId != null && widget.categoryId!.isNotEmpty)
+            ? ref.read(
+                weddingBudgetListByCategoryProvider(widget.categoryId!)
+                    .notifier,
+              )
+            : ref.read(weddingBudgetListProvider.notifier);
+    budgetNotifier.removeItem(widget.item!.id);
     Navigator.pop(context);
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
@@ -211,12 +244,12 @@ class _WeddingBudgetEditModalState
     final isEditing = widget.item != null;
 
     return Container(
-      height: MediaQuery.of(context).size.height * 0.88,
+      height: MediaQuery.sizeOf(context).height * 0.88,
       decoration: const BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
         children: [
           // 컴팩트 헤더
@@ -240,14 +273,14 @@ class _WeddingBudgetEditModalState
                   children: [
                     Text(
                       isEditing ? '지출 상세 수정' : '새 지출 상세 입력',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
                         color: _deepBrown,
                       ),
                     ),
                     IconButton(
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: () => dismissBottomSheetSafely(context),
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                       icon: const Icon(
@@ -362,7 +395,7 @@ class _WeddingBudgetEditModalState
                   TextField(
                     key: const Key('wedding_budget_title_input'),
                     controller: _titleController,
-                    style: const TextStyle(fontSize: 13.5, color: _deepBrown),
+                    style: TextStyle(fontSize: 13.5, color: _deepBrown),
                     decoration: _inputDecoration('예: 웨딩홀 대관료, 스튜디오 잔금'),
                   ),
                   const SizedBox(height: 12),
@@ -374,7 +407,7 @@ class _WeddingBudgetEditModalState
                     key: const Key('wedding_budget_total_input'),
                     controller: _estimatedController,
                     keyboardType: TextInputType.number,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w800,
                       color: _deepBrown,
@@ -396,7 +429,7 @@ class _WeddingBudgetEditModalState
                               key: const Key('wedding_budget_deposit_input'),
                               controller: _depositController,
                               keyboardType: TextInputType.number,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w700,
                                 color: _deepBrown,
@@ -421,7 +454,7 @@ class _WeddingBudgetEditModalState
                               key: const Key('wedding_budget_balance_input'),
                               controller: _balanceController,
                               keyboardType: TextInputType.number,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w800,
                                 color: _deepBrown,
@@ -430,7 +463,7 @@ class _WeddingBudgetEditModalState
                               decoration: _inputDecoration(
                                 '자동 계산',
                                 suffixText: '원',
-                                fillColor: const Color(0xFFFFFBF0),
+                                fillColor: _tokens.cardTintColor,
                               ),
                             ),
                           ],
@@ -598,7 +631,7 @@ class _WeddingBudgetEditModalState
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
+                        Text(
                           '현금영수증 발행 여부',
                           style: TextStyle(
                             fontSize: 12.5,
@@ -711,7 +744,7 @@ class _WeddingBudgetEditModalState
                   TextField(
                     controller: _memoController,
                     maxLines: 2,
-                    style: const TextStyle(fontSize: 13, color: _deepBrown),
+                    style: TextStyle(fontSize: 13, color: _deepBrown),
                     decoration: _inputDecoration('계약 조건, 특약 사항, 담당자 메모'),
                   ),
                   const SizedBox(height: 16),

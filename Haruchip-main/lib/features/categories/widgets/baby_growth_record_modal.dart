@@ -1,22 +1,26 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/typography.dart';
 import '../../shared/widgets/haru_calendar_picker.dart';
 import '../models/baby_profile.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 아기 신체 계측 기록 추가 / 수정 / 삭제 모달
 Future<GrowthRecord?> showBabyGrowthRecordModal(
   BuildContext context, {
   GrowthRecord? existingRecord,
   VoidCallback? onDelete,
+  CategoryThemeTokens? themeTokens,
 }) {
-  return showModalBottomSheet<GrowthRecord>(
+  return showAppModalBottomSheet<GrowthRecord>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     builder: (ctx) => _BabyGrowthRecordSheet(
       existingRecord: existingRecord,
       onDelete: onDelete,
+      tokens: themeTokens ?? CategoryThemeTokens.forCategoryKey('baby'),
     ),
   );
 }
@@ -25,10 +29,12 @@ class _BabyGrowthRecordSheet extends StatefulWidget {
   const _BabyGrowthRecordSheet({
     this.existingRecord,
     this.onDelete,
+    required this.tokens,
   });
 
   final GrowthRecord? existingRecord;
   final VoidCallback? onDelete;
+  final CategoryThemeTokens tokens;
 
   @override
   State<_BabyGrowthRecordSheet> createState() => _BabyGrowthRecordSheetState();
@@ -94,11 +100,11 @@ class _BabyGrowthRecordSheetState extends State<_BabyGrowthRecordSheet> {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.warning_amber_rounded, color: Color(0xFFEF4444), size: 24),
-            SizedBox(width: 8),
-            Text('성장 기록 삭제', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            Icon(Icons.warning_amber_rounded, color: widget.tokens.subTones.statusDanger.foreground, size: 24),
+            const SizedBox(width: 8),
+            const Text('성장 기록 삭제', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
           ],
         ),
         content: Text(
@@ -112,8 +118,9 @@ class _BabyGrowthRecordSheetState extends State<_BabyGrowthRecordSheet> {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFEF4444),
+              backgroundColor: widget.tokens.subTones.statusDanger.foreground,
               foregroundColor: Colors.white,
+              elevation: 0,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
@@ -168,7 +175,7 @@ class _BabyGrowthRecordSheetState extends State<_BabyGrowthRecordSheet> {
               ),
               IconButton(
                 icon: const Icon(Icons.close_rounded),
-                onPressed: () => Navigator.of(context).pop(),
+                onPressed: () => dismissBottomSheetSafely(context),
               ),
             ],
           ),
@@ -205,9 +212,9 @@ class _BabyGrowthRecordSheetState extends State<_BabyGrowthRecordSheet> {
                       children: [
                         Text(
                           _formatDate(_date),
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFF0284C7)),
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: widget.tokens.accentTextColor),
                         ),
-                        const Icon(Icons.calendar_today_rounded, size: 16, color: Color(0xFF0284C7)),
+                        Icon(Icons.calendar_today_rounded, size: 16, color: widget.tokens.accentTextColor),
                       ],
                     ),
                   ),
@@ -312,11 +319,11 @@ class _BabyGrowthRecordSheetState extends State<_BabyGrowthRecordSheet> {
                 if (widget.onDelete != null) ...[
                   OutlinedButton.icon(
                     onPressed: _confirmDelete,
-                    icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFEF4444), size: 18),
-                    label: const Text('기록 삭제', style: TextStyle(color: Color(0xFFEF4444), fontWeight: FontWeight.bold)),
+                    icon: Icon(Icons.delete_outline_rounded, color: widget.tokens.subTones.statusDanger.foreground, size: 18),
+                    label: Text('기록 삭제', style: TextStyle(color: widget.tokens.subTones.statusDanger.foreground, fontWeight: FontWeight.bold)),
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                      side: const BorderSide(color: Color(0xFFFCA5A5)),
+                      side: BorderSide(color: widget.tokens.subTones.statusDanger.border),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     ),
                   ),
@@ -326,8 +333,9 @@ class _BabyGrowthRecordSheetState extends State<_BabyGrowthRecordSheet> {
                   child: ElevatedButton(
                     onPressed: _save,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFD97706),
-                      foregroundColor: Colors.white,
+                      backgroundColor: widget.tokens.accentColor,
+                      foregroundColor: widget.tokens.onAccentColor,
+                      elevation: 0,
                       minimumSize: const Size(double.infinity, 50),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     ),
@@ -340,8 +348,9 @@ class _BabyGrowthRecordSheetState extends State<_BabyGrowthRecordSheet> {
             ElevatedButton(
               onPressed: _save,
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFD97706),
-                foregroundColor: Colors.white,
+                backgroundColor: widget.tokens.accentColor,
+                foregroundColor: widget.tokens.onAccentColor,
+                elevation: 0,
                 minimumSize: const Size(double.infinity, 50),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
               ),

@@ -1,0 +1,30 @@
+# 인증 비밀값: 중복 프로젝트 디렉터리에서도 실수로 커밋되지 않게 보호
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.*.example
+**/application-secrets.properties
+**/application-secret.yml
+**/dev.json
+**/prod.json
+**/social.properties
+**/social-auth.properties
+**/haruchip.env
+**/backup.cnf
+**/Secrets.xcconfig
+**/*.p8
+**/*.jks
+**/*.keystore
+**/key.properties
+
+# 서버 접속 키 · DB 자격 증명/덤프 · 로그인 백업 (Haruchip-main/docs/SECRETS.md)
+**/*.pem
+**/*.key
+**/id_rsa*
+**/id_ed25519*
+**/ssh-key*
+**/.haruchip_db_credentials
+**/*dump*.sql
+**/google-services.json
+**/GoogleService-Info.plist
+**/_login_backup*/

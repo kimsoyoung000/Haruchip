@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
 import '../../shared/widgets/event_sync_options_section.dart';
 import '../models/goal_model.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 목표 / 버킷리스트 추가 및 수정 모달
 Future<GoalItem?> showAddGoalModal(
@@ -13,7 +15,7 @@ Future<GoalItem?> showAddGoalModal(
   bool allowDelete = false,
   VoidCallback? onDelete,
 }) {
-  return showModalBottomSheet<GoalItem>(
+  return showAppModalBottomSheet<GoalItem>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -125,11 +127,12 @@ class _AddGoalModalState extends State<_AddGoalModal> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = CategoryThemeRegistry.instance.activeTokensForKey('goal');
     final isEditing = widget.existingGoal != null;
 
     return Container(
       constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.90,
+        maxHeight: MediaQuery.sizeOf(context).height * 0.90,
       ),
       decoration: const BoxDecoration(
         color: Colors.white,
@@ -171,7 +174,7 @@ class _AddGoalModalState extends State<_AddGoalModal> {
                         ),
                       ),
                       IconButton(
-                        onPressed: () => Navigator.of(context).pop(),
+                        onPressed: () => dismissBottomSheetSafely(context),
                         icon: const Icon(Icons.close_rounded, color: AppColors.protoSubtitle),
                       ),
                     ],
@@ -299,8 +302,12 @@ class _AddGoalModalState extends State<_AddGoalModal> {
                             label: Text('$month월', style: TextStyle(fontSize: 12, fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
                             selected: isSelected,
                             onSelected: (val) => setState(() => _targetMonth = month),
-                            selectedColor: const Color(0xFF0F172A),
-                            labelStyle: TextStyle(color: isSelected ? Colors.white : const Color(0xFF0F172A)),
+                            selectedColor: tokens.accentColor,
+                            labelStyle: TextStyle(
+                              color: isSelected
+                                  ? tokens.onAccentColor
+                                  : const Color(0xFF0F172A),
+                            ),
                             backgroundColor: const Color(0xFFF8FAFC),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                             showCheckmark: false,
@@ -420,46 +427,7 @@ class _AddGoalModalState extends State<_AddGoalModal> {
                     ),
                     const SizedBox(height: 18),
 
-                    // 5. 형광펜 하이라이트 우선순위
-                    Text(
-                      '형광펜 하이라이트 (우선순위)',
-                      style: AppTypography.caption.copyWith(
-                        color: AppColors.protoSubtitle,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: HighlighterColor.values.map((h) {
-                        final isSelected = _highlighter == h;
-                        return Padding(
-                          padding: const EdgeInsets.only(right: 12),
-                          child: GestureDetector(
-                            onTap: () => setState(() => _highlighter = h),
-                            child: Container(
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: h == HighlighterColor.none ? const Color(0xFFF1F5F9) : h.color,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: isSelected ? const Color(0xFF0F172A) : const Color(0xFFCBD5E1),
-                                  width: isSelected ? 2.5 : 1,
-                                ),
-                              ),
-                              child: isSelected
-                                  ? const Icon(Icons.check, size: 18, color: Color(0xFF0F172A))
-                                  : (h == HighlighterColor.none
-                                      ? const Icon(Icons.block, size: 16, color: Colors.grey)
-                                      : null),
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 18),
-
-                    // 6. 캘린더 & 모임 연동 설정
+                    // 5. 캘린더 & 모임 연동 설정
                     EventSyncOptionsSection(
                       showInCalendar: _showInCalendar,
                       onShowInCalendarChanged: (val) => setState(() => _showInCalendar = val),
@@ -531,7 +499,10 @@ class _AddGoalModalState extends State<_AddGoalModal> {
                         widget.onDelete?.call();
                         Navigator.of(context).pop();
                       },
-                      icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
+                      icon: Icon(
+                        Icons.delete_outline_rounded,
+                        color: tokens.subTones.statusDanger.foreground,
+                      ),
                       tooltip: '삭제하기',
                     ),
                     const SizedBox(width: 8),
@@ -540,8 +511,8 @@ class _AddGoalModalState extends State<_AddGoalModal> {
                     child: ElevatedButton(
                       onPressed: _save,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF0F172A), // Minimal Slate Black
-                        foregroundColor: Colors.white,
+                        backgroundColor: tokens.accentColor,
+                        foregroundColor: tokens.onAccentColor,
                         padding: const EdgeInsets.symmetric(vertical: 15),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),

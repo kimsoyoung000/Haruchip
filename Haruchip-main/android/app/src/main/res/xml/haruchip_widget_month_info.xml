@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="com.haruchip.app.HaruchipCalendarConfigureActivity"
+    android:description="@string/haruchip_widget_month_desc"
+    android:initialLayout="@layout/haruchip_widget_calendar_canvas"
+    android:minWidth="250dp"
+    android:minHeight="250dp"
+    android:minResizeWidth="220dp"
+    android:minResizeHeight="220dp"
+    android:previewLayout="@layout/haruchip_widget_calendar_canvas"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="4"
+    android:targetCellHeight="4"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable|configuration_optional" />

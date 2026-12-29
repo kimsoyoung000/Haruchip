@@ -1,21 +1,43 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/icons/haruchip_icon_picker.dart';
 import '../../../core/icons/haruchip_icon_viewer.dart';
-import '../../calendar/models/calendar_event.dart';
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../design_system/app_spacing.dart';
+import '../../../design_system/app_typography.dart';
+import '../../calendar/logic/calendar_to_category_router.dart';
+import '../../calendar/logic/smart_time_shift.dart';
 import '../../calendar/models/schedule_room.dart';
 import '../../calendar/providers/schedule_room_provider.dart';
 import '../../calendar/widgets/themed_color_palette_sheet.dart';
+import '../../categories/logic/fandom_schedule_builder.dart';
 import '../../categories/logic/repeat_rule.dart';
 import '../../categories/models/category.dart';
+import '../../categories/models/exam_model.dart';
 import '../../categories/models/pet_profile.dart';
 import '../../categories/providers/category_provider.dart';
+import '../../categories/widgets/unified_category_create_sheet.dart';
+import '../../friends/providers/friend_system_provider.dart';
+import '../../hobby/providers/hobby_provider.dart';
+import '../../hobby/widgets/add_hobby_modal.dart';
 import '../../plan/models/plan_item.dart';
 import '../../plan/providers/plan_provider.dart';
+import '../../professional/models/goal_model.dart';
+import '../../trash/logic/trash_service.dart';
+import '../../trash/models/trash_item.dart';
+import '../../travel/providers/travel_provider.dart';
+import '../../travel/widgets/add_trip_modal.dart';
+import '../../wedding/models/wedding_item.dart';
+import '../../wedding/providers/wedding_extras_provider.dart';
+import '../../wedding/providers/wedding_provider.dart';
+import '../../widgets/providers/home_widget_provider.dart';
 import '../../../services/calendar/external_calendar_push_service.dart';
 import '../../../services/notification/local_push_notification_service.dart';
 import 'common_date_time_picker.dart';
+import 'smart_delete_confirmation_sheet.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 // iOS Style Color Tokens
 const Color _kSheetBg = Color(0xFFF2F2F7);
@@ -46,6 +68,19 @@ typedef EventCategoryOption = ({
 
 const List<String> _kWeekdayLabels = ['일', '월', '화', '수', '목', '금', '토'];
 
+/// 반복 설정에 따라 생성되는 일정 날짜 목록을 계산한다.
+/// - `RepeatType.yearly`: 윤년(2/29) 평년 3/1 드리프트 없이 원본 월/일 기준으로 계산한다.
+List<DateTime> generateRecurringDates({
+  required DateTime startDate,
+  required RepeatConfig repeatConfig,
+  DateTime? repeatEndDate,
+}) =>
+    _generateRecurringDates(
+      startDate: startDate,
+      repeatConfig: repeatConfig,
+      repeatEndDate: repeatEndDate,
+    );
+
 List<DateTime> _generateRecurringDates({
   required DateTime startDate,
   required RepeatConfig repeatConfig,
@@ -57,12 +92,12 @@ List<DateTime> _generateRecurringDates({
   final end = repeatEndDate != null
       ? DateTime(repeatEndDate.year, repeatEndDate.month, repeatEndDate.day)
       : (repeatConfig.type == RepeatType.yearly
-          ? DateTime(start.year + 5, start.month, start.day)
+          ? safeDateForYear(start.year + 5, start.month, start.day)
           : (repeatConfig.type == RepeatType.monthly
-              ? DateTime(start.year + 2, start.month, start.day)
+              ? safeDateForYear(start.year + 2, start.month, start.day)
               : (repeatConfig.type == RepeatType.daily
                   ? DateTime(start.year, start.month + 3, start.day)
-                  : DateTime(start.year + 1, start.month, start.day))));
+                  : safeDateForYear(start.year + 1, start.month, start.day))));
 
   final results = <DateTime>[];
 
@@ -115,19 +150,23 @@ List<DateTime> _generateRecurringDates({
 
     case RepeatType.yearly:
       if (repeatConfig.daysOfYear.isEmpty) {
-        var cur = start;
-        while (!cur.isAfter(end)) {
-          results.add(cur);
-          cur = DateTime(cur.year + 1, cur.month, cur.day);
+        var y = start.year;
+        while (true) {
+          final cur = safeDateForYear(y, start.month, start.day);
+          if (cur.isAfter(end)) break;
+          if (!cur.isBefore(start)) {
+            results.add(cur);
+          }
+          y++;
         }
       } else {
         for (var y = start.year; y <= end.year; y++) {
           for (final doy in repeatConfig.daysOfYear) {
             final parts = doy.split('-');
             if (parts.length == 2) {
-              final m = int.tryParse(parts[0]) ?? 1;
-              final d = int.tryParse(parts[1]) ?? 1;
-              final date = DateTime(y, m, d);
+              final m = (int.tryParse(parts[0]) ?? 1).clamp(1, 12);
+              final d = (int.tryParse(parts[1]) ?? 1).clamp(1, 31);
+              final date = safeDateForYear(y, m, d);
               if (!date.isBefore(start) && !date.isAfter(end)) {
                 results.add(date);
               }
@@ -151,7 +190,7 @@ Future<void> showAddEventBottomSheet(
   String? initialTitle,
   PlanItem? existingItem,
 }) async {
-  await showModalBottomSheet(
+  await showAppModalBottomSheet(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -190,6 +229,7 @@ class AddEventBottomSheet extends ConsumerStatefulWidget {
 
 class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
   late String _selectedCategoryKey;
+  String? _selectedCategoryInstanceId;
   final _titleCtrl = TextEditingController();
   bool _titleError = false;
 
@@ -209,6 +249,7 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
   DateTime? _endDate;
   TimeOfDay? _endTime;
   String _selectedTimeZone = '서울';
+  String? _dateTimeError;
 
   // Repeat
   RepeatType _repeatType = RepeatType.none;
@@ -231,10 +272,60 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
   final Set<String> _selectedParticipantUids = <String>{};
   bool _participantsInitialized = false;
 
+  /// 모임(Room) 일정 추가 시 내 개인 카테고리에도 동시 연동할지 여부
+  bool _linkPersonalCategoryInRoom = true;
+
+  // 2차 하위 카테고리 선택 상태 (취미 / 목표 / 여행 / 시험 / 결혼)
+  String? _selectedHobbyId;
+  GoalType _selectedGoalType = GoalType.yearly;
+  String? _selectedTripId;
+  bool _createNewTrip = false;
+  String? _selectedExamId;
+  ExamCalendarStageChoice _selectedExamStageChoice =
+      ExamCalendarStageChoice.writtenTest;
+  bool _createTemporaryExam = false;
+  final TextEditingController _weddingSearchCtrl = TextEditingController();
+  WeddingCalendarTargetMode _weddingTargetMode =
+      WeddingCalendarTargetMode.newItem;
+  String? _selectedWeddingItemId;
+
+  void _applyCategorySmartDefaults(String categoryKey) {
+    _selectedHobbyId = null;
+    _selectedTripId = null;
+    _createNewTrip = false;
+    _selectedExamId = null;
+    _selectedExamStageChoice = ExamCalendarStageChoice.writtenTest;
+    _createTemporaryExam = false;
+    _weddingSearchCtrl.clear();
+    _weddingTargetMode = WeddingCalendarTargetMode.newItem;
+    _selectedWeddingItemId = null;
+
+    if (categoryKey == 'routine') {
+      _repeatType = RepeatType.weekly;
+      if (_selectedWeekdays.isEmpty) {
+        _selectedWeekdays.add(_startDate.weekday);
+      }
+      _isAllDay = false;
+    } else if (categoryKey == 'birthday') {
+      _repeatType = RepeatType.yearly;
+      _displayMode = DdayDisplayMode.dday;
+    } else if (_repeatType == RepeatType.weekly &&
+        widget.existingItem == null) {
+      // 루틴에서 타 카테고리로 전환 시 강제 주간 반복 잔류 방지
+      _repeatType = RepeatType.none;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
-    _selectedCategoryKey = widget.categoryKey.isEmpty ? 'plan' : widget.categoryKey;
+    final rawKey = widget.categoryKey.trim();
+    _selectedCategoryKey =
+        (rawKey.isEmpty || kRemovedDdayCategoryKeys.contains(rawKey))
+            ? 'plan'
+            : rawKey;
+    _selectedCategoryInstanceId =
+        widget.existingItem?.categoryInstanceId ?? widget.categoryInstanceId;
     final now = DateTime.now();
     _startDate = widget.initialDate ?? DateTime(now.year, now.month, now.day);
     _endDate = _startDate;
@@ -276,43 +367,148 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
       if (widget.categoryInstanceId != null) {
         _selectedPetId = widget.categoryInstanceId;
       }
+      _applyCategorySmartDefaults(_selectedCategoryKey);
     }
   }
 
   @override
   void dispose() {
     _titleCtrl.dispose();
+    _weddingSearchCtrl.dispose();
     super.dispose();
   }
 
-  void _handleSave() {
+  Future<bool?> _showRoutePromptDialog(CalendarRoutePrompt prompt) {
+    return showDialog<bool>(
+      context: context,
+      builder: (dCtx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Text(
+          prompt.title,
+          style: const TextStyle(
+            fontSize: 16.5,
+            fontWeight: FontWeight.w800,
+            color: _kLabel,
+          ),
+        ),
+        content: Text(
+          prompt.message,
+          style: const TextStyle(
+            fontSize: 14,
+            height: 1.45,
+            color: Color(0xFF4B5563),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dCtx, false),
+            child: Text(
+              prompt.secondaryLabel,
+              style: const TextStyle(
+                color: _kSubLabel,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dCtx, true),
+            child: Text(
+              prompt.primaryLabel,
+              style: const TextStyle(
+                color: _kBlue,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _handleSave() async {
     final title = _titleCtrl.text.trim();
     if (title.isEmpty) {
       setState(() => _titleError = true);
       return;
     }
 
+    // 종료 일시가 시작 일시보다 앞선 비정상 역전 상태 저장 차단
+    if (_hasEndDate && _endDate != null) {
+      final startCheck = _isAllDay
+          ? DateTime(_startDate.year, _startDate.month, _startDate.day)
+          : DateTime(
+              _startDate.year,
+              _startDate.month,
+              _startDate.day,
+              _startTime?.hour ?? 0,
+              _startTime?.minute ?? 0,
+            );
+      final endCheck = _isAllDay
+          ? DateTime(_endDate!.year, _endDate!.month, _endDate!.day)
+          : DateTime(
+              _endDate!.year,
+              _endDate!.month,
+              _endDate!.day,
+              _endTime?.hour ?? _startTime?.hour ?? 0,
+              _endTime?.minute ?? _startTime?.minute ?? 0,
+            );
+      if (!isValidScheduleTimeRange(
+        start: startCheck,
+        end: endCheck,
+        isAllDay: _isAllDay,
+      )) {
+        setState(() => _dateTimeError = '종료일시는 시작일시 이후여야 합니다.');
+        return;
+      }
+      if (_dateTimeError != null) {
+        setState(() => _dateTimeError = null);
+      }
+    }
+
     final config = RepeatConfig(
       type: _repeatType,
-      weekdays: _repeatType == RepeatType.weekly ? _selectedWeekdays : [],
-      daysOfMonth: _repeatType == RepeatType.monthly ? _selectedDaysOfMonth : [],
-      daysOfYear: _repeatType == RepeatType.yearly ? _selectedDaysOfYear : [],
+      weekdays: _repeatType == RepeatType.weekly ? List<int>.from(_selectedWeekdays) : const [],
+      daysOfMonth: _repeatType == RepeatType.monthly ? List<int>.from(_selectedDaysOfMonth) : const [],
+      daysOfYear: _repeatType == RepeatType.yearly ? List<String>.from(_selectedDaysOfYear) : const [],
     );
 
     final effectiveInstanceId = _selectedCategoryKey == 'pet'
-        ? (_selectedPetId ?? widget.categoryInstanceId)
-        : widget.categoryInstanceId;
+        ? (_selectedPetId ?? _selectedCategoryInstanceId)
+        : _selectedCategoryInstanceId;
 
     final effectivePhotoUrl = _selectedCategoryKey == 'pet'
         ? (_selectedPetPhotoUrl ?? (_selectedPetIcon != null ? 'emoji:$_selectedPetIcon' : null))
         : widget.existingItem?.photoUrl;
 
-    final categories = ref.read(categoryListProvider);
-    final catMatch = categories.where((c) => c.categoryKey == _selectedCategoryKey || c.id == _selectedCategoryKey);
-    final selectedCatColorHex = catMatch.isNotEmpty ? catMatch.first.colorHex : null;
+    final categories =
+        ref.read(categoryListProvider).where((c) => !c.isDeleted).toList();
+    final catMatch = (_selectedCategoryInstanceId != null &&
+            _selectedCategoryInstanceId!.isNotEmpty)
+        ? categories.where((c) => c.id == _selectedCategoryInstanceId)
+        : categories.where(
+            (c) => c.categoryKey == _selectedCategoryKey || c.id == _selectedCategoryKey,
+          );
+    final resolvedCategory = catMatch.isNotEmpty
+        ? catMatch.first
+        : Category(
+            id: (_selectedCategoryInstanceId != null &&
+                    _selectedCategoryInstanceId!.isNotEmpty)
+                ? _selectedCategoryInstanceId!
+                : _selectedCategoryKey,
+            categoryKey: _selectedCategoryKey,
+            name: _selectedCategoryKey,
+            emoji: '📅',
+            colorHex: '#60A5FA',
+            createdAt: DateTime.now(),
+          );
+    final selectedCatColorHex = resolvedCategory.colorHex;
 
     if (widget.existingItem != null) {
       // Edit mode: update single or base item
+      final previousRoomIds = widget.existingItem!.roomLinks
+          .where((id) => id.isNotEmpty)
+          .toSet();
       final item = widget.existingItem!.copyWith(
         title: title,
         date: _startDate,
@@ -330,6 +526,16 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
         roomLinks: _selectedRoomIds,
       );
       ref.read(planListProvider.notifier).updateItem(item);
+      ref.read(scheduleRoomsProvider.notifier).syncPlanMirrorsForEdit(
+            item: item,
+            authorUid: ref.read(currentUserProfileProvider).uid,
+            previousRoomIds: previousRoomIds,
+          );
+      _syncEditedPlanReverseToSource(
+        item: item,
+        resolvedCategory: resolvedCategory,
+      );
+      unawaited(syncHomeWidgetsFromWidgetRef(ref));
       LocalPushNotificationService.instance.schedulePlanReminder(item);
 
       // External calendar push
@@ -340,113 +546,400 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
         categoryColorHex: selectedCatColorHex,
       );
     } else {
-      // Add mode: if repeat is configured, generate all recurring instances up to repeatEndDate!
-      if (_repeatType != RepeatType.none) {
-        final dates = _generateRecurringDates(
+      final isRoomMode =
+          widget.initialRoomId != null && widget.initialRoomId!.isNotEmpty;
+      final myProfileForRouting = ref.read(currentUserProfileProvider);
+      final targetRoomIds = <String>{
+        if (isRoomMode) widget.initialRoomId!,
+        ..._selectedRoomIds,
+      }.toList();
+
+      CalendarRouteResult? routeResult;
+      if (!isRoomMode || _linkPersonalCategoryInRoom) {
+        // Add mode: CalendarToCategoryRouter를 통해 선택한 category_id의 본래 도메인으로 직접 등록
+        final reader = CalendarRouterReader.fromWidgetRef(ref);
+        final visibleExamsForCat = resolvedCategory.categoryKey == 'exam'
+            ? ExamCalendarHandler.examsForCategory(resolvedCategory)
+                .where((e) => !e.isHidden)
+                .toList()
+            : const <ExamProfile>[];
+        final effectiveCreateTempExam = resolvedCategory.categoryKey == 'exam' &&
+            (_createTemporaryExam || visibleExamsForCat.isEmpty);
+        final effectiveExamId = resolvedCategory.categoryKey == 'exam' &&
+                !effectiveCreateTempExam
+            ? (_selectedExamId != null &&
+                    visibleExamsForCat.any((e) => e.id == _selectedExamId)
+                ? _selectedExamId
+                : visibleExamsForCat.first.id)
+            : null;
+
+        var draft = CalendarEventDraft(
+          title: title,
+          category: resolvedCategory,
           startDate: _startDate,
+          endDate: _hasEndDate ? _endDate : null,
+          startTime: _startTime,
+          endTime: _hasEndDate ? _endTime : null,
+          isAllDay: _isAllDay,
+          displayMode: _displayMode,
           repeatConfig: config,
           repeatEndDate: _repeatEndDate,
+          reminder: _reminder,
+          calendarSync: CalendarSyncFlags(
+            google: _syncGoogle,
+            naver: _syncNaver,
+            haruchip: true,
+          ),
+          roomLinks: targetRoomIds,
+          sourceRoomId: isRoomMode ? widget.initialRoomId : null,
+          ownerUserId: myProfileForRouting.uid,
+          photoUrl: effectivePhotoUrl,
+          petTargetId: _selectedCategoryKey == 'pet' ? effectiveInstanceId : null,
+          selectedHobbyId: _selectedHobbyId,
+          selectedGoalType: _selectedGoalType,
+          selectedTripId: _selectedTripId,
+          createNewTrip: _createNewTrip,
+          selectedExamId: effectiveExamId,
+          selectedExamStageChoice:
+              effectiveExamId != null ? _selectedExamStageChoice : null,
+          createTemporaryExam: effectiveCreateTempExam,
+          weddingTargetMode: resolvedCategory.categoryKey == 'wedding'
+              ? _weddingTargetMode
+              : null,
+          selectedWeddingItemId: resolvedCategory.categoryKey == 'wedding' &&
+                  _weddingTargetMode == WeddingCalendarTargetMode.existingItem
+              ? _selectedWeddingItemId
+              : null,
         );
 
-        final items = <PlanItem>[];
-        final nowMs = DateTime.now().millisecondsSinceEpoch;
-        for (int i = 0; i < dates.length; i++) {
-          final it = PlanItem(
-            id: '${nowMs}_$i',
-            categoryKey: _selectedCategoryKey,
-            categoryInstanceId: effectiveInstanceId,
-            photoUrl: effectivePhotoUrl,
-            title: title,
-            date: dates[i],
-            displayMode: _displayMode,
-            repeatConfig: config,
-            reminder: _reminder,
-            calendarSync: CalendarSyncFlags(google: _syncGoogle, naver: _syncNaver, haruchip: true),
-            deadlineTime: _startTime,
-            endDate: _hasEndDate ? _endDate : null,
-            endDeadlineTime: _hasEndDate ? _endTime : null,
-            isAllDay: _isAllDay,
-            roomLinks: _selectedRoomIds,
-          );
-          items.add(it);
-        }
-        ref.read(planListProvider.notifier).addItems(items);
-        for (final it in items) {
-          LocalPushNotificationService.instance.schedulePlanReminder(it);
+        final prompt =
+            CalendarToCategoryRouter.instance.inspectBeforeSave(reader, draft);
+        if (prompt != null && mounted) {
+          final primaryChosen = await _showRoutePromptDialog(prompt);
+          if (primaryChosen == null || !mounted) return; // 사용자가 바깥 탭으로 취소
+
+          switch (prompt.kind) {
+            case CalendarRoutePromptKind.routineNonWeekly:
+              if (primaryChosen) {
+                // 주간 반복 루틴으로 전환 등록
+                draft = draft.copyWith(
+                  repeatConfig: RepeatConfig(
+                    type: RepeatType.weekly,
+                    weekdays: _selectedWeekdays.isNotEmpty
+                        ? List<int>.from(_selectedWeekdays)
+                        : <int>[_startDate.weekday],
+                  ),
+                );
+              } else {
+                // 단발성 일정은 '일정 / 약속' 카테고리로 등록
+                final planCats =
+                    categories.where((c) => c.categoryKey == 'plan');
+                final planCat = planCats.isNotEmpty
+                    ? planCats.first
+                    : Category(
+                        id: 'plan',
+                        categoryKey: 'plan',
+                        name: '일정 / 약속',
+                        emoji: '📝',
+                        colorHex: '#60A5FA',
+                        createdAt: DateTime.now(),
+                      );
+                draft = draft.copyWith(rerouteToPlanCategory: planCat);
+              }
+              break;
+
+            case CalendarRoutePromptKind.examKeywordMatch:
+            case CalendarRoutePromptKind.weddingKeywordMatch:
+            case CalendarRoutePromptKind.babyHealthKeywordMatch:
+              draft = draft.copyWith(
+                matchedTargetId: prompt.matchedTargetId,
+                updateExistingMatch: primaryChosen,
+              );
+              break;
+
+            case CalendarRoutePromptKind.militaryLeaveKeyword:
+              draft = draft.copyWith(registerMilitaryAsLeave: primaryChosen);
+              break;
+          }
         }
 
-        if (items.isNotEmpty) {
+        final saved = CalendarToCategoryRouter.instance.save(reader, draft);
+        routeResult = saved;
+
+        for (final created in saved.createdPlanItems) {
+          LocalPushNotificationService.instance.schedulePlanReminder(created);
+        }
+        if (saved.createdPlanItems.isNotEmpty) {
           ExternalCalendarPushService.instance.pushPlanItem(
-            item: items.first,
+            item: saved.createdPlanItems.first,
             googleCalendarId: _selectedGoogleCalendarId,
             naverCalendarId: _selectedNaverCalendarId,
             categoryColorHex: selectedCatColorHex,
           );
         }
-      } else {
-        final item = PlanItem(
-          id: DateTime.now().millisecondsSinceEpoch.toString(),
-          categoryKey: _selectedCategoryKey,
-          categoryInstanceId: effectiveInstanceId,
-          photoUrl: effectivePhotoUrl,
-          title: title,
-          date: _startDate,
-          displayMode: _displayMode,
-          repeatConfig: config,
-          reminder: _reminder,
-          calendarSync: CalendarSyncFlags(google: _syncGoogle, naver: _syncNaver, haruchip: true),
-          deadlineTime: _startTime,
-          endDate: _hasEndDate ? _endDate : null,
-          endDeadlineTime: _hasEndDate ? _endTime : null,
-          isAllDay: _isAllDay,
-          roomLinks: _selectedRoomIds,
-        );
-        ref.read(planListProvider.notifier).addItem(item);
-        LocalPushNotificationService.instance.schedulePlanReminder(item);
+      }
 
-        ExternalCalendarPushService.instance.pushPlanItem(
-          item: item,
-          googleCalendarId: _selectedGoogleCalendarId,
-          naverCalendarId: _selectedNaverCalendarId,
-          categoryColorHex: selectedCatColorHex,
-        );
-
-        // 현재 모임방 + 선택된 타 모임방 공유 캘린더에 서버 동시 연동 등록
-        final targetRoomIds = <String>{
-          if (widget.initialRoomId != null && widget.initialRoomId!.isNotEmpty)
-            widget.initialRoomId!,
-          ..._selectedRoomIds,
+      // 현재 모임방 + 선택된 타 모임방 공유 캘린더에 동시 연동 등록
+      // (roomId와 개인 category_id는 RoomSharedEvent에 서로 분리 보관)
+      if (targetRoomIds.isNotEmpty) {
+        final effectiveParticipants = <String>{
+          myProfileForRouting.uid,
+          ..._selectedParticipantUids,
         }.toList();
-        if (targetRoomIds.isNotEmpty) {
-          final myProfile = ref.read(currentUserProfileProvider);
-          final effectiveParticipants = <String>{
-            myProfile.uid,
-            ..._selectedParticipantUids,
-          }.toList();
-          final isSharedGroup = effectiveParticipants.length >= 2;
-          final sharedEvent = RoomSharedEvent(
-            id: 'room-plan-${item.id}',
-            roomId: targetRoomIds.first,
-            title: title,
-            authorUid: myProfile.uid,
-            date: _startDate,
-            endDate: _hasEndDate ? _endDate : null,
-            isAllDay: _isAllDay || _startTime == null,
-            time: _startTime == null
-                ? null
-                : '${_startTime!.hour.toString().padLeft(2, '0')}:${_startTime!.minute.toString().padLeft(2, '0')}',
-            participantUids: effectiveParticipants,
-            isSharedGroupEvent: isSharedGroup,
-          );
-          ref.read(scheduleRoomsProvider.notifier).addRoomEventToMultipleRooms(
-                roomIds: targetRoomIds,
-                baseEvent: sharedEvent,
+        final isSharedGroup = effectiveParticipants.length >= 2;
+        final baseId = routeResult?.primaryId ??
+            DateTime.now().microsecondsSinceEpoch.toString();
+        final sharedEvent = RoomSharedEvent(
+          id: 'room-plan-$baseId',
+          roomId: targetRoomIds.first,
+          title: title,
+          authorUid: myProfileForRouting.uid,
+          date: _startDate,
+          endDate: _hasEndDate ? _endDate : null,
+          isAllDay: _isAllDay || _startTime == null,
+          time: _startTime == null
+              ? null
+              : '${_startTime!.hour.toString().padLeft(2, '0')}:${_startTime!.minute.toString().padLeft(2, '0')}',
+          participantUids: effectiveParticipants,
+          isSharedGroupEvent: isSharedGroup,
+          linkedCategoryId: routeResult?.targetCategoryId,
+          linkedCategoryKey: routeResult != null
+              ? resolvedCategory.categoryKey
+              : null,
+          linkedEntityId: routeResult?.primaryId,
+          isSharedOwner: true,
+          detachedFromShared: false,
+        );
+        ref.read(scheduleRoomsProvider.notifier).addRoomEventToMultipleRooms(
+              roomIds: targetRoomIds,
+              baseEvent: sharedEvent,
+            );
+      }
+    }
+
+    if (mounted) {
+      Navigator.pop(context);
+    }
+  }
+
+  /// 캘린더 수정 모드(`existingItem != null`)에서 저장한 변경 사항을
+  /// 원본 카테고리 metadata(생일·시험·목표·약속), 결혼 준비 미러, 연결 파트너 공유 큐에 역동기화한다.
+  void _syncEditedPlanReverseToSource({
+    required PlanItem item,
+    required Category resolvedCategory,
+  }) {
+    final targetCatId = item.categoryInstanceId ?? resolvedCategory.id;
+    final cleanDate = DateTime(item.date.year, item.date.month, item.date.day);
+    final formattedTime = item.isAllDay || item.deadlineTime == null
+        ? null
+        : '${item.deadlineTime!.hour.toString().padLeft(2, '0')}:${item.deadlineTime!.minute.toString().padLeft(2, '0')}';
+
+    // 1) 카테고리 metadata 역동기화 (생일 친구 / 시험 일정 / 목표 / 약속)
+    final liveCat = ref
+        .read(categoryListProvider)
+        .where((c) => !c.isDeleted && c.id == targetCatId)
+        .firstOrNull;
+    if (liveCat != null && liveCat.metadata != null) {
+      final meta = Map<String, dynamic>.from(liveCat.metadata!);
+      bool metaChanged = false;
+
+      // 1-a) 생일(friends)
+      if (meta['friends'] is List) {
+        final friends = List<dynamic>.from(meta['friends'] as List);
+        for (int i = 0; i < friends.length; i++) {
+          final raw = friends[i];
+          if (raw is Map && raw['id']?.toString() == item.id) {
+            final map = Map<String, dynamic>.from(raw);
+            final stripped = item.title.trim().endsWith(' 생일')
+                ? item.title
+                    .trim()
+                    .substring(0, item.title.trim().length - 3)
+                    .trim()
+                : item.title.trim();
+            if (stripped.isNotEmpty) map['name'] = stripped;
+            final prevBirthRaw = map['birthDate']?.toString();
+            final prevBirth =
+                prevBirthRaw != null ? DateTime.tryParse(prevBirthRaw) : null;
+            final preservedYear = prevBirth?.year ?? cleanDate.year;
+            map['birthDate'] = DateTime(
+              preservedYear,
+              cleanDate.month,
+              cleanDate.day,
+            ).toIso8601String();
+            friends[i] = map;
+            metaChanged = true;
+          }
+        }
+        if (metaChanged) meta['friends'] = friends;
+      }
+
+      // 1-b) 시험(exams — exam.id 또는 'exam-plan-<stage/subject id>')
+      if (meta['exams'] is List) {
+        final exams = List<dynamic>.from(meta['exams'] as List);
+        bool examChanged = false;
+        final subTargetId = item.id.startsWith('exam-plan-')
+            ? item.id.substring('exam-plan-'.length)
+            : null;
+        for (int i = 0; i < exams.length; i++) {
+          final raw = exams[i];
+          if (raw is! Map) continue;
+          final map = Map<String, dynamic>.from(raw);
+          bool touched = false;
+          if (map['id']?.toString() == item.id) {
+            map['title'] = item.title;
+            map['name'] = item.title;
+            map['examDate'] = cleanDate.toIso8601String();
+            touched = true;
+          }
+          if (subTargetId != null) {
+            if (map['stages'] is List) {
+              final stages = List<dynamic>.from(map['stages'] as List);
+              for (int j = 0; j < stages.length; j++) {
+                final s = stages[j];
+                if (s is Map && s['id']?.toString() == subTargetId) {
+                  final sm = Map<String, dynamic>.from(s);
+                  sm['date'] = cleanDate.toIso8601String();
+                  stages[j] = sm;
+                  touched = true;
+                }
+              }
+              if (touched) map['stages'] = stages;
+            }
+            if (map['subjects'] is List) {
+              final subjects = List<dynamic>.from(map['subjects'] as List);
+              for (int j = 0; j < subjects.length; j++) {
+                final s = subjects[j];
+                if (s is Map && s['id']?.toString() == subTargetId) {
+                  final sm = Map<String, dynamic>.from(s);
+                  sm['date'] = cleanDate.toIso8601String();
+                  subjects[j] = sm;
+                  touched = true;
+                }
+              }
+              if (touched) map['subjects'] = subjects;
+            }
+          }
+          if (touched) {
+            exams[i] = map;
+            examChanged = true;
+          }
+        }
+        if (examChanged) {
+          meta['exams'] = exams;
+          metaChanged = true;
+        }
+      }
+
+      // 1-c) 목표(goals)
+      if (meta['goals'] is List) {
+        final goals = List<dynamic>.from(meta['goals'] as List);
+        bool goalChanged = false;
+        for (int i = 0; i < goals.length; i++) {
+          final raw = goals[i];
+          if (raw is Map && raw['id']?.toString() == item.id) {
+            final map = Map<String, dynamic>.from(raw);
+            map['title'] = item.title;
+            map['deadline'] = cleanDate.toIso8601String();
+            goals[i] = map;
+            goalChanged = true;
+          }
+        }
+        if (goalChanged) {
+          meta['goals'] = goals;
+          metaChanged = true;
+        }
+      }
+
+      // 1-d) 일정/약속(appointments)
+      if (meta['appointments'] is List) {
+        final appts = List<dynamic>.from(meta['appointments'] as List);
+        bool apptChanged = false;
+        for (int i = 0; i < appts.length; i++) {
+          final raw = appts[i];
+          if (raw is Map && raw['id']?.toString() == item.id) {
+            final map = Map<String, dynamic>.from(raw);
+            map['title'] = item.title;
+            map['date'] = cleanDate.toIso8601String();
+            if (formattedTime != null) map['time'] = formattedTime;
+            appts[i] = map;
+            apptChanged = true;
+          }
+        }
+        if (apptChanged) {
+          meta['appointments'] = appts;
+          metaChanged = true;
+        }
+      }
+
+      if (metaChanged) {
+        ref
+            .read(categoryListProvider.notifier)
+            .updateCategory(liveCat.copyWith(metadata: meta));
+      }
+    }
+
+    // 2) 결혼 준비 청첩장 모임 / 체크리스트 미러 역동기화
+    if (item.categoryKey == 'wedding' && targetCatId.isNotEmpty) {
+      if (item.id.startsWith('plan-wedding-meet-')) {
+        final extras = ref.read(weddingExtrasByCategoryProvider(targetCatId));
+        final matchedMeeting = extras.meetings
+            .where((m) => item.id.endsWith('-${m.id}'))
+            .firstOrNull;
+        if (matchedMeeting != null) {
+          final strippedTitle = item.title.replaceFirst(RegExp(r'^💌\s*'), '');
+          ref
+              .read(weddingExtrasByCategoryProvider(targetCatId).notifier)
+              .updateMeeting(
+                matchedMeeting.copyWith(
+                  title: strippedTitle.isNotEmpty ? strippedTitle : item.title,
+                  meetingDate: cleanDate,
+                ),
+              );
+        }
+      } else if (item.id.startsWith('plan-wedding-')) {
+        final wedItems = ref.read(weddingListByCategoryProvider(targetCatId));
+        final matchedWed = wedItems
+            .where((w) => w.syncedPlanId == item.id || item.id.endsWith('-${w.id}'))
+            .firstOrNull;
+        if (matchedWed != null) {
+          final strippedTitle = item.title.replaceFirst(RegExp(r'^💍\s*'), '');
+          ref
+              .read(weddingListByCategoryProvider(targetCatId).notifier)
+              .updateItem(
+                matchedWed.copyWith(
+                  title: strippedTitle.isNotEmpty ? strippedTitle : item.title,
+                  targetDate: cleanDate,
+                  deadlineTime: item.isAllDay ? null : item.deadlineTime,
+                  clearTime: item.isAllDay || item.deadlineTime == null,
+                ),
               );
         }
       }
     }
 
-    Navigator.pop(context);
+    // 3) 연결된 파트너 공유 캘린더 큐 역동기화
+    final partnerLink =
+        ref.read(friendSystemProvider.notifier).resolvePartnerLink(
+              categoryKey: item.categoryKey,
+              categoryId: targetCatId,
+              categoryMetadata: liveCat?.metadata,
+            );
+    if (partnerLink != null) {
+      ref.read(friendSystemProvider.notifier).syncSharedCalendarEvent(
+            eventId: 'shared-edit-${item.id}',
+            categoryKey: item.categoryKey,
+            categoryId: targetCatId,
+            title: item.title,
+            startDate: cleanDate,
+            endDate: item.endDate,
+            isAllDay: item.isAllDay,
+            time: formattedTime,
+            sourceType: 'calendar_edit_sync',
+            targetUids: [partnerLink.partner.id],
+            targetNames: [partnerLink.partner.nickname],
+            explicitRoomId: partnerLink.roomId,
+          );
+    }
   }
 
   @override
@@ -454,7 +947,9 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
     final mediaQuery = MediaQuery.of(context);
     final categoriesState = ref
         .watch(categoryListProvider)
-        .where((c) => !kRemovedDdayCategoryKeys.contains(c.categoryKey))
+        .where(
+          (c) => !c.isDeleted && !kRemovedDdayCategoryKeys.contains(c.categoryKey),
+        )
         .toList();
     final List<EventCategoryOption> categories = categoriesState.isNotEmpty
         ? categoriesState
@@ -481,8 +976,14 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
           ];
 
     final currentCategory = categories.firstWhere(
-      (c) => c.key == _selectedCategoryKey,
-      orElse: () => categories.first,
+      (c) => _selectedCategoryInstanceId != null &&
+              _selectedCategoryInstanceId!.isNotEmpty
+          ? c.id == _selectedCategoryInstanceId
+          : c.key == _selectedCategoryKey,
+      orElse: () => categories.firstWhere(
+        (c) => c.key == _selectedCategoryKey,
+        orElse: () => categories.first,
+      ),
     );
 
     final isEdit = widget.existingItem != null;
@@ -514,41 +1015,69 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
               ),
             ),
           ),
-          // Top Navigation Bar
+          // Top Navigation Bar (16dp 외곽 기준선 + 48dp 터치 영역)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm,
+              vertical: AppSpacing.xs,
+            ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('취소', style: TextStyle(color: _kLabel, fontSize: 16)),
+                  onPressed: () => dismissBottomSheetSafely(context),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(
+                      AppSpacing.minTouchTarget,
+                      AppSpacing.minTouchTarget,
+                    ),
+                  ),
+                  child: Text(
+                    '취소',
+                    style: AppTypography.cardTitleMedium.copyWith(color: _kLabel),
+                  ),
                 ),
+                const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Center(
                     child: Text(
                       headerTitle,
-                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: _kLabel),
+                      style: AppTypography.sectionTitle.copyWith(color: _kLabel),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ),
+                const SizedBox(width: AppSpacing.sm),
                 TextButton(
                   onPressed: _handleSave,
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(
+                      AppSpacing.minTouchTarget,
+                      AppSpacing.minTouchTarget,
+                    ),
+                  ),
                   child: Text(
                     widget.existingItem != null ? '완료' : '추가',
-                    style: const TextStyle(color: _kBlue, fontSize: 16, fontWeight: FontWeight.bold),
+                    style: AppTypography.cardTitle.copyWith(
+                      color: _kBlue,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 6),
-          // Form Scroll View
+          const SizedBox(height: AppSpacing.xs),
+          // Form Scroll View (16dp 왼쪽/오른쪽 시작선 통일)
           Expanded(
             child: ListView(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, mediaQuery.viewInsets.bottom + 32),
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                0,
+                AppSpacing.lg,
+                mediaQuery.viewInsets.bottom + AppSpacing.xl,
+              ),
               children: [
                 // 0-1. Pet Target Selector (반려동물 카테고리 선택 시 노출)
                 _buildPetTargetSection(),
@@ -588,53 +1117,223 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                     height: 48,
                     child: OutlinedButton.icon(
                       onPressed: () async {
-                        final confirm = await showDialog<bool>(
-                          context: context,
-                          builder: (dCtx) => AlertDialog(
-                            backgroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(18),
+                        final deletedItem = widget.existingItem!;
+                        final targetCatId = deletedItem.categoryInstanceId;
+                        final matchedCat =
+                            targetCatId == null || targetCatId.isEmpty
+                                ? null
+                                : ref
+                                    .read(categoryListProvider)
+                                    .where((c) => c.id == targetCatId)
+                                    .firstOrNull;
+                        final partnerLink = ref
+                            .read(friendSystemProvider.notifier)
+                            .resolvePartnerLink(
+                              categoryKey: deletedItem.categoryKey,
+                              categoryId: targetCatId,
+                              categoryMetadata: matchedCat?.metadata,
+                            );
+
+                        final targets = <SmartDeleteTarget>[
+                          const SmartDeleteTarget(
+                            scope: DeleteTargetScope.personalCalendar,
+                            title: '내 캘린더',
+                            subtitle: '캘린더 일정에서 제거하고 내 휴지통으로 이동해요',
+                            initialSelected: true,
+                          ),
+                          if (matchedCat != null &&
+                              matchedCat.categoryKey != 'plan')
+                            SmartDeleteTarget(
+                              scope: DeleteTargetScope.linkedCategory,
+                              title: '연결된 카테고리 (${matchedCat.name})',
+                              subtitle: '카테고리 내부 목록에서도 제거하며 개별 복원 가능해요',
+                              initialSelected: true,
                             ),
-                            title: const Text(
-                              '일정 삭제',
-                              style: TextStyle(
-                                fontSize: 16.5,
-                                fontWeight: FontWeight.w800,
-                                color: _kLabel,
+                          if (deletedItem.roomLinks.isNotEmpty)
+                            const SmartDeleteTarget(
+                              scope: DeleteTargetScope.roomShared,
+                              title: '모임 공유 일정',
+                              subtitle: '연결된 모임 캘린더의 공유 일정도 휴지통으로 이동해요',
+                              initialSelected: false,
+                            ),
+                          if (partnerLink != null)
+                            SmartDeleteTarget(
+                              scope:
+                                  DeleteTargetScope.sharedPartnerOrCompanions,
+                              title:
+                                  '상대방(${partnerLink.partner.nickname})에게서도 함께 삭제',
+                              subtitle:
+                                  '해제하면 내 것만 삭제(공유 격리)되고 상대방 데이터는 그대로 유지돼요',
+                              initialSelected: false,
+                            ),
+                        ];
+
+                        SmartDeleteSelection? selection;
+                        if (targets.length > 1) {
+                          selection = await showSmartDeleteConfirmationSheet(
+                            context,
+                            itemTitle: deletedItem.title,
+                            targets: targets,
+                          );
+                          if (selection == null || !context.mounted) return;
+                        } else {
+                          final confirm = await showDialog<bool>(
+                            context: context,
+                            builder: (dCtx) => AlertDialog(
+                              backgroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(18),
                               ),
-                            ),
-                            content: Text(
-                              '\'${widget.existingItem!.title}\' 일정을 삭제할까요?',
-                              style: const TextStyle(
-                                fontSize: 14,
-                                color: Color(0xFF4B5563),
-                              ),
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(dCtx, false),
-                                child: const Text(
-                                  '취소',
-                                  style: TextStyle(color: _kSubLabel),
+                              title: const Text(
+                                '일정 삭제',
+                                style: TextStyle(
+                                  fontSize: 16.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: _kLabel,
                                 ),
                               ),
-                              TextButton(
-                                onPressed: () => Navigator.pop(dCtx, true),
-                                child: const Text(
-                                  '삭제',
-                                  style: TextStyle(
-                                    color: Color(0xFFE11D48),
-                                    fontWeight: FontWeight.w700,
+                              content: Text(
+                                '\'${deletedItem.title}\' 일정을 휴지통으로 이동할까요?',
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  color: Color(0xFF4B5563),
+                                ),
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(dCtx, false),
+                                  child: const Text(
+                                    '취소',
+                                    style: TextStyle(color: _kSubLabel),
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        );
-                        if (confirm == true && context.mounted) {
+                                TextButton(
+                                  onPressed: () => Navigator.pop(dCtx, true),
+                                  child: const Text(
+                                    '삭제',
+                                    style: TextStyle(
+                                      color: Color(0xFFE11D48),
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (confirm != true || !context.mounted) return;
+                          selection = const SmartDeleteSelection({
+                            DeleteTargetScope.personalCalendar,
+                          });
+                        }
+
+                        final myUid =
+                            ref.read(friendSystemProvider).myProfile.id;
+                        final trashService = ref.read(trashServiceProvider);
+                        final delCal = selection.deletePersonalCalendar;
+                        final delCat = selection.deleteLinkedCategory;
+                        final delRoom = selection.deleteRoomShared;
+                        final delOthers = selection.deleteForSharedOthers;
+
+                        if (delCal) {
+                          trashService.trashPlanSeparately(
+                            plan: deletedItem,
+                            ownerUserId: myUid,
+                            detachedFromShared: !delRoom && !delOthers,
+                          );
+                        }
+
+                        // 카테고리 metadata(일정·목표·생일 등)에 미러링된 동일 ID도 선택 시 별도 휴지통 이동
+                        if (delCat && matchedCat != null) {
+                          final meta = Map<String, dynamic>.from(
+                            matchedCat.metadata ?? const {},
+                          );
+                          bool metaChanged = false;
+                          const keyToType = {
+                            'appointments': TrashEntityType.appointment,
+                            'goals': TrashEntityType.goal,
+                            'friends': TrashEntityType.birthday,
+                          };
+                          for (final entry in keyToType.entries) {
+                            final list = meta[entry.key];
+                            if (list is List) {
+                              Map<String, dynamic>? removedEntry;
+                              final filtered = <dynamic>[];
+                              for (final e in list) {
+                                if (e is Map &&
+                                    e['id']?.toString() == deletedItem.id) {
+                                  removedEntry = Map<String, dynamic>.from(e);
+                                } else {
+                                  filtered.add(e);
+                                }
+                              }
+                              if (removedEntry != null) {
+                                meta[entry.key] = filtered;
+                                metaChanged = true;
+                                trashService.trashCategoryEntry(
+                                  type: entry.value,
+                                  category: matchedCat,
+                                  metaKey: entry.key,
+                                  entry: removedEntry,
+                                  title: deletedItem.title,
+                                  ownerUserId: myUid,
+                                  detachedFromShared: !delOthers,
+                                );
+                              }
+                            }
+                          }
+                          if (metaChanged) {
+                            ref
+                                .read(categoryListProvider.notifier)
+                                .updateCategory(
+                                  matchedCat.copyWith(metadata: meta),
+                                );
+                          }
+                        }
+
+                        // 모임 공유 일정 함께 삭제 선택 시 별도 휴지통 이동
+                        if (delRoom && deletedItem.roomLinks.isNotEmpty) {
+                          final mirrorId = 'room-plan-${deletedItem.id}';
+                          final rooms = ref.read(scheduleRoomsProvider);
+                          for (final roomId in deletedItem.roomLinks) {
+                            final room =
+                                rooms.where((r) => r.id == roomId).firstOrNull;
+                            if (room == null) continue;
+                            final roomMirrors = room.events.where(
+                              (e) =>
+                                  e.id == mirrorId ||
+                                  e.linkedEntityId == deletedItem.id,
+                            );
+                            for (final ev in roomMirrors.toList()) {
+                              trashService.trashRoomEventSeparately(
+                                roomId: roomId,
+                                event: ev,
+                                ownerUserId: myUid,
+                                detachedFromShared: !delOthers,
+                              );
+                            }
+                          }
+                        }
+
+                        // 상대방에게서도 함께 삭제를 명시 체크한 경우에만 삭제 동기화 기록
+                        if (delOthers && partnerLink != null) {
                           ref
-                              .read(planListProvider.notifier)
-                              .removeItem(widget.existingItem!.id);
+                              .read(friendSystemProvider.notifier)
+                              .syncSharedCalendarEvent(
+                                eventId: 'shared-del-${deletedItem.id}',
+                                categoryKey: deletedItem.categoryKey,
+                                categoryId:
+                                    targetCatId ?? deletedItem.categoryKey,
+                                title: deletedItem.title,
+                                startDate: deletedItem.date,
+                                endDate: deletedItem.endDate,
+                                sourceType: 'shared_event_delete',
+                                targetUids: [partnerLink.partner.id],
+                                targetNames: [partnerLink.partner.nickname],
+                                explicitRoomId: partnerLink.roomId,
+                              );
+                        }
+
+                        if (context.mounted) {
                           Navigator.pop(context);
                         }
                       },
@@ -672,7 +1371,8 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
   Widget _buildPetTargetSection() {
     if (_selectedCategoryKey != 'pet') return const SizedBox.shrink();
 
-    final categories = ref.watch(categoryListProvider);
+    final categories =
+        ref.watch(categoryListProvider).where((c) => !c.isDeleted).toList();
     final petCategories = categories.where((c) => c.categoryKey == 'pet').toList();
     List<PetProfile> pets = [];
     if (petCategories.isNotEmpty) {
@@ -886,6 +1586,7 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
       showAllDayToggle: true,
       hasEndDate: true,
       timeZone: _selectedTimeZone,
+      externalValidationError: _dateTimeError,
       onTimeZoneChanged: (tz) {
         setState(() => _selectedTimeZone = tz);
       },
@@ -901,6 +1602,14 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
           } else {
             _endDate = _isAllDay ? _startDate : _startDate.add(const Duration(hours: 1));
             _endTime = _isAllDay ? null : TimeOfDay(hour: (_startTime?.hour ?? 9) + 1, minute: _startTime?.minute ?? 0);
+          }
+          final effectiveEnd = end ?? _endDate!;
+          if (isValidScheduleTimeRange(
+            start: isAllDay ? _startDate : start,
+            end: isAllDay ? _endDate! : effectiveEnd,
+            isAllDay: isAllDay,
+          )) {
+            _dateTimeError = null;
           }
         });
       },
@@ -957,6 +1666,49 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                   ),
                 ),
               ),
+
+              // 루틴 카테고리 전용 주간 반복 안내 배너
+              if (_selectedCategoryKey == 'routine') ...[
+                const Divider(height: 1, color: _kDivider),
+                Builder(
+                  builder: (context) {
+                    final tokens = ref.watch(
+                      categoryThemeTokensByIdProvider((
+                        categoryId: currentCategory.id,
+                        categoryKey: 'routine',
+                      )),
+                    );
+                    return Container(
+                      key: const Key('routine_weekly_repeat_notice'),
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                        vertical: AppSpacing.sm + 2,
+                      ),
+                      color: tokens.cardTintColor,
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.event_repeat_rounded,
+                            size: 16,
+                            color: tokens.accentTextColor,
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: Text(
+                              '루틴은 주간(요일별) 반복으로 시간표에 등록됩니다',
+                              style: AppTypography.caption.copyWith(
+                                color: tokens.accentTextColor,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ],
 
               // Weekly multi-day selector
               if (_repeatType == RepeatType.weekly) ...[
@@ -1061,8 +1813,10 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                 ),
               ],
 
-              // Repeat End Date
-              if (_repeatType != RepeatType.none) ...[
+              // Repeat End Date (루틴 주간 반복은 주간 시간표에 직접 등록되므로 종료일 불필요)
+              if (_repeatType != RepeatType.none &&
+                  !(_selectedCategoryKey == 'routine' &&
+                      _repeatType == RepeatType.weekly)) ...[
                 const Divider(height: 1, color: _kDivider),
                 ListTile(
                   title: const Text('반복 종료일', style: TextStyle(fontSize: 15, color: _kLabel)),
@@ -1086,7 +1840,7 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
             ],
           ),
         ),
-        // Card 2: 카테고리 (모임 내부 일정 등록 시 불필요한 카테고리 필드 완전 삭제)
+        // Card 2: 카테고리 (일반 캘린더: 기존 카테고리 선택 카드 / 모임 내부: 내 카테고리 연동 카드)
         if (widget.initialRoomId == null || widget.initialRoomId!.isEmpty) ...[
           const SizedBox(height: 12),
           Material(
@@ -1138,13 +1892,655 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
               ),
             ),
           ),
+        ] else ...[
+          const SizedBox(height: 12),
+          Material(
+            key: const Key('room_event_personal_category_link_card'),
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      key: const Key('room_event_personal_category_picker_btn'),
+                      onTap: () {
+                        if (!_linkPersonalCategoryInRoom) {
+                          setState(() => _linkPersonalCategoryInRoom = true);
+                        }
+                        _showCategoryPickerModal(categories);
+                      },
+                      borderRadius: BorderRadius.circular(10),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          children: [
+                            const Text(
+                              '내 카테고리 연동',
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w600,
+                                color: _kLabel,
+                              ),
+                            ),
+                            const Spacer(),
+                            if (_linkPersonalCategoryInRoom) ...[
+                              Container(
+                                width: 10,
+                                height: 10,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: currentCategory.color,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  currentCategory.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: _kLabel,
+                                  ),
+                                ),
+                              ),
+                              const Icon(
+                                Icons.keyboard_arrow_down,
+                                size: 18,
+                                color: Color(0xFF9CA3AF),
+                              ),
+                            ] else
+                              const Text(
+                                '모임만 등록',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: _kSubLabel,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Switch.adaptive(
+                    key: const Key('room_event_personal_category_toggle'),
+                    value: _linkPersonalCategoryInRoom,
+                    activeTrackColor: _kBlue,
+                    onChanged: (v) =>
+                        setState(() => _linkPersonalCategoryInRoom = v),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
+        // Card 2-B: 취미 / 시험 / 결혼 / 커플 / 목표 / 여행 2차 하위 선택 칩 (캘린더·모임 공통!)
+        if (widget.existingItem == null &&
+            ((widget.initialRoomId == null || widget.initialRoomId!.isEmpty) ||
+                _linkPersonalCategoryInRoom))
+          _buildCategorySubSelectorSection(currentCategory),
       ],
     );
   }
 
+  /// 취미(`hobby`), 시험(`exam`), 결혼(`wedding`), 커플(`couple`), 목표(`goal`), 여행(`travel`)
+  /// 선택 시 노출되는 2차 하위 선택 칩 & 파트너/동행인 공유 안내 카드.
+  Widget _buildCategorySubSelectorSection(EventCategoryOption currentCategory) {
+    final key = _selectedCategoryKey;
+    if (key != 'hobby' &&
+        key != 'exam' &&
+        key != 'wedding' &&
+        key != 'couple' &&
+        key != 'goal' &&
+        key != 'travel') {
+      return const SizedBox.shrink();
+    }
+
+    final tokens = ref.watch(
+      categoryThemeTokensByIdProvider((
+        categoryId: currentCategory.id,
+        categoryKey: key,
+      )),
+    );
+
+    if (key == 'couple') {
+      final allCats = ref.watch(categoryListProvider);
+      final liveCat = allCats
+          .where((c) => !c.isDeleted && c.id == currentCategory.id)
+          .firstOrNull;
+      final partner = ref.read(friendSystemProvider.notifier).resolvePartnerLink(
+            categoryKey: 'couple',
+            categoryId: currentCategory.id,
+            categoryMetadata: liveCat?.metadata,
+          );
+      if (partner == null) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Container(
+          key: const Key('couple_partner_auto_share_banner'),
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm + 2,
+          ),
+          decoration: BoxDecoration(
+            color: tokens.cardTintColor,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: tokens.borderColor),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                Icons.favorite_rounded,
+                size: 16,
+                color: tokens.accentTextColor,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  '연결된 연인(${partner.partner.nickname}) 캘린더에도 자동 공유돼요',
+                  style: AppTypography.caption.copyWith(
+                    color: tokens.accentTextColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (key == 'wedding') {
+      final weddingItems =
+          ref.watch(weddingListByCategoryProvider(currentCategory.id));
+      final allCats = ref.watch(categoryListProvider);
+      final liveCat = allCats
+          .where((c) => !c.isDeleted && c.id == currentCategory.id)
+          .firstOrNull;
+      final partner = ref.read(friendSystemProvider.notifier).resolvePartnerLink(
+            categoryKey: 'wedding',
+            categoryId: currentCategory.id,
+            categoryMetadata: liveCat?.metadata,
+          );
+
+      final query = _weddingSearchCtrl.text.trim();
+      final filteredItems = weddingItems
+          .where((item) => !item.isCompleted && matchesKoreanQuery(item.title, query))
+          .take(8)
+          .toList();
+
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: _buildGroupCard(
+          child: Padding(
+            key: const Key('add_event_wedding_sub_selector'),
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '항목 찾기 또는 추가',
+                  style: AppTypography.caption.copyWith(
+                    color: _kSubLabel,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                TextField(
+                  key: const Key('wedding_sub_search_input'),
+                  controller: _weddingSearchCtrl,
+                  onChanged: (_) => setState(() {}),
+                  style: const TextStyle(fontSize: 13, color: _kLabel),
+                  decoration: InputDecoration(
+                    hintText: '준비 항목 검색 (예: 스튜디오, 드레스, 본식)',
+                    hintStyle: const TextStyle(fontSize: 12.5, color: _kSubLabel),
+                    prefixIcon: const Icon(Icons.search_rounded, size: 17, color: _kSubLabel),
+                    isDense: true,
+                    filled: true,
+                    fillColor: const Color(0xFFF3F4F6),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                      vertical: AppSpacing.sm,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    _buildSubSelectorChip(
+                      key: const Key('wedding_sub_chip_invitation_meeting'),
+                      label: '💌 청첩장 모임',
+                      selected: _weddingTargetMode ==
+                          WeddingCalendarTargetMode.invitationMeeting,
+                      tokens: tokens,
+                      onTap: () => setState(() {
+                        _weddingTargetMode =
+                            WeddingCalendarTargetMode.invitationMeeting;
+                        _selectedWeddingItemId = null;
+                      }),
+                    ),
+                    _buildSubSelectorChip(
+                      key: const Key('wedding_sub_chip_new_item'),
+                      label: '+ 직접 새 항목 추가',
+                      selected: _weddingTargetMode ==
+                          WeddingCalendarTargetMode.newItem,
+                      tokens: tokens,
+                      onTap: () => setState(() {
+                        _weddingTargetMode = WeddingCalendarTargetMode.newItem;
+                        _selectedWeddingItemId = null;
+                      }),
+                    ),
+                    for (final item in filteredItems)
+                      _buildSubSelectorChip(
+                        key: Key('wedding_sub_chip_${item.id}'),
+                        label: item.title,
+                        selected: _weddingTargetMode ==
+                                WeddingCalendarTargetMode.existingItem &&
+                            _selectedWeddingItemId == item.id,
+                        tokens: tokens,
+                        onTap: () => setState(() {
+                          _weddingTargetMode =
+                              WeddingCalendarTargetMode.existingItem;
+                          _selectedWeddingItemId = item.id;
+                          if (_titleCtrl.text.trim().isEmpty) {
+                            _titleCtrl.text = item.title;
+                          }
+                        }),
+                      ),
+                  ],
+                ),
+                if (partner != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Row(
+                    key: const Key('wedding_partner_auto_share_badge'),
+                    children: [
+                      Icon(
+                        Icons.sync_rounded,
+                        size: 14,
+                        color: tokens.accentTextColor,
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          '연결된 파트너(${partner.partner.nickname}) 캘린더에도 자동 공유돼요',
+                          style: AppTypography.caption.copyWith(
+                            color: tokens.accentTextColor,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (key == 'exam') {
+      final allCats = ref.watch(categoryListProvider);
+      final liveCatMatch = allCats.where(
+        (c) => !c.isDeleted && c.id == currentCategory.id,
+      );
+      final exams = liveCatMatch.isNotEmpty
+          ? ExamCalendarHandler.examsForCategory(liveCatMatch.first)
+              .where((e) => !e.isHidden)
+              .toList()
+          : const <ExamProfile>[];
+      final isTempSelected = _createTemporaryExam || exams.isEmpty;
+      final effectiveExamId = !isTempSelected
+          ? (_selectedExamId != null &&
+                  exams.any((e) => e.id == _selectedExamId)
+              ? _selectedExamId!
+              : exams.first.id)
+          : null;
+
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: _buildGroupCard(
+          child: Padding(
+            key: const Key('add_event_exam_sub_selector'),
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '어떤 시험인가요?',
+                  style: AppTypography.caption.copyWith(
+                    color: _kSubLabel,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    for (final exam in exams)
+                      _buildSubSelectorChip(
+                        key: Key('exam_sub_chip_${exam.id}'),
+                        label: exam.isTemporary
+                            ? '[임시] ${exam.title}'
+                            : exam.title,
+                        selected: !isTempSelected && exam.id == effectiveExamId,
+                        tokens: tokens,
+                        onTap: () => setState(() {
+                          _createTemporaryExam = false;
+                          _selectedExamId = exam.id;
+                        }),
+                      ),
+                    _buildSubSelectorChip(
+                      key: const Key('exam_sub_chip_new_temp'),
+                      label: '+ 새 시험 생성 / 임시로 넣기',
+                      selected: isTempSelected,
+                      tokens: tokens,
+                      onTap: () => setState(() {
+                        _createTemporaryExam = true;
+                        _selectedExamId = null;
+                      }),
+                    ),
+                  ],
+                ),
+                if (!isTempSelected && effectiveExamId != null) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  Text(
+                    '어떤 일정인가요?',
+                    style: AppTypography.caption.copyWith(
+                      color: _kSubLabel,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.sm,
+                    children: [
+                      for (final choice in ExamCalendarStageChoice.values)
+                        _buildSubSelectorChip(
+                          key: Key('exam_stage_chip_${choice.name}'),
+                          label: choice.labelKo,
+                          selected: _selectedExamStageChoice == choice,
+                          tokens: tokens,
+                          onTap: () => setState(
+                            () => _selectedExamStageChoice = choice,
+                          ),
+                        ),
+                    ],
+                  ),
+                ] else ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    '시험 카테고리 내부에 [임시] 배지로 먼저 들어가며, 나중에 수정해 정식 시험으로 바꿀 수 있어요.',
+                    style: AppTypography.caption.copyWith(
+                      color: tokens.accentTextColor,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (key == 'hobby') {
+      final hobbies = ref.watch(hobbiesForCategoryProvider(currentCategory.id));
+      final effectiveId = hobbies.isEmpty
+          ? null
+          : ((_selectedHobbyId != null &&
+                  hobbies.any((h) => h.id == _selectedHobbyId))
+              ? _selectedHobbyId!
+              : hobbies.first.id);
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: _buildGroupCard(
+          child: Padding(
+            key: const Key('add_event_hobby_sub_selector'),
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '어떤 취미인가요?',
+                  style: AppTypography.caption.copyWith(
+                    color: _kSubLabel,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    for (final h in hobbies)
+                      _buildSubSelectorChip(
+                        key: Key('hobby_sub_chip_${h.id}'),
+                        label: '${h.icon} ${h.name}',
+                        selected: h.id == effectiveId,
+                        tokens: tokens,
+                        onTap: () => setState(() => _selectedHobbyId = h.id),
+                      ),
+                    _buildSubSelectorChip(
+                      key: const Key('hobby_sub_chip_create_and_return'),
+                      label: '+ 새 취미 만들고 돌아오기',
+                      selected: hobbies.isEmpty,
+                      tokens: tokens,
+                      onTap: () async {
+                        final created = await AddHobbyModal.show(
+                          context,
+                          categoryId: currentCategory.id,
+                        );
+                        if (created != null && mounted) {
+                          setState(() => _selectedHobbyId = created.id);
+                        }
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (key == 'goal') {
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: _buildGroupCard(
+          child: Padding(
+            key: const Key('add_event_goal_sub_selector'),
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '목표 유형',
+                  style: AppTypography.caption.copyWith(
+                    color: _kSubLabel,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    for (final type in GoalType.values)
+                      _buildSubSelectorChip(
+                        key: Key('goal_sub_chip_${type.name}'),
+                        label: type.labelKo,
+                        selected: _selectedGoalType == type,
+                        tokens: tokens,
+                        onTap: () => setState(() => _selectedGoalType = type),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    // key == 'travel'
+    final trips = ref
+        .watch(travelTripsForCategoryProvider(currentCategory.id))
+        .where((t) => !t.isArchived())
+        .toList();
+    final matchedTrip = !_createNewTrip
+        ? TravelCalendarHandler.findMatchingTrip(
+            trips,
+            startDate: _startDate,
+            endDate: _hasEndDate ? _endDate : null,
+            selectedTripId: _selectedTripId,
+          )
+        : null;
+    final selectedTripIdEffective = matchedTrip?.id;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: _buildGroupCard(
+        child: Padding(
+          key: const Key('add_event_travel_sub_selector'),
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '어디 여행인가요?',
+                style: AppTypography.caption.copyWith(
+                  color: _kSubLabel,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
+                children: [
+                  for (final trip in trips)
+                    _buildSubSelectorChip(
+                      key: Key('travel_sub_chip_${trip.id}'),
+                      label: trip.companionUserIds.isNotEmpty
+                          ? '${trip.destination} (동행 ${trip.companionUserIds.length}명)'
+                          : trip.destination,
+                      selected: !_createNewTrip &&
+                          selectedTripIdEffective == trip.id,
+                      tokens: tokens,
+                      onTap: () => setState(() {
+                        _createNewTrip = false;
+                        _selectedTripId = trip.id;
+                      }),
+                    ),
+                  _buildSubSelectorChip(
+                    key: const Key('travel_sub_chip_new'),
+                    label: '+ 새 여행 추가',
+                    selected: _createNewTrip || trips.isEmpty,
+                    tokens: tokens,
+                    onTap: () async {
+                      final created = await AddTripModal.show(
+                        context,
+                        categoryId: currentCategory.id,
+                        initialDestination: _titleCtrl.text.trim().isNotEmpty
+                            ? _titleCtrl.text.trim()
+                            : null,
+                        initialStartDate: _startDate,
+                        initialEndDate: _hasEndDate ? _endDate : _startDate,
+                      );
+                      if (created != null && mounted) {
+                        setState(() {
+                          _createNewTrip = false;
+                          _selectedTripId = created.id;
+                        });
+                      }
+                    },
+                  ),
+                ],
+              ),
+              if (matchedTrip != null &&
+                  matchedTrip.companionUserIds.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Row(
+                  key: const Key('travel_companion_auto_share_badge'),
+                  children: [
+                    Icon(
+                      Icons.group_rounded,
+                      size: 14,
+                      color: tokens.accentTextColor,
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        '동행인(${matchedTrip.companionNames.isNotEmpty ? matchedTrip.companionNames.join(', ') : '${matchedTrip.companionUserIds.length}명'})과 이 여행·캘린더 일정이 자동 공유돼요',
+                        style: AppTypography.caption.copyWith(
+                          color: tokens.accentTextColor,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSubSelectorChip({
+    Key? key,
+    required String label,
+    required bool selected,
+    required dynamic tokens,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      key: key,
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm,
+        ),
+        decoration: BoxDecoration(
+          color: selected ? tokens.borderAndBadgeColor : _kChipBg,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected ? tokens.accentColor : Colors.transparent,
+            width: 1.2,
+          ),
+        ),
+        child: Text(
+          label,
+          style: AppTypography.caption.copyWith(
+            fontSize: 13,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            color: selected ? tokens.accentTextColor : _kLabel,
+          ),
+        ),
+      ),
+    );
+  }
+
   void _showRepeatPickerModal() {
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) {
@@ -1202,29 +2598,34 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
   void _showCategoryPickerModal(
     List<EventCategoryOption> initialCategories,
   ) {
-    showModalBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (ctx) {
         return Consumer(
           builder: (context, modalRef, _) {
-            final liveCats = modalRef.watch(categoryListProvider);
-            final categories = initialCategories.map((opt) {
-              final match = liveCats.where(
-                (c) => c.id == opt.id || c.categoryKey == opt.key,
-              );
-              if (match.isNotEmpty) {
-                return (
-                  key: opt.key,
-                  name: match.first.name,
-                  emoji: match.first.emoji,
-                  color: colorFromHex(match.first.colorHex),
-                  id: match.first.id,
-                );
-              }
-              return opt;
-            }).toList();
+            final liveCats = modalRef
+                .watch(categoryListProvider)
+                .where(
+                  (c) =>
+                      !c.isDeleted &&
+                      !kRemovedDdayCategoryKeys.contains(c.categoryKey),
+                )
+                .toList();
+            final categories = liveCats.isNotEmpty
+                ? liveCats
+                    .map(
+                      (c) => (
+                        key: c.categoryKey,
+                        name: c.name,
+                        emoji: c.emoji,
+                        color: colorFromHex(c.colorHex),
+                        id: c.id.isNotEmpty ? c.id : c.categoryKey,
+                      ),
+                    )
+                    .toList()
+                : initialCategories;
 
             return Material(
               color: Colors.white,
@@ -1233,7 +2634,7 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                 top: false,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
-                    maxHeight: MediaQuery.of(context).size.height * 0.68,
+                    maxHeight: MediaQuery.sizeOf(context).height * 0.68,
                   ),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 10),
@@ -1270,7 +2671,10 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                             separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFFF3F4F6)),
                             itemBuilder: (context, index) {
                               final item = categories[index];
-                              final isSelected = item.key == _selectedCategoryKey;
+                              final isSelected = (_selectedCategoryInstanceId != null &&
+                                      _selectedCategoryInstanceId!.isNotEmpty)
+                                  ? item.id == _selectedCategoryInstanceId
+                                  : item.key == _selectedCategoryKey;
                               final r = (item.color.r * 255).round().toRadixString(16).padLeft(2, '0');
                               final g = (item.color.g * 255).round().toRadixString(16).padLeft(2, '0');
                               final b = (item.color.b * 255).round().toRadixString(16).padLeft(2, '0');
@@ -1284,6 +2688,10 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                                       onTap: () {
                                         setState(() {
                                           _selectedCategoryKey = item.key;
+                                          _selectedCategoryInstanceId = item.id;
+                                          if (widget.existingItem == null) {
+                                            _applyCategorySmartDefaults(item.key);
+                                          }
                                         });
                                         Navigator.pop(ctx);
                                       },
@@ -1322,13 +2730,11 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                                   ),
                                   // [우측 영역]: 컬러 도트 -> 터치 시 테마별 팔레트 색상 변경 모달 호출
                                   InkWell(
-                                    key: Key('category_color_dot_${item.key}'),
+                                    key: Key('category_color_dot_${item.id.isNotEmpty ? item.id : item.key}'),
                                     onTap: () async {
-                                      final matchedCat = liveCats.where(
-                                        (c) =>
-                                            (item.id.isNotEmpty && c.id == item.id) ||
-                                            c.categoryKey == item.key,
-                                      );
+                                      final matchedCat = item.id.isNotEmpty
+                                          ? liveCats.where((c) => c.id == item.id)
+                                          : liveCats.where((c) => c.categoryKey == item.key);
                                       bool currentFillBg = matchedCat.isNotEmpty
                                           ? matchedCat.first.fillCalendarLabelBg
                                           : false;
@@ -1428,343 +2834,21 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
     );
   }
 
-  void _showAddNewCategoryDialog() {
-    final nameCtrl = TextEditingController();
-    String selectedHex = kThemedColorPaletteGroups.first.hexColors.first;
-    String selectedIcon = 'simple_star';
-    bool fillCalendarLabelBg = false;
-
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetCtx) {
-        return StatefulBuilder(
-          builder: (context, setSheetState) {
-            final currentColor = colorFromHex(selectedHex);
-            final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-
-            return Container(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.86,
-              ),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-              ),
-              child: SafeArea(
-                top: false,
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(20, 10, 20, bottomInset + 16),
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // 상단 드래그 핸들
-                        Center(
-                          child: Container(
-                            width: 36,
-                            height: 4,
-                            margin: const EdgeInsets.only(bottom: 12),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFD1D1D6),
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
-                        ),
-                        // 헤더
-                        Row(
-                          children: [
-                            const Text(
-                              '새 카테고리 추가',
-                              style: TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w800,
-                                color: _kLabel,
-                              ),
-                            ),
-                            const Spacer(),
-                            IconButton(
-                              icon: const Icon(
-                                Icons.close_rounded,
-                                size: 22,
-                                color: _kSubLabel,
-                              ),
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(
-                                minWidth: 32,
-                                minHeight: 32,
-                              ),
-                              onPressed: () => Navigator.pop(sheetCtx),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-
-                        // 좌측 아이콘 버튼(HaruChipIconPicker 연동) + 카테고리명 입력
-                        Row(
-                          children: [
-                            InkWell(
-                              onTap: () async {
-                                final picked = await showHaruChipIconPicker(
-                                  context,
-                                  initialIconKey: selectedIcon,
-                                  title: '카테고리 아이콘 선택',
-                                );
-                                if (picked != null) {
-                                  setSheetState(() => selectedIcon = picked);
-                                }
-                              },
-                              borderRadius: BorderRadius.circular(14),
-                              child: Container(
-                                width: 46,
-                                height: 46,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFF3F4F6),
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: const Color(0xFFE5E7EB),
-                                  ),
-                                ),
-                                child: HaruChipIconViewer(
-                                  iconKey: selectedIcon,
-                                  size: 24,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: TextField(
-                                controller: nameCtrl,
-                                autofocus: true,
-                                decoration: InputDecoration(
-                                  hintText: '카테고리 이름 입력',
-                                  hintStyle: const TextStyle(
-                                    color: _kSubLabel,
-                                    fontSize: 14,
-                                  ),
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 12,
-                                  ),
-                                  filled: true,
-                                  fillColor: const Color(0xFFF9FAFB),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                    borderSide: const BorderSide(
-                                      color: Color(0xFFE5E7EB),
-                                    ),
-                                  ),
-                                  enabledBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                    borderSide: const BorderSide(
-                                      color: Color(0xFFE5E7EB),
-                                    ),
-                                  ),
-                                  focusedBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                    borderSide: const BorderSide(
-                                      color: _kBlue,
-                                      width: 1.5,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-
-                        // 캘린더 라벨 배경 채우기 토글
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF9FAFB),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: const Color(0xFFE5E7EB)),
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text(
-                                      '캘린더 라벨 배경 채우기',
-                                      style: TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: _kLabel,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
-                                        vertical: 3,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: fillCalendarLabelBg
-                                            ? resolveCalendarLabelPastelBg(
-                                                currentColor)
-                                            : Colors.transparent,
-                                        borderRadius: BorderRadius.circular(4),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Container(
-                                            width: 2.5,
-                                            height: 12,
-                                            decoration: BoxDecoration(
-                                              color: currentColor,
-                                              borderRadius:
-                                                  BorderRadius.circular(1.5),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            fillCalendarLabelBg
-                                                ? '파스텔 배경 채움 스타일'
-                                                : '투명 + 세로 컬러 바 스타일',
-                                            style: const TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w600,
-                                              color: kCalendarLabelDarkText,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Switch.adaptive(
-                                value: fillCalendarLabelBg,
-                                activeTrackColor: _kBlue,
-                                onChanged: (v) => setSheetState(
-                                  () => fillCalendarLabelBg = v,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-
-                        Row(
-                          children: [
-                            const Text(
-                              '라벨 색상',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.bold,
-                                color: _kLabel,
-                              ),
-                            ),
-                            const Spacer(),
-                            Container(
-                              width: 14,
-                              height: 14,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: currentColor,
-                                border: Border.all(
-                                  color: Colors.black.withValues(alpha: 0.12),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        ThemedColorPaletteGrid(
-                          selectedHex: selectedHex,
-                          compact: true,
-                          onColorSelected: (hex) =>
-                              setSheetState(() => selectedHex = hex),
-                        ),
-                        const SizedBox(height: 16),
-
-                        // 하단 버튼
-                        Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton(
-                                onPressed: () => Navigator.pop(sheetCtx),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: _kSubLabel,
-                                  side: const BorderSide(
-                                    color: Color(0xFFE5E7EB),
-                                  ),
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 13),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                                child: const Text(
-                                  '취소',
-                                  style: TextStyle(fontWeight: FontWeight.w600),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              flex: 2,
-                              child: ElevatedButton(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: _kBlue,
-                                  foregroundColor: Colors.white,
-                                  elevation: 0,
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 13),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                                onPressed: () {
-                                  final name = nameCtrl.text.trim();
-                                  if (name.isEmpty) return;
-
-                                  final newCat = ref
-                                      .read(categoryListProvider.notifier)
-                                      .addCategory(
-                                        categoryKey:
-                                            'custom_${DateTime.now().millisecondsSinceEpoch}',
-                                        name: name,
-                                        emoji: selectedIcon,
-                                        colorHex: selectedHex,
-                                        fillCalendarLabelBg:
-                                            fillCalendarLabelBg,
-                                      );
-
-                                  setState(() {
-                                    _selectedCategoryKey = newCat.categoryKey;
-                                  });
-                                  Navigator.pop(sheetCtx);
-                                },
-                                child: const Text(
-                                  '추가',
-                                  style: TextStyle(fontWeight: FontWeight.bold),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
+  Future<void> _showAddNewCategoryDialog() async {
+    final result = await showUnifiedCategoryCreateSheet(
+      context,
+      creationContext: CategoryCreationContext.calendar,
+      initialCategoryId: _selectedCategoryInstanceId,
+      startOnCreateTab: true,
     );
+    if (result == null || !mounted) return;
+    setState(() {
+      _selectedCategoryKey = result.category.categoryKey;
+      _selectedCategoryInstanceId = result.category.id;
+      if (widget.existingItem == null) {
+        _applyCategorySmartDefaults(result.category.categoryKey);
+      }
+    });
   }
 
   Widget _buildReminderSection() {
@@ -1790,7 +2874,7 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
               ),
             ),
             onTap: () async {
-              final selected = await showModalBottomSheet<EventReminder>(
+              final selected = await showAppModalBottomSheet<EventReminder>(
                 context: context,
                 isScrollControlled: true,
                 backgroundColor: Colors.white,
@@ -1800,7 +2884,7 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                 builder: (ctx) => SafeArea(
                   child: Container(
                     constraints: BoxConstraints(
-                      maxHeight: MediaQuery.of(ctx).size.height * 0.75,
+                      maxHeight: MediaQuery.sizeOf(ctx).height * 0.75,
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -1816,7 +2900,7 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                               ),
                               IconButton(
                                 icon: const Icon(Icons.close, size: 20),
-                                onPressed: () => Navigator.pop(ctx),
+                                onPressed: () => dismissBottomSheetSafely(ctx),
                               ),
                             ],
                           ),

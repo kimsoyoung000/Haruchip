@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/security/input_sanitizer.dart';
@@ -69,6 +70,11 @@ bool _isServerUserId(String id) => RegExp(r'^\d{1,19}$').hasMatch(id);
 class FriendSystemNotifier extends Notifier<FriendSystemState> {
   final Map<String, Timer> _partnerSubs = {};
   final Map<String, int> _partnerVersions = {};
+
+  /// 테스트에서 특정 `linkKey`의 10초 주기 파트너 폴링 타이머 활성 여부를 검증하기 위한 헬퍼
+  @visibleForTesting
+  bool hasActivePartnerTimer(String linkKey) =>
+      _partnerSubs[linkKey]?.isActive ?? false;
 
   HaruchipApi? get _api => ref.read(haruchipApiProvider);
 
@@ -253,45 +259,26 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
   }
 
   /// 친구별 로컬 별명(별칭) 설정 (빈 값 전달 시 별명 해제)
+  ///
+  /// 이미 수락된 친구(`FriendStatus.accepted`)에 한해서만 별명을 변경한다.
+  /// 아직 친구가 아닌 uid에 대해 임의로 친구 관계를 생성하지 않는다.
   void setFriendAlias(String uid, String? rawAlias) {
     final cleaned =
         rawAlias != null ? HaruInputSanitizer.sanitizeText(rawAlias) : '';
-    final idx = state.relationships.indexWhere((r) => r.targetUser.id == uid);
-    if (idx >= 0) {
-      final updated = List<FriendRelationship>.from(state.relationships);
-      final existing = updated[idx];
-      updated[idx] = cleaned.isEmpty
-          ? existing.copyWith(clearAlias: true)
-          : existing.copyWith(alias: cleaned);
-      state = state.copyWith(relationships: updated);
-      if (_isServerUserId(uid)) {
-        _server((api) => api.put<void>('/api/friends/$uid/alias', data: {'alias': cleaned}));
-      }
-      return;
-    }
-
-    if (cleaned.isEmpty) return;
-    // 관계 목록에 아직 없는 멤버라도 별칭 저장을 지원
-    final sampleMatch =
-        kDiscoverableSampleUsers.where((u) => u.id == uid).firstOrNull;
-    final target = sampleMatch ??
-        AppUser(
-          id: uid,
-          nickname: uid,
-          tag: generateBattleTag(),
-        );
-    state = state.copyWith(
-      relationships: [
-        ...state.relationships,
-        FriendRelationship(
-          id: 'rel_$uid',
-          targetUser: target,
-          status: FriendStatus.accepted,
-          alias: cleaned,
-          createdAt: DateTime.now(),
-        ),
-      ],
+    final idx = state.relationships.indexWhere(
+      (r) => r.targetUser.id == uid && r.status == FriendStatus.accepted,
     );
+    if (idx < 0) return;
+
+    final updated = List<FriendRelationship>.from(state.relationships);
+    final existing = updated[idx];
+    updated[idx] = cleaned.isEmpty
+        ? existing.copyWith(clearAlias: true)
+        : existing.copyWith(alias: cleaned);
+    state = state.copyWith(relationships: updated);
+    if (_isServerUserId(uid)) {
+      _server((api) => api.put<void>('/api/friends/$uid/alias', data: {'alias': cleaned}));
+    }
   }
 
   /// 친구 검색 실시간 자동완성 추천 (최소 2글자 이상, 접두사·태그 포함 일치 상위 4명)
@@ -429,13 +416,6 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     state = state.copyWith(relationships: [...localOnly, ...serverRels]);
   }
 
-  String? _targetIdOfRequest(String requestId) {
-    for (final r in state.relationships) {
-      if (r.id == requestId) return r.targetUser.id;
-    }
-    return null;
-  }
-
   /// 받은 친구 요청 추가 (`FriendStatus.incoming`)
   void receiveFriendRequest(FriendRequestItem request) {
     if (state.isBlocked(request.fromUser.id) ||
@@ -458,36 +438,206 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     );
   }
 
+  String _friendlyFriendActionError(ApiException e, {required String fallback}) {
+    if (e.status == 404) {
+      return '이미 취소되었거나 존재하지 않는 친구 요청이에요.';
+    }
+    if (e.status == 409) {
+      return '이미 처리된 친구 요청이에요.';
+    }
+    return e.message.trim().isNotEmpty ? e.message.trim() : fallback;
+  }
+
   /// 친구 요청 수락 (`FriendStatus.incoming` -> `FriendStatus.accepted`)
-  void acceptFriendRequest(String requestId) {
+  ///
+  /// 서버 연결 상태에서는 응답을 `await`하고, 404/409 등 실패 시 상태를 롤백하며
+  /// 사용자 안내 메시지를 반환한다.
+  Future<({bool ok, String? error})> acceptFriendRequest(String requestId) async {
     final idx = state.relationships.indexWhere(
       (r) => r.status == FriendStatus.incoming && r.id == requestId,
     );
-    if (idx < 0) return;
-    final updated = List<FriendRelationship>.from(state.relationships);
+    if (idx < 0) {
+      return (ok: false, error: '처리할 친구 요청을 찾을 수 없어요.');
+    }
+    final prevRelationships = state.relationships;
+    final updated = List<FriendRelationship>.from(prevRelationships);
     updated[idx] = updated[idx].copyWith(status: FriendStatus.accepted);
     final targetId = updated[idx].targetUser.id;
     state = state.copyWith(relationships: updated);
-    if (_isServerUserId(targetId)) {
-      _server((api) => api.post<void>('/api/friends/$targetId/accept'));
+
+    final api = _api;
+    if (api != null &&
+        ref.read(currentUserProvider) != null &&
+        _isServerUserId(targetId)) {
+      try {
+        await api.post<void>('/api/friends/$targetId/accept');
+      } on ApiException catch (e) {
+        state = state.copyWith(relationships: prevRelationships);
+        return (
+          ok: false,
+          error: _friendlyFriendActionError(
+            e,
+            fallback: '친구 요청을 수락하지 못했어요.',
+          ),
+        );
+      } catch (_) {
+        state = state.copyWith(relationships: prevRelationships);
+        return (
+          ok: false,
+          error: '네트워크 오류로 친구 요청을 수락하지 못했어요. 잠시 후 다시 시도해 주세요.',
+        );
+      }
     }
+    return (ok: true, error: null);
   }
 
   /// 친구 요청 거절
-  void rejectFriendRequest(String requestId) {
-    final targetId = _targetIdOfRequest(requestId);
-    if (targetId != null && _isServerUserId(targetId)) {
-      _server((api) => api.delete<void>('/api/friends/$targetId'));
+  ///
+  /// 서버 연결 상태에서는 응답을 `await`하고, 404/409 등 실패 시 상태를 롤백하며
+  /// 사용자 안내 메시지를 반환한다.
+  Future<({bool ok, String? error})> rejectFriendRequest(String requestId) async {
+    final idx = state.relationships.indexWhere(
+      (r) => r.status == FriendStatus.incoming && r.id == requestId,
+    );
+    if (idx < 0) {
+      return (ok: false, error: '거절할 친구 요청을 찾을 수 없어요.');
     }
+    final prevRelationships = state.relationships;
+    final targetId = prevRelationships[idx].targetUser.id;
     state = state.copyWith(
-      relationships: state.relationships
+      relationships: prevRelationships
           .where((r) => !(r.status == FriendStatus.incoming && r.id == requestId))
           .toList(),
     );
+
+    final api = _api;
+    if (api != null &&
+        ref.read(currentUserProvider) != null &&
+        _isServerUserId(targetId)) {
+      try {
+        await api.delete<void>('/api/friends/$targetId');
+      } on ApiException catch (e) {
+        state = state.copyWith(relationships: prevRelationships);
+        return (
+          ok: false,
+          error: _friendlyFriendActionError(
+            e,
+            fallback: '친구 요청을 거절하지 못했어요.',
+          ),
+        );
+      } catch (_) {
+        state = state.copyWith(relationships: prevRelationships);
+        return (
+          ok: false,
+          error: '네트워크 오류로 친구 요청을 거절하지 못했어요. 잠시 후 다시 시도해 주세요.',
+        );
+      }
+    }
+    return (ok: true, error: null);
   }
 
-  /// 친구 삭제 (연결된 카테고리 파트너 링크도 함께 해제)
+  /// 내가 보낸 친구 요청 취소 (`FriendStatus.pending` 제거)
+  Future<({bool ok, String? error})> cancelFriendRequest(
+    String targetUidOrRequestId,
+  ) async {
+    final idx = state.relationships.indexWhere(
+      (r) =>
+          r.status == FriendStatus.pending &&
+          (r.targetUser.id == targetUidOrRequestId ||
+              r.id == targetUidOrRequestId),
+    );
+    if (idx < 0) {
+      return (ok: false, error: '취소할 친구 요청을 찾을 수 없어요.');
+    }
+    final prevRelationships = state.relationships;
+    final targetId = prevRelationships[idx].targetUser.id;
+    state = state.copyWith(
+      relationships: prevRelationships
+          .where(
+            (r) => !(r.status == FriendStatus.pending &&
+                (r.targetUser.id == targetId || r.id == targetUidOrRequestId)),
+          )
+          .toList(),
+    );
+
+    final api = _api;
+    if (api != null &&
+        ref.read(currentUserProvider) != null &&
+        _isServerUserId(targetId)) {
+      try {
+        await api.delete<void>('/api/friends/$targetId');
+      } on ApiException catch (e) {
+        if (e.status == 404) {
+          // 서버에서도 이미 취소/삭제된 요청이면 로컬 제거 상태 유지
+          return (ok: true, error: null);
+        }
+        state = state.copyWith(relationships: prevRelationships);
+        return (
+          ok: false,
+          error: _friendlyFriendActionError(
+            e,
+            fallback: '친구 요청을 취소하지 못했어요.',
+          ),
+        );
+      } catch (_) {
+        // 오프라인/미연결 상태에서는 로컬 취소 상태를 유지
+        return (ok: true, error: null);
+      }
+    }
+    return (ok: true, error: null);
+  }
+
+  /// 특정 파트너(`uid`)와 연결된 모든 공유방 폴링 타이머·카테고리 메타·서버 멤버십을 일괄 정리한다.
+  void _cleanupPartnerLinksForUser(String uid) {
+    final matchedLinks = state.partnerLinks.entries
+        .where((entry) => entry.value.partner.id == uid)
+        .toList();
+    if (matchedLinks.isEmpty) return;
+
+    List<dynamic> categories = const [];
+    try {
+      categories = ref.read(categoryListProvider);
+    } catch (_) {}
+
+    for (final entry in matchedLinks) {
+      final linkKey = entry.key;
+      final link = entry.value;
+
+      // 1) 10초 주기 폴링 타이머 즉시 취소 및 버전 캐시 제거
+      _partnerSubs.remove(linkKey)?.cancel();
+      _partnerVersions.remove(linkKey);
+
+      // 2) 카테고리 잔류 메타데이터(`partnerUid`, `partnerRoomId`, `coEditors`) 정리
+      String resolvedCategoryKey = linkKey;
+      String? resolvedCategoryId;
+      for (final cat in categories) {
+        if (cat.id == linkKey) {
+          resolvedCategoryKey = cat.categoryKey as String;
+          resolvedCategoryId = linkKey;
+          break;
+        }
+      }
+      _updateCategoryPartnerMetadata(
+        categoryKey: resolvedCategoryKey,
+        categoryId: resolvedCategoryId,
+        partnerUid: null,
+        partnerRoomId: null,
+      );
+
+      // 3) 서버 공유방 탈퇴 호출 (오프라인/실패 시 예외 삼키고 로컬 정리 유지)
+      if (link.roomId.isNotEmpty) {
+        _server(
+          (api) => api.delete<void>(
+            '/api/shared-rooms/${Uri.encodeComponent(link.roomId)}/members/me',
+          ),
+        );
+      }
+    }
+  }
+
+  /// 친구 삭제 (연결된 카테고리 파트너 링크·폴링 타이머·메타·공유방 멤버십도 함께 해제)
   void removeFriend(String uid) {
+    _cleanupPartnerLinksForUser(uid);
     if (_isServerUserId(uid)) _server((api) => api.delete<void>('/api/friends/$uid'));
     final nextRelationships = state.relationships
         .where((r) => !(r.targetUser.id == uid && r.status == FriendStatus.accepted))
@@ -500,8 +650,9 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     );
   }
 
-  /// 유저 차단 (기존 관계 제거 후 `FriendStatus.blocked`로 일원화)
+  /// 유저 차단 (기존 관계 제거 + 파트너 링크·폴링 타이머·메타·공유방 멤버십 정리 후 `FriendStatus.blocked`로 일원화)
   void blockUser(AppUser user) {
+    _cleanupPartnerLinksForUser(user.id);
     if (_isServerUserId(user.id)) _server((api) => api.post<void>('/api/friends/${user.id}/block'));
     final remaining = state.relationships
         .where((r) => r.targetUser.id != user.id)
@@ -532,27 +683,31 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     );
   }
 
-  /// 커플·군대·결혼 카테고리 1:1 파트너 연결 & 양측 `partnerUid` 상호 등록 + 서버 공유방 동기화
+  /// 커플·군대·결혼 카테고리 1:1 파트너 연결 (`categoryId` 기준 독립 관리)
   Future<void> connectCategoryPartner({
     required String categoryKey,
+    String? categoryId,
     required AppUser partner,
   }) async {
+    final linkKey =
+        (categoryId != null && categoryId.isNotEmpty) ? categoryId : categoryKey;
     final uids = [state.myProfile.id, partner.id]..sort();
-    final roomId = '${categoryKey}_${uids.join('_')}';
+    final roomId = '${linkKey}_${uids.join('_')}';
     final link = CategoryPartnerLink(
-      categoryKey: categoryKey,
+      categoryKey: linkKey,
       partner: partner,
       roomId: roomId,
       connectedAt: DateTime.now(),
     );
 
     final nextLinks = Map<String, CategoryPartnerLink>.from(state.partnerLinks)
-      ..[categoryKey] = link;
+      ..[linkKey] = link;
     state = state.copyWith(partnerLinks: nextLinks);
 
-    // 로컬 카테고리 문서에 `partnerUid` 저장
+    // 로컬 카테고리 문서에 `partnerUid` 저장 (categoryId가 있으면 해당 인스턴스만!)
     _updateCategoryPartnerMetadata(
       categoryKey: categoryKey,
+      categoryId: categoryId,
       partnerUid: partner.id,
       partnerRoomId: roomId,
     );
@@ -565,24 +720,28 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
           ));
     }
 
-    _attachPartnerSyncStream(categoryKey, roomId);
+    _attachPartnerSyncStream(linkKey, roomId, categoryId: categoryId);
   }
 
-  /// 카테고리 파트너 연결 해제
-  void disconnectCategoryPartner(String categoryKey) {
-    _partnerSubs[categoryKey]?.cancel();
-    _partnerSubs.remove(categoryKey);
-    final roomId = state.partnerLinks[categoryKey]?.roomId;
+  /// 카테고리 파트너 연결 해제 (`categoryId` 지정 시 해당 인스턴스만 해제)
+  void disconnectCategoryPartner(String categoryKey, {String? categoryId}) {
+    final linkKey =
+        (categoryId != null && categoryId.isNotEmpty) ? categoryId : categoryKey;
+    _partnerSubs.remove(linkKey)?.cancel();
+    _partnerVersions.remove(linkKey);
+    final roomId = state.partnerLinks[linkKey]?.roomId ??
+        (categoryId == null ? state.partnerLinks[categoryKey]?.roomId : null);
     if (roomId != null) {
       _server((api) => api.delete<void>('/api/shared-rooms/${Uri.encodeComponent(roomId)}/members/me'));
     }
 
     final nextLinks = Map<String, CategoryPartnerLink>.from(state.partnerLinks)
-      ..remove(categoryKey);
+      ..remove(linkKey);
     state = state.copyWith(partnerLinks: nextLinks);
 
     _updateCategoryPartnerMetadata(
       categoryKey: categoryKey,
+      categoryId: categoryId,
       partnerUid: null,
       partnerRoomId: null,
     );
@@ -590,16 +749,19 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
 
   void _updateCategoryPartnerMetadata({
     required String categoryKey,
+    String? categoryId,
     required String? partnerUid,
     required String? partnerRoomId,
   }) {
     try {
       final categories = ref.read(categoryListProvider);
-      final matching =
-          categories.where((c) => c.categoryKey == categoryKey).toList();
+      final hasId = categoryId != null && categoryId.isNotEmpty;
+      final matching = hasId
+          ? categories.where((c) => c.id == categoryId).toList()
+          : categories.where((c) => c.categoryKey == categoryKey).toList();
 
       // 상대방 수락 시 해당 카테고리(커플/군대/웨딩)가 대시보드에 없으면 자동 생성
-      if (matching.isEmpty && partnerUid != null) {
+      if (matching.isEmpty && partnerUid != null && !hasId) {
         final (name, emoji, colorHex) = switch (categoryKey) {
           'couple' => ('커플', 'simple_heart', '#FF8DA1'),
           'military' => ('군대 (곰신)', 'simple_medal', '#A3E635'),
@@ -646,9 +808,13 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
   /// 양측 공동 작업자(Co-Editor) 변경 사항을 서버 공유방으로 즉시 푸시
   Future<void> pushSharedCategoryUpdate({
     required String categoryKey,
+    String? categoryId,
     required Map<String, dynamic> sharedMetadata,
   }) async {
-    final link = state.partnerFor(categoryKey);
+    final linkKey =
+        (categoryId != null && categoryId.isNotEmpty) ? categoryId : categoryKey;
+    final link = state.partnerLinks[linkKey] ??
+        (categoryId == null ? state.partnerFor(categoryKey) : null);
     if (link == null) return;
     final res = await _server((api) => api.put<Map<String, dynamic>>(
           '/api/shared-rooms/${Uri.encodeComponent(link.roomId)}/payload',
@@ -662,7 +828,178 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
           },
         ));
     final v = res?['version'];
-    if (v is int) _partnerVersions[categoryKey] = v;
+    if (v is int) _partnerVersions[linkKey] = v;
+  }
+
+  /// 고유 `categoryId` 우선으로 연결된 파트너 정보를 조회한다 (레거시 키 폴백 포함).
+  CategoryPartnerLink? resolvePartnerLink({
+    required String categoryKey,
+    String? categoryId,
+    Map<String, dynamic>? categoryMetadata,
+  }) {
+    if (categoryId != null && categoryId.isNotEmpty) {
+      final byId = state.partnerLinks[categoryId];
+      if (byId != null) return byId;
+    }
+    final isIsolated = categoryMetadata?['isolatedInstance'] == true;
+    if (!isIsolated) {
+      final byKey = state.partnerFor(categoryKey);
+      if (byKey != null) return byKey;
+    }
+    final metaPartnerUid = (categoryMetadata?['partnerUid'] as String?)?.trim();
+    if (metaPartnerUid != null && metaPartnerUid.isNotEmpty) {
+      final metaRoomId =
+          (categoryMetadata?['partnerRoomId'] as String?)?.trim();
+      final friendMatch = state.friends.where((f) => f.uid == metaPartnerUid);
+      final partnerUser = friendMatch.isNotEmpty
+          ? friendMatch.first
+          : AppUser(
+              id: metaPartnerUid,
+              nickname: '파트너',
+              tag: '0000',
+            );
+      return CategoryPartnerLink(
+        categoryKey: categoryKey,
+        partner: partnerUser,
+        connectedAt: DateTime.now(),
+        roomId: (metaRoomId != null && metaRoomId.isNotEmpty)
+            ? metaRoomId
+            : '${categoryId ?? categoryKey}_$metaPartnerUid',
+      );
+    }
+    return null;
+  }
+
+  /// 로컬 공유 동기화 큐(`LocalStoreKeys.partnerSharedQueue`)에서 대기/반영 항목 목록을 읽는다.
+  List<Map<String, dynamic>> readSharedSyncQueue() {
+    final store = ref.read(localStoreProvider);
+    final raw = store.readString(LocalStoreKeys.partnerSharedQueue);
+    if (raw == null || raw.trim().isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// 결혼·커플 파트너 또는 여행 동행인에게 캘린더 일정을 자동 공유/동기화한다.
+  ///
+  /// - 서버 미연결(오프라인) 상태에서도 로컬 공유 동기화 큐(`partnerSharedQueue`)와
+  ///   카테고리 `metadata['sharedCalendarEvents']`에 즉시 반영되어 유실되지 않는다.
+  /// - 온라인/로그인 상태면 `/api/shared-rooms/{roomId}/payload`로도 즉시 푸시한다.
+  Future<bool> syncSharedCalendarEvent({
+    required String eventId,
+    required String categoryKey,
+    required String categoryId,
+    required String title,
+    required DateTime startDate,
+    DateTime? endDate,
+    required String sourceType,
+    bool isAllDay = true,
+    String? time,
+    List<String> targetUids = const [],
+    List<String> targetNames = const [],
+    String? explicitRoomId,
+  }) async {
+    final cats = ref.read(categoryListProvider);
+    final catMatch = cats.where((c) => c.id == categoryId && !c.isDeleted);
+    final liveCat = catMatch.isNotEmpty ? catMatch.first : null;
+
+    final partnerLink = resolvePartnerLink(
+      categoryKey: categoryKey,
+      categoryId: categoryId,
+      categoryMetadata: liveCat?.metadata,
+    );
+
+    final effectiveUids = <String>{
+      ...targetUids.where((u) => u.trim().isNotEmpty),
+      if (partnerLink != null && partnerLink.partner.uid.isNotEmpty)
+        partnerLink.partner.uid,
+    }.toList();
+
+    if (effectiveUids.isEmpty) return false;
+
+    final effectiveNames = <String>{
+      ...targetNames.where((n) => n.trim().isNotEmpty),
+      if (partnerLink != null && partnerLink.partner.nickname.isNotEmpty)
+        partnerLink.partner.nickname,
+    }.toList();
+
+    final roomId = (explicitRoomId != null && explicitRoomId.isNotEmpty)
+        ? explicitRoomId
+        : (partnerLink?.roomId ?? '${categoryKey}_$categoryId');
+
+    final entry = <String, dynamic>{
+      'id': eventId,
+      'categoryKey': categoryKey,
+      'categoryId': categoryId,
+      'roomId': roomId,
+      'sourceType': sourceType,
+      'title': title,
+      'startDate': startDate.toIso8601String(),
+      if (endDate != null) 'endDate': endDate.toIso8601String(),
+      'isAllDay': isAllDay,
+      if (time != null && time.isNotEmpty) 'time': time,
+      'targetUids': effectiveUids,
+      'targetNames': effectiveNames,
+      'updatedBy': state.myProfile.id,
+      'updatedAt': DateTime.now().toIso8601String(),
+      'syncedToServer': false,
+    };
+
+    // 1) 로컬 공유 동기화 큐에 영속 저장 (오프라인 완전 방어)
+    final store = ref.read(localStoreProvider);
+    final queue = List<Map<String, dynamic>>.from(readSharedSyncQueue())
+      ..removeWhere((e) => e['id'] == eventId);
+    queue.add(entry);
+    if (queue.length > 200) {
+      queue.removeRange(0, queue.length - 200);
+    }
+    store.writeString(LocalStoreKeys.partnerSharedQueue, jsonEncode(queue));
+
+    // 2) 카테고리 metadata['sharedCalendarEvents']에 공유 페이로드 미러링
+    if (liveCat != null) {
+      final meta = Map<String, dynamic>.from(liveCat.metadata ?? const {});
+      final existingList = (meta['sharedCalendarEvents'] as List<dynamic>?)
+              ?.whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList() ??
+          <Map<String, dynamic>>[];
+      existingList.removeWhere((e) => e['id'] == eventId);
+      existingList.add(entry);
+      meta['sharedCalendarEvents'] = existingList;
+      ref
+          .read(categoryListProvider.notifier)
+          .updateCategory(liveCat.copyWith(metadata: meta));
+    }
+
+    // 3) 서버 연결 시 공유방 페이로드 즉시 푸시 (오프라인/실패 시 예외 무시)
+    final res = await _server((api) => api.put<Map<String, dynamic>>(
+          '/api/shared-rooms/${Uri.encodeComponent(roomId)}/payload',
+          data: {
+            'payload': {
+              'sharedMetadata': {
+                'lastSharedCalendarEvent': entry,
+              },
+              'updatedBy': state.myProfile.id,
+              'updatedAt': entry['updatedAt'],
+            },
+            'merge': true,
+          },
+        ));
+    if (res != null) {
+      final v = res['version'];
+      if (v is int) _partnerVersions[categoryId] = v;
+      entry['syncedToServer'] = true;
+      store.writeString(LocalStoreKeys.partnerSharedQueue, jsonEncode(queue));
+    }
+
+    return true;
   }
 
   /// 내 프로필을 서버에 반영 (닉네임·태그·아바타·사진). 다른 사람이 이미 쓰는 핸들이면 서버가 409 → 무시.
@@ -684,8 +1021,12 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
   }
 
   /// 파트너 공유방을 주기적으로 불러와 상대가 바꾼 sharedMetadata 를 내 카테고리에 합친다.
-  void _attachPartnerSyncStream(String categoryKey, String roomId) {
-    _partnerSubs[categoryKey]?.cancel();
+  void _attachPartnerSyncStream(
+    String linkKey,
+    String roomId, {
+    String? categoryId,
+  }) {
+    _partnerSubs[linkKey]?.cancel();
     if (_api == null) return;
     Future<void> poll() async {
       final data = await _server((api) => api.get<Map<String, dynamic>>(
@@ -693,15 +1034,20 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
           ));
       if (data == null) return;
       final version = data['version'];
-      if (version is int && _partnerVersions[categoryKey] == version) return;
-      if (version is int) _partnerVersions[categoryKey] = version;
+      if (version is int && _partnerVersions[linkKey] == version) return;
+      if (version is int) _partnerVersions[linkKey] = version;
       final payload = data['payload'];
       final remoteMeta = payload is Map ? payload['sharedMetadata'] : null;
       if (remoteMeta is Map) {
         try {
           final categories = ref.read(categoryListProvider);
+          final targetId = (categoryId != null && categoryId.isNotEmpty)
+              ? categoryId
+              : (categories.any((c) => c.id == linkKey) ? linkKey : null);
           for (final cat in categories) {
-            if (cat.categoryKey == categoryKey) {
+            final matches =
+                targetId != null ? cat.id == targetId : cat.categoryKey == linkKey;
+            if (matches) {
               final merged = Map<String, dynamic>.from(cat.metadata ?? {})
                 ..addAll(Map<String, dynamic>.from(remoteMeta));
               ref
@@ -714,7 +1060,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     }
 
     poll();
-    _partnerSubs[categoryKey] = Timer.periodic(kPartnerPollInterval, (_) => poll());
+    _partnerSubs[linkKey] = Timer.periodic(kPartnerPollInterval, (_) => poll());
   }
 }
 

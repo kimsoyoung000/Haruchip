@@ -1,36 +1,47 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
 import '../data/hobby_default_data.dart';
 import '../models/hobby_item.dart';
 import '../providers/hobby_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
-const Color _kSageBg = Color(0xFFECFDF5);
-const Color _kSageSoft = Color(0xFFF0FDF4);
-const Color _kSageAccent = Color(0xFF059669);
-const Color _kSageBorder = Color(0xFFA7F3D0);
+CategoryThemeTokens get _hobbyTokens =>
+    CategoryThemeRegistry.instance.activeTokensForKey('hobby');
+Color get _kSageBg => _hobbyTokens.borderAndBadgeColor;
+Color get _kSageSoft => _hobbyTokens.cardTintColor;
+Color get _kSageAccent => _hobbyTokens.accentTextColor;
+Color get _kSageBorder => _hobbyTokens.borderColor;
 
 /// 새 취미 등록 및 기존 취미 수정 모달 바텀시트 (파스텔 세이지 & 확장 아이콘)
 class AddHobbyModal extends ConsumerStatefulWidget {
   const AddHobbyModal({
     super.key,
     this.initialHobby,
+    this.categoryId,
   });
 
   final HobbyItem? initialHobby;
+  final String? categoryId;
 
-  static Future<void> show(
+  static Future<HobbyItem?> show(
     BuildContext context, {
     HobbyItem? initialHobby,
+    String? categoryId,
   }) {
-    return showModalBottomSheet(
+    return showAppModalBottomSheet<HobbyItem>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => AddHobbyModal(initialHobby: initialHobby),
+      builder: (ctx) => AddHobbyModal(
+        initialHobby: initialHobby,
+        categoryId: categoryId ?? initialHobby?.categoryId,
+      ),
     );
   }
 
@@ -100,18 +111,25 @@ class _AddHobbyModalState extends ConsumerState<AddHobbyModal> {
       icon: _selectedIcon,
       startDate: _selectedStartDate,
       memo: _memoController.text.trim().isEmpty ? null : _memoController.text.trim(),
-      colorHex: '#059669',
+      colorHex: '#5E8B7E',
       createdAt: widget.initialHobby?.createdAt ?? DateTime.now(),
+      categoryId: widget.categoryId ?? widget.initialHobby?.categoryId,
     );
 
     if (isEdit) {
       ref.read(hobbyListProvider.notifier).updateHobby(newHobby);
     } else {
       ref.read(hobbyListProvider.notifier).addHobby(newHobby);
-      ref.read(selectedHobbyIdProvider.notifier).state = hobbyId;
+      if (widget.categoryId != null && widget.categoryId!.isNotEmpty) {
+        ref
+            .read(selectedHobbyIdByCategoryProvider(widget.categoryId!).notifier)
+            .state = hobbyId;
+      } else {
+        ref.read(selectedHobbyIdProvider.notifier).state = hobbyId;
+      }
     }
 
-    Navigator.pop(context);
+    Navigator.pop(context, newHobby);
   }
 
   void _onDelete() {
@@ -137,14 +155,14 @@ class _AddHobbyModalState extends ConsumerState<AddHobbyModal> {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(11),
-          borderSide: const BorderSide(color: _kSageAccent, width: 1.3),
+          borderSide: BorderSide(color: _kSageAccent, width: 1.3),
         ),
       );
 
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.initialHobby != null;
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final groupIcons =
         kHobbyIconOptions.where((o) => o.group == _selectedGroup).toList();
 
@@ -184,7 +202,7 @@ class _AddHobbyModalState extends ConsumerState<AddHobbyModal> {
                   constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                   icon: const Icon(Icons.close_rounded,
                       size: 20, color: AppColors.protoSubtitle),
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: () => dismissBottomSheetSafely(context),
                 ),
               ],
             ),
@@ -325,7 +343,7 @@ class _AddHobbyModalState extends ConsumerState<AddHobbyModal> {
                   children: [
                     Row(
                       children: [
-                        const Icon(Icons.calendar_month_rounded,
+                        Icon(Icons.calendar_month_rounded,
                             size: 16, color: _kSageAccent),
                         const SizedBox(width: 7),
                         Text(
@@ -338,7 +356,7 @@ class _AddHobbyModalState extends ConsumerState<AddHobbyModal> {
                         ),
                       ],
                     ),
-                    const Text(
+                    Text(
                       '변경',
                       style: TextStyle(
                         fontSize: 11.5,
@@ -387,7 +405,7 @@ class _AddHobbyModalState extends ConsumerState<AddHobbyModal> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: _kSageBg,
                       foregroundColor: _kSageAccent,
-                      side: const BorderSide(color: _kSageBorder),
+                      side: BorderSide(color: _kSageBorder),
                       padding: const EdgeInsets.symmetric(vertical: 13),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),

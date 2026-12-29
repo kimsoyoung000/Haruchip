@@ -147,7 +147,7 @@ void main() {
       expect(find.text('숨겨진 카테고리가 없습니다.'), findsOneWidget);
     });
 
-    testWidgets('SettingsScreen renders account, calendar sync, backup export/import and shortcuts', (tester) async {
+    testWidgets('SettingsScreen renders account, calendar sync, trash bin and hides manual backup', (tester) async {
       final container = ProviderContainer();
       addTearDown(container.dispose);
 
@@ -167,29 +167,10 @@ void main() {
       expect(find.text('휴지통 (30일 복구 보존)'), findsOneWidget);
       expect(find.text('모바일 홈/잠금화면 위젯 시뮬레이터'), findsOneWidget);
 
-      // Verify Backup Export Dialog opens
-      await tester.ensureVisible(find.text('백업 내보내기'));
-      await tester.tap(find.text('백업 내보내기'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('전체 데이터 백업 내보내기'), findsOneWidget);
-      expect(find.text('클립보드에 복사'), findsOneWidget);
-      expect(find.text('백업 파일 저장'), findsOneWidget);
-
-      await tester.tap(find.text('클립보드에 복사'));
-      await tester.pumpAndSettle();
-
-      // Verify Backup Import Dialog opens
-      await tester.ensureVisible(find.text('백업 복원하기'));
-      await tester.tap(find.text('백업 복원하기'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('백업 데이터 복원하기'), findsOneWidget);
-      expect(find.text('데이터 복원 적용'), findsOneWidget);
-
-      // Dismiss dialog
-      await tester.tap(find.text('취소'));
-      await tester.pumpAndSettle();
+      // 수동 백업/복원 UI는 제거되어 노출되지 않아야 함
+      expect(find.text('전역 데이터 백업 및 복원'), findsNothing);
+      expect(find.text('백업 내보내기'), findsNothing);
+      expect(find.text('백업 복원하기'), findsNothing);
     });
   });
 }

@@ -49,6 +49,9 @@ class TrashItem {
     this.categoryKey,
     this.roomId,
     this.authorName,
+    this.ownerUserId,
+    this.trashScope,
+    this.detachedFromShared = false,
   });
 
   /// Soft Delete 처리된 카테고리를 표준 `TrashItem`으로 캡슐화하는 팩토리
@@ -64,6 +67,7 @@ class TrashItem {
       deletedAt: deletedTime,
       categoryKey: softDeleted.categoryKey,
       originalData: softDeleted.toJson(),
+      trashScope: 'category',
     );
   }
 
@@ -75,6 +79,15 @@ class TrashItem {
   final String? categoryKey;
   final String? roomId;
   final String? authorName;
+
+  /// 이 휴지통 레코드의 소유 주체(`userId`) — 사용자별 고유 휴지통 격리용
+  final String? ownerUserId;
+
+  /// 개별 복구 범위 구분 (`personal_calendar`, `linked_category`, `travel_trip`, `room_shared` 등)
+  final String? trashScope;
+
+  /// 공유 격리(내 것만 삭제)로 분리된 레코드 여부 — 복구 시 단독 안전 복구
+  final bool detachedFromShared;
 
   /// 문자열 엔티티 키 (예: 'category', 'plan', 'room')
   String get entityTypeKey => entityType.name;
@@ -113,6 +126,9 @@ class TrashItem {
         'categoryKey': categoryKey,
         'roomId': roomId,
         'authorName': authorName,
+        if (ownerUserId != null) 'ownerUserId': ownerUserId,
+        if (trashScope != null) 'trashScope': trashScope,
+        if (detachedFromShared) 'detachedFromShared': true,
       };
 
   factory TrashItem.fromJson(Map<String, dynamic> json) {
@@ -130,6 +146,9 @@ class TrashItem {
       categoryKey: json['categoryKey'] as String?,
       roomId: json['roomId'] as String?,
       authorName: json['authorName'] as String?,
+      ownerUserId: json['ownerUserId'] as String?,
+      trashScope: json['trashScope'] as String?,
+      detachedFromShared: json['detachedFromShared'] as bool? ?? false,
     );
   }
 }

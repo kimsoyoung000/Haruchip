@@ -2,9 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/icons/haruchip_icon_viewer.dart';
+import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
+import '../../categories/providers/category_provider.dart';
+import '../../couple/providers/couple_provider.dart';
+import '../../shared/widgets/inline_friend_invite_sheet.dart';
 import '../models/battle_tag_user.dart';
 import '../providers/friend_system_provider.dart';
+import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 커플 · 군대(곰신) · 결혼 준비 상세 화면 앱바 우측 소프트 드롭다운(Flyout) 파트너 공유 버튼
 class PartnerSoftDropdownButton extends ConsumerStatefulWidget {
@@ -12,10 +17,12 @@ class PartnerSoftDropdownButton extends ConsumerStatefulWidget {
     super.key,
     required this.categoryKey,
     required this.categoryName,
+    this.categoryId,
   });
 
   final String categoryKey; // 'couple' | 'military' | 'wedding'
   final String categoryName;
+  final String? categoryId;
 
   @override
   ConsumerState<PartnerSoftDropdownButton> createState() =>
@@ -102,8 +109,20 @@ class _PartnerSoftDropdownButtonState
                     color: Colors.transparent,
                     child: Consumer(
                       builder: (ctx, ref, _) {
+                        final allowLegacy = widget.categoryId == null
+                            ? true
+                            : ref.watch(
+                                isPrimaryLegacyCategoryProvider((
+                                  categoryId: widget.categoryId!,
+                                  categoryKey: widget.categoryKey,
+                                )),
+                              );
                         final state = ref.watch(friendSystemProvider);
-                        final link = state.partnerFor(widget.categoryKey);
+                        final link = state.partnerForCategory(
+                          categoryId: widget.categoryId,
+                          categoryKey: widget.categoryKey,
+                          allowLegacyKeyFallback: allowLegacy,
+                        );
                         return _buildFlyoutCard(link);
                       },
                     ),
@@ -268,159 +287,48 @@ class _PartnerSoftDropdownButtonState
   }
 
   Future<void> _showInviteFriendBottomSheet() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Consumer(
-        builder: (context, ref, _) {
-          final friends = ref.watch(friendSystemProvider).friends;
-          return Container(
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-            ),
-            padding: const EdgeInsets.fromLTRB(18, 12, 18, 22),
-            child: SafeArea(
-              top: false,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 36,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE5E7EB),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    '${widget.categoryName} 파트너 초대',
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.protoHeading,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    '내 친구 목록에서 함께 실시간 동기화할 파트너를 선택하세요.',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
-                  ),
-                  const SizedBox(height: 14),
-                  if (friends.isEmpty)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 20,
-                        horizontal: 14,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF8F9FA),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: const Text(
-                        '등록된 친구가 아직 없어요.\n[설정 > 친구 관리]에서 닉네임#태그로 친구를 먼저 추가해 주세요.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: Color(0xFF6B7280),
-                          height: 1.5,
-                        ),
-                      ),
-                    )
-                  else
-                    for (final friend in friends) ...[
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF8F9FA),
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Row(
-                          children: [
-                            HaruChipIconViewer(
-                              iconKey: friend.avatarIcon,
-                              size: 28,
-                              circular: true,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                friend.fullHandle,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.protoHeading,
-                                ),
-                              ),
-                            ),
-                            ElevatedButton(
-                              onPressed: () async {
-                                await ref
-                                    .read(friendSystemProvider.notifier)
-                                    .connectCategoryPartner(
-                                      categoryKey: widget.categoryKey,
-                                      partner: friend,
-                                    );
-                                if (ctx.mounted) {
-                                  Navigator.pop(ctx);
-                                }
-                                if (mounted) {
-                                  ScaffoldMessenger.of(this.context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        '${friend.nickname}님과 실시간 동기화가 연결되었습니다.',
-                                      ),
-                                      behavior: SnackBarBehavior.floating,
-                                    ),
-                                  );
-                                }
-                              },
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.chipYellowBg,
-                                foregroundColor: AppColors.chipYellowText,
-                                elevation: 0,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 6,
-                                ),
-                                minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                              child: const Text(
-                                '연결',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                ],
-              ),
-            ),
-          );
-        },
+    final picked = await showInlineFriendInviteSheet(
+      context,
+      title: '${widget.categoryName} 파트너 초대',
+      subtitle: '내 친구에서 바로 선택하거나 닉네임#태그로 검색해 추가 후 초대하세요.',
+      allowMultiSelect: false,
+      singleActionLabel: '연결',
+    );
+    if (picked == null || picked.isEmpty || !mounted) return;
+    final friend = picked.first;
+    await ref.read(friendSystemProvider.notifier).connectCategoryPartner(
+          categoryKey: widget.categoryKey,
+          categoryId: widget.categoryId,
+          partner: friend,
+        );
+    if (widget.categoryKey == 'couple') {
+      if (widget.categoryId != null && widget.categoryId!.isNotEmpty) {
+        ref
+            .read(coupleByCategoryProvider(widget.categoryId!).notifier)
+            .updatePartner(
+              partnerName: friend.nickname,
+              partnerIcon: friend.avatarIcon,
+            );
+      } else {
+        ref.read(coupleProvider.notifier).updatePartner(
+              partnerName: friend.nickname,
+              partnerIcon: friend.avatarIcon,
+            );
+      }
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '${friend.nickname}님과 실시간 동기화가 연결되었습니다.',
+        ),
+        behavior: SnackBarBehavior.floating,
       ),
     );
   }
 
   Future<void> _showPartnerDetailSheet(CategoryPartnerLink link) async {
-    await showModalBottomSheet<void>(
+    await showAppModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
@@ -491,7 +399,10 @@ class _PartnerSoftDropdownButtonState
                   onPressed: () {
                     ref
                         .read(friendSystemProvider.notifier)
-                        .disconnectCategoryPartner(widget.categoryKey);
+                        .disconnectCategoryPartner(
+                          widget.categoryKey,
+                          categoryId: widget.categoryId,
+                        );
                     Navigator.pop(ctx);
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
@@ -523,8 +434,22 @@ class _PartnerSoftDropdownButtonState
 
   @override
   Widget build(BuildContext context) {
+    final allowLegacy = widget.categoryId == null
+        ? true
+        : ref.watch(
+            isPrimaryLegacyCategoryProvider((
+              categoryId: widget.categoryId!,
+              categoryKey: widget.categoryKey,
+            )),
+          );
     final link = ref.watch(
-      friendSystemProvider.select((s) => s.partnerFor(widget.categoryKey)),
+      friendSystemProvider.select(
+        (s) => s.partnerForCategory(
+          categoryId: widget.categoryId,
+          categoryKey: widget.categoryKey,
+          allowLegacyKeyFallback: allowLegacy,
+        ),
+      ),
     );
 
     return CompositedTransformTarget(
@@ -533,8 +458,10 @@ class _PartnerSoftDropdownButtonState
         key: Key('partner_share_dropdown_button_${widget.categoryKey}'),
         onPressed: _toggleDropdown,
         padding: EdgeInsets.zero,
-        constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-        visualDensity: VisualDensity.compact,
+        constraints: const BoxConstraints(
+          minWidth: AppSpacing.minTouchTarget,
+          minHeight: AppSpacing.minTouchTarget,
+        ),
         tooltip: '파트너 공유',
         icon: Stack(
           clipBehavior: Clip.none,

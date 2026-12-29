@@ -1,3 +1,4 @@
+import '../../../core/theme/category_theme_repository.dart';
 import '../../onboarding/data/onboarding_categories.dart';
 import '../../onboarding/models/onboarding_category.dart';
 
@@ -53,20 +54,12 @@ OnboardingCategory? categoryTypeOf(String categoryKey) {
   return null;
 }
 
-/// 카테고리별 고유 파스텔 Hex 색상 매핑 (빨간색 고정 버그 방지 및 실시간 동기화)
+/// 카테고리별 기본 6×6 팔레트 Hex 색상 조회 ([CategoryThemeRegistry] 단일 소스 연동)
 String getCategoryColorHex(String categoryKey) {
-  return switch (categoryKey) {
-    'couple' => '#FF8DA1', // 연핑크 (Pastel Pink)
-    'fandom' => '#FBBF24', // 파스텔 옐로우 (Pastel Yellow)
-    'exam' => '#818CF8', // 파스텔 인디고/블루 (Pastel Indigo)
-    'military' => '#A3E635', // 파스텔 카키/라임 (Pastel Khaki)
-    'birthday' => '#F472B6', // 파스텔 로즈핑크 (Pastel Rose Pink)
-    'baby' => '#FDE047', // 소프트 옐로우 (Soft Warm Yellow)
-    'pet' => '#FB923C', // 파스텔 피치/오렌지 (Pastel Peach)
-    'wedding' => '#FDA4AF', // 로맨틱 로즈/샴페인 (Romantic Rose Champagne)
-    'hobby' => '#6EE7B7', // 파스텔 세이지/민트 (Pastel Sage/Mint)
-    'travel' => '#38BDF8', // 파스텔 스카이 블루 (Pastel Sky Blue)
-    'plan' => '#60A5FA', // 파스텔 블루 (Pastel Blue)
-    _ => '#60A5FA',
-  };
+  return CategoryThemeRegistry.instance.resolveDefaultHex(categoryKey);
+}
+
+/// 카테고리별 기본 DB 저장용 `palette_key` 조회
+String getCategoryDefaultPaletteKey(String categoryKey) {
+  return CategoryThemeRegistry.instance.resolveDefaultPaletteKey(categoryKey);
 }

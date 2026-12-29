@@ -5,10 +5,15 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.view.View
 import android.widget.RemoteViews
-import es.antonborri.home_widget.HomeWidgetLaunchIntent
+import es.antonborri.home_widget.HomeWidgetPlugin
 import es.antonborri.home_widget.HomeWidgetProvider
 
-/** 홈 화면 2x2 — 대표 D-Day 1개 + 사용자가 고른 아이콘(또는 사진) + 배경 사진 (soyung.md §26) */
+/**
+ * 위젯 ①: 고정 D-Day 위젯 (2x2 · 4x2 반응형).
+ *
+ * - 커스텀 제목(이모지 지원, 예: 🐻♥🐰) 우선 표시
+ * - 4종 테마 프리셋(화이트 / 블랙 / 투명 글래스+투명도 / 사진 배경+어둡기) 및 글자색 커스텀 반영
+ */
 class HaruchipDdayWidget : HomeWidgetProvider() {
 
     override fun onUpdate(
@@ -17,43 +22,175 @@ class HaruchipDdayWidget : HomeWidgetProvider() {
         appWidgetIds: IntArray,
         widgetData: SharedPreferences,
     ) {
-        val title = widgetData.getString(HaruchipWidgetKeys.TITLE, null)
-        val date = widgetData.getString(HaruchipWidgetKeys.DATE, null)
-        val icon = HaruchipWidgetSupport.decodeSampled(widgetData.getString(HaruchipWidgetKeys.ICON_PATH, null), 192)
-        val photo = HaruchipWidgetSupport.decodeSampled(widgetData.getString(HaruchipWidgetKeys.PHOTO_PATH, null), 600)
-
         for (id in appWidgetIds) {
-            val views = RemoteViews(context.packageName, R.layout.haruchip_widget_dday).apply {
-                setOnClickPendingIntent(
-                    R.id.widget_root,
-                    HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java),
-                )
-                if (title == null) {
-                    setTextViewText(R.id.widget_title, context.getString(R.string.haruchip_widget_empty))
-                    setTextViewText(R.id.widget_dday, "")
-                } else {
-                    setTextViewText(R.id.widget_title, title)
-                    setTextViewText(R.id.widget_dday, HaruchipWidgetSupport.ddayLabel(date))
-                }
-                if (icon != null) {
-                    setImageViewBitmap(R.id.widget_icon, icon)
-                } else {
-                    setImageViewResource(R.id.widget_icon, R.mipmap.ic_launcher)
-                }
-                if (photo != null) {
-                    setImageViewBitmap(R.id.widget_photo, photo)
-                    setViewVisibility(R.id.widget_photo, View.VISIBLE)
-                    setViewVisibility(R.id.widget_scrim, View.VISIBLE)
-                    setTextColor(R.id.widget_title, 0xFFFFFFFF.toInt())
-                    setTextColor(R.id.widget_dday, 0xFFFFFFFF.toInt())
-                } else {
-                    setViewVisibility(R.id.widget_photo, View.GONE)
-                    setViewVisibility(R.id.widget_scrim, View.GONE)
-                    setTextColor(R.id.widget_title, 0xFF2B2320.toInt()) // AppColors.textPrimary
-                    setTextColor(R.id.widget_dday, 0xFFFF7A59.toInt()) // AppColors.primary
+            updateSingleWidget(context, appWidgetManager, id, widgetData)
+        }
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        try {
+            val prefs = HomeWidgetPlugin.getData(context)
+            val editor = prefs.edit()
+            for (id in appWidgetIds) {
+                editor.remove(HaruchipWidgetKeys.widgetPinnedItemPrefKey(id))
+                editor.remove(HaruchipWidgetKeys.widgetStylePrefKey(id))
+            }
+            editor.apply()
+        } catch (_: Throwable) {
+        }
+    }
+
+    companion object {
+        fun updateSingleWidget(
+            context: Context,
+            appWidgetManager: AppWidgetManager,
+            appWidgetId: Int,
+            widgetData: SharedPreferences,
+        ) {
+            try {
+                val views = buildRemoteViews(context, appWidgetId, widgetData)
+                appWidgetManager.updateAppWidget(appWidgetId, views)
+            } catch (_: Throwable) {
+                try {
+                    val fallback = RemoteViews(context.packageName, R.layout.haruchip_widget_dday)
+                    appWidgetManager.updateAppWidget(appWidgetId, fallback)
+                } catch (_: Throwable) {
                 }
             }
-            appWidgetManager.updateAppWidget(id, views)
+        }
+
+        fun buildRemoteViews(
+            context: Context,
+            appWidgetId: Int,
+            widgetData: SharedPreferences,
+        ): RemoteViews {
+            val pinnedObj = HaruchipWidgetSupport.parseJsonObjectSafe(
+                widgetData.getString(HaruchipWidgetKeys.PINNED_DDAY_PAYLOAD, null),
+            )
+            val perWidgetStyle = widgetData.getString(
+                HaruchipWidgetKeys.widgetStylePrefKey(appWidgetId),
+                null,
+            )
+            val baseStyle = HaruchipWidgetSupport.loadStyle(widgetData, perWidgetStyle)
+
+            val allItems = HaruchipWidgetSupport.parseAllDdays(
+                widgetData.getString(HaruchipWidgetKeys.ALL_DDAYS_PAYLOAD, null),
+            )
+            val perWidgetItemId = widgetData.getString(
+                HaruchipWidgetKeys.widgetPinnedItemPrefKey(appWidgetId),
+                null,
+            )
+            val perWidgetItem = if (!perWidgetItemId.isNullOrBlank()) {
+                allItems.firstOrNull { it.id == perWidgetItemId }
+            } else {
+                null
+            }
+
+            val pinnedItem = HaruchipWidgetSupport.parseItem(pinnedObj?.optJSONObject("item"))
+            val item = perWidgetItem ?: pinnedItem
+            val style = if (perWidgetItem != null && !perWidgetItem.categoryBgColorHex.isNullOrBlank()) {
+                baseStyle.copy(categoryBackgroundColorHex = perWidgetItem.categoryBgColorHex)
+            } else {
+                baseStyle
+            }
+
+            val payloadCustomTitle = pinnedObj?.optString("customTitle", "")?.trim()?.ifBlank { null }
+            val effectiveCustomTitle = style.customTitle ?: payloadCustomTitle
+            val legacyTitle = widgetData.getString(HaruchipWidgetKeys.TITLE, null)
+            val legacyDate = widgetData.getString(HaruchipWidgetKeys.DATE, null)
+            val icon = HaruchipWidgetSupport.resolveWidgetIconBitmap(
+                widgetData = widgetData,
+                item = item,
+                isPerWidgetItem = perWidgetItem != null,
+            )
+
+            val titleColor = style.resolvedTextColor()
+            val mutedColor = style.resolvedMutedColor()
+            val accentColor = style.resolvedAccentColor(item?.accentColorHex)
+
+            return RemoteViews(context.packageName, R.layout.haruchip_widget_dday).apply {
+                HaruchipWidgetSupport.applyStyleBackground(
+                    views = this,
+                    style = style,
+                    rootId = R.id.widget_root,
+                    bgPhotoImageId = R.id.widget_bg_image,
+                    scrimImageId = R.id.widget_bg_scrim,
+                )
+
+                HaruchipWidgetSupport.createLaunchPendingIntent(context)?.let { pending ->
+                    try {
+                        setOnClickPendingIntent(R.id.widget_root, pending)
+                    } catch (_: Throwable) {
+                    }
+                }
+
+                try {
+                    if (icon != null) {
+                        setImageViewBitmap(R.id.widget_icon, icon)
+                    } else {
+                        setImageViewResource(R.id.widget_icon, R.drawable.ic_haruchip_widget_mark)
+                    }
+                } catch (_: Throwable) {
+                    setImageViewResource(R.id.widget_icon, R.drawable.ic_haruchip_widget_mark)
+                }
+
+                when {
+                    item != null -> {
+                        val useCustomTitle = perWidgetItem == null || perWidgetItem.id == pinnedItem?.id
+                        val shownTitle = if (useCustomTitle) {
+                            effectiveCustomTitle ?: item.title
+                        } else {
+                            item.title
+                        }
+                        setTextViewText(R.id.widget_title, shownTitle)
+                        setTextViewText(
+                            R.id.widget_dday,
+                            HaruchipWidgetSupport.ddayLabel(
+                                isoDate = item.targetDateIso,
+                                isCountUp = item.isCountUp,
+                                fallbackText = item.ddayText,
+                            ),
+                        )
+                        if (style.showDate && item.targetDateIso.isNotBlank()) {
+                            setTextViewText(
+                                R.id.widget_date,
+                                HaruchipWidgetSupport.formatDotDateWithWeekday(item.targetDateIso),
+                            )
+                            setViewVisibility(R.id.widget_date, View.VISIBLE)
+                        } else {
+                            setViewVisibility(R.id.widget_date, View.GONE)
+                        }
+                    }
+
+                    !legacyTitle.isNullOrBlank() -> {
+                        setTextViewText(R.id.widget_title, effectiveCustomTitle ?: legacyTitle)
+                        setTextViewText(R.id.widget_dday, HaruchipWidgetSupport.ddayLabel(legacyDate))
+                        if (style.showDate && !legacyDate.isNullOrBlank()) {
+                            setTextViewText(
+                                R.id.widget_date,
+                                HaruchipWidgetSupport.formatDotDateWithWeekday(legacyDate),
+                            )
+                            setViewVisibility(R.id.widget_date, View.VISIBLE)
+                        } else {
+                            setViewVisibility(R.id.widget_date, View.GONE)
+                        }
+                    }
+
+                    else -> {
+                        setTextViewText(
+                            R.id.widget_title,
+                            effectiveCustomTitle ?: context.getString(R.string.haruchip_widget_dday_empty),
+                        )
+                        setTextViewText(R.id.widget_dday, "")
+                        setViewVisibility(R.id.widget_date, View.GONE)
+                    }
+                }
+
+                setTextColor(R.id.widget_title, titleColor)
+                setTextColor(R.id.widget_dday, accentColor)
+                setTextColor(R.id.widget_date, mutedColor)
+            }
         }
     }
 }

@@ -118,6 +118,9 @@ class DayScheduleItem {
     this.seatNumber,
     this.applySameTransportToAll = true,
     this.passengerTickets = const [],
+    this.ownerUserId,
+    this.linkedRoomId,
+    this.detachedFromShared = false,
   });
 
   final String id;
@@ -135,6 +138,11 @@ class DayScheduleItem {
   final String? seatNumber;
   final bool applySameTransportToAll;
   final List<TransportSeatEntry> passengerTickets;
+
+  /// 공유 주체(`userId`)별 격리 및 출처 모임방(`linkedRoomId`) 분리 추적 필드
+  final String? ownerUserId;
+  final String? linkedRoomId;
+  final bool detachedFromShared;
 
   bool get isTransport => transportType != ScheduleTransportType.none;
 
@@ -225,6 +233,9 @@ class DayScheduleItem {
     String? seatNumber,
     bool? applySameTransportToAll,
     List<TransportSeatEntry>? passengerTickets,
+    String? ownerUserId,
+    String? linkedRoomId,
+    bool? detachedFromShared,
   }) {
     return DayScheduleItem(
       id: id ?? this.id,
@@ -241,6 +252,9 @@ class DayScheduleItem {
       applySameTransportToAll:
           applySameTransportToAll ?? this.applySameTransportToAll,
       passengerTickets: passengerTickets ?? this.passengerTickets,
+      ownerUserId: ownerUserId ?? this.ownerUserId,
+      linkedRoomId: linkedRoomId ?? this.linkedRoomId,
+      detachedFromShared: detachedFromShared ?? this.detachedFromShared,
     );
   }
 
@@ -258,6 +272,9 @@ class DayScheduleItem {
         'seatNumber': seatNumber,
         'applySameTransportToAll': applySameTransportToAll,
         'passengerTickets': passengerTickets.map((e) => e.toJson()).toList(),
+        if (ownerUserId != null) 'ownerUserId': ownerUserId,
+        if (linkedRoomId != null) 'linkedRoomId': linkedRoomId,
+        if (detachedFromShared) 'detachedFromShared': true,
       };
 
   factory DayScheduleItem.fromJson(Map<String, dynamic> json) =>
@@ -283,6 +300,9 @@ class DayScheduleItem {
                     TransportSeatEntry.fromJson(e as Map<String, dynamic>))
                 .toList() ??
             const [],
+        ownerUserId: json['ownerUserId'] as String?,
+        linkedRoomId: json['linkedRoomId'] as String?,
+        detachedFromShared: json['detachedFromShared'] as bool? ?? false,
       );
 }
 
@@ -345,6 +365,7 @@ typedef TravelModel = TripItem;
 class TripItem {
   const TripItem({
     required this.id,
+    this.categoryId,
     required this.destination,
     this.emoji = '',
     required this.startDate,
@@ -356,9 +377,16 @@ class TripItem {
     this.companionUserIds = const [],
     this.companionNames = const [],
     this.expenses = const [],
+    this.ownerUserId,
+    this.isSharedOwner = true,
+    this.linkedRoomId,
+    this.detachedFromShared = false,
   });
 
   final String id;
+
+  /// 소속 여행 카테고리 인스턴스 ID (`null`이면 레거시 1번째 여행 카테고리 전용)
+  final String? categoryId;
   final String destination;
   final String emoji;
   final DateTime startDate;
@@ -376,6 +404,35 @@ class TripItem {
 
   /// 여행 독립 가계부 지출 목록
   final List<TripExpenseItem> expenses;
+
+  /// 공유 주체(`userId`) 격리 및 출처 모임방(`linkedRoomId`) 분리 추적 필드
+  ///
+  /// 지난 여행 보관함으로 이동하거나 공유가 해제되어도 [detachedFromShared]를 통해
+  /// 내 로컬 상태와 상대방 상태가 서로 침범하지 않도록 격리한다.
+  final String? ownerUserId;
+  final bool isSharedOwner;
+  final String? linkedRoomId;
+  final bool detachedFromShared;
+
+  /// 보관/공유 해제 시 현재 사용자([userId]) 전용 로컬 사본으로 안전 분리
+  ///
+  /// 동행 친구 닉네임 스냅샷([companionNames])은 추억 기록으로 보존하되,
+  /// 실제 동기화 대상 UID([companionUserIds])는 비워 재수정 시 상대방과 충돌하지 않게 차단한다.
+  TripItem detachForUser(String userId) {
+    return copyWith(
+      ownerUserId: userId,
+      isSharedOwner: true,
+      detachedFromShared: true,
+      companionUserIds: const [],
+      daySchedules: [
+        for (final s in daySchedules)
+          s.copyWith(
+            ownerUserId: s.ownerUserId ?? userId,
+            detachedFromShared: true,
+          ),
+      ],
+    );
+  }
 
   /// 여행 일수 (ex. 2박 3일이면 3일)
   int get durationInDays {
@@ -491,6 +548,7 @@ class TripItem {
 
   TripItem copyWith({
     String? id,
+    String? categoryId,
     String? destination,
     String? emoji,
     DateTime? startDate,
@@ -502,9 +560,14 @@ class TripItem {
     List<String>? companionUserIds,
     List<String>? companionNames,
     List<TripExpenseItem>? expenses,
+    String? ownerUserId,
+    bool? isSharedOwner,
+    String? linkedRoomId,
+    bool? detachedFromShared,
   }) {
     return TripItem(
       id: id ?? this.id,
+      categoryId: categoryId ?? this.categoryId,
       destination: destination ?? this.destination,
       emoji: emoji ?? this.emoji,
       startDate: startDate ?? this.startDate,
@@ -516,11 +579,16 @@ class TripItem {
       companionUserIds: companionUserIds ?? this.companionUserIds,
       companionNames: companionNames ?? this.companionNames,
       expenses: expenses ?? this.expenses,
+      ownerUserId: ownerUserId ?? this.ownerUserId,
+      isSharedOwner: isSharedOwner ?? this.isSharedOwner,
+      linkedRoomId: linkedRoomId ?? this.linkedRoomId,
+      detachedFromShared: detachedFromShared ?? this.detachedFromShared,
     );
   }
 
   Map<String, dynamic> toJson() => {
         'id': id,
+        if (categoryId != null) 'categoryId': categoryId,
         'destination': destination,
         'emoji': emoji,
         'startDate': startDate.toIso8601String(),
@@ -532,10 +600,15 @@ class TripItem {
         'companionUserIds': companionUserIds,
         'companionNames': companionNames,
         'expenses': expenses.map((e) => e.toJson()).toList(),
+        if (ownerUserId != null) 'ownerUserId': ownerUserId,
+        'isSharedOwner': isSharedOwner,
+        if (linkedRoomId != null) 'linkedRoomId': linkedRoomId,
+        if (detachedFromShared) 'detachedFromShared': true,
       };
 
   factory TripItem.fromJson(Map<String, dynamic> json) => TripItem(
         id: json['id'] as String,
+        categoryId: json['categoryId'] as String?,
         destination: json['destination'] as String,
         emoji: json['emoji'] as String? ?? '',
         startDate: DateTime.parse(json['startDate'] as String),
@@ -566,5 +639,9 @@ class TripItem {
                     (e) => TripExpenseItem.fromJson(e as Map<String, dynamic>))
                 .toList() ??
             const [],
+        ownerUserId: json['ownerUserId'] as String?,
+        isSharedOwner: json['isSharedOwner'] as bool? ?? true,
+        linkedRoomId: json['linkedRoomId'] as String?,
+        detachedFromShared: json['detachedFromShared'] as bool? ?? false,
       );
 }

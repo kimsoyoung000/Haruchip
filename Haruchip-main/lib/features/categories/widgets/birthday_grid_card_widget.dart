@@ -1,7 +1,8 @@
 import '../../../services/api/protected_image.dart';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/utils/safe_image_widget.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../models/birthday_profile.dart';
@@ -20,6 +21,7 @@ class BirthdayGridCardWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = CategoryThemeRegistry.instance.activeTokensForKey('birthday');
     final dDay = friend.dDay();
     final dDayLabel = friend.dDayLabel();
     final isToday = dDay == 0;
@@ -33,10 +35,13 @@ class BirthdayGridCardWidget extends StatelessWidget {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isToday ? tokens.accentColor : tokens.borderColor.withValues(alpha: 0.7),
+          ),
           boxShadow: [
             BoxShadow(
               color: isToday
-                  ? const Color(0xFFDB2777).withValues(alpha: 0.12)
+                  ? tokens.accentColor.withValues(alpha: 0.12)
                   : Colors.black.withValues(alpha: 0.04),
               blurRadius: 10,
               offset: const Offset(0, 4),
@@ -81,23 +86,28 @@ class BirthdayGridCardWidget extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
               decoration: BoxDecoration(
                 color: isToday
-                    ? const Color(0xFFDB2777)
+                    ? tokens.accentColor
                     : isSoon
-                        ? const Color(0xFFFDF2F8)
+                        ? tokens.borderAndBadgeColor
                         : const Color(0xFFF8FAFC),
                 borderRadius: BorderRadius.circular(20),
-              
-boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8, offset: const Offset(0, 2))],
-),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.03),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
               child: Text(
                 isToday ? '🎂 오늘 D-Day!' : dDayLabel,
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
                   color: isToday
-                      ? Colors.white
+                      ? tokens.onAccentColor
                       : isSoon
-                          ? const Color(0xFFDB2777)
+                          ? tokens.accentTextColor
                           : const Color(0xFF475569),
                 ),
               ),
@@ -109,15 +119,13 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
   }
 
   Widget _buildAvatar(BuildContext context) {
+    final tokens = CategoryThemeRegistry.instance.activeTokensForKey('birthday');
     if (friend.avatarType == BirthdayAvatarType.photo &&
         friend.photoUrl != null &&
         friend.photoUrl!.isNotEmpty) {
       ImageProvider? imageProvider;
       if (friend.photoUrl!.startsWith('data:image')) {
-        try {
-          final base64Content = friend.photoUrl!.split(',').last;
-          imageProvider = MemoryImage(base64Decode(base64Content));
-        } catch (_) {}
+        imageProvider = cachedMemoryImageForDataUri(friend.photoUrl!);
       } else {
         imageProvider = protectedNetworkImage(friend.photoUrl!);
       }
@@ -126,15 +134,15 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
         width: 68,
         height: 68,
         decoration: BoxDecoration(
-          color: const Color(0xFFFDF2F8),
+          color: tokens.cardTintColor,
           shape: BoxShape.circle,
-          border: Border.all(color: const Color(0xFFFCE7F3), width: 2),
+          border: Border.all(color: tokens.borderColor, width: 2),
           image: imageProvider != null
               ? DecorationImage(image: imageProvider, fit: BoxFit.cover)
               : null,
         ),
         child: imageProvider == null
-            ? const Icon(Icons.person, size: 36, color: Color(0xFFDB2777))
+            ? Icon(Icons.person, size: 36, color: tokens.accentTextColor)
             : null,
       );
     }
@@ -153,8 +161,8 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
       width: 68,
       height: 68,
       alignment: Alignment.center,
-      decoration: const BoxDecoration(
-        color: Color(0xFFFDF2F8),
+      decoration: BoxDecoration(
+        color: tokens.iconBadgeBgColor,
         shape: BoxShape.circle,
       ),
       child: Text(
