@@ -95,6 +95,7 @@ public class WithdrawnUserPurger {
 
         // 6) 개인 데이터
         bulk("delete from RefreshToken x where x.user.id = :u", userId);
+        bulk("delete from DeviceToken x where x.userId = :u", userId);
         bulk("delete from LoginHistory x where x.userId = :u", userId);
         bulk("delete from UserAppData x where x.user.id = :u", userId);
         bulk("delete from Category x where x.user.id = :u", userId);

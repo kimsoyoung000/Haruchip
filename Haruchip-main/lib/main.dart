@@ -19,6 +19,7 @@ import 'features/onboarding/screens/splash_screen.dart';
 import 'features/onboarding/screens/login_screen.dart';
 import 'features/widgets/providers/home_widget_provider.dart';
 import 'features/widgets/screens/widget_simulator_screen.dart';
+import 'services/notification/push_service.dart';
 import 'services/api/haruchip_api.dart';
 import 'services/api/token_store.dart';
 import 'services/auth/auth_service.dart';
@@ -169,6 +170,7 @@ void main() async {
   // 네트워크·SDK 초기화가 첫 프레임(runApp)을 블로킹하지 않도록 즉시 앱을 띄우고,
   // 스플래시 애니메이션(1.9초)과 병렬로 세션 복원 및 카카오 SDK 초기화를 진행한다.
   runApp(UncontrolledProviderScope(container: container, child: const HaruChipApp()));
+  unawaited(PushService.instance.initialize());
   sessionRestore = AuthService.instance.restoreSession().catchError((Object e) {
     developer.log('session restore failed: $e', name: 'Haruchip.Boot');
   });

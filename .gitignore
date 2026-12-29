@@ -28,3 +28,6 @@
 **/google-services.json
 **/GoogleService-Info.plist
 **/_login_backup*/
+
+*firebase-adminsdk*.json
+firebase-service-account.json

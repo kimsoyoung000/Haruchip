@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../services/notification/push_service.dart';
 import '../../../services/storage/local_store.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../providers/friend_system_provider.dart';
@@ -27,6 +28,7 @@ class FriendRequestWatcher extends ConsumerStatefulWidget {
 class _FriendRequestWatcherState extends ConsumerState<FriendRequestWatcher>
     with WidgetsBindingObserver {
   Timer? _timer;
+  StreamSubscription<void>? _push;
 
   bool get _online =>
       ref.read(haruchipApiProvider) != null &&
@@ -36,6 +38,8 @@ class _FriendRequestWatcherState extends ConsumerState<FriendRequestWatcher>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // 앱을 보고 있을 때 푸시가 오면 바로 목록을 새로 받는다
+    _push = PushService.instance.foregroundMessages.listen((_) => _check());
     WidgetsBinding.instance.addPostFrameCallback((_) => _start());
   }
 
@@ -103,6 +107,7 @@ class _FriendRequestWatcherState extends ConsumerState<FriendRequestWatcher>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _push?.cancel();
     super.dispose();
   }
 

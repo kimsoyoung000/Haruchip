@@ -163,10 +163,14 @@ class AuthService {
     return AuthResult(user: user, isNewUser: res['isNewUser'] as bool? ?? false);
   }
 
+  /// 로그아웃 직전, 아직 로그인 상태일 때 할 일 (푸시 기기 등록 해제)
+  Future<void> Function()? beforeSignOut;
+
   /// 로그아웃 — 서버의 refresh 토큰 폐기 + 기기 토큰 삭제 + 소셜 SDK 세션 정리
   Future<void> signOut() async {
     final api = _api;
     final provider = _current?.provider;
+    await beforeSignOut?.call();
     if (api != null) {
       final refresh = await api.tokens.readRefresh();
       if (refresh != null) {

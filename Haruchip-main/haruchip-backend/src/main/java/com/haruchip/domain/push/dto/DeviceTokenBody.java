@@ -1,0 +1,10 @@
+package com.haruchip.domain.push.dto;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+
+public record DeviceTokenBody(
+        @NotBlank @Size(max = 512) @Pattern(regexp = "^[A-Za-z0-9_:\\-.]+$") String token
+) {
+}

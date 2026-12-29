@@ -5,6 +5,11 @@ plugins {
     id "dev.flutter.flutter-gradle-plugin"
 }
 
+// 푸시 알림(FCM) 설정 파일은 커밋하지 않는다 — 있을 때만 적용한다.
+if (file("google-services.json").exists()) {
+    apply plugin: "com.google.gms.google-services"
+}
+
 // 소셜 로그인 키 — android/social.properties(커밋 금지) 또는 환경변수에서 읽는다 (CLAUDE.md §3)
 // 예시: android/social.properties.example
 def socialProps = new Properties()

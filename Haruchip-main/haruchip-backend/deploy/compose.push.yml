@@ -1,0 +1,13 @@
+# 푸시 알림을 켤 때 base compose와 함께 사용한다.
+#   FIREBASE_KEY_FILE=/절대/경로/firebase-service-account.json
+services:
+  backend:
+    environment:
+      FIREBASE_CREDENTIALS_FILE: /run/secrets/firebase-service-account.json
+    volumes:
+      - type: bind
+        source: ${FIREBASE_KEY_FILE:?Firebase service account key host path required}
+        target: /run/secrets/firebase-service-account.json
+        read_only: true
+        bind:
+          create_host_path: false

@@ -1,6 +1,8 @@
 package com.haruchip.domain.friend.service;
 
 import com.haruchip.domain.friend.dto.FriendResponse;
+import com.haruchip.domain.push.PushMessage;
+import org.springframework.context.ApplicationEventPublisher;
 import com.haruchip.domain.friend.entity.FriendRelationship;
 import com.haruchip.domain.friend.entity.FriendStatus;
 import com.haruchip.domain.friend.repository.FriendRelationshipRepository;
@@ -36,6 +38,7 @@ public class FriendService {
     private final UserService userService;
     private final SharedSyncRoomRepository sharedRoomRepository;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     static final Duration REMIND_COOLDOWN = Duration.ofMinutes(10);
 
@@ -66,12 +69,14 @@ public class FriendService {
                 m.changeStatus(FriendStatus.ACCEPTED);
                 theirs.ifPresentOrElse(t -> t.changeStatus(FriendStatus.ACCEPTED),
                         () -> repository.save(rel(target, me, FriendStatus.ACCEPTED)));
+                notifyAccepted(me, targetId);
             }
             return FriendResponse.from(m);
         }
         FriendRelationship created = repository.save(rel(me, target, FriendStatus.PENDING));
         theirs.ifPresentOrElse(t -> t.changeStatus(FriendStatus.INCOMING),
                 () -> repository.save(rel(target, me, FriendStatus.INCOMING)));
+        notifyRequest(me, targetId);
         return FriendResponse.from(created);
     }
 
@@ -90,6 +95,7 @@ public class FriendService {
         if (theirs.getStatus() == FriendStatus.BLOCKED) throw new BusinessException(ErrorCode.FRIEND_BLOCKED);
         mine.markReminded(now);
         theirs.markReminded(now);
+        notifyRequest(mine.getOwner(), targetId);
         return FriendResponse.from(mine);
     }
 
@@ -103,6 +109,7 @@ public class FriendService {
         repository.findByOwnerIdAndTargetId(targetId, meId).ifPresentOrElse(
                 t -> t.changeStatus(FriendStatus.ACCEPTED),
                 () -> repository.save(rel(mine.getTarget(), mine.getOwner(), FriendStatus.ACCEPTED)));
+        notifyAccepted(mine.getOwner(), targetId);
         return FriendResponse.from(mine);
     }
 
@@ -163,6 +170,14 @@ public class FriendService {
     /** 두 사람이 서로 친구인지 (공유방 파트너 연결 검증용) */
     public boolean areFriends(Long a, Long b) {
         return repository.findByOwnerIdAndTargetId(a, b).map(r -> r.getStatus() == FriendStatus.ACCEPTED).orElse(false);
+    }
+
+    private void notifyRequest(User from, Long toId) {
+        events.publishEvent(new PushMessage(toId, "친구 요청", from.fullHandle() + "님이 친구 요청을 보냈어요."));
+    }
+
+    private void notifyAccepted(User from, Long toId) {
+        events.publishEvent(new PushMessage(toId, "친구 수락", from.fullHandle() + "님이 친구 요청을 수락했어요."));
     }
 
     private static FriendRelationship rel(User owner, User target, FriendStatus status) {

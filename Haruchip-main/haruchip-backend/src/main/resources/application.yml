@@ -38,6 +38,9 @@ server:
     include-stacktrace: never
 
 haruchip:
+  push:
+    # Firebase 서비스 계정 키 파일 경로. 비우면 푸시를 보내지 않는다.
+    credentials-file: ${FIREBASE_CREDENTIALS_FILE:}
   jwt:
     # Base64 인코딩된 32바이트 이상 난수. 생성: openssl rand -base64 48
     secret: ${JWT_SECRET}
