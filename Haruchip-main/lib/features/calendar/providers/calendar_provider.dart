@@ -433,28 +433,36 @@ final filteredUnifiedSchedulesProvider = Provider<List<UnifiedScheduleItem>>((re
   final all = ref.watch(allUnifiedSchedulesProvider);
   final legacyFilter = ref.watch(calendarCategoryFilterProvider);
   final selectedCategories = ref.watch(calendarSelectedCategoriesProvider);
-  final activeCategories =
-      ref.watch(categoryListProvider).where((c) => !c.isDeleted).toList();
+  final allCategories = ref.watch(categoryListProvider);
+  final activeCategories = allCategories.where((c) => !c.isDeleted).toList();
   final activeById = <String, Category>{
     for (final c in activeCategories) c.id: c,
   };
+  final deletedIds = <String>{
+    for (final c in allCategories)
+      if (c.isDeleted) c.id,
+  };
 
-  if (selectedCategories.isNotEmpty) {
+  final effectiveSelected = selectedCategories
+      .where((token) => !deletedIds.contains(token))
+      .toSet();
+
+  if (effectiveSelected.isNotEmpty) {
     final selectedKeysFromIds = <String>{
-      for (final token in selectedCategories)
+      for (final token in effectiveSelected)
         if (activeById[token] != null) activeById[token]!.categoryKey,
     };
     return all.where((e) {
       final cid = e.categoryId;
       if (cid != null && cid.isNotEmpty) {
-        if (selectedCategories.contains(cid)) return true;
+        if (effectiveSelected.contains(cid)) return true;
         // 동일 타입(categoryKey)의 다른 인스턴스 ID로 필터링 중이면 엄격 분리
         if (selectedKeysFromIds.contains(e.categoryKey)) return false;
       }
-      return selectedCategories.contains(e.categoryKey);
+      return effectiveSelected.contains(e.categoryKey);
     }).toList();
   }
-  if (legacyFilter != null) {
+  if (legacyFilter != null && !deletedIds.contains(legacyFilter)) {
     return all
         .where((e) => e.categoryId == legacyFilter || e.categoryKey == legacyFilter)
         .toList();

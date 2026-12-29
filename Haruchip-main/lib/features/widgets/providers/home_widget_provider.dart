@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/icons/haruchip_icon_registry.dart';
@@ -271,42 +273,58 @@ class HomeWidgetSettingsNotifier extends Notifier<HomeWidgetSettings> {
   /// 초안(Draft) 위젯 설정 전체를 단일 원자 저장으로 반영 (`위젯에 적용` 버튼 전용).
   Future<void> applySettings(HomeWidgetSettings next) => _save(next);
 
-  /// 영구 삭제된 카테고리를 위젯이 가리키고 있다면 기본 모드(`allDday` / `null`)로 안전 초기화한다.
-  Future<void> clearCategoryReferenceIfMatches(String categoryId) async {
-    if (categoryId.isEmpty) return;
+  /// 영구 삭제된 카테고리(또는 소속 일정)를 위젯이 가리키고 있다면 기본 모드(`allDday` / `null`)로 안전 초기화한다.
+  Future<void> clearCategoryReferenceIfMatches(
+    String categoryId, {
+    Set<String> purgedPlanIds = const {},
+  }) async {
+    if (categoryId.isEmpty && purgedPlanIds.isEmpty) return;
     final style = state.effectiveStyle;
-    final matchesStyle = style.selectedCategoryId == categoryId;
-    final matchesTheme = state.themeConfig.pinnedCategoryId == categoryId;
-    if (!matchesStyle && !matchesTheme) return;
+    final matchesStyle =
+        categoryId.isNotEmpty && style.selectedCategoryId == categoryId;
+    final matchesTheme = categoryId.isNotEmpty &&
+        state.themeConfig.pinnedCategoryId == categoryId;
+    final matchesPlan = purgedPlanIds.isNotEmpty &&
+        ((state.planId != null && purgedPlanIds.contains(state.planId)) ||
+            (state.themeConfig.pinnedItemId != null &&
+                purgedPlanIds.contains(state.themeConfig.pinnedItemId)));
+    if (!matchesStyle && !matchesTheme && !matchesPlan) return;
 
-    final resetPreset =
-        style.themePreset == WidgetThemePresetKeys.categoryColor ||
-                style.themePreset == WidgetThemePresetKeys.categoryPhoto
-            ? WidgetThemePresetKeys.white
-            : style.themePreset;
-    final nextDisplayMode = style.displayMode == WidgetDisplayModes.category
+    final matchesCategory = matchesStyle || matchesTheme;
+    final resetPreset = matchesCategory &&
+            (style.themePreset == WidgetThemePresetKeys.categoryColor ||
+                style.themePreset == WidgetThemePresetKeys.categoryPhoto)
+        ? WidgetThemePresetKeys.white
+        : style.themePreset;
+    final nextDisplayMode = matchesCategory &&
+            style.displayMode == WidgetDisplayModes.category
         ? WidgetDisplayModes.allDday
         : style.displayMode;
 
-    final nextStyle = style.copyWith(
-      clearSelectedCategoryId: true,
-      clearCategoryBackgroundColorHex: true,
-      clearCategoryBorderColorHex: true,
-      clearCategoryAccentTextColorHex: true,
-      clearCategoryBackgroundPhotoPath: true,
-      displayMode: nextDisplayMode,
-      themePreset: resetPreset,
-      opacity: resetPreset == WidgetThemePresetKeys.white ? 1.0 : style.opacity,
-    );
+    final nextStyle = matchesCategory
+        ? style.copyWith(
+            clearSelectedCategoryId: true,
+            clearCategoryBackgroundColorHex: true,
+            clearCategoryBorderColorHex: true,
+            clearCategoryAccentTextColorHex: true,
+            clearCategoryBackgroundPhotoPath: true,
+            displayMode: nextDisplayMode,
+            themePreset: resetPreset,
+            opacity: resetPreset == WidgetThemePresetKeys.white
+                ? 1.0
+                : style.opacity,
+          )
+        : style;
     final nextTheme = nextStyle
         .toThemeConfig(
           widgetType: state.themeConfig.widgetType,
           pinnedItemId: null,
-          pinnedCategoryId: null,
+          pinnedCategoryId:
+              matchesCategory ? null : state.themeConfig.pinnedCategoryId,
         )
         .copyWith(
           clearPinnedItemId: true,
-          clearPinnedCategoryId: true,
+          clearPinnedCategoryId: matchesCategory,
         );
     await _save(
       state.copyWith(
@@ -367,8 +385,17 @@ String? resolveCategoryBackgroundPhotoKey(Category? cat) {
 final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
   final now = DateTime.now();
   final today = DateTime(now.year, now.month, now.day);
-  final categories =
-      ref.watch(categoryListProvider).where((c) => !c.isDeleted).toList();
+  final allCategories = ref.watch(categoryListProvider);
+  final categories = allCategories.where((c) => !c.isDeleted).toList();
+  final deletedCategoryIds = {
+    for (final c in allCategories)
+      if (c.isDeleted) c.id,
+  };
+  final deletedCategoryKeysOnly = {
+    for (final c in allCategories)
+      if (c.isDeleted && !categories.any((a) => a.categoryKey == c.categoryKey))
+        c.categoryKey,
+  };
   final plans = ref.watch(planListProvider);
 
   final categoryById = <String, Category>{
@@ -446,6 +473,16 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
 
   // 1. 일반/카테고리 PlanItem 목록 (categoryInstanceId 우선 매칭으로 동일 타입 복수 카테고리 분리)
   for (final plan in plans) {
+    final instanceId = plan.categoryInstanceId?.trim();
+    if (instanceId != null &&
+        instanceId.isNotEmpty &&
+        deletedCategoryIds.contains(instanceId)) {
+      continue; // 휴지통(Soft Delete)에 보관 중인 카테고리 소속 일정은 위젯에서 제외
+    }
+    if ((instanceId == null || instanceId.isEmpty) &&
+        deletedCategoryKeysOnly.contains(plan.categoryKey)) {
+      continue;
+    }
     final isCountUp = plan.displayMode == DdayDisplayMode.daysCount;
     final day = DateTime(plan.date.year, plan.date.month, plan.date.day);
     if (!isCountUp && day.isBefore(today)) continue;
@@ -1189,3 +1226,34 @@ final homeWidgetSyncPayloadProvider = Provider<HomeWidgetSyncPayload>((ref) {
     now: DateTime.now(),
   );
 });
+
+bool get _supportsNativeHomeWidget =>
+    !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+
+/// `Ref`에서 네이티브 홈/잠금화면 위젯을 안전하게 비동기 동기화한다.
+/// Android/iOS 외(웹·데스크톱·단위 테스트)에서는 불필요한 플러그인 타임아웃 타이머를
+/// 만들지 않고 즉시 반환한다.
+Future<void> syncHomeWidgetsFromRef(Ref ref) async {
+  if (!_supportsNativeHomeWidget) return;
+  await Future<void>.microtask(() async {
+    try {
+      final payload = ref.read(homeWidgetSyncPayloadProvider);
+      await HomeWidgetSyncService.shared.syncAll(payload);
+    } catch (_) {
+      // 테스트·미지원 환경 무시
+    }
+  });
+}
+
+/// `WidgetRef`에서 네이티브 홈/잠금화면 위젯을 안전하게 비동기 동기화한다.
+Future<void> syncHomeWidgetsFromWidgetRef(WidgetRef ref) async {
+  if (!_supportsNativeHomeWidget) return;
+  await Future<void>.microtask(() async {
+    try {
+      final payload = ref.read(homeWidgetSyncPayloadProvider);
+      await HomeWidgetSyncService.shared.syncAll(payload);
+    } catch (_) {
+      // 테스트·미지원 환경 무시
+    }
+  });
+}

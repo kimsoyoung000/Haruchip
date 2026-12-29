@@ -1437,10 +1437,12 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
 
   void _handleAddExpense(TripItem trip) {
     final desc = _expenseDescController.text.trim();
-    final amount = int.tryParse(_expenseAmountController.text.trim()) ?? 0;
+    final cleanedAmount =
+        _expenseAmountController.text.replaceAll(',', '').trim();
+    final amount = int.tryParse(cleanedAmount) ?? 0;
     if (desc.isEmpty || amount <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('항목 내용과 금액을 입력해 주세요.')),
+        const SnackBar(content: Text('항목 내용과 1원 이상의 금액을 입력해 주세요.')),
       );
       return;
     }

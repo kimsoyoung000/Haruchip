@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:math';
@@ -7,9 +8,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/security/input_sanitizer.dart';
 import '../../../services/api/haruchip_api.dart';
 import '../../../services/storage/local_store.dart';
+import '../../categories/providers/category_provider.dart';
 import '../../friends/models/battle_tag_user.dart';
 import '../../friends/providers/friend_system_provider.dart';
+import '../../plan/models/plan_item.dart';
 import '../../plan/providers/plan_provider.dart';
+import '../../widgets/providers/home_widget_provider.dart';
 import '../data/calendar_mock_data.dart';
 import '../data/room_remote.dart';
 import '../models/schedule_room.dart';
@@ -95,9 +99,14 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
     final remote = ref.watch(roomRemoteProvider);
 
     if (remote == null) {
+      final persistedRooms = readJsonList<ScheduleRoom>(
+        store,
+        LocalStoreKeys.localScheduleRooms,
+        ScheduleRoom.fromJson,
+      );
+      final baseRooms = persistedRooms ?? mockScheduleRooms;
       return [
-        for (final room in mockScheduleRooms)
-          _mergePersistedExtras(store, room),
+        for (final room in baseRooms) _mergePersistedExtras(store, room),
       ];
     }
     final user = ref.watch(roomAuthUserProvider).valueOrNull;
@@ -253,6 +262,26 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         name: 'Haruchip.RoomStore',
       );
     }
+    _persistLocalRoomsIfOffline();
+  }
+
+  /// 오프라인/로컬 모드(`roomRemoteProvider == null`)에서 모임방 본체·멤버·일정·조율 상태를
+  /// `localStoreProvider`에 영속 저장해 앱 재실행 후에도 생성/수정/복구한 모임 데이터가 유실되지 않게 한다.
+  void _persistLocalRoomsIfOffline() {
+    try {
+      if (ref.read(roomRemoteProvider) != null) return;
+      writeJsonList<ScheduleRoom>(
+        ref.read(localStoreProvider),
+        LocalStoreKeys.localScheduleRooms,
+        state,
+        (r) => r.toJson(),
+      );
+    } catch (e) {
+      developer.log(
+        'failed to persist local schedule rooms: $e',
+        name: 'Haruchip.RoomStore',
+      );
+    }
   }
 
   void _removePersistedRoomExtras(String roomId) {
@@ -358,6 +387,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
     );
 
     state = [newRoom, ...state];
+    _persistLocalRoomsIfOffline();
     return newRoom;
   }
 
@@ -380,6 +410,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _persistLocalRoomsIfOffline();
     // 서버에도 반영 (방장만 가능 — 예전엔 화면에서만 바뀌었다, 보안 리뷰 M-8)
     final s = _sync;
     if (s != null) {
@@ -406,6 +437,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _persistLocalRoomsIfOffline();
     final s = _sync;
     if (s != null) _push(() => s.remote.transferHost(roomId: roomId, newHostUid: newHostUid));
   }
@@ -423,6 +455,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _persistLocalRoomsIfOffline();
     // 서버에서도 내보내야 실제로 방 데이터를 못 본다 (보안 리뷰 M-8)
     final s = _sync;
     if (s != null) _push(() => s.remote.kickMember(roomId: roomId, uid: targetUid));
@@ -462,6 +495,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
           room,
     ];
     if (addedUids.isNotEmpty) {
+      _persistLocalRoomsIfOffline();
       final s = _sync;
       if (s != null) {
         _push(
@@ -472,6 +506,9 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
   }
 
   /// 모임 나가기 (방장이면서 다른 멤버가 남아 있으면 위임이 필요하므로 false 반환)
+  ///
+  /// 나간 `roomId`에 남아 있는 개인 일정 `roomLinks`와 카테고리 `metadata['linkedRoomId']`
+  /// 고아 참조를 함께 정리하고 홈/캘린더 위젯을 동기화한다.
   bool leaveRoom(String roomId, String myUid) {
     final idx = state.indexWhere((r) => r.id == roomId);
     if (idx < 0) return false;
@@ -482,6 +519,10 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
     }
     state = state.where((r) => r.id != roomId).toList();
     _removePersistedRoomExtras(roomId);
+    _persistLocalRoomsIfOffline();
+    _removeOrphanRoomLinksFromPlans(roomId);
+    _clearCategoryLinkedRoomId(roomId);
+    unawaited(syncHomeWidgetsFromRef(ref));
     final s = _sync;
     if (s != null) {
       _push(() => s.remote.leaveRoom(roomId: roomId));
@@ -489,7 +530,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
     return true;
   }
 
-  /// 삭제된 `roomId`를 참조하고 있는 개인 일정(`PlanItem.roomLinks`)의 고아 참조를 제거한다.
+  /// 삭제/탈퇴한 `roomId`를 참조하고 있는 개인 일정(`PlanItem.roomLinks`)의 고아 참조를 제거한다.
   void _removeOrphanRoomLinksFromPlans(String roomId) {
     try {
       final plans = ref.read(planListProvider);
@@ -508,11 +549,36 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
     }
   }
 
-  /// 모임 영구 삭제 (방장/부방장 전용 + 개인 일정 고아 `roomLinks` 정리 + 원격 동기화)
+  /// 삭제/탈퇴한 `roomId`를 가리키는 카테고리 `metadata['linkedRoomId']` 참조를 안전 정리한다.
+  void _clearCategoryLinkedRoomId(String roomId) {
+    try {
+      final categories = ref.read(categoryListProvider);
+      final catNotifier = ref.read(categoryListProvider.notifier);
+      for (final cat in categories) {
+        final meta = cat.metadata;
+        if (meta == null) continue;
+        if (meta['linkedRoomId']?.toString() == roomId) {
+          final nextMeta = Map<String, dynamic>.from(meta)
+            ..remove('linkedRoomId');
+          catNotifier.updateCategory(cat.copyWith(metadata: nextMeta));
+        }
+      }
+    } catch (e) {
+      developer.log(
+        'failed to clear category linkedRoomId for $roomId: $e',
+        name: 'Haruchip.RoomStore',
+      );
+    }
+  }
+
+  /// 모임 영구 삭제 (방장/부방장 전용 + 개인 일정 고아 `roomLinks`·카테고리 참조 정리 + 원격/위젯 동기화)
   void deleteRoom(String roomId) {
     state = state.where((r) => r.id != roomId).toList();
     _removePersistedRoomExtras(roomId);
+    _persistLocalRoomsIfOffline();
     _removeOrphanRoomLinksFromPlans(roomId);
+    _clearCategoryLinkedRoomId(roomId);
+    unawaited(syncHomeWidgetsFromRef(ref));
     final s = _sync;
     if (s != null) {
       _push(() => s.remote.deleteRoom(roomId: roomId));
@@ -545,6 +611,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         settlementHistory: const [],
       );
       state = [joined, ...state];
+      _persistLocalRoomsIfOffline();
     }
     ref.read(pendingRoomInvitationsProvider.notifier).state = ref
         .read(pendingRoomInvitationsProvider)
@@ -581,6 +648,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
       for (var i = 0; i < state.length; i++)
         if (i == index) updatedRoom else state[i],
     ];
+    _persistLocalRoomsIfOffline();
     return true;
   }
 
@@ -629,6 +697,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _persistLocalRoomsIfOffline();
     final s = _sync;
     // 서버 규칙상 본인 멤버 정보만 바꿀 수 있다.
     if (s != null && s.user.uid == uid) {
@@ -676,6 +745,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _persistLocalRoomsIfOffline();
     final s = _sync;
     if (s != null && s.user.uid == uid) {
       _push(
@@ -714,6 +784,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
           ],
         ),
     ];
+    _persistLocalRoomsIfOffline();
   }
 
   /// 4. 모임 공유 캘린더 일정 추가 / 다중 모임방 동시 Batch 연동 / 삭제
@@ -722,13 +793,133 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
       for (final room in state)
         if (room.id == roomId)
           room.copyWith(
-            events: [event, ...room.events],
+            events: [event, ...room.events.where((e) => e.id != event.id)],
           )
         else
           room,
     ];
+    _persistLocalRoomsIfOffline();
     final s = _sync;
     if (s != null) _push(() => s.remote.addEvent(roomId: roomId, event: event));
+  }
+
+  /// 캘린더 수정 모드에서 `PlanItem`의 제목·날짜·시간·`roomLinks`가 바뀌었을 때
+  /// 연결된 모든 모임방의 `room-plan-${item.id}` 미러를 추가/갱신/제거한다.
+  void syncPlanMirrorsForEdit({
+    required PlanItem item,
+    required String authorUid,
+    required Set<String> previousRoomIds,
+  }) {
+    final mirrorId = 'room-plan-${item.id}';
+    final nextRoomIds = item.roomLinks.where((id) => id.isNotEmpty).toSet();
+    final removedRoomIds = previousRoomIds.difference(nextRoomIds);
+    final timeStr = item.isAllDay || item.deadlineTime == null
+        ? null
+        : '${item.deadlineTime!.hour.toString().padLeft(2, '0')}:${item.deadlineTime!.minute.toString().padLeft(2, '0')}';
+
+    bool changed = false;
+    state = [
+      for (final room in state)
+        if (removedRoomIds.contains(room.id))
+          () {
+            final filtered =
+                room.events.where((e) => e.id != mirrorId).toList();
+            if (filtered.length != room.events.length) changed = true;
+            return room.copyWith(events: filtered);
+          }()
+        else if (nextRoomIds.contains(room.id))
+          () {
+            changed = true;
+            final existing =
+                room.events.where((e) => e.id == mirrorId).firstOrNull;
+            final updatedMirror = (existing ??
+                    RoomSharedEvent(
+                      id: mirrorId,
+                      roomId: room.id,
+                      title: item.title,
+                      authorUid: authorUid,
+                      date: item.date,
+                    ))
+                .copyWith(
+              roomId: room.id,
+              title: item.title,
+              date: item.date,
+              endDate: item.endDate,
+              time: timeStr,
+              isAllDay: item.isAllDay,
+              linkedCategoryId: item.categoryInstanceId,
+              linkedCategoryKey: item.categoryKey,
+              linkedEntityId: item.id,
+            );
+            return room.copyWith(
+              events: [
+                updatedMirror,
+                ...room.events.where((e) => e.id != mirrorId),
+              ],
+            );
+          }()
+        else
+          room,
+    ];
+    if (changed) {
+      _persistLocalRoomsIfOffline();
+      final s = _sync;
+      if (s != null) {
+        for (final rid in removedRoomIds) {
+          _push(() => s.remote.removeEvent(roomId: rid, eventId: mirrorId));
+        }
+        for (final rid in nextRoomIds) {
+          final targetRoom = state.where((r) => r.id == rid).firstOrNull;
+          final ev = targetRoom?.events
+              .where((e) => e.id == mirrorId)
+              .firstOrNull;
+          if (ev != null) {
+            _push(() => s.remote.addEvent(roomId: rid, event: ev));
+          }
+        }
+      }
+    }
+  }
+
+  /// 카테고리 영구 삭제 시 모든 모임방에 남아 있는 해당 카테고리·소속 일정 미러를 정리한다.
+  void removeCategoryRoomMirrors({
+    required String categoryId,
+    Set<String> purgedPlanIds = const {},
+  }) {
+    final mirrorIds = {
+      for (final pid in purgedPlanIds) 'room-plan-$pid',
+      for (final pid in purgedPlanIds) 'mycal-$pid',
+    };
+    bool changed = false;
+    final removedPairs = <(String, String)>[];
+    state = [
+      for (final room in state)
+        () {
+          final nextEvents = <RoomSharedEvent>[];
+          for (final ev in room.events) {
+            final matchesCat = ev.linkedCategoryId == categoryId;
+            final matchesPlan = mirrorIds.contains(ev.id) ||
+                (ev.linkedEntityId != null &&
+                    purgedPlanIds.contains(ev.linkedEntityId));
+            if (matchesCat || matchesPlan) {
+              changed = true;
+              removedPairs.add((room.id, ev.id));
+            } else {
+              nextEvents.add(ev);
+            }
+          }
+          return room.copyWith(events: nextEvents);
+        }(),
+    ];
+    if (changed) {
+      _persistLocalRoomsIfOffline();
+      final s = _sync;
+      if (s != null) {
+        for (final (rid, eid) in removedPairs) {
+          _push(() => s.remote.removeEvent(roomId: rid, eventId: eid));
+        }
+      }
+    }
   }
 
   /// 다중 모임방 동시 일정 연동 (로컬 상태 즉시 반영 + 방마다 서버에 등록)
@@ -752,6 +943,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _persistLocalRoomsIfOffline();
 
     // 2) 온라인 환경: 방마다 서버에 등록 (같은 id 가 이미 있으면 서버가 새 id 로 저장)
     final s = _sync;
@@ -776,6 +968,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _persistLocalRoomsIfOffline();
     final s = _sync;
     if (s != null) _push(() => s.remote.removeEvent(roomId: roomId, eventId: eventId));
   }
@@ -796,6 +989,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _persistLocalRoomsIfOffline();
     final s = _sync;
     if (s != null) {
       for (final ev in events) {
@@ -849,6 +1043,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
           room,
     ];
 
+    _persistLocalRoomsIfOffline();
     if (s != null) {
       _push(() async {
         await s.remote.addEvent(roomId: roomId, event: moved);
@@ -1173,6 +1368,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
       for (final room in state)
         if (room.id == roomId) _toggle(room, date, myUid) else room,
     ];
+    _persistLocalRoomsIfOffline();
   }
 
   ScheduleRoom _toggle(ScheduleRoom room, String date, String myUid) {
@@ -1196,6 +1392,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
       for (final room in state)
         if (room.id == roomId) _withMyDates(room, myUid, myDates) else room,
     ];
+    _persistLocalRoomsIfOffline();
     final s = _sync;
     if (s != null) _push(() => s.remote.setMyAvailability(roomId: roomId, uid: myUid, dates: myDates));
   }
@@ -1218,6 +1415,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
       for (final room in state)
         if (room.id == roomId) room.copyWith(confirmedDate: date) else room,
     ];
+    _persistLocalRoomsIfOffline();
     final s = _sync;
     if (s != null) _push(() => s.remote.confirmDate(roomId: roomId, date: date));
   }
@@ -1231,6 +1429,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _persistLocalRoomsIfOffline();
     final s = _sync;
     if (s != null) _push(() => s.remote.addMeetingComment(roomId: roomId, comment: comment));
   }
@@ -1268,6 +1467,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _persistLocalRoomsIfOffline();
     final s = _sync;
     if (s != null) {
       _push(() => s.remote.setSharedEventColor(roomId: roomId, colorHex: normalized));

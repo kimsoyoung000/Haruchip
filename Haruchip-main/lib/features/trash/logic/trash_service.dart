@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../services/storage/local_store.dart';
 import '../../calendar/models/schedule_room.dart';
+import '../../calendar/providers/calendar_provider.dart';
 import '../../calendar/providers/schedule_room_provider.dart';
 import '../../categories/models/category.dart';
 import '../../categories/providers/category_provider.dart';
@@ -54,7 +55,24 @@ class TrashService {
 
     final item = TrashItem.fromCategory(marked);
     _ref.read(trashBinProvider.notifier).moveToTrash(item);
+    _removeCategoryFromCalendarFilters(category.id);
+    unawaited(syncHomeWidgetsFromRef(_ref));
     return item;
+  }
+
+  /// 삭제된 카테고리가 캘린더 필터(`calendarSelectedCategoriesProvider`)에 남아
+  /// 캘린더 전체가 빈 화면으로 고정되는 현상을 방지한다.
+  void _removeCategoryFromCalendarFilters(String categoryId) {
+    try {
+      final selected = _ref.read(calendarSelectedCategoriesProvider);
+      if (selected.contains(categoryId)) {
+        final next = Set<String>.from(selected)..remove(categoryId);
+        _ref.read(calendarSelectedCategoriesProvider.notifier).state = next;
+      }
+      if (_ref.read(calendarCategoryFilterProvider) == categoryId) {
+        _ref.read(calendarCategoryFilterProvider.notifier).state = null;
+      }
+    } catch (_) {}
   }
 
   /// 카테고리 항목 하나를 휴지통으로 보내고, 캘린더 미러 PlanItem을
@@ -172,6 +190,7 @@ class TrashService {
           );
     }
 
+    unawaited(syncHomeWidgetsFromRef(_ref));
     return trashItem;
   }
 
@@ -251,6 +270,7 @@ class TrashService {
     _ref
         .read(weddingExtrasByCategoryProvider(categoryId).notifier)
         .deleteMeeting(meeting.id);
+    unawaited(syncHomeWidgetsFromRef(_ref));
     return trashItem;
   }
 
@@ -548,26 +568,89 @@ class TrashService {
     required bool detached,
   }) {
     var trip = TripItem.fromJson(tripJson);
-    if (detached && !trip.detachedFromShared) {
-      trip = trip.copyWith(detachedFromShared: true, isSharedOwner: true);
+    if (detached) {
+      trip = trip.copyWith(
+        detachedFromShared: true,
+        isSharedOwner: true,
+        companionUserIds: const [],
+      );
     }
 
-    // 원래 속했던 여행 카테고리가 영구 삭제되었다면 활성 여행 카테고리로 안전 폴백
-    final activeTravelCats = _ref
-        .read(categoryListProvider)
+    // 원래 속했던 여행 카테고리가 휴지통(Soft Delete) 또는 영구 삭제 상태인지 확인해
+    // 복구된 여행이 유령(비가시) 상태로 빠지지 않도록 안전 처리한다.
+    final allCategories = _ref.read(categoryListProvider);
+    final activeTravelCats = allCategories
         .where((c) => !c.isDeleted && c.categoryKey == 'travel')
         .toList();
-    if (trip.categoryId != null &&
+
+    final hasExactActive = trip.categoryId != null &&
         trip.categoryId!.isNotEmpty &&
-        !activeTravelCats.any((c) => c.id == trip.categoryId) &&
-        activeTravelCats.isNotEmpty) {
-      trip = trip.copyWith(categoryId: activeTravelCats.first.id);
+        activeTravelCats.any((c) => c.id == trip.categoryId);
+
+    if (!hasExactActive) {
+      if (activeTravelCats.isNotEmpty) {
+        // 다른 활성 여행 카테고리가 있으면 거기로 안전 귀속
+        trip = trip.copyWith(categoryId: activeTravelCats.first.id);
+      } else {
+        // 유일한 여행 카테고리가 휴지통(Soft Delete)에 있다면 함께 자동 복구해 즉시 노출
+        final deletedTravelCat = allCategories
+            .where((c) =>
+                c.isDeleted &&
+                ((trip.categoryId != null && c.id == trip.categoryId) ||
+                    c.categoryKey == 'travel'))
+            .firstOrNull;
+        if (deletedTravelCat != null) {
+          _ref
+              .read(categoryListProvider.notifier)
+              .restoreSoftDeletedCategory(deletedTravelCat);
+          // 휴지통에 남아 있던 해당 카테고리 레코드도 중복 복구되지 않게 정리
+          final catTrashIds = _ref
+              .read(trashBinProvider)
+              .where((t) =>
+                  t.entityType == TrashEntityType.category &&
+                  t.originalData['id'] == deletedTravelCat.id)
+              .map((t) => t.id)
+              .toList();
+          if (catTrashIds.isNotEmpty) {
+            _ref
+                .read(trashBinProvider.notifier)
+                .permanentlyDeleteMultiple(catTrashIds);
+          }
+          trip = trip.copyWith(categoryId: deletedTravelCat.id);
+        } else {
+          // 여행 카테고리가 영구 삭제되어 전혀 없을 때는 단독 캘린더 일정으로 폴백해 유실 방지
+          final fallbackId = 'restored-trip-${trip.id}';
+          if (!_ref.read(planListProvider).any((p) => p.id == fallbackId)) {
+            _ref.read(planListProvider.notifier).addItem(
+                  PlanItem(
+                    id: fallbackId,
+                    title: trip.destination,
+                    date: DateTime(
+                      trip.startDate.year,
+                      trip.startDate.month,
+                      trip.startDate.day,
+                    ),
+                    endDate: DateTime(
+                      trip.endDate.year,
+                      trip.endDate.month,
+                      trip.endDate.day,
+                    ),
+                    isAllDay: true,
+                    categoryKey: 'plan',
+                  ),
+                );
+          }
+          unawaited(syncHomeWidgetsFromRef(_ref));
+          return true;
+        }
+      }
     }
 
     final existingTrips = _ref.read(travelTripListProvider);
     if (!existingTrips.any((t) => t.id == trip.id)) {
       _ref.read(travelTripListProvider.notifier).addTrip(trip);
     }
+    unawaited(syncHomeWidgetsFromRef(_ref));
     return true;
   }
 
@@ -699,7 +782,8 @@ class TrashService {
       );
     }
 
-    // ② planListProvider의 해당 categoryInstanceId 소속 일정 정리
+    // ② planListProvider의 해당 categoryInstanceId 소속 일정 정리 (+ 모임방 미러 정리용 ID 수집)
+    final purgedPlanIds = <String>{};
     try {
       final planNotifier = _ref.read(planListProvider.notifier);
       final ownedPlans = _ref
@@ -707,6 +791,7 @@ class TrashService {
           .where((p) => p.categoryInstanceId == categoryId)
           .toList();
       for (final p in ownedPlans) {
+        purgedPlanIds.add(p.id);
         planNotifier.removeItem(p.id);
       }
     } catch (e) {
@@ -715,6 +800,22 @@ class TrashService {
         name: 'Haruchip.Trash',
       );
     }
+
+    // ②-b 모임방(`scheduleRoomsProvider`)에 남아 있는 해당 카테고리·일정 미러 정리
+    try {
+      _ref.read(scheduleRoomsProvider.notifier).removeCategoryRoomMirrors(
+            categoryId: categoryId,
+            purgedPlanIds: purgedPlanIds,
+          );
+    } catch (e) {
+      developer.log(
+        'failed to purge room mirrors for category $categoryId: $e',
+        name: 'Haruchip.Trash',
+      );
+    }
+
+    // ②-c 캘린더 필터 잔류 ID 정리
+    _removeCategoryFromCalendarFilters(categoryId);
 
     // ③ localStoreProvider의 도메인 버킷 및 인메모리 도메인 데이터 삭제
     _purgeCategoryLocalStoreBuckets(categoryId);
@@ -744,12 +845,16 @@ class TrashService {
       );
     }
 
-    // ⑤ 홈 위젯 selectedCategoryId / pinnedCategoryId 안전 초기화
+    // ⑤ 홈 위젯 selectedCategoryId / pinnedCategoryId / planId 안전 초기화 + 네이티브 동기화
     try {
       unawaited(
         _ref
             .read(homeWidgetSettingsProvider.notifier)
-            .clearCategoryReferenceIfMatches(categoryId),
+            .clearCategoryReferenceIfMatches(
+              categoryId,
+              purgedPlanIds: purgedPlanIds,
+            )
+            .then((_) => syncHomeWidgetsFromRef(_ref)),
       );
     } catch (e) {
       developer.log(

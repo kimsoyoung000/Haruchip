@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -30,6 +32,7 @@ import '../../travel/widgets/add_trip_modal.dart';
 import '../../wedding/models/wedding_item.dart';
 import '../../wedding/providers/wedding_extras_provider.dart';
 import '../../wedding/providers/wedding_provider.dart';
+import '../../widgets/providers/home_widget_provider.dart';
 import '../../../services/calendar/external_calendar_push_service.dart';
 import '../../../services/notification/local_push_notification_service.dart';
 import 'common_date_time_picker.dart';
@@ -503,6 +506,9 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
 
     if (widget.existingItem != null) {
       // Edit mode: update single or base item
+      final previousRoomIds = widget.existingItem!.roomLinks
+          .where((id) => id.isNotEmpty)
+          .toSet();
       final item = widget.existingItem!.copyWith(
         title: title,
         date: _startDate,
@@ -520,10 +526,16 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
         roomLinks: _selectedRoomIds,
       );
       ref.read(planListProvider.notifier).updateItem(item);
+      ref.read(scheduleRoomsProvider.notifier).syncPlanMirrorsForEdit(
+            item: item,
+            authorUid: ref.read(currentUserProfileProvider).uid,
+            previousRoomIds: previousRoomIds,
+          );
       _syncEditedPlanReverseToSource(
         item: item,
         resolvedCategory: resolvedCategory,
       );
+      unawaited(syncHomeWidgetsFromWidgetRef(ref));
       LocalPushNotificationService.instance.schedulePlanReminder(item);
 
       // External calendar push

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,6 +12,7 @@ import '../../friends/providers/friend_system_provider.dart';
 import '../../shared/widgets/haru_calendar_picker.dart';
 import '../../shared/widgets/smart_delete_confirmation_sheet.dart';
 import '../../trash/logic/trash_service.dart';
+import '../../widgets/providers/home_widget_provider.dart';
 import '../models/wedding_extras_models.dart';
 import '../providers/wedding_extras_provider.dart';
 import '../../../shared/widgets/app_modal_bottom_sheet.dart';
@@ -772,6 +775,7 @@ class _InvitationMeetingEditSheetState
     final meal = int.tryParse(_mealCtrl.text.replaceAll(',', '').trim()) ?? 0;
     final existing = widget.existing;
 
+    final WeddingInvitationMeeting savedMeeting;
     if (existing != null) {
       final updated = existing.copyWith(
         title: title,
@@ -789,6 +793,7 @@ class _InvitationMeetingEditSheetState
       } else {
         ref.read(weddingExtrasProvider.notifier).updateMeeting(updated);
       }
+      savedMeeting = updated;
     } else {
       final created = WeddingInvitationMeeting(
         id: 'meeting-${DateTime.now().microsecondsSinceEpoch}',
@@ -806,7 +811,44 @@ class _InvitationMeetingEditSheetState
       } else {
         ref.read(weddingExtrasProvider.notifier).addMeeting(created);
       }
+      savedMeeting = created;
     }
+
+    // 연결된 파트너(예비신랑/예비신부)가 있다면 청첩장 모임 추가·수정을 공유 큐에 자동 동기화
+    final effectiveCatId = _hasCategoryId
+        ? widget.categoryId!
+        : (ref
+                .read(categoryListProvider)
+                .where((c) => !c.isDeleted && c.categoryKey == 'wedding')
+                .firstOrNull
+                ?.id ??
+            'wedding');
+    final liveCat = ref
+        .read(categoryListProvider)
+        .where((c) => !c.isDeleted && c.id == effectiveCatId)
+        .firstOrNull;
+    final partnerLink =
+        ref.read(friendSystemProvider.notifier).resolvePartnerLink(
+              categoryKey: 'wedding',
+              categoryId: effectiveCatId,
+              categoryMetadata: liveCat?.metadata,
+            );
+    if (partnerLink != null) {
+      ref.read(friendSystemProvider.notifier).syncSharedCalendarEvent(
+            eventId: 'wedding-meet-${savedMeeting.id}',
+            categoryKey: 'wedding',
+            categoryId: effectiveCatId,
+            title: savedMeeting.title,
+            startDate: savedMeeting.meetingDate ?? DateTime.now(),
+            sourceType: 'wedding_meeting',
+            isAllDay: true,
+            targetUids: [partnerLink.partner.id],
+            targetNames: [partnerLink.partner.nickname],
+            explicitRoomId: partnerLink.roomId,
+          );
+    }
+
+    unawaited(syncHomeWidgetsFromWidgetRef(ref));
     Navigator.of(context).pop();
   }
 

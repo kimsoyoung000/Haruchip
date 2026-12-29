@@ -19,6 +19,7 @@ import '../../plan/providers/plan_provider.dart';
 import '../../shared/widgets/add_event_bottom_sheet.dart';
 import '../../trash/logic/trash_service.dart';
 import '../../trash/models/trash_item.dart';
+import '../../widgets/providers/home_widget_provider.dart';
 import '../data/baby_health_database.dart';
 import '../logic/category_entry_mirrors.dart';
 import '../logic/exam_title_formatter.dart';
@@ -535,7 +536,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
           if (updated == true && mounted) _reloadCategory();
         });
         break;
-      case 'custom':
+      case final k when k == 'custom' || k.startsWith('custom_'):
         showCustomOnboardingSheet(context, category: _category, ref: ref).then((updated) {
           if (updated == true && mounted) _reloadCategory();
         });
@@ -593,6 +594,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
         _category = updated;
       });
       ref.read(categoryListProvider.notifier).updateCategory(updated);
+      unawaited(syncHomeWidgetsFromWidgetRef(ref));
     }
   }
 
@@ -614,7 +616,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
       case 'pet':
         saved = await showPetOnboardingSheet(context, category: _category, ref: ref);
         break;
-      case 'custom':
+      case final k when k == 'custom' || k.startsWith('custom_'):
         saved = await showCustomOnboardingSheet(context, category: _category, ref: ref);
         break;
       default:
@@ -1248,6 +1250,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
       _category = updated;
     });
     ref.read(categoryListProvider.notifier).updateCategory(updated);
+    unawaited(syncHomeWidgetsFromWidgetRef(ref));
   }
 
   Future<void> _openAddRoutineModal([RoutineItem? existing]) async {
@@ -1567,24 +1570,45 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     });
     ref.read(categoryListProvider.notifier).updateCategory(updated);
 
-    // Sync with planListProvider
+    // Sync with planListProvider — 'exam-plan-*' 미러만 갱신해 비미러 시험 일정을 보호하고
+    // 기존 미러에 연결된 roomLinks·시간·알림·사진을 유실 없이 보존한다.
     final planNotifier = ref.read(planListProvider.notifier);
     final allPlanItems = ref.read(planListProvider);
 
-    // Remove previous exam plans for this category
-    final existingExamPlans = allPlanItems
-        .where((p) => p.categoryKey == 'exam' && p.categoryInstanceId == _category.id)
+    final existingExamMirrors = allPlanItems
+        .where(
+          (p) =>
+              p.categoryKey == 'exam' &&
+              p.categoryInstanceId == _category.id &&
+              p.id.startsWith('exam-plan-'),
+        )
         .toList();
-    for (final oldP in existingExamPlans) {
+    final previousById = <String, PlanItem>{
+      for (final oldP in existingExamMirrors) oldP.id: oldP,
+    };
+    for (final oldP in existingExamMirrors) {
       planNotifier.removeItem(oldP.id);
     }
 
-    // Add updated plans
     for (final exam in exams) {
       for (final mirror in examMirrors(exam, _category.id)) {
-        planNotifier.addItem(mirror);
+        final prev = previousById[mirror.id];
+        final merged = prev == null
+            ? mirror
+            : mirror.copyWith(
+                roomLinks: prev.roomLinks,
+                deadlineTime: prev.deadlineTime,
+                endDate: prev.endDate,
+                endDeadlineTime: prev.endDeadlineTime,
+                isAllDay: prev.isAllDay,
+                reminder: prev.reminder,
+                photoUrl: prev.photoUrl,
+                calendarSync: prev.calendarSync,
+              );
+        planNotifier.addItem(merged);
       }
     }
+    unawaited(syncHomeWidgetsFromWidgetRef(ref));
   }
 
   Future<void> _openAddExamModal([ExamProfile? existing]) async {

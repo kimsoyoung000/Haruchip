@@ -415,11 +415,15 @@ class TripItem {
   final bool detachedFromShared;
 
   /// 보관/공유 해제 시 현재 사용자([userId]) 전용 로컬 사본으로 안전 분리
+  ///
+  /// 동행 친구 닉네임 스냅샷([companionNames])은 추억 기록으로 보존하되,
+  /// 실제 동기화 대상 UID([companionUserIds])는 비워 재수정 시 상대방과 충돌하지 않게 차단한다.
   TripItem detachForUser(String userId) {
     return copyWith(
       ownerUserId: userId,
       isSharedOwner: true,
       detachedFromShared: true,
+      companionUserIds: const [],
       daySchedules: [
         for (final s in daySchedules)
           s.copyWith(

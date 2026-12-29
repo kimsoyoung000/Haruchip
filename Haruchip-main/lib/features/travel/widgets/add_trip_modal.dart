@@ -227,7 +227,7 @@ class _AddTripModalState extends ConsumerState<AddTripModal> {
         companionNames: finalCompanionNames,
       );
       ref.read(travelTripListProvider.notifier).updateTrip(updated);
-      if (updated.companionUserIds.isNotEmpty) {
+      if (!updated.detachedFromShared && updated.companionUserIds.isNotEmpty) {
         final catId = updated.categoryId ?? widget.categoryId ?? 'travel';
         ref.read(friendSystemProvider.notifier).syncSharedCalendarEvent(
               eventId: 'travel-trip-${updated.id}',

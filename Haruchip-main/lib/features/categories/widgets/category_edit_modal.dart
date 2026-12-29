@@ -181,6 +181,7 @@ class _CategoryEditModalState extends State<CategoryEditModal>
     final updatedCategory = widget.category.copyWith(
       name: name.isEmpty ? widget.category.name : name,
       icon: _selectedIcon,
+      colorHex: normalizedHex,
       metadata: currentMeta,
       background: BackgroundConfig(
         type: hasPhoto ? BackgroundType.image : BackgroundType.singleColor,

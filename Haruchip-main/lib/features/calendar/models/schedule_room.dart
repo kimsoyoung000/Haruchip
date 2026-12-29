@@ -856,4 +856,92 @@ class ScheduleRoom {
       deletedAt: deletedAt ?? this.deletedAt,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'inviteCode': inviteCode,
+        if (description != null) 'description': description,
+        'categoryTag': categoryTag,
+        'sharedEventColorHex': sharedEventColorHex,
+        'members': members.map((m) => m.toJson()).toList(),
+        'dates': dates,
+        if (confirmedDate != null) 'confirmedDate': confirmedDate,
+        'payments': payments,
+        if (settlementConfirmedAt != null)
+          'settlementConfirmedAt': settlementConfirmedAt!.toIso8601String(),
+        'events': events.map((e) => e.toJson()).toList(),
+        'notices': notices.map((n) => n.toJson()).toList(),
+        'votes': votes.map((v) => v.toJson()).toList(),
+        'rounds': rounds.map((r) => r.toJson()).toList(),
+        'settlementHistory': settlementHistory.map((r) => r.toJson()).toList(),
+        'meetingComments': meetingComments.map((c) => c.toJson()).toList(),
+        'isDeleted': isDeleted,
+        if (deletedAt != null) 'deletedAt': deletedAt!.toIso8601String(),
+      };
+
+  factory ScheduleRoom.fromJson(Map<String, dynamic> json) {
+    List<T> parseList<T>(
+      Object? raw,
+      T Function(Map<String, dynamic>) fromJson,
+    ) {
+      if (raw is! List) return <T>[];
+      final out = <T>[];
+      for (final item in raw) {
+        if (item is! Map) continue;
+        try {
+          out.add(fromJson(Map<String, dynamic>.from(item)));
+        } catch (_) {}
+      }
+      return out;
+    }
+
+    final parsedDates = <String, List<String>>{};
+    final rawDates = json['dates'];
+    if (rawDates is Map) {
+      for (final entry in rawDates.entries) {
+        if (entry.value is List) {
+          parsedDates[entry.key.toString()] =
+              (entry.value as List).map((e) => e.toString()).toList();
+        }
+      }
+    }
+
+    final parsedPayments = <String, int>{};
+    final rawPayments = json['payments'];
+    if (rawPayments is Map) {
+      for (final entry in rawPayments.entries) {
+        final v = entry.value;
+        if (v is num) parsedPayments[entry.key.toString()] = v.toInt();
+      }
+    }
+
+    return ScheduleRoom(
+      id: json['id'] as String? ?? 'room-${DateTime.now().microsecondsSinceEpoch}',
+      name: json['name'] as String? ?? '모임',
+      inviteCode: json['inviteCode'] as String? ?? '',
+      description: json['description'] as String?,
+      categoryTag: json['categoryTag'] as String? ?? '모임',
+      sharedEventColorHex: json['sharedEventColorHex'] as String? ?? '#FFE699',
+      members: parseList(json['members'], GroupMember.fromJson),
+      dates: parsedDates,
+      confirmedDate: json['confirmedDate'] as String?,
+      payments: parsedPayments,
+      settlementConfirmedAt: json['settlementConfirmedAt'] is String
+          ? DateTime.tryParse(json['settlementConfirmedAt'] as String)
+          : null,
+      events: parseList(json['events'], RoomSharedEvent.fromJson),
+      notices: parseList(json['notices'], RoomNotice.fromJson),
+      votes: parseList(json['votes'], RoomVote.fromJson),
+      rounds: parseList(json['rounds'], SettlementRound.fromJson),
+      settlementHistory:
+          parseList(json['settlementHistory'], SettlementRecord.fromJson),
+      meetingComments:
+          parseList(json['meetingComments'], NoticeComment.fromJson),
+      isDeleted: json['isDeleted'] as bool? ?? false,
+      deletedAt: json['deletedAt'] is String
+          ? DateTime.tryParse(json['deletedAt'] as String)
+          : null,
+    );
+  }
 }
