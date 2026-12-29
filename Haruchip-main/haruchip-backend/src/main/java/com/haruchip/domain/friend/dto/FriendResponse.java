@@ -15,7 +15,8 @@ public record FriendResponse(
         PublicUserResponse targetUser,
         String status,
         String alias,
-        Instant createdAt
+        Instant createdAt,
+        Instant remindedAt
 ) {
     public static FriendResponse from(FriendRelationship r) {
         return new FriendResponse(
@@ -23,6 +24,7 @@ public record FriendResponse(
                 PublicUserResponse.from(r.getTarget(), r.getStatus() == com.haruchip.domain.friend.entity.FriendStatus.ACCEPTED),
                 r.getStatus().name().toLowerCase(Locale.ROOT),
                 r.getAlias(),
-                r.getCreatedAt() == null ? null : r.getCreatedAt().toInstant(ZoneOffset.UTC));
+                r.getCreatedAt() == null ? null : r.getCreatedAt().toInstant(ZoneOffset.UTC),
+                r.getRemindedAt() == null ? null : r.getRemindedAt().toInstant(ZoneOffset.UTC));
     }
 }

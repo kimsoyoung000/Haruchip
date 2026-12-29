@@ -75,6 +75,7 @@ public class AuthService {
                 .build();
         LocalDateTime now = now();
         user.agreeTerms(req.serviceTermsAgreed(), req.privacyPolicyAgreed(), req.marketingAgreed(), now);
+        user.confirmNickname(); // 이메일 가입은 닉네임을 직접 입력한다
         user.recordLogin(now);
         userRepository.save(user);
         loginHistory.success(user.getId(), LoginEventType.SIGNUP, AuthProvider.LOCAL, true);

@@ -14,6 +14,7 @@ import '../../home/screens/main_shell_screen.dart';
 import '../providers/legal_consent_provider.dart';
 import 'app_permission_screen.dart';
 import 'legal_consent_screen.dart';
+import 'nickname_setup_screen.dart';
 
 /// 소셜 로그인 종류. Apple은 iOS에서 제공한다.
 enum SocialProvider { kakao, naver, google, apple }
@@ -65,6 +66,16 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (_) {}
     if (container != null) {
       await container.read(legalConsentProvider.notifier).syncConsentToServer();
+      // 구글·카카오·네이버·Apple 모두, 닉네임을 정하기 전에는 다음으로 넘어가지 않는다
+      if (mounted && AuthService.instance.currentUser?.nicknameConfirmed == false) {
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(builder: (_) => const NicknameSetupScreen()),
+        );
+        if (!mounted ||
+            AuthService.instance.currentUser?.nicknameConfirmed != true) {
+          return;
+        }
+      }
       await container.read(userSessionProvider.notifier).waitUntilReady();
       if (!mounted || AuthService.instance.currentUser?.id != result.user.id) {
         return;

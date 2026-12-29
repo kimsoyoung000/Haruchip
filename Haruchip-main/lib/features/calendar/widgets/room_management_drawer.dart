@@ -1054,20 +1054,23 @@ class RoomManagementDrawer extends ConsumerWidget {
                           else
                             InkWell(
                               key: Key('drawer_add_friend_${m.uid}'),
-                              onTap: () {
+                              onTap: () async {
+                                final messenger = ScaffoldMessenger.of(context);
                                 final targetUser = BattleTagUser(
                                   uid: m.uid,
                                   nickname: m.name,
                                   tag: generateBattleTag(),
                                   avatarIcon: m.icon,
                                 );
-                                ref
+                                final res = await ref
                                     .read(friendSystemProvider.notifier)
                                     .sendFriendRequest(targetUser);
-                                ScaffoldMessenger.of(context).showSnackBar(
+                                messenger.showSnackBar(
                                   SnackBar(
                                     content: Text(
-                                      '${m.name}님에게 친구 요청을 보냈습니다.',
+                                      res.ok
+                                          ? '${m.name}님에게 친구 요청을 보냈습니다.'
+                                          : (res.error ?? '친구 요청을 보내지 못했어요.'),
                                     ),
                                     behavior: SnackBarBehavior.floating,
                                   ),

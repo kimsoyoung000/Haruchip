@@ -26,6 +26,7 @@ import java.util.List;
  * GET    /api/friends                       내 관계 전체 (pending/incoming/accepted/blocked)
  * POST   /api/friends/requests              {"targetUserId":"12"} 친구 요청
  * POST   /api/friends/{id}/accept           받은 요청 수락
+ * POST   /api/friends/{id}/remind           보낸 요청 다시 알림 (10분에 한 번)
  * DELETE /api/friends/{id}                  거절 / 요청 취소 / 친구 삭제
  * POST   /api/friends/{id}/block            차단        DELETE /api/friends/{id}/block 차단 해제
  * PUT    /api/friends/{id}/alias            {"alias":"단짝"} 별명
@@ -47,6 +48,11 @@ public class FriendController {
     @PostMapping("/requests")
     public FriendResponse request(@AuthenticationPrincipal AuthUser me, @Valid @RequestBody FriendRequestBody body) {
         return friendService.request(me.id(), publicIds.internal(body.targetUserId()));
+    }
+
+    @PostMapping("/{targetUserId}/remind")
+    public FriendResponse remind(@AuthenticationPrincipal AuthUser me, @PathVariable String targetUserId) {
+        return friendService.remind(me.id(), publicIds.internal(targetUserId));
     }
 
     @PostMapping("/{targetUserId}/accept")

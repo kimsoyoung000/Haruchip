@@ -16,6 +16,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -32,6 +35,9 @@ public class FriendService {
     private final UserRepository userRepository;
     private final UserService userService;
     private final SharedSyncRoomRepository sharedRoomRepository;
+    private final Clock clock;
+
+    static final Duration REMIND_COOLDOWN = Duration.ofMinutes(10);
 
     public List<FriendResponse> list(Long meId) {
         return repository.findAllByOwnerId(meId).stream()
@@ -67,6 +73,24 @@ public class FriendService {
         theirs.ifPresentOrElse(t -> t.changeStatus(FriendStatus.INCOMING),
                 () -> repository.save(rel(target, me, FriendStatus.INCOMING)));
         return FriendResponse.from(created);
+    }
+
+    /** 상대가 요청을 놓쳤을 때 '다시 알림'. 내가 보낸, 아직 수락 전인 요청만 가능하다. */
+    @Transactional
+    public FriendResponse remind(Long meId, Long targetId) {
+        FriendRelationship mine = repository.findByOwnerIdAndTargetId(meId, targetId)
+                .filter(r -> r.getStatus() == FriendStatus.PENDING)
+                .orElseThrow(() -> new BusinessException(ErrorCode.FRIEND_REQUEST_NOT_FOUND));
+        LocalDateTime now = LocalDateTime.now(clock);
+        if (mine.getRemindedAt() != null && mine.getRemindedAt().plus(REMIND_COOLDOWN).isAfter(now)) {
+            throw new BusinessException(ErrorCode.FRIEND_REMIND_TOO_SOON);
+        }
+        FriendRelationship theirs = repository.findByOwnerIdAndTargetId(targetId, meId)
+                .orElseGet(() -> repository.save(rel(mine.getTarget(), mine.getOwner(), FriendStatus.INCOMING)));
+        if (theirs.getStatus() == FriendStatus.BLOCKED) throw new BusinessException(ErrorCode.FRIEND_BLOCKED);
+        mine.markReminded(now);
+        theirs.markReminded(now);
+        return FriendResponse.from(mine);
     }
 
     /** 받은 요청 수락 */

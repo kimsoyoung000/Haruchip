@@ -37,6 +37,7 @@ class FriendRelationship {
     required this.targetUser,
     required this.status,
     this.alias,
+    this.remindedAt,
     DateTime? createdAt,
   }) : _createdAt = createdAt;
 
@@ -54,6 +55,9 @@ class FriendRelationship {
 
   /// 내가 지정한 로컬 별명 (미지정 시 null)
   final String? alias;
+
+  /// 요청한 사람이 '다시 알림'을 마지막으로 누른 시각
+  final DateTime? remindedAt;
 
   final DateTime? _createdAt;
 
@@ -82,6 +86,7 @@ class FriendRelationship {
     FriendStatus? status,
     String? alias,
     bool clearAlias = false,
+    DateTime? remindedAt,
     DateTime? createdAt,
   }) {
     return FriendRelationship(
@@ -89,6 +94,7 @@ class FriendRelationship {
       targetUser: targetUser ?? this.targetUser,
       status: status ?? this.status,
       alias: clearAlias ? null : (alias ?? this.alias),
+      remindedAt: remindedAt ?? this.remindedAt,
       createdAt: createdAt ?? _createdAt,
     );
   }
@@ -99,6 +105,7 @@ class FriendRelationship {
         'status': status.toJson(),
         if (alias != null && alias!.trim().isNotEmpty) 'alias': alias,
         'createdAt': createdAt.toIso8601String(),
+        if (remindedAt != null) 'remindedAt': remindedAt!.toIso8601String(),
       };
 
   factory FriendRelationship.fromJson(Map<String, dynamic> json) {
@@ -114,6 +121,7 @@ class FriendRelationship {
             ),
       status: FriendStatus.fromJson(json['status'] as String?),
       alias: json['alias'] as String?,
+      remindedAt: DateTime.tryParse(json['remindedAt']?.toString() ?? ''),
       createdAt: json['createdAt'] != null
           ? DateTime.tryParse(json['createdAt'].toString())
           : null,

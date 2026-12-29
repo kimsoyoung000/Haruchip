@@ -44,6 +44,22 @@ class FriendIntegrationTest extends ApiTestSupport {
     }
 
     @Test
+    @DisplayName("다시 알림은 보낸 사람만, 10분에 한 번, 수락 뒤에는 불가")
+    void remind() throws Exception {
+        Account a = signup("알림에이");
+        Account b = signup("알림비이");
+        mvc.perform(json(post("/api/friends/requests"), a, Map.of("targetUserId", b.id()))).andExpect(status().isOk());
+        mvc.perform(json(post("/api/friends/" + a.id() + "/remind"), b, null)).andExpect(status().isNotFound());
+        mvc.perform(json(post("/api/friends/" + b.id() + "/remind"), a, null))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.remindedAt").exists());
+        mvc.perform(json(get("/api/friends"), b, null)).andExpect(jsonPath("$[0].remindedAt").exists());
+        mvc.perform(json(post("/api/friends/" + b.id() + "/remind"), a, null))
+                .andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.code").value("F004"));
+        mvc.perform(json(post("/api/friends/" + a.id() + "/accept"), b, null)).andExpect(status().isOk());
+        mvc.perform(json(post("/api/friends/" + b.id() + "/remind"), a, null)).andExpect(status().isNotFound());
+    }
+
+    @Test
     @DisplayName("서로 요청하면 자동 친구, 자기 자신 요청 400, 내가 보낸 요청은 내가 수락 못 함")
     void mutualAndGuards() throws Exception {
         Account a = signup("상호에이");

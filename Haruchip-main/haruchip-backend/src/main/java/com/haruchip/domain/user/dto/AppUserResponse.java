@@ -27,7 +27,8 @@ public record AppUserResponse(
         Instant marketingAgreedAt,
         boolean isDeleted,
         Instant createdAt,
-        Boolean requiredTermsAgreed
+        Boolean requiredTermsAgreed,
+        Boolean nicknameConfirmed
 ) {
     public static AppUserResponse from(User u) {
         String id = u.getPublicId();
@@ -44,7 +45,8 @@ public record AppUserResponse(
                 utc(u.getMarketingAgreedAt()),
                 u.isDeleted(),
                 utc(u.getCreatedAt()),
-                u.getRequiredTermsAgreedAt() != null
+                u.getRequiredTermsAgreedAt() != null,
+                u.isNicknameConfirmed()
         );
     }
 

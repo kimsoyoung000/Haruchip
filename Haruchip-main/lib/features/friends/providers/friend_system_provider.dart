@@ -59,8 +59,10 @@ const List<AppUser> kDiscoverableSampleUsers = [
 /// 커플·군대·결혼 파트너 공유방 새로고침 주기 (Firestore 실시간 리스너 대체)
 const Duration kPartnerPollInterval = Duration(seconds: 10);
 
-/// 서버 사용자 ID 는 숫자 문자열 — 로컬 샘플 사용자(`user_soyoung_7f2k` 등)는 서버 호출 대상이 아니다.
-bool _isServerUserId(String id) => RegExp(r'^\d{1,19}$').hasMatch(id);
+/// 서버 사용자 ID 는 공개 UUID(예전 형식은 숫자) — 로컬 샘플 사용자(`user_soyoung_7f2k` 등)는 서버 호출 대상이 아니다.
+final RegExp _serverUserId = RegExp(
+    r'^(\d{1,19}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$');
+bool _isServerUserId(String id) => _serverUserId.hasMatch(id);
 
 /// 배틀태그(`닉네임#TAG`) 친구 관리 & 커플·군대·결혼 1:1 파트너 동기화 Notifier
 ///
@@ -77,6 +79,12 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
       _partnerSubs[linkKey]?.isActive ?? false;
 
   HaruchipApi? get _api => ref.read(haruchipApiProvider);
+
+  /// 로그인해서 서버를 쓸 수 있는 상태
+  bool get _online => _api != null && ref.read(currentUserProvider) != null;
+
+  /// 기기 샘플 사용자는 로그인하지 않았을 때만 검색에 섞는다
+  List<AppUser> get _samples => _online ? const [] : kDiscoverableSampleUsers;
 
   /// 서버 호출 (실패해도 앱 흐름은 계속 — 로컬 상태 유지)
   Future<T?> _server<T>(Future<T?> Function(HaruchipApi api) call) async {
@@ -286,7 +294,9 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     String rawQuery, {
     int limit = 4,
   }) async {
-    final cleaned = HaruInputSanitizer.normalizeBattleTag(rawQuery);
+    // "#닉네임" 으로 입력해도 닉네임 검색이 되게 앞의 # 는 뗀다
+    final cleaned = HaruInputSanitizer.normalizeBattleTag(
+        rawQuery.trim().replaceFirst(RegExp(r'^#+'), ''));
     final compact = cleaned.replaceAll(' ', '');
     if (compact.length < 2) return const [];
 
@@ -298,7 +308,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     final pool = <String, AppUser>{};
 
     // 1) 로컬 디렉토리 + 현재 친구 목록 수집
-    for (final u in [...kDiscoverableSampleUsers, ...state.friends]) {
+    for (final u in [..._samples, ...state.friends]) {
       if (u.id == state.myProfile.id || state.isBlocked(u.id)) continue;
       pool[u.id] = u;
     }
@@ -339,7 +349,8 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
 
   /// `닉네임#태그` 정확 일치 검색 (공백 자동 정규화 + 인젝션 차단 + 서버 `/api/users/search` 조회 + 로컬 디렉토리 폴백)
   Future<AppUser?> searchByFullHandle(String rawQuery) async {
-    final normalizedHandle = HaruInputSanitizer.normalizeBattleTag(rawQuery);
+    final normalizedHandle = HaruInputSanitizer.normalizeBattleTag(
+        rawQuery.trim().replaceFirst(RegExp(r'^#+'), ''));
     if (normalizedHandle.isEmpty || !normalizedHandle.contains('#')) {
       return null;
     }
@@ -357,7 +368,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     }
 
     // 2) 로컬 검색 가능 디렉토리 폴백
-    for (final candidate in kDiscoverableSampleUsers) {
+    for (final candidate in _samples) {
       if (candidate.fullHandle.toLowerCase() == normalizedHandle.toLowerCase() &&
           !state.isBlocked(candidate.id)) {
         return candidate;
@@ -366,17 +377,22 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     return null;
   }
 
-  /// 친구 요청 전송 (`FriendStatus.pending`)
-  Future<void> sendFriendRequest(AppUser target) async {
-    if (target.id == state.myProfile.id) return;
-    if (state.isFriend(target.id) || state.isBlocked(target.id)) return;
+  /// 친구 요청 전송 (`FriendStatus.pending`). 상대가 수락해야 친구가 된다.
+  /// 서버가 거절하면 화면을 되돌리고 이유를 알려준다.
+  Future<({bool ok, String? error})> sendFriendRequest(AppUser target) async {
+    if (target.id == state.myProfile.id) {
+      return (ok: false, error: '자기 자신에게는 요청할 수 없어요.');
+    }
+    if (state.isFriend(target.id)) return (ok: false, error: '이미 친구예요.');
+    if (state.isBlocked(target.id)) {
+      return (ok: false, error: '차단한 사용자예요.');
+    }
 
-    final existingIdx =
-        state.relationships.indexWhere((r) => r.targetUser.id == target.id);
-    if (existingIdx < 0) {
+    final previous = state.relationships;
+    if (!previous.any((r) => r.targetUser.id == target.id)) {
       state = state.copyWith(
         relationships: [
-          ...state.relationships,
+          ...previous,
           FriendRelationship(
             id: 'req_out_${target.id}',
             targetUser: target,
@@ -387,14 +403,46 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
       );
     }
 
-    if (_isServerUserId(target.id)) {
-      await _server((api) => api.post<Map<String, dynamic>>(
-            '/api/friends/requests',
-            data: {'targetUserId': target.id},
-          ));
-      // 상대가 이미 나에게 요청한 상태였다면 서버에서 바로 친구가 되므로 목록을 다시 받는다
-      await refreshFromServer();
+    if (!_online || !_isServerUserId(target.id)) return (ok: true, error: null);
+    try {
+      await _api!.post<Map<String, dynamic>>(
+        '/api/friends/requests',
+        data: {'targetUserId': target.id},
+      );
+    } on ApiException catch (e) {
+      state = state.copyWith(relationships: previous);
+      return (
+        ok: false,
+        error: _friendlyFriendActionError(e, fallback: '친구 요청을 보내지 못했어요.'),
+      );
+    } catch (_) {
+      state = state.copyWith(relationships: previous);
+      return (ok: false, error: '네트워크 오류로 친구 요청을 보내지 못했어요.');
     }
+    // 상대가 이미 나에게 요청한 상태였다면 서버에서 바로 친구가 되므로 목록을 다시 받는다
+    await refreshFromServer();
+    return (ok: true, error: null);
+  }
+
+  /// 보낸 요청을 상대가 놓쳤을 때 다시 알린다 (서버가 10분에 한 번으로 제한).
+  Future<({bool ok, String? error})> remindFriendRequest(String targetId) async {
+    if (!_online || !_isServerUserId(targetId)) {
+      return (ok: false, error: '로그인 후 다시 알림을 보낼 수 있어요.');
+    }
+    try {
+      await _api!.post<Map<String, dynamic>>('/api/friends/$targetId/remind');
+    } on ApiException catch (e) {
+      // 그 사이 상대가 수락·거절했을 수 있으니 목록을 새로 받는다
+      await refreshFromServer();
+      return (
+        ok: false,
+        error: e.message.trim().isNotEmpty ? e.message.trim() : '다시 알림을 보내지 못했어요.',
+      );
+    } catch (_) {
+      return (ok: false, error: '네트워크 오류로 다시 알림을 보내지 못했어요.');
+    }
+    await refreshFromServer();
+    return (ok: true, error: null);
   }
 
   /// 서버의 친구 관계 목록으로 로컬 목록을 맞춘다 (로그인 상태에서만).

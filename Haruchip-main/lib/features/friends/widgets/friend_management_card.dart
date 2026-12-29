@@ -99,6 +99,15 @@ class _FriendManagementCardState extends ConsumerState<FriendManagementCard> {
   bool _showBlockedList = false;
 
   @override
+  void initState() {
+    super.initState();
+    // 열 때마다 서버에서 받은/보낸 요청을 새로 받는다
+    Future.microtask(() {
+      if (mounted) ref.read(friendSystemProvider.notifier).refreshFromServer();
+    });
+  }
+
+  @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
@@ -140,9 +149,20 @@ class _FriendManagementCardState extends ConsumerState<FriendManagementCard> {
       _hasSearched = false;
       _suggestions = const [];
     });
-    final found = await ref
-        .read(friendSystemProvider.notifier)
-        .searchByFullHandle(query);
+    final notifier = ref.read(friendSystemProvider.notifier);
+    // 태그 없이 "#닉네임" 만 입력하면 같은 닉네임 사람들을 목록으로 보여준다
+    if (!query.replaceFirst(RegExp(r'^#+'), '').contains('#')) {
+      final list = await notifier.suggestUsersByPrefix(query, limit: 20);
+      if (!mounted) return;
+      setState(() {
+        _suggestions = list;
+        _searchResult = null;
+        _hasSearched = list.isEmpty;
+        _isSearching = false;
+      });
+      return;
+    }
+    final found = await notifier.searchByFullHandle(query);
     if (!mounted) return;
     setState(() {
       _searchResult = found;
@@ -481,6 +501,37 @@ class _FriendManagementCardState extends ConsumerState<FriendManagementCard> {
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
                           color: AppColors.protoHeading,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      key: Key('friend_remind_request_${rel.targetUser.id}'),
+                      onPressed: () async {
+                        final res = await ref
+                            .read(friendSystemProvider.notifier)
+                            .remindFriendRequest(rel.targetUser.id);
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(res.ok
+                                ? '${rel.targetUser.fullHandle}님에게 다시 알렸어요.'
+                                : (res.error ?? '다시 알림을 보내지 못했어요.')),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                      },
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: const Text(
+                        '다시 알림',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.chipYellowText,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),
@@ -828,13 +879,15 @@ class _FriendManagementCardState extends ConsumerState<FriendManagementCard> {
             ElevatedButton(
               key: const Key('friend_send_request_button'),
               onPressed: () async {
-                await ref
+                final res = await ref
                     .read(friendSystemProvider.notifier)
                     .sendFriendRequest(user);
                 if (!mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text('${user.fullHandle}님에게 친구 요청을 보냈습니다.'),
+                    content: Text(res.ok
+                        ? '${user.fullHandle}님에게 친구 요청을 보냈습니다.'
+                        : (res.error ?? '친구 요청을 보내지 못했어요.')),
                     behavior: SnackBarBehavior.floating,
                   ),
                 );

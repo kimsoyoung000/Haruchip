@@ -36,6 +36,7 @@ class AppUser {
     this.avatarIcon = 'simple_chick',
     this.marketingAgreedAt,
     this.isDeleted = false,
+    this.nicknameConfirmed = true,
     DateTime? createdAt,
   })  : id = id ?? uid ?? '',
         profileImageUrl = profileImageUrl ?? photoUrl,
@@ -71,6 +72,9 @@ class AppUser {
   /// 회원 탈퇴(Soft Delete) 여부 (기본값: false)
   final bool isDeleted;
 
+  /// 닉네임을 직접 정했는지 (서버가 false 로 줄 때만 설정 화면을 띄운다)
+  final bool nicknameConfirmed;
+
   final DateTime? _createdAt;
 
   /// 계정 생성 일시
@@ -98,6 +102,7 @@ class AppUser {
     DateTime? marketingAgreedAt,
     bool clearMarketingAgreedAt = false,
     bool? isDeleted,
+    bool? nicknameConfirmed,
     DateTime? createdAt,
   }) {
     final shouldClearImage = clearProfileImageUrl || clearPhotoUrl;
@@ -115,6 +120,7 @@ class AppUser {
           ? null
           : (marketingAgreedAt ?? this.marketingAgreedAt),
       isDeleted: isDeleted ?? this.isDeleted,
+      nicknameConfirmed: nicknameConfirmed ?? this.nicknameConfirmed,
       createdAt: createdAt ?? _createdAt,
     );
   }
@@ -135,6 +141,7 @@ class AppUser {
         if (marketingAgreedAt != null)
           'marketingAgreedAt': marketingAgreedAt!.toIso8601String(),
         'isDeleted': isDeleted,
+        'nicknameConfirmed': nicknameConfirmed,
         'createdAt': createdAt.toIso8601String(),
       };
 
@@ -157,6 +164,7 @@ class AppUser {
           ? DateTime.tryParse(json['marketingAgreedAt'].toString())
           : null,
       isDeleted: json['isDeleted'] as bool? ?? false,
+      nicknameConfirmed: json['nicknameConfirmed'] as bool? ?? true,
       createdAt: json['createdAt'] != null
           ? DateTime.tryParse(json['createdAt'].toString())
           : null,
@@ -176,6 +184,7 @@ class AppUser {
         other.avatarIcon == avatarIcon &&
         other.marketingAgreedAt == marketingAgreedAt &&
         other.isDeleted == isDeleted &&
+        other.nicknameConfirmed == nicknameConfirmed &&
         other._createdAt == _createdAt;
   }
 
@@ -190,6 +199,7 @@ class AppUser {
         avatarIcon,
         marketingAgreedAt,
         isDeleted,
+        nicknameConfirmed,
         _createdAt,
       );
 }

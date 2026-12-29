@@ -63,6 +63,7 @@ public class UserService {
                         ? nicknamePolicy.issueTag(nickname) : user.getTag();
                 user.changeNickname(nickname, tag);
             }
+            if (req.nickname() != null) user.confirmNickname();
         }
         if (req.profileImageUrl() != null) {
             if (req.profileImageUrl().isBlank()) {

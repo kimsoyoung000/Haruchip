@@ -59,6 +59,10 @@ public class FriendRelationship extends BaseTimeEntity {
     @Column(length = 20)
     private String alias;
 
+    /** 요청한 사람이 '다시 알림'을 마지막으로 누른 시각 (양쪽 행에 같이 기록) */
+    @Column(name = "reminded_at")
+    private java.time.LocalDateTime remindedAt;
+
     @Builder
     private FriendRelationship(User owner, User target, FriendStatus status, String alias) {
         this.owner = owner;
@@ -69,6 +73,10 @@ public class FriendRelationship extends BaseTimeEntity {
 
     public void changeStatus(FriendStatus status) {
         this.status = status;
+    }
+
+    public void markReminded(java.time.LocalDateTime at) {
+        this.remindedAt = at;
     }
 
     public void changeAlias(String alias) {

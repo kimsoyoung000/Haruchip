@@ -47,6 +47,7 @@ public enum ErrorCode {
     FRIEND_SELF(HttpStatus.BAD_REQUEST, "F001", "자기 자신에게는 친구 요청을 할 수 없습니다."),
     FRIEND_BLOCKED(HttpStatus.FORBIDDEN, "F002", "친구 요청을 보낼 수 없는 사용자입니다."),
     FRIEND_REQUEST_NOT_FOUND(HttpStatus.NOT_FOUND, "F003", "친구 요청을 찾을 수 없습니다."),
+    FRIEND_REMIND_TOO_SOON(HttpStatus.TOO_MANY_REQUESTS, "F004", "알림은 10분에 한 번만 다시 보낼 수 있어요."),
 
     // 모임방
     ROOM_NOT_FOUND(HttpStatus.NOT_FOUND, "R001", "모임방을 찾을 수 없습니다."),

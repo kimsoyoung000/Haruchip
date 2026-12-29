@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
+import '../../friends/providers/friend_system_provider.dart';
+import '../../friends/widgets/friend_management_card.dart';
 import '../providers/notification_provider.dart';
 
 /// 알림 센터 모달 — CLAUDE.md §8(공통 UI 모달 닫기 규칙).
@@ -25,6 +27,7 @@ class _NotificationCenterModal extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final notifications = ref.watch(notificationListProvider);
+    final requests = ref.watch(friendSystemProvider).incomingRequests;
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -61,7 +64,42 @@ class _NotificationCenterModal extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 16),
-            if (notifications.isEmpty)
+            // 받은 친구 요청은 배너를 놓쳐도 수락할 때까지 여기에 남는다
+            for (final req in requests)
+              GestureDetector(
+                key: Key('notification_friend_request_${req.fromUser.id}'),
+                onTap: () {
+                  final navigator = Navigator.of(context);
+                  navigator.pop();
+                  showFriendManagementModal(navigator.context);
+                },
+                child: Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.chipYellowBg,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '친구 요청',
+                        style: AppTypography.cardLabel
+                            .copyWith(color: AppColors.protoHeading),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${req.fromUser.fullHandle}님이 친구를 요청했어요. 눌러서 수락하기',
+                        style: AppTypography.caption
+                            .copyWith(color: AppColors.protoSubtitle),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            if (notifications.isEmpty && requests.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 child: Text(

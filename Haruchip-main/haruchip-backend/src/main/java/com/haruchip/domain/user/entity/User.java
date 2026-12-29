@@ -121,6 +121,10 @@ public class User extends BaseTimeEntity {
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
 
+    /** 사용자가 닉네임을 직접 정했는지 — false 면 앱이 닉네임 설정 화면을 먼저 띄운다 */
+    @Column(name = "nickname_confirmed", nullable = false)
+    private boolean nicknameConfirmed;
+
     @Column(name = "legacy_firebase_uid", length = 128)
     private String legacyFirebaseUid;
 
@@ -151,6 +155,10 @@ public class User extends BaseTimeEntity {
     public void changeNickname(String nickname, String tag) {
         this.nickname = nickname;
         this.tag = tag;
+    }
+
+    public void confirmNickname() {
+        this.nicknameConfirmed = true;
     }
 
     public void changeProfileImage(String url) {
