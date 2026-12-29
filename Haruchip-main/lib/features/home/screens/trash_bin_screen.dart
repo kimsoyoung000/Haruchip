@@ -519,7 +519,7 @@ class _TrashBinScreenState extends ConsumerState<TrashBinScreen> {
                                   ),
                                   const SizedBox(width: 4),
                                 ],
-                                Flexible(
+                                Expanded(
                                   child: Wrap(
                                     spacing: 6,
                                     runSpacing: 4,
@@ -547,14 +547,16 @@ class _TrashBinScreenState extends ConsumerState<TrashBinScreen> {
                                               ),
                                             ),
                                             const SizedBox(width: 4),
-                                            Text(
-                                              item.entityType.labelKo,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.bold,
-                                                color: item.entityType.color,
+                                            Flexible(
+                                              child: Text(
+                                                item.entityType.labelKo,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: item.entityType.color,
+                                                ),
                                               ),
                                             ),
                                           ],
@@ -628,7 +630,6 @@ class _TrashBinScreenState extends ConsumerState<TrashBinScreen> {
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-                                const Spacer(),
                                 // [남은 보관 일수 (ex. 28일 남음)] 라벨
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
