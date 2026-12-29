@@ -1,5 +1,7 @@
 package com.haruchip.domain.category.service;
 
+import com.haruchip.domain.projection.DomainChanged;
+import org.springframework.context.ApplicationEventPublisher;
 import com.haruchip.domain.category.entity.Category;
 import com.haruchip.domain.category.repository.CategoryRepository;
 import com.haruchip.domain.user.service.UserService;
@@ -25,6 +27,7 @@ public class CategoryService {
 
     private final CategoryRepository repository;
     private final UserService userService;
+    private final ApplicationEventPublisher events;
 
     public List<Map<String, Object>> list(Long userId) {
         return repository.findAllByUserIdOrderByCreatedAtAscIdAsc(userId).stream().map(CategoryService::toDoc).toList();
@@ -69,6 +72,7 @@ public class CategoryService {
             throw new BusinessException(ErrorCode.ITEM_ID_CONFLICT);
         }
         category.replace(key, name, icon, typography, background, metadata, hidden, hiddenAt, deleted, deletedAt);
+        events.publishEvent(new DomainChanged.Category(userId, id));
         return category;
     }
 

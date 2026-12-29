@@ -23,13 +23,13 @@ AI에게는 `PROMPT_SOYOUNG_AI.md`의 글만 붙여넣고, **키는 보내지 �
 - 달력: 구글 캘린더 연동, 네이버 캘린더 연동 코드와 버튼
 - 홈페이지·개인정보처리방침·이용약관: https://ssoeun-y.github.io/Haruchip_soeun/
 
-## DB 상태 (중요)
-아래 12개 테이블은 **만들어져 있지만 서버 코드가 아직 읽고 쓰지 않아요.** 해당 데이터는 지금
-`user_app_data` 등 기존 방식으로 저장됩니다. 전용 테이블을 쓰려면 API를 새로 만들고 데이터를 옮겨야 해요.
-
-`category_palette_swatches, category_default_themes, category_custom_tags, fandom_catalog_groups,
-fandom_catalog_members, fandom_user_profiles, couple_relationships, couple_reunion_periods,
-y2k_diary_days, y2k_diary_todos, schedule_item_room_links, user_widget_configs`
+## DB 상태
+- 연결됨(앱이 저장하면 서버가 채움): 커플 관계·재회 이력, 다이어리·투두, 커스텀 태그, 덕질 프로필, 일정-모임 연결
+  (`domain/projection/DomainProjection.java`. 원본은 기존 테이블이고 전용 테이블이 따라갑니다)
+- 기존에 저장돼 있던 데이터는 다음에 다시 저장될 때 채워집니다
+- 팔레트·덕질 카탈로그 4개: 값은 입력돼 있고, 앱은 아직 내장 목록을 씁니다
+- `user_widget_configs`: 위젯 설정은 기기에만 저장하는 설계라 비워 둡니다
+- 새 기기에서 다이어리·태그·여행 등이 내려오지 않던 버그를 고쳤습니다
 
 ## 남은 일 — 소영
 - [ ] 코드 받기, 키 붙이기
@@ -37,11 +37,12 @@ y2k_diary_days, y2k_diary_todos, schedule_item_room_links, user_widget_configs`
 - [ ] HTTPS 주소 만들기 → `env/dev.json`의 `HARUCHIP_API_BASE_URL`에 넣기
 - [ ] 서버 보안 점검 (3306 비공개, 백업)
 - [ ] Android 실기기에서 로그인·푸시 확인 (**Android 소셜 로그인은 아직 시험 전**)
-- [ ] 소영 PC의 debug SHA-1 / 카카오 키 해시를 소은에게 전달
+- [ ] (소영 PC에서 debug 실행으로 소셜 로그인을 시험할 때만) debug SHA-1 / 카카오 키 해시를 소은에게 전달
 
 ## 남은 일 — 소은
 - [ ] 키 압축 전달, 서버 IP·사용자 이름 확인해서 전달
-- [ ] Google(Android OAuth SHA-1)·카카오(키 해시) 콘솔에 지문 등록
+- [x] Google 콘솔에 서명 SHA-1 등록 (릴리스, 소은 PC debug)
+- [ ] 카카오 콘솔에 키 해시 등록 (릴리스, 소은 PC debug)
 - [ ] 네이버 캘린더를 실제 계정으로 시험
 - [ ] Google·네이버 앱 검수 신청, Google 화면의 홈페이지/도메인 저장 확인
 - [ ] 앱 아이콘 이미지 준비 (지금은 Flutter 기본 아이콘)

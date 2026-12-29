@@ -1,5 +1,7 @@
 package com.haruchip.domain.schedule.service;
 
+import com.haruchip.domain.projection.DomainChanged;
+import org.springframework.context.ApplicationEventPublisher;
 import com.haruchip.domain.schedule.entity.ScheduleItem;
 import com.haruchip.domain.schedule.repository.ScheduleItemRepository;
 import com.haruchip.domain.user.service.UserService;
@@ -26,6 +28,7 @@ public class ScheduleService {
 
     private final ScheduleItemRepository repository;
     private final UserService userService;
+    private final ApplicationEventPublisher events;
 
     /** from/to 를 주면 그 기간과 겹치는 일정만 (캘린더 월 보기), 없으면 전체 */
     public List<Map<String, Object>> list(Long userId, LocalDateTime from, LocalDateTime to) {
@@ -80,6 +83,9 @@ public class ScheduleService {
             throw new BusinessException(ErrorCode.ITEM_ID_CONFLICT);
         }
         item.replaceFromPlan(categoryId, safeTitle, start, end, allDay, categoryKey, detail);
+        List<String> rooms = doc.get("roomLinks") instanceof List<?> links
+                ? links.stream().map(String::valueOf).toList() : List.of();
+        events.publishEvent(new DomainChanged.Schedule(userId, id, rooms));
         return item;
     }
 

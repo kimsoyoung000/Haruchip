@@ -1,5 +1,7 @@
 package com.haruchip.domain.appdata.service;
 
+import com.haruchip.domain.projection.DomainChanged;
+import org.springframework.context.ApplicationEventPublisher;
 import com.haruchip.domain.appdata.entity.UserAppData;
 import com.haruchip.domain.appdata.repository.UserAppDataRepository;
 import com.haruchip.domain.user.entity.User;
@@ -24,6 +26,7 @@ public class UserAppDataService {
 
     private final UserAppDataRepository repository;
     private final UserService userService;
+    private final ApplicationEventPublisher events;
 
     /** UserDataRemote.loadAll(uid) — key → json 문자열 */
     public Map<String, String> loadAll(Long userId) {
@@ -43,6 +46,7 @@ public class UserAppDataService {
                     User user = userService.getActiveUser(userId);
                     repository.save(new UserAppData(user, key, json));
                 });
+        events.publishEvent(new DomainChanged.AppData(userId, key, json));
     }
 
     /** UserDataRemote.remove(uid, key) */
@@ -50,6 +54,7 @@ public class UserAppDataService {
     public void remove(Long userId, String key) {
         validateKey(key);
         repository.deleteByUserIdAndDataKey(userId, key);
+        events.publishEvent(new DomainChanged.AppData(userId, key, null));
     }
 
     private static void validateKey(String key) {

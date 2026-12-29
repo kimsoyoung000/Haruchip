@@ -182,7 +182,8 @@ class UserSessionNotifier extends Notifier<UserSession> {
 
     if (saved.isNotEmpty) {
       // 기존 계정(다른 기기에서 쓰던 데이터 포함): 서버 값을 이 계정의 로컬 캐시에 채운다.
-      for (final key in LocalStoreKeys.all) {
+      // 다이어리·커스텀 태그·여행처럼 키가 여러 개인 데이터도 서버에 있으면 모두 내려받는다
+      for (final key in {...LocalStoreKeys.all, ...saved.keys}) {
         final value = saved[key];
         final local = UserScopedLocalStore.scopedKey(user.uid, key);
         if (value != null) {

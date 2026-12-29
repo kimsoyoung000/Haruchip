@@ -102,4 +102,15 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(remote.data['A']![LocalStoreKeys.categories], _catA, reason: '서버 값 유지');
   });
+
+  test('키가 여러 개인 데이터(다이어리·커스텀 태그 등)도 새 기기에서 내려받는다', () async {
+    const key = 'haruchip.categories.customTags.v1.c1';
+    final remote = _FakeRemote({'A': {key: '["응원"]'}});
+    final base = InMemoryLocalStore();
+    final c = _container(base, remote);
+
+    await c.read(userSessionProvider.notifier).onAuthChanged(a);
+
+    expect(base.readString(UserScopedLocalStore.scopedKey('A', key)), '["응원"]');
+  });
 }
