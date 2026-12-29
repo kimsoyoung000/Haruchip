@@ -2,20 +2,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/icons/haruchip_icon_viewer.dart';
+import '../../../core/theme/category_theme_repository.dart';
 import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
 import '../../../services/storage/user_session.dart';
 import '../../../shared/widgets/app_skeleton.dart';
+import '../../calendar/providers/schedule_room_provider.dart';
 import '../../categories/models/category_model.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../categories/screens/category_detail_screen.dart';
 import '../../categories/screens/couple_category_detail_screen.dart';
 import '../../couple/providers/couple_provider.dart';
+import '../../friends/providers/friend_system_provider.dart';
 import '../../onboarding/providers/dashboard_view_mode_provider.dart';
 import '../../plan/models/plan_item.dart';
 import '../../plan/providers/plan_provider.dart';
+import '../../shared/widgets/smart_delete_confirmation_sheet.dart';
 import '../../trash/logic/trash_service.dart';
 import '../providers/dashboard_filter_provider.dart';
 import '../widgets/category_summary_dashboard_card.dart';
@@ -63,9 +67,114 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  /// 카테고리 삭제 확인 다이얼로그 → Soft Delete + 휴지통 이동
-  void _confirmDeleteCategory(CategoryModel category) {
-    showDialog<void>(
+  /// 카테고리 삭제 확인 → 파트너/모임 연동 카테고리는 스마트 삭제 체크박스 시트,
+  /// 단독 카테고리는 기본 확인 다이얼로그를 거쳐 Soft Delete + 휴지통 이동
+  Future<void> _confirmDeleteCategory(CategoryModel category) async {
+    final partnerLink =
+        ref.read(friendSystemProvider.notifier).resolvePartnerLink(
+              categoryKey: category.categoryKey,
+              categoryId: category.id,
+              categoryMetadata: category.metadata,
+            );
+    final linkedRoomId =
+        (category.metadata?['linkedRoomId'] as String?)?.trim();
+    final hasLinkedRoom = linkedRoomId != null &&
+        linkedRoomId.isNotEmpty &&
+        ref.read(scheduleRoomsProvider).any((r) => r.id == linkedRoomId);
+
+    if (partnerLink != null || hasLinkedRoom) {
+      final tokens = ref.read(
+        categoryThemeTokensByIdProvider((
+          categoryId: category.id,
+          categoryKey: category.categoryKey,
+        )),
+      );
+      final targets = <SmartDeleteTarget>[
+        SmartDeleteTarget(
+          scope: DeleteTargetScope.linkedCategory,
+          title: '내 카테고리 (${category.name})',
+          subtitle: '대시보드·캘린더에서 숨기고 30일 휴지통으로 이동해요',
+          initialSelected: true,
+        ),
+        if (hasLinkedRoom)
+          const SmartDeleteTarget(
+            scope: DeleteTargetScope.roomShared,
+            title: '연결된 모임 공유 일정',
+            subtitle: '이 카테고리와 연결된 모임방 공유 일정도 별도 휴지통으로 이동해요',
+            initialSelected: false,
+          ),
+        if (partnerLink != null)
+          SmartDeleteTarget(
+            scope: DeleteTargetScope.sharedPartnerOrCompanions,
+            title: '상대방(${partnerLink.partner.nickname})에게서도 함께 삭제',
+            subtitle: '해제하면 내 것만 삭제(공유 격리)되고 상대방 데이터는 그대로 유지돼요',
+            initialSelected: false,
+          ),
+      ];
+
+      final selection = await showSmartDeleteConfirmationSheet(
+        context,
+        itemTitle: category.name,
+        targets: targets,
+        themeTokens: tokens,
+      );
+      if (selection == null || !mounted) return;
+
+      final myUid = ref.read(friendSystemProvider).myProfile.id;
+      final trashService = ref.read(trashServiceProvider);
+
+      if (selection.deleteLinkedCategory) {
+        trashService.trashCategory(category);
+      }
+      if (selection.deleteRoomShared && hasLinkedRoom) {
+        final room = ref
+            .read(scheduleRoomsProvider)
+            .where((r) => r.id == linkedRoomId)
+            .firstOrNull;
+        if (room != null) {
+          final related = room.events
+              .where((e) => e.linkedCategoryId == category.id)
+              .toList();
+          for (final ev in related) {
+            trashService.trashRoomEventSeparately(
+              roomId: room.id,
+              event: ev,
+              ownerUserId: myUid,
+              detachedFromShared: !selection.deleteForSharedOthers,
+            );
+          }
+        }
+      }
+      if (selection.deleteForSharedOthers && partnerLink != null) {
+        ref.read(friendSystemProvider.notifier).syncSharedCalendarEvent(
+              eventId: 'shared-cat-del-${category.id}',
+              categoryKey: category.categoryKey,
+              categoryId: category.id,
+              title: category.name,
+              startDate: DateTime.now(),
+              sourceType: 'shared_category_delete',
+              targetUids: [partnerLink.partner.id],
+              targetNames: [partnerLink.partner.nickname],
+              explicitRoomId: partnerLink.roomId,
+            );
+      }
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            selection.deleteForSharedOthers
+                ? '카테고리가 휴지통으로 이동되었습니다.'
+                : '내 카테고리만 휴지통으로 이동되었어요. (상대방 데이터 유지)',
+          ),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 3),
+        ),
+      );
+      return;
+    }
+
+    await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: Colors.white,

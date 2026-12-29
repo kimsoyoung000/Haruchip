@@ -75,7 +75,7 @@ void main() {
             .firstWhere((m) => m.id == 'meeting-edit-1');
         expect(updated.location, '강남역 모임 식당');
 
-        // 2) 다시 열어 [삭제] 탭 → 닫힘 애니메이션 중 크래시 없어야 함
+        // 2) 다시 열어 [삭제] 탭 → 스마트 삭제 확인 시트 확정 → 닫힘 애니메이션 중 크래시 없어야 함
         await tester.tap(find.byKey(const Key('wedding_meeting_card_meeting-edit-1')));
         await tester.pumpAndSettle();
 
@@ -83,6 +83,13 @@ void main() {
           find.byKey(const Key('wedding_meeting_delete_btn')),
         );
         await tester.tap(find.byKey(const Key('wedding_meeting_delete_btn')));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('smart_delete_confirmation_sheet')),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const Key('smart_delete_confirm_button')));
         await tester.pump(const Duration(milliseconds: 50));
         await tester.pumpAndSettle();
 

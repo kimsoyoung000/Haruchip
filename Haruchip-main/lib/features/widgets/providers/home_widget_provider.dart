@@ -23,6 +23,7 @@ import '../../plan/models/plan_item.dart';
 import '../../plan/providers/plan_provider.dart';
 import '../../professional/models/goal_model.dart';
 import '../../travel/providers/travel_provider.dart';
+import '../../wedding/providers/wedding_extras_provider.dart';
 import '../../wedding/providers/wedding_provider.dart';
 import '../logic/home_widget_data.dart';
 
@@ -559,6 +560,79 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
           progressRatio: ratio,
         ),
       );
+
+      // 군대 다음 휴가 / 출타 D-Day 후보도 함께 집계
+      final coveredLeaveDates = <String>{};
+      for (final leave in military.leaves) {
+        final ld = DateTime(
+          leave.startDate.year,
+          leave.startDate.month,
+          leave.startDate.day,
+        );
+        if (ld.isBefore(today)) continue;
+        final iso = formatIsoDate(ld);
+        coveredLeaveDates.add(iso);
+        if (seenIds.contains('mil-leave-${leave.id}')) continue;
+        final label = leave.title.trim().isNotEmpty
+            ? leave.title.trim()
+            : leave.type.labelKo;
+        addIfNew(
+          WidgetDdayItem(
+            id: 'military:${cat.id}:leave:${leave.id}',
+            categoryId: cat.id,
+            categoryKey: 'military',
+            categoryName: catName,
+            title: label,
+            targetDateIso: iso,
+            ddayText: computeWidgetDdayText(
+              targetDate: ld,
+              now: now,
+              isCountUp: false,
+            ),
+            isCountUp: false,
+            accentColorHex: themeHexes.accentTextHex,
+            iconKey: iconKey,
+            categoryBgColorHex: themeHexes.cardTintHex,
+            categoryBorderColorHex: themeHexes.borderHex,
+            categoryAccentTextColorHex: themeHexes.accentTextHex,
+            categoryBgPhotoKey: bgPhotoKey,
+            subtitle: '${leave.type.labelKo} · $catName',
+          ),
+        );
+      }
+      if (military.nextLeaveDate != null) {
+        final nd = DateTime(
+          military.nextLeaveDate!.year,
+          military.nextLeaveDate!.month,
+          military.nextLeaveDate!.day,
+        );
+        final iso = formatIsoDate(nd);
+        if (!nd.isBefore(today) && !coveredLeaveDates.contains(iso)) {
+          addIfNew(
+            WidgetDdayItem(
+              id: 'military:${cat.id}:nextLeave',
+              categoryId: cat.id,
+              categoryKey: 'military',
+              categoryName: catName,
+              title: '다음 휴가',
+              targetDateIso: iso,
+              ddayText: computeWidgetDdayText(
+                targetDate: nd,
+                now: now,
+                isCountUp: false,
+              ),
+              isCountUp: false,
+              accentColorHex: themeHexes.accentTextHex,
+              iconKey: iconKey,
+              categoryBgColorHex: themeHexes.cardTintHex,
+              categoryBorderColorHex: themeHexes.borderHex,
+              categoryAccentTextColorHex: themeHexes.accentTextHex,
+              categoryBgPhotoKey: bgPhotoKey,
+              subtitle: '출타 예정 · $catName',
+            ),
+          );
+        }
+      }
     } else if (cat.categoryKey == 'fandom') {
       final meta = cat.metadata;
       if (meta != null) {
@@ -746,6 +820,46 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
             categoryBorderColorHex: themeHexes.borderHex,
             categoryAccentTextColorHex: themeHexes.accentTextHex,
             categoryBgPhotoKey: bgPhotoKey,
+          ),
+        );
+      }
+
+      // 결혼 준비 청첩장 모임 D-Day 후보도 함께 집계
+      final extras = ref.watch(weddingExtrasByCategoryProvider(cat.id));
+      for (final meeting in extras.meetings) {
+        if (meeting.isCompleted || meeting.meetingDate == null) continue;
+        final d = DateTime(
+          meeting.meetingDate!.year,
+          meeting.meetingDate!.month,
+          meeting.meetingDate!.day,
+        );
+        if (d.isBefore(today)) continue;
+        if (seenIds.contains('plan-wedding-meet-${cat.id}-${meeting.id}')) {
+          continue;
+        }
+        addIfNew(
+          WidgetDdayItem(
+            id: 'wedding:${cat.id}:meeting:${meeting.id}',
+            categoryId: cat.id,
+            categoryKey: 'wedding',
+            categoryName: catName,
+            title: '💌 ${meeting.title}',
+            targetDateIso: formatIsoDate(d),
+            ddayText: computeWidgetDdayText(
+              targetDate: d,
+              now: now,
+              isCountUp: false,
+            ),
+            isCountUp: false,
+            accentColorHex: themeHexes.accentTextHex,
+            iconKey: iconKey,
+            categoryBgColorHex: themeHexes.cardTintHex,
+            categoryBorderColorHex: themeHexes.borderHex,
+            categoryAccentTextColorHex: themeHexes.accentTextHex,
+            categoryBgPhotoKey: bgPhotoKey,
+            subtitle: meeting.location.trim().isNotEmpty
+                ? '청첩장 모임 · ${meeting.location.trim()}'
+                : '청첩장 모임 · $catName',
           ),
         );
       }
@@ -982,8 +1096,10 @@ final widgetCalendarEventsProvider =
         endDateIso: end.isAfter(start) ? formatIsoDate(end) : null,
         timeLabel: _formatTimeOfDayRange(matchedPlan, item.formattedStartTime),
         isAllDay: item.isAllDay,
-        categoryId: matchedPlan?.categoryInstanceId ??
-            primaryCatIdByKey[item.categoryKey],
+        categoryId: (item.categoryId != null && item.categoryId!.isNotEmpty)
+            ? item.categoryId
+            : (matchedPlan?.categoryInstanceId ??
+                primaryCatIdByKey[item.categoryKey]),
         categoryKey: item.categoryKey,
         accentColorHex: item.labelColorHex,
         isPersonal: !isShared,

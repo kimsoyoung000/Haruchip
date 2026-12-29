@@ -10,12 +10,18 @@ import '../../calendar/providers/schedule_room_provider.dart';
 import '../../categories/models/category.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../friends/providers/friend_system_provider.dart';
+import '../../group/models/group_category_item.dart';
+import '../../group/providers/group_category_provider.dart';
 import '../../hobby/models/hobby_item.dart';
 import '../../hobby/providers/hobby_provider.dart';
 import '../../plan/models/plan_item.dart';
 import '../../plan/providers/plan_provider.dart';
 import '../../travel/models/trip_item.dart';
 import '../../travel/providers/travel_provider.dart';
+import '../../wedding/models/wedding_extras_models.dart';
+import '../../wedding/models/wedding_item.dart';
+import '../../wedding/providers/wedding_extras_provider.dart';
+import '../../wedding/providers/wedding_provider.dart';
 import '../../widgets/providers/home_widget_provider.dart';
 import '../models/trash_item.dart';
 import '../providers/trash_provider.dart';
@@ -192,6 +198,85 @@ class TrashService {
     return trashItem;
   }
 
+  /// 결혼 준비 체크리스트 항목을 고유 휴지통 레코드로 이동한다.
+  TrashItem trashWeddingItem({
+    required String categoryId,
+    required WeddingItem item,
+    required String ownerUserId,
+    bool detachedFromShared = true,
+  }) {
+    final trashItem = TrashItem(
+      id: 'trash-wed-${item.id}-${DateTime.now().microsecondsSinceEpoch}',
+      entityType: TrashEntityType.event,
+      originalTitle: item.title,
+      deletedAt: DateTime.now(),
+      categoryKey: 'wedding',
+      ownerUserId: ownerUserId,
+      trashScope: 'linked_category',
+      detachedFromShared: detachedFromShared,
+      originalData: {
+        'kind': 'wedding_item',
+        'categoryId': categoryId,
+        'item': item.toJson(),
+      },
+    );
+    _ref.read(trashBinProvider.notifier).moveToTrash(trashItem);
+    _ref.read(weddingListByCategoryProvider(categoryId).notifier).removeItem(item.id);
+    return trashItem;
+  }
+
+  /// 결혼 준비 청첩장 모임 항목을 고유 휴지통 레코드로 이동한다.
+  TrashItem trashWeddingMeeting({
+    required String categoryId,
+    required WeddingInvitationMeeting meeting,
+    required String ownerUserId,
+    bool detachedFromShared = true,
+  }) {
+    final trashItem = TrashItem(
+      id: 'trash-wed-meet-${meeting.id}-${DateTime.now().microsecondsSinceEpoch}',
+      entityType: TrashEntityType.event,
+      originalTitle: meeting.title,
+      deletedAt: DateTime.now(),
+      categoryKey: 'wedding',
+      ownerUserId: ownerUserId,
+      trashScope: 'linked_category',
+      detachedFromShared: detachedFromShared,
+      originalData: {
+        'kind': 'wedding_meeting',
+        'categoryId': categoryId,
+        'meeting': meeting.toJson(),
+      },
+    );
+    _ref.read(trashBinProvider.notifier).moveToTrash(trashItem);
+    _ref
+        .read(weddingExtrasByCategoryProvider(categoryId).notifier)
+        .deleteMeeting(meeting.id);
+    return trashItem;
+  }
+
+  /// 모임 카테고리 세부 일정을 고유 휴지통 레코드로 이동한다.
+  TrashItem trashGroupSchedule({
+    required GroupMeetingScheduleItem schedule,
+    required String ownerUserId,
+  }) {
+    final trashItem = TrashItem(
+      id: 'trash-grp-sched-${schedule.id}-${DateTime.now().microsecondsSinceEpoch}',
+      entityType: TrashEntityType.event,
+      originalTitle: schedule.title,
+      deletedAt: DateTime.now(),
+      categoryKey: 'group',
+      ownerUserId: ownerUserId,
+      trashScope: 'linked_category',
+      originalData: {
+        'kind': 'group_schedule',
+        'schedule': schedule.toJson(),
+      },
+    );
+    _ref.read(trashBinProvider.notifier).moveToTrash(trashItem);
+    _ref.read(groupScheduleListProvider.notifier).deleteSchedule(schedule.id);
+    return trashItem;
+  }
+
   /// 개인 캘린더 `PlanItem` 하나를 독립 휴지통 레코드로 이동한다.
   TrashItem trashPlanSeparately({
     required PlanItem plan,
@@ -283,6 +368,104 @@ class TrashService {
       final existing = _ref.read(hobbyScheduleListProvider);
       if (!existing.any((s) => s.id == sched.id)) {
         _ref.read(hobbyScheduleListProvider.notifier).addSchedule(sched);
+      }
+      return true;
+    }
+
+    // 2-b) 결혼 준비 체크리스트 항목(WeddingItem) 복구
+    if (data['kind'] == 'wedding_item' && data['item'] is Map) {
+      final wedItem = WeddingItem.fromJson(
+        Map<String, dynamic>.from(data['item'] as Map),
+      );
+      final rawCatId = data['categoryId'] as String?;
+      final activeWeddings = _ref
+          .read(categoryListProvider)
+          .where((c) => !c.isDeleted && c.categoryKey == 'wedding')
+          .toList();
+      final targetCatId = (rawCatId != null &&
+              activeWeddings.any((c) => c.id == rawCatId))
+          ? rawCatId
+          : (activeWeddings.isNotEmpty ? activeWeddings.first.id : null);
+      if (targetCatId != null) {
+        final existing = _ref.read(weddingListByCategoryProvider(targetCatId));
+        if (!existing.any((i) => i.id == wedItem.id)) {
+          _ref
+              .read(weddingListByCategoryProvider(targetCatId).notifier)
+              .addItem(wedItem);
+        }
+        return true;
+      }
+      if (wedItem.targetDate != null) {
+        final fallbackId = 'restored-wed-${wedItem.id}';
+        if (!_ref.read(planListProvider).any((p) => p.id == fallbackId)) {
+          _ref.read(planListProvider.notifier).addItem(
+                PlanItem(
+                  id: fallbackId,
+                  title: wedItem.title,
+                  date: wedItem.targetDate!,
+                  isAllDay: wedItem.deadlineTime == null,
+                  deadlineTime: wedItem.deadlineTime,
+                  categoryKey: 'plan',
+                ),
+              );
+        }
+        return true;
+      }
+      return false;
+    }
+
+    // 2-c) 결혼 준비 청첩장 모임(WeddingInvitationMeeting) 복구
+    if (data['kind'] == 'wedding_meeting' && data['meeting'] is Map) {
+      final meeting = WeddingInvitationMeeting.fromJson(
+        Map<String, dynamic>.from(data['meeting'] as Map),
+      );
+      final rawCatId = data['categoryId'] as String?;
+      final activeWeddings = _ref
+          .read(categoryListProvider)
+          .where((c) => !c.isDeleted && c.categoryKey == 'wedding')
+          .toList();
+      final targetCatId = (rawCatId != null &&
+              activeWeddings.any((c) => c.id == rawCatId))
+          ? rawCatId
+          : (activeWeddings.isNotEmpty ? activeWeddings.first.id : null);
+      if (targetCatId != null) {
+        final existing =
+            _ref.read(weddingExtrasByCategoryProvider(targetCatId)).meetings;
+        if (!existing.any((m) => m.id == meeting.id)) {
+          _ref
+              .read(weddingExtrasByCategoryProvider(targetCatId).notifier)
+              .addMeeting(meeting);
+        }
+        return true;
+      }
+      final fallbackDate = meeting.meetingDate ?? DateTime.now();
+      final fallbackId = 'restored-wed-meet-${meeting.id}';
+      if (!_ref.read(planListProvider).any((p) => p.id == fallbackId)) {
+        _ref.read(planListProvider.notifier).addItem(
+              PlanItem(
+                id: fallbackId,
+                title: meeting.title,
+                date: DateTime(
+                  fallbackDate.year,
+                  fallbackDate.month,
+                  fallbackDate.day,
+                ),
+                isAllDay: true,
+                categoryKey: 'plan',
+              ),
+            );
+      }
+      return true;
+    }
+
+    // 2-d) 모임 카테고리 세부 일정(GroupMeetingScheduleItem) 복구
+    if (data['kind'] == 'group_schedule' && data['schedule'] is Map) {
+      final sched = GroupMeetingScheduleItem.fromJson(
+        Map<String, dynamic>.from(data['schedule'] as Map),
+      );
+      final existing = _ref.read(groupScheduleListProvider);
+      if (!existing.any((s) => s.id == sched.id)) {
+        _ref.read(groupScheduleListProvider.notifier).addSchedule(sched);
       }
       return true;
     }

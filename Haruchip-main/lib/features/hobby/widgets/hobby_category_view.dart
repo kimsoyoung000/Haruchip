@@ -7,6 +7,8 @@ import '../../../core/theme/category_theme_repository.dart';
 import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
+import '../../friends/providers/friend_system_provider.dart';
+import '../../trash/logic/trash_service.dart';
 import '../models/hobby_item.dart';
 import '../providers/hobby_provider.dart';
 import 'add_hobby_modal.dart';
@@ -636,6 +638,7 @@ class _HobbyCategoryViewState extends ConsumerState<HobbyCategoryView> {
               ),
             ),
             IconButton(
+              key: Key('hobby_schedule_delete_btn_${item.id}'),
               icon: const Icon(
                 Icons.delete_outline_rounded,
                 size: 16,
@@ -644,9 +647,20 @@ class _HobbyCategoryViewState extends ConsumerState<HobbyCategoryView> {
               tooltip: '일정 삭제',
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
-              onPressed: () => ref
-                  .read(hobbyScheduleListProvider.notifier)
-                  .deleteSchedule(item.id),
+              onPressed: () {
+                final myUid = ref.read(friendSystemProvider).myProfile.id;
+                ref.read(trashServiceProvider).trashHobbySchedule(
+                      schedule: item,
+                      ownerUserId: myUid,
+                    );
+                ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                  const SnackBar(
+                    content: Text('취미 일정이 휴지통으로 이동되었습니다. (30일 이내 복원 가능)'),
+                    behavior: SnackBarBehavior.floating,
+                    duration: Duration(seconds: 2),
+                  ),
+                );
+              },
             ),
           ],
         ),

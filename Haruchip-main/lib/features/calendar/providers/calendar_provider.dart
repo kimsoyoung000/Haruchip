@@ -10,8 +10,8 @@ import '../../hobby/providers/hobby_provider.dart';
 import '../../plan/providers/plan_provider.dart';
 import '../../professional/models/routine_model.dart';
 import '../../travel/providers/travel_provider.dart';
+import '../../wedding/providers/wedding_extras_provider.dart';
 import '../../wedding/providers/wedding_provider.dart';
-import '../data/calendar_mock_data.dart';
 import '../models/calendar_event.dart';
 
 const Object _unset = Object();
@@ -279,20 +279,20 @@ final allUnifiedSchedulesProvider = Provider<List<UnifiedScheduleItem>>((ref) {
       instanceId: groupCatId,
       categoryKey: 'group',
     );
+    if (matchedCat == null) continue;
     final prefix = safeInlineEmoji(group?.icon ?? '👥');
     groupUnified.add(UnifiedScheduleItem(
       id: 'cal-group-${sched.id}',
-      categoryId: matchedCat?.id ??
-          (groupCatId != null && groupCatId.isNotEmpty ? groupCatId : null),
+      categoryId: matchedCat.id,
       title: '$prefix${sched.title}',
       startDate: sched.dateTime,
       endDate: sched.dateTime,
       isAllDay: false,
-      labelColorHex: matchedCat?.colorHex ?? getCategoryColorHex('group'),
+      labelColorHex: matchedCat.colorHex,
       ddayType: 'countdown',
       categoryKey: 'group',
       source: 'personal',
-      fillLabelBackground: matchedCat?.fillCalendarLabelBg ?? false,
+      fillLabelBackground: matchedCat.fillCalendarLabelBg,
     ));
   }
 
@@ -313,6 +313,31 @@ final allUnifiedSchedulesProvider = Provider<List<UnifiedScheduleItem>>((ref) {
         id: 'cal-wedding-${cat.id}-${item.id}',
         categoryId: cat.id,
         title: item.title,
+        startDate: d,
+        endDate: d,
+        isAllDay: true,
+        labelColorHex: cat.colorHex,
+        ddayType: 'countdown',
+        categoryKey: 'wedding',
+        source: 'personal',
+        fillLabelBackground: cat.fillCalendarLabelBg,
+      ));
+    }
+
+    // 결혼 준비 상세에서 직접 추가한 청첩장 모임도 캘린더에 양방향 투영
+    final extras = ref.watch(weddingExtrasByCategoryProvider(cat.id));
+    for (final meeting in extras.meetings) {
+      if (meeting.isCompleted || meeting.meetingDate == null) continue;
+      final mirrorPlanId = 'plan-wedding-meet-${cat.id}-${meeting.id}';
+      if (existingPlanIds.contains(mirrorPlanId)) {
+        // 캘린더에서 추가되어 이미 PlanItem 미러가 존재하면 중복 투영 방지
+        continue;
+      }
+      final d = _dateOnly(meeting.meetingDate!);
+      weddingUnified.add(UnifiedScheduleItem(
+        id: 'cal-wedding-meet-${cat.id}-${meeting.id}',
+        categoryId: cat.id,
+        title: '💌 ${meeting.title}',
         startDate: d,
         endDate: d,
         isAllDay: true,
@@ -389,19 +414,7 @@ final allUnifiedSchedulesProvider = Provider<List<UnifiedScheduleItem>>((ref) {
     }
   }
 
-  final syncedMockSchedules = mockCalendarEvents.map((ev) {
-    final matchedCat = resolveCategory(categoryKey: ev.categoryKey);
-    final resolvedHex = matchedCat?.colorHex ?? ev.colorHex;
-    final fillBg = matchedCat?.fillCalendarLabelBg ?? false;
-    return UnifiedScheduleItem.fromCalendarEvent(ev).copyWith(
-      categoryId: matchedCat?.id,
-      labelColorHex: resolvedHex,
-      fillLabelBackground: fillBg,
-    );
-  }).toList();
-
   return [
-    ...syncedMockSchedules,
     ...dynamicSchedules,
     ...travelSchedules,
     ...hobbyUnified,

@@ -13,16 +13,25 @@ class WeddingSmartSchedulerModal extends ConsumerStatefulWidget {
   const WeddingSmartSchedulerModal({
     super.key,
     this.initialWeddingDate,
+    this.categoryId,
   });
 
   final DateTime? initialWeddingDate;
+  final String? categoryId;
 
-  static Future<void> show(BuildContext context, {DateTime? initialDate}) {
+  static Future<void> show(
+    BuildContext context, {
+    DateTime? initialDate,
+    String? categoryId,
+  }) {
     return showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => WeddingSmartSchedulerModal(initialWeddingDate: initialDate),
+      builder: (_) => WeddingSmartSchedulerModal(
+        initialWeddingDate: initialDate,
+        categoryId: categoryId,
+      ),
     );
   }
 
@@ -62,10 +71,18 @@ class _WeddingSmartSchedulerModalState
   }
 
   void _generateSchedule() {
-    ref.read(weddingListProvider.notifier).applySmartSchedule(
-          weddingDate: _selectedWeddingDate,
-          availableSlots: _selectedSlots,
-        );
+    final catId = widget.categoryId;
+    if (catId != null && catId.isNotEmpty) {
+      ref.read(weddingListByCategoryProvider(catId).notifier).applySmartSchedule(
+            weddingDate: _selectedWeddingDate,
+            availableSlots: _selectedSlots,
+          );
+    } else {
+      ref.read(weddingListProvider.notifier).applySmartSchedule(
+            weddingDate: _selectedWeddingDate,
+            availableSlots: _selectedSlots,
+          );
+    }
 
     Navigator.of(context).pop();
 

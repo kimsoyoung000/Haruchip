@@ -510,6 +510,101 @@ class ScopedWeddingNotifier extends FamilyNotifier<List<WeddingItem>, String> {
     }
     state = state.where((item) => item.id != id).toList();
   }
+
+  /// 템플릿 매니저 선택 항목을 현재 `categoryId` 인스턴스에만 독립 동기화
+  void syncSelectedTemplates(
+    Set<String> selectedTemplateIds,
+    List<WeddingItem> newCustomItems,
+  ) {
+    if (_isPrimaryLegacy) {
+      ref
+          .read(weddingListProvider.notifier)
+          .syncSelectedTemplates(selectedTemplateIds, newCustomItems);
+      return;
+    }
+    final allMasters = createDefaultWeddingMasterItems();
+    final existingMap = {for (final item in state) item.id: item};
+    final planNotifier = ref.read(planListProvider.notifier);
+
+    for (final existing in state) {
+      if (!selectedTemplateIds.contains(existing.id) &&
+          !existing.id.startsWith('wedding-custom-')) {
+        if (existing.syncedPlanId != null) {
+          planNotifier.removeItem(existing.syncedPlanId!);
+        }
+      }
+    }
+
+    final newList = <WeddingItem>[];
+    for (final master in allMasters) {
+      if (selectedTemplateIds.contains(master.id)) {
+        newList.add(existingMap[master.id] ?? master);
+      }
+    }
+    for (final existing in state) {
+      if (existing.id.startsWith('wedding-custom-')) {
+        newList.add(existing);
+      }
+    }
+    for (final custom in newCustomItems) {
+      newList.add(custom);
+    }
+
+    newList.sort(compareWeddingItemsByCloseness);
+    state = newList;
+  }
+
+  /// 스마트 역산 스케줄러를 현재 `categoryId` 인스턴스에만 독립 적용
+  void applySmartSchedule({
+    required DateTime weddingDate,
+    required Set<AvailableTimeSlot> availableSlots,
+  }) {
+    _weddingDate = weddingDate;
+    if (_isPrimaryLegacy) {
+      ref.read(weddingListProvider.notifier).applySmartSchedule(
+            weddingDate: weddingDate,
+            availableSlots: availableSlots,
+          );
+      return;
+    }
+
+    final itemsToSchedule =
+        state.isEmpty ? createDefaultWeddingMasterItems() : state;
+    const engine = WeddingSchedulerEngine();
+    final scheduled = engine.scheduleItems(
+      weddingDate: weddingDate,
+      items: itemsToSchedule,
+      availableSlots: availableSlots,
+    );
+
+    final planNotifier = ref.read(planListProvider.notifier);
+    final updatedList = <WeddingItem>[];
+
+    for (final item in scheduled) {
+      if (item.targetDate != null) {
+        final planId = item.syncedPlanId ?? 'plan-wedding-$arg-${item.id}';
+        final planItem = PlanItem(
+          id: planId,
+          title: '💍 ${item.title}',
+          date: item.targetDate!,
+          categoryKey: 'wedding',
+          categoryInstanceId: arg,
+          deadlineTime: item.deadlineTime,
+        );
+        if (item.syncedPlanId != null) {
+          planNotifier.updateItem(planItem);
+        } else {
+          planNotifier.addItem(planItem);
+        }
+        updatedList.add(item.copyWith(syncedPlanId: planId));
+      } else {
+        updatedList.add(item);
+      }
+    }
+
+    updatedList.sort(compareWeddingItemsByCloseness);
+    state = updatedList;
+  }
 }
 
 final weddingListByCategoryProvider =

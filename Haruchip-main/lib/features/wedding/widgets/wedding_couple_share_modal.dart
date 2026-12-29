@@ -13,14 +13,16 @@ final weddingCouplePartnerProvider = StateProvider<String?>((ref) => null);
 
 /// 신랑/신부 2인 공동 관리 초대 코드 생성/입력 바텀시트 모달
 class WeddingCoupleShareModal extends ConsumerStatefulWidget {
-  const WeddingCoupleShareModal({super.key});
+  const WeddingCoupleShareModal({super.key, this.categoryId});
 
-  static Future<void> show(BuildContext context) {
+  final String? categoryId;
+
+  static Future<void> show(BuildContext context, {String? categoryId}) {
     return showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => const WeddingCoupleShareModal(),
+      builder: (_) => WeddingCoupleShareModal(categoryId: categoryId),
     );
   }
 
@@ -50,6 +52,7 @@ class _WeddingCoupleShareModalState extends ConsumerState<WeddingCoupleShareModa
   }
 
   void _connectPartner() {
+    FocusScope.of(context).unfocus();
     final inputCode = _codeController.text.trim();
     if (inputCode.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -82,8 +85,12 @@ class _WeddingCoupleShareModalState extends ConsumerState<WeddingCoupleShareModa
     );
     if (picked == null || picked.isEmpty || !mounted) return;
     final partner = picked.first;
+    final linkKey =
+        (widget.categoryId != null && widget.categoryId!.isNotEmpty)
+            ? widget.categoryId!
+            : 'wedding';
     await ref.read(friendSystemProvider.notifier).connectCategoryPartner(
-          categoryKey: 'wedding',
+          categoryKey: linkKey,
           partner: partner,
         );
     ref.read(weddingCouplePartnerProvider.notifier).state = partner.fullHandle;
@@ -101,10 +108,21 @@ class _WeddingCoupleShareModalState extends ConsumerState<WeddingCoupleShareModa
 
   @override
   Widget build(BuildContext context) {
-    final tokens = ref.watch(categoryThemeTokensByKeyProvider('wedding'));
+    final tokens = ref.watch(
+      categoryThemeTokensByIdProvider((
+        categoryId: widget.categoryId,
+        categoryKey: 'wedding',
+      )),
+    );
     final partnerCode = ref.watch(weddingCouplePartnerProvider);
+    final linkKey =
+        (widget.categoryId != null && widget.categoryId!.isNotEmpty)
+            ? widget.categoryId!
+            : 'wedding';
     final linkedPartner = ref.watch(
-      friendSystemProvider.select((s) => s.partnerFor('wedding')),
+      friendSystemProvider.select(
+        (s) => s.partnerFor(linkKey) ?? s.partnerFor('wedding'),
+      ),
     );
     final connectedLabel = linkedPartner?.partner.fullHandle ?? partnerCode;
 

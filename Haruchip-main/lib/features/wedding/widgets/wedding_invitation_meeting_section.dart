@@ -5,7 +5,11 @@ import '../../../core/theme/category_theme_repository.dart';
 import '../../../design_system/app_spacing.dart';
 import '../../../design_system/app_typography.dart';
 import '../../../design_system/colors.dart';
+import '../../categories/providers/category_provider.dart';
+import '../../friends/providers/friend_system_provider.dart';
 import '../../shared/widgets/haru_calendar_picker.dart';
+import '../../shared/widgets/smart_delete_confirmation_sheet.dart';
+import '../../trash/logic/trash_service.dart';
 import '../models/wedding_extras_models.dart';
 import '../providers/wedding_extras_provider.dart';
 import '../../../shared/widgets/app_modal_bottom_sheet.dart';
@@ -656,18 +660,108 @@ class _InvitationMeetingEditSheetState
     super.dispose();
   }
 
-  void _delete() {
+  Future<void> _delete() async {
     final existing = widget.existing;
     if (existing == null) return;
     FocusScope.of(context).unfocus();
-    if (_hasCategoryId) {
-      ref
-          .read(weddingExtrasByCategoryProvider(widget.categoryId!).notifier)
-          .deleteMeeting(existing.id);
-    } else {
-      ref.read(weddingExtrasProvider.notifier).deleteMeeting(existing.id);
+
+    final effectiveCatId = _hasCategoryId
+        ? widget.categoryId!
+        : (ref
+                .read(categoryListProvider)
+                .where((c) => !c.isDeleted && c.categoryKey == 'wedding')
+                .firstOrNull
+                ?.id ??
+            'wedding');
+    final liveCat = ref
+        .read(categoryListProvider)
+        .where((c) => !c.isDeleted && c.id == effectiveCatId)
+        .firstOrNull;
+    final partnerLink =
+        ref.read(friendSystemProvider.notifier).resolvePartnerLink(
+              categoryKey: 'wedding',
+              categoryId: effectiveCatId,
+              categoryMetadata: liveCat?.metadata,
+            );
+    final tokens = ref.read(
+      categoryThemeTokensByIdProvider((
+        categoryId: widget.categoryId,
+        categoryKey: 'wedding',
+      )),
+    );
+
+    final targets = <SmartDeleteTarget>[
+      SmartDeleteTarget(
+        scope: DeleteTargetScope.linkedCategory,
+        title: '청첩장 모임 (${liveCat?.name ?? '결혼 준비'})',
+        subtitle: '모임 목록에서 제거하고 30일 휴지통으로 이동해요',
+        initialSelected: true,
+      ),
+      if (existing.meetingDate != null)
+        const SmartDeleteTarget(
+          scope: DeleteTargetScope.personalCalendar,
+          title: '내 캘린더 연동 일정',
+          subtitle: '캘린더에 표시된 청첩장 모임 일정도 함께 정리해요',
+          initialSelected: true,
+        ),
+      if (partnerLink != null)
+        SmartDeleteTarget(
+          scope: DeleteTargetScope.sharedPartnerOrCompanions,
+          title: '상대방(${partnerLink.partner.nickname})에게서도 함께 삭제',
+          subtitle: '해제하면 내 것만 삭제(공유 격리)되고 상대방 데이터는 유지돼요',
+          initialSelected: false,
+        ),
+    ];
+
+    final selection = await showSmartDeleteConfirmationSheet(
+      context,
+      itemTitle: existing.title,
+      targets: targets,
+      themeTokens: tokens,
+    );
+    if (selection == null || !mounted) return;
+
+    final myUid = ref.read(friendSystemProvider).myProfile.id;
+    if (selection.deleteLinkedCategory || selection.deletePersonalCalendar) {
+      if (_hasCategoryId ||
+          ref
+              .read(categoryListProvider)
+              .any((c) => !c.isDeleted && c.id == effectiveCatId)) {
+        ref.read(trashServiceProvider).trashWeddingMeeting(
+              categoryId: effectiveCatId,
+              meeting: existing,
+              ownerUserId: myUid,
+              detachedFromShared: !selection.deleteForSharedOthers,
+            );
+      } else {
+        ref.read(weddingExtrasProvider.notifier).deleteMeeting(existing.id);
+      }
     }
+
+    if (selection.deleteForSharedOthers && partnerLink != null) {
+      ref.read(friendSystemProvider.notifier).syncSharedCalendarEvent(
+            eventId: 'shared-del-wed-meet-${existing.id}',
+            categoryKey: 'wedding',
+            categoryId: effectiveCatId,
+            title: existing.title,
+            startDate: existing.meetingDate ?? DateTime.now(),
+            sourceType: 'shared_event_delete',
+            targetUids: [partnerLink.partner.id],
+            targetNames: [partnerLink.partner.nickname],
+            explicitRoomId: partnerLink.roomId,
+          );
+    }
+
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
     Navigator.of(context).pop();
+    messenger?.showSnackBar(
+      const SnackBar(
+        content: Text('청첩장 모임이 휴지통으로 이동되었습니다. (30일 이내 개별 복원 가능)'),
+        behavior: SnackBarBehavior.floating,
+        duration: Duration(seconds: 2),
+      ),
+    );
   }
 
   void _save() {

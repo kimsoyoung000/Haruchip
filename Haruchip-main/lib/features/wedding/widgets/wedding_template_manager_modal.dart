@@ -15,14 +15,16 @@ import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 /// 3) 5대 준비 영역 도메인 탭([1. 웨딩홀 & 본식] ~ [5. 뷰티 & 케어]) + 라운드 칩 그리드
 /// 4) 하단 하루칩 버터 옐로우 [선택한 N개 추가하기] CTA
 class WeddingTemplateManagerModal extends ConsumerStatefulWidget {
-  const WeddingTemplateManagerModal({super.key});
+  const WeddingTemplateManagerModal({super.key, this.categoryId});
 
-  static Future<void> show(BuildContext context) {
+  final String? categoryId;
+
+  static Future<void> show(BuildContext context, {String? categoryId}) {
     return showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => const WeddingTemplateManagerModal(),
+      builder: (_) => WeddingTemplateManagerModal(categoryId: categoryId),
     );
   }
 
@@ -33,12 +35,16 @@ class WeddingTemplateManagerModal extends ConsumerStatefulWidget {
 
 class _WeddingTemplateManagerModalState
     extends ConsumerState<WeddingTemplateManagerModal> {
-  CategoryThemeTokens get _tokens =>
-      CategoryThemeRegistry.instance.activeTokensForKey('wedding');
+  CategoryThemeTokens _resolvedTokens =
+      CategoryThemeTokens.forCategoryKey('wedding');
+  CategoryThemeTokens get _tokens => _resolvedTokens;
   Color get _butterYellow => _tokens.borderAndBadgeColor;
   Color get _chipGold => _tokens.accentColor;
   Color get _deepBrown => _tokens.accentTextColor;
   static const Color _softGray = Color(0xFFF8F9FA);
+
+  bool get _hasCategoryId =>
+      widget.categoryId != null && widget.categoryId!.isNotEmpty;
 
   late final List<WeddingItem> _allTemplates;
   late final Set<String> _selectedIds;
@@ -54,7 +60,9 @@ class _WeddingTemplateManagerModalState
   void initState() {
     super.initState();
     _allTemplates = createDefaultWeddingMasterItems();
-    final currentItems = ref.read(weddingListProvider);
+    final currentItems = _hasCategoryId
+        ? ref.read(weddingListByCategoryProvider(widget.categoryId!))
+        : ref.read(weddingListProvider);
     _selectedIds = currentItems.map((i) => i.id).toSet();
   }
 
@@ -121,10 +129,20 @@ class _WeddingTemplateManagerModalState
   }
 
   void _applySelection() {
-    ref.read(weddingListProvider.notifier).syncSelectedTemplates(
-          _selectedIds,
-          _newCustomItems,
-        );
+    FocusScope.of(context).unfocus();
+    if (_hasCategoryId) {
+      ref
+          .read(weddingListByCategoryProvider(widget.categoryId!).notifier)
+          .syncSelectedTemplates(
+            _selectedIds,
+            _newCustomItems,
+          );
+    } else {
+      ref.read(weddingListProvider.notifier).syncSelectedTemplates(
+            _selectedIds,
+            _newCustomItems,
+          );
+    }
 
     Navigator.pop(context);
 
@@ -140,6 +158,12 @@ class _WeddingTemplateManagerModalState
 
   @override
   Widget build(BuildContext context) {
+    _resolvedTokens = ref.watch(
+      categoryThemeTokensByIdProvider((
+        categoryId: widget.categoryId,
+        categoryKey: 'wedding',
+      )),
+    );
     final hasSearch = _searchQuery.trim().isNotEmpty;
 
     final visibleTemplates = _allTemplates.where((item) {

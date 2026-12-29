@@ -963,17 +963,14 @@ class _ScheduleRoomDetailScreenState
                       )
                     else if (canModify)
                       IconButton(
+                        key: Key('room_event_delete_btn_${ev.id}'),
                         icon: const Icon(Icons.delete_outline_rounded, size: 16, color: Colors.grey),
-                        onPressed: () {
-                          deleteRoomEventWithTrash(
-                            ref,
-                            roomId: room.id,
-                            event: ev,
-                          );
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('일정이 휴지통으로 이동되었습니다 (30일 보존)')),
-                          );
-                        },
+                        onPressed: () => confirmAndDeleteRoomEvent(
+                          context,
+                          ref,
+                          room: room,
+                          event: ev,
+                        ),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),
                       ),

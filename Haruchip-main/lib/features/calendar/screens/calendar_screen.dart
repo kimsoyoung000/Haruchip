@@ -560,6 +560,11 @@ class CalendarScreen extends ConsumerWidget {
       }
     }
 
+    if (matched == null && ev.id.startsWith('cal-')) {
+      openProjectedCalendarEventEditor(context, ref, ev);
+      return;
+    }
+
     showAddEventBottomSheet(
       context,
       categoryKey: matched?.categoryKey ?? ev.categoryKey,

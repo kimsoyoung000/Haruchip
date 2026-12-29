@@ -151,7 +151,10 @@ class _WeddingCategoryViewState extends ConsumerState<WeddingCategoryView> {
             const SizedBox(width: 8),
             InkWell(
               key: const Key('wedding_open_smart_picker_btn'),
-              onTap: () => WeddingTemplateManagerModal.show(context),
+              onTap: () => WeddingTemplateManagerModal.show(
+                context,
+                categoryId: widget.categoryId,
+              ),
               borderRadius: BorderRadius.circular(999),
               child: Container(
                 width: 32,
@@ -306,7 +309,11 @@ class _WeddingCategoryViewState extends ConsumerState<WeddingCategoryView> {
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           key: Key('wedding_slim_tile_${item.id}'),
-          onTap: () => WeddingItemEditModal.show(context, item),
+          onTap: () => WeddingItemEditModal.show(
+            context,
+            item,
+            widget.categoryId,
+          ),
           borderRadius: BorderRadius.circular(10),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),

@@ -211,6 +211,23 @@ class _TrashBinScreenState extends ConsumerState<TrashBinScreen> {
   String _formatDate(DateTime d) =>
       '${d.year}.${d.month.toString().padLeft(2, '0')}.${d.day.toString().padLeft(2, '0')}';
 
+  String? _trashScopeLabel(String? scope) {
+    switch (scope) {
+      case 'personal_calendar':
+        return '내 캘린더';
+      case 'linked_category':
+        return '카테고리';
+      case 'room_shared':
+        return '모임 공유';
+      case 'travel_trip':
+        return '여행';
+      case 'hobby_schedule':
+        return '취미';
+      default:
+        return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final allTrash = ref.watch(trashBinProvider);
@@ -503,32 +520,112 @@ class _TrashBinScreenState extends ConsumerState<TrashBinScreen> {
                                   const SizedBox(width: 4),
                                 ],
                                 Flexible(
-                                  child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                  decoration: BoxDecoration(
-                                    color: item.entityType.color.withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
+                                  child: Wrap(
+                                    spacing: 6,
+                                    runSpacing: 4,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
                                     children: [
-                                      Text(item.entityType.emoji, style: const TextStyle(fontSize: 11)),
-                                      const SizedBox(width: 4),
-                                      Flexible(
-                                        child: Text(
-                                          item.entityType.labelKo,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.bold,
-                                            color: item.entityType.color,
-                                          ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 3,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: item.entityType.color
+                                              .withValues(alpha: 0.12),
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              item.entityType.emoji,
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              item.entityType.labelKo,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.bold,
+                                                color: item.entityType.color,
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ),
+                                      if (_trashScopeLabel(item.trashScope)
+                                          case final scopeLabel?)
+                                        Container(
+                                          key: Key(
+                                            'trash_scope_badge_${item.id}',
+                                          ),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 7,
+                                            vertical: 3,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFF1F5F9),
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                            border: Border.all(
+                                              color: const Color(0xFFCBD5E1),
+                                            ),
+                                          ),
+                                          child: Text(
+                                            scopeLabel,
+                                            style: const TextStyle(
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: Color(0xFF334155),
+                                            ),
+                                          ),
+                                        ),
+                                      if (item.detachedFromShared)
+                                        Container(
+                                          key: Key(
+                                            'trash_detached_badge_${item.id}',
+                                          ),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 7,
+                                            vertical: 3,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFF0F9FF),
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                            border: Border.all(
+                                              color: const Color(0xFFBAE6FD),
+                                            ),
+                                          ),
+                                          child: const Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                Icons.shield_outlined,
+                                                size: 11,
+                                                color: Color(0xFF0369A1),
+                                              ),
+                                              SizedBox(width: 3),
+                                              Text(
+                                                '공유 격리됨',
+                                                style: TextStyle(
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: Color(0xFF0369A1),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
                                     ],
                                   ),
-                                ),
                                 ),
                                 const SizedBox(width: 8),
                                 const Spacer(),

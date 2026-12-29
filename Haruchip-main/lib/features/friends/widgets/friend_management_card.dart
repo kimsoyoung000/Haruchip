@@ -155,83 +155,14 @@ class _FriendManagementCardState extends ConsumerState<FriendManagementCard> {
     BuildContext context,
     BattleTagUser friend,
     String? currentAlias,
-  ) async {
-    final ctrl = TextEditingController(text: currentAlias ?? '');
-    await showDialog<void>(
+  ) {
+    return showDialog<void>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Text(
-          '친구 별명 설정',
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
-            color: AppColors.protoHeading,
-          ),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${friend.fullHandle}님에게 나만 볼 수 있는 별명을 지정할 수 있어요.',
-              style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              key: const Key('friend_alias_input'),
-              controller: ctrl,
-              maxLength: 12,
-              autofocus: true,
-              decoration: InputDecoration(
-                hintText: '별명 입력 (비우면 원래 닉네임 표시)',
-                filled: true,
-                fillColor: AppColors.cleanCanvasBg,
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(11),
-                  borderSide: BorderSide.none,
-                ),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx),
-            child: const Text('취소', style: TextStyle(color: Colors.grey)),
-          ),
-          ElevatedButton(
-            key: const Key('friend_alias_save_btn'),
-            onPressed: () {
-              ref
-                  .read(friendSystemProvider.notifier)
-                  .setFriendAlias(friend.uid, ctrl.text);
-              Navigator.pop(dialogCtx);
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.chipYellowBg,
-              foregroundColor: AppColors.chipYellowText,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-            child: const Text(
-              '저장',
-              style: TextStyle(fontWeight: FontWeight.w800),
-            ),
-          ),
-        ],
+      builder: (_) => _FriendAliasEditDialog(
+        friend: friend,
+        currentAlias: currentAlias,
       ),
     );
-    ctrl.dispose();
   }
 
   @override
@@ -927,6 +858,120 @@ class _FriendManagementCardState extends ConsumerState<FriendManagementCard> {
             ),
         ],
       ),
+    );
+  }
+}
+
+class _FriendAliasEditDialog extends ConsumerStatefulWidget {
+  const _FriendAliasEditDialog({
+    required this.friend,
+    this.currentAlias,
+  });
+
+  final BattleTagUser friend;
+  final String? currentAlias;
+
+  @override
+  ConsumerState<_FriendAliasEditDialog> createState() =>
+      _FriendAliasEditDialogState();
+}
+
+class _FriendAliasEditDialogState
+    extends ConsumerState<_FriendAliasEditDialog> {
+  late final TextEditingController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: widget.currentAlias ?? '');
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _cancel() {
+    FocusScope.of(context).unfocus();
+    Navigator.of(context).pop();
+  }
+
+  void _save() {
+    FocusScope.of(context).unfocus();
+    ref
+        .read(friendSystemProvider.notifier)
+        .setFriendAlias(widget.friend.uid, _ctrl.text);
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      title: const Text(
+        '친구 별명 설정',
+        style: TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w800,
+          color: AppColors.protoHeading,
+        ),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${widget.friend.fullHandle}님에게 나만 볼 수 있는 별명을 지정할 수 있어요.',
+            style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            key: const Key('friend_alias_input'),
+            controller: _ctrl,
+            maxLength: 12,
+            autofocus: true,
+            decoration: InputDecoration(
+              hintText: '별명 입력 (비우면 원래 닉네임 표시)',
+              filled: true,
+              fillColor: AppColors.cleanCanvasBg,
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 10,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(11),
+                borderSide: BorderSide.none,
+              ),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _cancel,
+          child: const Text('취소', style: TextStyle(color: Colors.grey)),
+        ),
+        ElevatedButton(
+          key: const Key('friend_alias_save_btn'),
+          onPressed: _save,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.chipYellowBg,
+            foregroundColor: AppColors.chipYellowText,
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          child: const Text(
+            '저장',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
+        ),
+      ],
     );
   }
 }

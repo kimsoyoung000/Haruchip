@@ -10,7 +10,10 @@ import '../../../design_system/colors.dart';
 import '../../categories/logic/repeat_rule.dart';
 import '../../categories/models/category.dart';
 import '../../categories/providers/category_provider.dart';
+import '../../categories/screens/category_detail_screen.dart';
 import '../../friends/providers/friend_system_provider.dart';
+import '../../group/models/group_category_item.dart';
+import '../../group/providers/group_category_provider.dart';
 import '../../hobby/providers/hobby_provider.dart';
 import '../../plan/models/plan_item.dart';
 import '../../plan/providers/plan_provider.dart';
@@ -19,6 +22,12 @@ import '../../shared/widgets/smart_delete_confirmation_sheet.dart';
 import '../../trash/logic/trash_service.dart';
 import '../../trash/models/trash_item.dart';
 import '../../travel/providers/travel_provider.dart';
+import '../../travel/widgets/trip_detail_sheet.dart';
+import '../../wedding/models/wedding_extras_models.dart';
+import '../../wedding/models/wedding_item.dart';
+import '../../wedding/providers/wedding_extras_provider.dart';
+import '../../wedding/providers/wedding_provider.dart';
+import '../../wedding/widgets/wedding_item_edit_modal.dart';
 import '../../widgets/providers/home_widget_provider.dart';
 import '../models/calendar_event.dart';
 import '../models/schedule_room.dart';
@@ -269,6 +278,188 @@ Future<bool> _confirmDeleteDialog(
   return confirmed == true;
 }
 
+/// 캘린더에 투영된 비-`PlanItem` 일정(`cal-wedding-*`, `cal-wedding-meet-*`,
+/// `cal-routine-*`, `cal-trip-*`, `cal-hobby-*`, `cal-group-*`)을 탭했을 때
+/// 중복 신규 등록 시트 대신 실제 원본 항목 수정 시트 또는 소속 카테고리 상세 화면을 연다.
+Future<bool> openProjectedCalendarEventEditor(
+  BuildContext context,
+  WidgetRef ref,
+  CalendarEvent ev,
+) async {
+  if (ev.id.startsWith('cal-trip-')) {
+    final tripId = ev.id.substring('cal-trip-'.length);
+    final trip = ref
+        .read(travelTripListProvider)
+        .where((t) => t.id == tripId)
+        .firstOrNull;
+    if (trip != null) {
+      await TripDetailSheet.show(context, trip.id);
+      return true;
+    }
+  }
+
+  if (ev.id.startsWith('cal-wedding-meet-')) {
+    final matched = _findProjectedWeddingMeeting(ref, ev.id);
+    if (matched != null) {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => CategoryDetailScreen(category: matched.category),
+        ),
+      );
+      return true;
+    }
+  } else if (ev.id.startsWith('cal-wedding-')) {
+    final matched = _findProjectedWeddingItem(ref, ev.id);
+    if (matched != null) {
+      await WeddingItemEditModal.show(
+        context,
+        matched.item,
+        matched.category.id,
+      );
+      return true;
+    }
+  }
+
+  if (ev.id.startsWith('cal-routine-')) {
+    final matched = _findProjectedRoutine(ref, ev.id);
+    if (matched != null) {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => CategoryDetailScreen(category: matched.category),
+        ),
+      );
+      return true;
+    }
+  }
+
+  if (ev.id.startsWith('cal-hobby-')) {
+    final schedId = ev.id.substring('cal-hobby-'.length);
+    final sched = ref
+        .read(hobbyScheduleListProvider)
+        .where((s) => s.id == schedId)
+        .firstOrNull;
+    if (sched != null) {
+      final hobby = ref
+          .read(hobbyListProvider)
+          .where((h) => h.id == sched.hobbyId)
+          .firstOrNull;
+      final cats = ref.read(categoryListProvider).where((c) => !c.isDeleted);
+      final targetCat = cats
+              .where((c) => c.id == hobby?.categoryId)
+              .firstOrNull ??
+          cats.where((c) => c.categoryKey == 'hobby').firstOrNull;
+      if (targetCat != null) {
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => CategoryDetailScreen(category: targetCat),
+          ),
+        );
+        return true;
+      }
+    }
+  }
+
+  if (ev.id.startsWith('cal-group-')) {
+    final matched = _findProjectedGroupSchedule(ref, ev.id);
+    if (matched != null && matched.category != null) {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => CategoryDetailScreen(category: matched.category!),
+        ),
+      );
+      return true;
+    }
+  }
+
+  return false;
+}
+
+({Category category, WeddingInvitationMeeting meeting})?
+    _findProjectedWeddingMeeting(WidgetRef ref, String eventId) {
+  if (!eventId.startsWith('cal-wedding-meet-')) return null;
+  final activeWeddings = ref
+      .read(categoryListProvider)
+      .where((c) => !c.isDeleted && c.categoryKey == 'wedding');
+  for (final cat in activeWeddings) {
+    final prefix = 'cal-wedding-meet-${cat.id}-';
+    if (!eventId.startsWith(prefix)) continue;
+    final meetingId = eventId.substring(prefix.length);
+    final extras = ref.read(weddingExtrasByCategoryProvider(cat.id));
+    final meeting = extras.meetings.where((m) => m.id == meetingId).firstOrNull;
+    if (meeting != null) {
+      return (category: cat, meeting: meeting);
+    }
+  }
+  return null;
+}
+
+({Category category, WeddingItem item})? _findProjectedWeddingItem(
+  WidgetRef ref,
+  String eventId,
+) {
+  if (!eventId.startsWith('cal-wedding-') ||
+      eventId.startsWith('cal-wedding-meet-')) {
+    return null;
+  }
+  final activeWeddings = ref
+      .read(categoryListProvider)
+      .where((c) => !c.isDeleted && c.categoryKey == 'wedding');
+  for (final cat in activeWeddings) {
+    final prefix = 'cal-wedding-${cat.id}-';
+    if (!eventId.startsWith(prefix)) continue;
+    final itemId = eventId.substring(prefix.length);
+    final items = ref.read(weddingListByCategoryProvider(cat.id));
+    final item = items.where((i) => i.id == itemId).firstOrNull;
+    if (item != null) {
+      return (category: cat, item: item);
+    }
+  }
+  return null;
+}
+
+({Category category, Map<String, dynamic> routineJson, String routineId})?
+    _findProjectedRoutine(WidgetRef ref, String eventId) {
+  if (!eventId.startsWith('cal-routine-')) return null;
+  final activeRoutines = ref
+      .read(categoryListProvider)
+      .where((c) => !c.isDeleted && c.categoryKey == 'routine');
+  for (final cat in activeRoutines) {
+    final prefix = 'cal-routine-${cat.id}-';
+    if (!eventId.startsWith(prefix)) continue;
+    final tail = eventId.substring(prefix.length);
+    final rawList = cat.metadata?['routines'];
+    if (rawList is! List) continue;
+    for (final raw in rawList) {
+      if (raw is! Map) continue;
+      final map = Map<String, dynamic>.from(raw);
+      final rId = map['id']?.toString() ?? '';
+      if (rId.isNotEmpty && tail.startsWith('$rId-')) {
+        return (category: cat, routineJson: map, routineId: rId);
+      }
+    }
+  }
+  return null;
+}
+
+({GroupMeetingScheduleItem schedule, Category? category})?
+    _findProjectedGroupSchedule(WidgetRef ref, String eventId) {
+  if (!eventId.startsWith('cal-group-')) return null;
+  final schedId = eventId.substring('cal-group-'.length);
+  final sched = ref
+      .read(groupScheduleListProvider)
+      .where((s) => s.id == schedId)
+      .firstOrNull;
+  if (sched == null) return null;
+  final group = ref
+      .read(groupListProvider)
+      .where((g) => g.id == sched.groupId)
+      .firstOrNull;
+  final cats = ref.read(categoryListProvider).where((c) => !c.isDeleted);
+  final cat = cats.where((c) => c.id == group?.categoryId).firstOrNull ??
+      cats.where((c) => c.categoryKey == 'group').firstOrNull;
+  return (schedule: sched, category: cat);
+}
+
 /// 개인 캘린더([CalendarEvent]) 꾹 누르기(Long Press) 퀵 액션 전체 흐름
 Future<void> handlePersonalCalendarEventLongPress(
   BuildContext context,
@@ -287,12 +478,18 @@ Future<void> handlePersonalCalendarEventLongPress(
 
   final isTravelLinked = ev.id.startsWith('cal-trip-');
   final isHobbyLinked = ev.id.startsWith('cal-hobby-');
+  final isWeddingProjected = ev.id.startsWith('cal-wedding-');
+  final isRoutineProjected = ev.id.startsWith('cal-routine-');
+  final isGroupProjected = ev.id.startsWith('cal-group-');
   final linkedMeta = _findLinkedCategoryEntry(ref, lookupId);
   final hasRoomLinks = matchedPlan != null && matchedPlan.roomLinks.isNotEmpty;
   final hasExternalSync = matchedPlan != null &&
       (matchedPlan.calendarSync.google || matchedPlan.calendarSync.naver);
   final hasLinkedTargets = isTravelLinked ||
       isHobbyLinked ||
+      isWeddingProjected ||
+      isRoutineProjected ||
+      isGroupProjected ||
       linkedMeta != null ||
       hasRoomLinks ||
       hasExternalSync ||
@@ -307,11 +504,21 @@ Future<void> handlePersonalCalendarEventLongPress(
   String? badgeLabel;
   if (hasRoomLinks) {
     badgeLabel = '모임 연동';
-  } else if (isTravelLinked || isHobbyLinked || linkedMeta != null) {
+  } else if (isTravelLinked ||
+      isHobbyLinked ||
+      isWeddingProjected ||
+      isRoutineProjected ||
+      isGroupProjected ||
+      linkedMeta != null) {
     badgeLabel = '카테고리 연결';
   }
 
-  final canDirectMutate = matchedPlan != null || isTravelLinked || isHobbyLinked;
+  final canDirectMutate = matchedPlan != null ||
+      isTravelLinked ||
+      isHobbyLinked ||
+      isWeddingProjected ||
+      isRoutineProjected ||
+      isGroupProjected;
 
   final action = await showEventQuickActionSheet(
     context,
@@ -646,8 +853,16 @@ List<SmartDeleteTarget> _buildPersonalDeleteTargets(
           .where((s) => s.id == event.id.substring('cal-hobby-'.length))
           .firstOrNull
       : null;
+  final wedMeetingMatch = _findProjectedWeddingMeeting(ref, event.id);
+  final wedItemMatch = _findProjectedWeddingItem(ref, event.id);
+  final routineMatch = _findProjectedRoutine(ref, event.id);
+  final groupMatch = _findProjectedGroupSchedule(ref, event.id);
 
   final catId = metaMatch?.category.id ??
+      wedMeetingMatch?.category.id ??
+      wedItemMatch?.category.id ??
+      routineMatch?.category.id ??
+      groupMatch?.category?.id ??
       matchedPlan?.categoryInstanceId ??
       trip?.categoryId;
   final matchedCat = catId == null || catId.isEmpty
@@ -665,6 +880,10 @@ List<SmartDeleteTarget> _buildPersonalDeleteTargets(
 
   final hasDomainCategory = trip != null ||
       hobbySched != null ||
+      wedMeetingMatch != null ||
+      wedItemMatch != null ||
+      routineMatch != null ||
+      groupMatch != null ||
       metaMatch != null ||
       (hasLinkedCategory &&
           matchedCat != null &&
@@ -675,7 +894,13 @@ List<SmartDeleteTarget> _buildPersonalDeleteTargets(
             ? '여행'
             : hobbySched != null
                 ? '취미'
-                : '연결된 카테고리');
+                : wedMeetingMatch != null || wedItemMatch != null
+                    ? '결혼 준비'
+                    : routineMatch != null
+                        ? '루틴'
+                        : groupMatch != null
+                            ? '모임'
+                            : '연결된 카테고리');
     targets.add(
       SmartDeleteTarget(
         scope: DeleteTargetScope.linkedCategory,
@@ -773,6 +998,99 @@ Future<void> deletePersonalCalendarEvent(
     if (sched != null && (delCat || delCal)) {
       trashService.trashHobbySchedule(
         schedule: sched,
+        ownerUserId: myUid,
+      );
+    }
+  } else if (event.id.startsWith('cal-wedding-meet-')) {
+    final wedMeet = _findProjectedWeddingMeeting(ref, event.id);
+    if (wedMeet != null && (delCat || delCal)) {
+      trashService.trashWeddingMeeting(
+        categoryId: wedMeet.category.id,
+        meeting: wedMeet.meeting,
+        ownerUserId: myUid,
+        detachedFromShared: !delOthers,
+      );
+      if (delOthers) {
+        final partnerLink =
+            ref.read(friendSystemProvider.notifier).resolvePartnerLink(
+                  categoryKey: 'wedding',
+                  categoryId: wedMeet.category.id,
+                  categoryMetadata: wedMeet.category.metadata,
+                );
+        if (partnerLink != null) {
+          ref.read(friendSystemProvider.notifier).syncSharedCalendarEvent(
+                eventId: 'shared-del-wed-meet-${wedMeet.meeting.id}',
+                categoryKey: 'wedding',
+                categoryId: wedMeet.category.id,
+                title: wedMeet.meeting.title,
+                startDate: wedMeet.meeting.meetingDate ?? event.date,
+                sourceType: 'shared_event_delete',
+                targetUids: [partnerLink.partner.id],
+                targetNames: [partnerLink.partner.nickname],
+                explicitRoomId: partnerLink.roomId,
+              );
+        }
+      }
+    }
+  } else if (event.id.startsWith('cal-wedding-')) {
+    final wedItem = _findProjectedWeddingItem(ref, event.id);
+    if (wedItem != null && (delCat || delCal)) {
+      trashService.trashWeddingItem(
+        categoryId: wedItem.category.id,
+        item: wedItem.item,
+        ownerUserId: myUid,
+        detachedFromShared: !delOthers,
+      );
+      if (delOthers) {
+        final partnerLink =
+            ref.read(friendSystemProvider.notifier).resolvePartnerLink(
+                  categoryKey: 'wedding',
+                  categoryId: wedItem.category.id,
+                  categoryMetadata: wedItem.category.metadata,
+                );
+        if (partnerLink != null) {
+          ref.read(friendSystemProvider.notifier).syncSharedCalendarEvent(
+                eventId: 'shared-del-wed-${wedItem.item.id}',
+                categoryKey: 'wedding',
+                categoryId: wedItem.category.id,
+                title: wedItem.item.title,
+                startDate: wedItem.item.targetDate ?? event.date,
+                sourceType: 'shared_event_delete',
+                targetUids: [partnerLink.partner.id],
+                targetNames: [partnerLink.partner.nickname],
+                explicitRoomId: partnerLink.roomId,
+              );
+        }
+      }
+    }
+  } else if (event.id.startsWith('cal-routine-')) {
+    final routineMatch = _findProjectedRoutine(ref, event.id);
+    if (routineMatch != null && (delCat || delCal)) {
+      final meta =
+          Map<String, dynamic>.from(routineMatch.category.metadata ?? {});
+      final list = List<dynamic>.from(meta['routines'] as List? ?? const []);
+      list.removeWhere(
+        (e) => e is Map && e['id']?.toString() == routineMatch.routineId,
+      );
+      meta['routines'] = list;
+      ref
+          .read(categoryListProvider.notifier)
+          .updateCategory(routineMatch.category.copyWith(metadata: meta));
+      trashService.trashCategoryEntry(
+        type: TrashEntityType.routine,
+        category: routineMatch.category,
+        metaKey: 'routines',
+        entry: routineMatch.routineJson,
+        title: routineMatch.routineJson['title']?.toString() ?? event.title,
+        ownerUserId: myUid,
+        detachedFromShared: !delOthers,
+      );
+    }
+  } else if (event.id.startsWith('cal-group-')) {
+    final grpMatch = _findProjectedGroupSchedule(ref, event.id);
+    if (grpMatch != null && (delCat || delCal)) {
+      trashService.trashGroupSchedule(
+        schedule: grpMatch.schedule,
         ownerUserId: myUid,
       );
     }
@@ -1058,84 +1376,105 @@ Future<void> handleRoomCalendarEventLongPress(
 
     case EventQuickAction.delete:
       if (!canModify) return;
-      final linkedPlanId = event.id.startsWith('room-plan-')
-          ? event.id.substring('room-plan-'.length)
-          : event.linkedEntityId;
-      final linkedPlan = linkedPlanId == null
-          ? null
-          : ref
-              .read(planListProvider)
-              .where((p) => p.id == linkedPlanId)
-              .firstOrNull;
-      final linkedCat = event.linkedCategoryId == null ||
-              event.linkedCategoryId!.isEmpty
-          ? null
-          : ref
-              .read(categoryListProvider)
-              .where((c) => c.id == event.linkedCategoryId)
-              .firstOrNull;
-
-      final roomTargets = <SmartDeleteTarget>[
-        SmartDeleteTarget(
-          scope: DeleteTargetScope.roomShared,
-          title: '모임 공유 일정 (${room.name})',
-          subtitle: '모임 캘린더에서 제거하고 휴지통으로 이동해요',
-          initialSelected: true,
-        ),
-        if (linkedPlan != null)
-          SmartDeleteTarget(
-            scope: DeleteTargetScope.personalCalendar,
-            title: '내 캘린더 (${linkedPlan.title})',
-            subtitle: '연동된 개인 일정도 내 휴지통으로 별도 이동해요',
-            initialSelected: false,
-          ),
-        if (linkedCat != null)
-          SmartDeleteTarget(
-            scope: DeleteTargetScope.linkedCategory,
-            title: '연결된 카테고리 (${linkedCat.name})',
-            subtitle: '개인 카테고리 연동 항목도 분리·정리해요',
-            initialSelected: false,
-          ),
-        if (room.members.length > 1)
-          const SmartDeleteTarget(
-            scope: DeleteTargetScope.sharedPartnerOrCompanions,
-            title: '상대방/동행인(모임 멤버)에게서도 함께 삭제',
-            subtitle: '해제하면 내 화면/사본만 정리되고 상대방 데이터는 격리 유지돼요',
-            initialSelected: false,
-          ),
-      ];
-
-      SmartDeleteSelection? selection;
-      if (roomTargets.length > 1) {
-        selection = await showSmartDeleteConfirmationSheet(
-          context,
-          itemTitle: event.title,
-          targets: roomTargets,
-        );
-        if (selection == null || !context.mounted) return;
-      } else {
-        final confirmed = await _confirmDeleteDialog(
-          context,
-          title: event.title,
-          hasLinkedSources: linkedPlan != null,
-        );
-        if (!confirmed || !context.mounted) return;
-      }
-      deleteRoomEventWithTrash(
+      await confirmAndDeleteRoomEvent(
+        context,
         ref,
-        roomId: room.id,
+        room: room,
         event: event,
-        selection: selection,
-      );
-      if (!context.mounted) return;
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        const SnackBar(
-          content: Text('선택한 항목이 휴지통으로 이동되었습니다. (30일 이내 개별 복원 가능)'),
-          behavior: SnackBarBehavior.floating,
-        ),
       );
       break;
   }
+}
+
+/// 모임 일정 삭제 공용 흐름 (롱프레스 삭제 & 카드 우상단 휴지통 아이콘 공통)
+///
+/// 연동된 개인 캘린더·카테고리 또는 다른 멤버가 있으면 [showSmartDeleteConfirmationSheet]를
+/// 띄우고, 단독 일정일 때도 확인 다이얼로그를 거친 뒤 휴지통으로 이동한다.
+Future<bool> confirmAndDeleteRoomEvent(
+  BuildContext context,
+  WidgetRef ref, {
+  required ScheduleRoom room,
+  required RoomSharedEvent event,
+}) async {
+  final linkedPlanId = event.id.startsWith('room-plan-')
+      ? event.id.substring('room-plan-'.length)
+      : event.linkedEntityId;
+  final linkedPlan = linkedPlanId == null
+      ? null
+      : ref
+          .read(planListProvider)
+          .where((p) => p.id == linkedPlanId)
+          .firstOrNull;
+  final linkedCat = event.linkedCategoryId == null ||
+          event.linkedCategoryId!.isEmpty
+      ? null
+      : ref
+          .read(categoryListProvider)
+          .where((c) => c.id == event.linkedCategoryId)
+          .firstOrNull;
+
+  final roomTargets = <SmartDeleteTarget>[
+    SmartDeleteTarget(
+      scope: DeleteTargetScope.roomShared,
+      title: '모임 공유 일정 (${room.name})',
+      subtitle: '모임 캘린더에서 제거하고 휴지통으로 이동해요',
+      initialSelected: true,
+    ),
+    if (linkedPlan != null)
+      SmartDeleteTarget(
+        scope: DeleteTargetScope.personalCalendar,
+        title: '내 캘린더 (${linkedPlan.title})',
+        subtitle: '연동된 개인 일정도 내 휴지통으로 별도 이동해요',
+        initialSelected: false,
+      ),
+    if (linkedCat != null)
+      SmartDeleteTarget(
+        scope: DeleteTargetScope.linkedCategory,
+        title: '연결된 카테고리 (${linkedCat.name})',
+        subtitle: '개인 카테고리 연동 항목도 분리·정리해요',
+        initialSelected: false,
+      ),
+    if (room.members.length > 1)
+      const SmartDeleteTarget(
+        scope: DeleteTargetScope.sharedPartnerOrCompanions,
+        title: '상대방/동행인(모임 멤버)에게서도 함께 삭제',
+        subtitle: '해제하면 내 화면/사본만 정리되고 상대방 데이터는 격리 유지돼요',
+        initialSelected: false,
+      ),
+  ];
+
+  SmartDeleteSelection? selection;
+  if (roomTargets.length > 1) {
+    selection = await showSmartDeleteConfirmationSheet(
+      context,
+      itemTitle: event.title,
+      targets: roomTargets,
+    );
+    if (selection == null || !context.mounted) return false;
+  } else {
+    final confirmed = await _confirmDeleteDialog(
+      context,
+      title: event.title,
+      hasLinkedSources: linkedPlan != null,
+    );
+    if (!confirmed || !context.mounted) return false;
+  }
+
+  deleteRoomEventWithTrash(
+    ref,
+    roomId: room.id,
+    event: event,
+    selection: selection,
+  );
+  if (context.mounted) {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      const SnackBar(
+        content: Text('선택한 항목이 휴지통으로 이동되었습니다. (30일 이내 개별 복원 가능)'),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+  return true;
 }
 
 /// 모임 일정 다중 날짜 복사 (본인 권한 범위 내 작성자로 생성, 중복 방지)

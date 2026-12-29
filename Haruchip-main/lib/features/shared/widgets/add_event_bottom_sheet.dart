@@ -28,6 +28,7 @@ import '../../trash/models/trash_item.dart';
 import '../../travel/providers/travel_provider.dart';
 import '../../travel/widgets/add_trip_modal.dart';
 import '../../wedding/models/wedding_item.dart';
+import '../../wedding/providers/wedding_extras_provider.dart';
 import '../../wedding/providers/wedding_provider.dart';
 import '../../../services/calendar/external_calendar_push_service.dart';
 import '../../../services/notification/local_push_notification_service.dart';
@@ -519,6 +520,10 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
         roomLinks: _selectedRoomIds,
       );
       ref.read(planListProvider.notifier).updateItem(item);
+      _syncEditedPlanReverseToSource(
+        item: item,
+        resolvedCategory: resolvedCategory,
+      );
       LocalPushNotificationService.instance.schedulePlanReminder(item);
 
       // External calendar push
@@ -702,6 +707,226 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
 
     if (mounted) {
       Navigator.pop(context);
+    }
+  }
+
+  /// 캘린더 수정 모드(`existingItem != null`)에서 저장한 변경 사항을
+  /// 원본 카테고리 metadata(생일·시험·목표·약속), 결혼 준비 미러, 연결 파트너 공유 큐에 역동기화한다.
+  void _syncEditedPlanReverseToSource({
+    required PlanItem item,
+    required Category resolvedCategory,
+  }) {
+    final targetCatId = item.categoryInstanceId ?? resolvedCategory.id;
+    final cleanDate = DateTime(item.date.year, item.date.month, item.date.day);
+    final formattedTime = item.isAllDay || item.deadlineTime == null
+        ? null
+        : '${item.deadlineTime!.hour.toString().padLeft(2, '0')}:${item.deadlineTime!.minute.toString().padLeft(2, '0')}';
+
+    // 1) 카테고리 metadata 역동기화 (생일 친구 / 시험 일정 / 목표 / 약속)
+    final liveCat = ref
+        .read(categoryListProvider)
+        .where((c) => !c.isDeleted && c.id == targetCatId)
+        .firstOrNull;
+    if (liveCat != null && liveCat.metadata != null) {
+      final meta = Map<String, dynamic>.from(liveCat.metadata!);
+      bool metaChanged = false;
+
+      // 1-a) 생일(friends)
+      if (meta['friends'] is List) {
+        final friends = List<dynamic>.from(meta['friends'] as List);
+        for (int i = 0; i < friends.length; i++) {
+          final raw = friends[i];
+          if (raw is Map && raw['id']?.toString() == item.id) {
+            final map = Map<String, dynamic>.from(raw);
+            final stripped = item.title.trim().endsWith(' 생일')
+                ? item.title
+                    .trim()
+                    .substring(0, item.title.trim().length - 3)
+                    .trim()
+                : item.title.trim();
+            if (stripped.isNotEmpty) map['name'] = stripped;
+            final prevBirthRaw = map['birthDate']?.toString();
+            final prevBirth =
+                prevBirthRaw != null ? DateTime.tryParse(prevBirthRaw) : null;
+            final preservedYear = prevBirth?.year ?? cleanDate.year;
+            map['birthDate'] = DateTime(
+              preservedYear,
+              cleanDate.month,
+              cleanDate.day,
+            ).toIso8601String();
+            friends[i] = map;
+            metaChanged = true;
+          }
+        }
+        if (metaChanged) meta['friends'] = friends;
+      }
+
+      // 1-b) 시험(exams — exam.id 또는 'exam-plan-<stage/subject id>')
+      if (meta['exams'] is List) {
+        final exams = List<dynamic>.from(meta['exams'] as List);
+        bool examChanged = false;
+        final subTargetId = item.id.startsWith('exam-plan-')
+            ? item.id.substring('exam-plan-'.length)
+            : null;
+        for (int i = 0; i < exams.length; i++) {
+          final raw = exams[i];
+          if (raw is! Map) continue;
+          final map = Map<String, dynamic>.from(raw);
+          bool touched = false;
+          if (map['id']?.toString() == item.id) {
+            map['title'] = item.title;
+            map['name'] = item.title;
+            map['examDate'] = cleanDate.toIso8601String();
+            touched = true;
+          }
+          if (subTargetId != null) {
+            if (map['stages'] is List) {
+              final stages = List<dynamic>.from(map['stages'] as List);
+              for (int j = 0; j < stages.length; j++) {
+                final s = stages[j];
+                if (s is Map && s['id']?.toString() == subTargetId) {
+                  final sm = Map<String, dynamic>.from(s);
+                  sm['date'] = cleanDate.toIso8601String();
+                  stages[j] = sm;
+                  touched = true;
+                }
+              }
+              if (touched) map['stages'] = stages;
+            }
+            if (map['subjects'] is List) {
+              final subjects = List<dynamic>.from(map['subjects'] as List);
+              for (int j = 0; j < subjects.length; j++) {
+                final s = subjects[j];
+                if (s is Map && s['id']?.toString() == subTargetId) {
+                  final sm = Map<String, dynamic>.from(s);
+                  sm['date'] = cleanDate.toIso8601String();
+                  subjects[j] = sm;
+                  touched = true;
+                }
+              }
+              if (touched) map['subjects'] = subjects;
+            }
+          }
+          if (touched) {
+            exams[i] = map;
+            examChanged = true;
+          }
+        }
+        if (examChanged) {
+          meta['exams'] = exams;
+          metaChanged = true;
+        }
+      }
+
+      // 1-c) 목표(goals)
+      if (meta['goals'] is List) {
+        final goals = List<dynamic>.from(meta['goals'] as List);
+        bool goalChanged = false;
+        for (int i = 0; i < goals.length; i++) {
+          final raw = goals[i];
+          if (raw is Map && raw['id']?.toString() == item.id) {
+            final map = Map<String, dynamic>.from(raw);
+            map['title'] = item.title;
+            map['deadline'] = cleanDate.toIso8601String();
+            goals[i] = map;
+            goalChanged = true;
+          }
+        }
+        if (goalChanged) {
+          meta['goals'] = goals;
+          metaChanged = true;
+        }
+      }
+
+      // 1-d) 일정/약속(appointments)
+      if (meta['appointments'] is List) {
+        final appts = List<dynamic>.from(meta['appointments'] as List);
+        bool apptChanged = false;
+        for (int i = 0; i < appts.length; i++) {
+          final raw = appts[i];
+          if (raw is Map && raw['id']?.toString() == item.id) {
+            final map = Map<String, dynamic>.from(raw);
+            map['title'] = item.title;
+            map['date'] = cleanDate.toIso8601String();
+            if (formattedTime != null) map['time'] = formattedTime;
+            appts[i] = map;
+            apptChanged = true;
+          }
+        }
+        if (apptChanged) {
+          meta['appointments'] = appts;
+          metaChanged = true;
+        }
+      }
+
+      if (metaChanged) {
+        ref
+            .read(categoryListProvider.notifier)
+            .updateCategory(liveCat.copyWith(metadata: meta));
+      }
+    }
+
+    // 2) 결혼 준비 청첩장 모임 / 체크리스트 미러 역동기화
+    if (item.categoryKey == 'wedding' && targetCatId.isNotEmpty) {
+      if (item.id.startsWith('plan-wedding-meet-')) {
+        final extras = ref.read(weddingExtrasByCategoryProvider(targetCatId));
+        final matchedMeeting = extras.meetings
+            .where((m) => item.id.endsWith('-${m.id}'))
+            .firstOrNull;
+        if (matchedMeeting != null) {
+          final strippedTitle = item.title.replaceFirst(RegExp(r'^💌\s*'), '');
+          ref
+              .read(weddingExtrasByCategoryProvider(targetCatId).notifier)
+              .updateMeeting(
+                matchedMeeting.copyWith(
+                  title: strippedTitle.isNotEmpty ? strippedTitle : item.title,
+                  meetingDate: cleanDate,
+                ),
+              );
+        }
+      } else if (item.id.startsWith('plan-wedding-')) {
+        final wedItems = ref.read(weddingListByCategoryProvider(targetCatId));
+        final matchedWed = wedItems
+            .where((w) => w.syncedPlanId == item.id || item.id.endsWith('-${w.id}'))
+            .firstOrNull;
+        if (matchedWed != null) {
+          final strippedTitle = item.title.replaceFirst(RegExp(r'^💍\s*'), '');
+          ref
+              .read(weddingListByCategoryProvider(targetCatId).notifier)
+              .updateItem(
+                matchedWed.copyWith(
+                  title: strippedTitle.isNotEmpty ? strippedTitle : item.title,
+                  targetDate: cleanDate,
+                  deadlineTime: item.isAllDay ? null : item.deadlineTime,
+                  clearTime: item.isAllDay || item.deadlineTime == null,
+                ),
+              );
+        }
+      }
+    }
+
+    // 3) 연결된 파트너 공유 캘린더 큐 역동기화
+    final partnerLink =
+        ref.read(friendSystemProvider.notifier).resolvePartnerLink(
+              categoryKey: item.categoryKey,
+              categoryId: targetCatId,
+              categoryMetadata: liveCat?.metadata,
+            );
+    if (partnerLink != null) {
+      ref.read(friendSystemProvider.notifier).syncSharedCalendarEvent(
+            eventId: 'shared-edit-${item.id}',
+            categoryKey: item.categoryKey,
+            categoryId: targetCatId,
+            title: item.title,
+            startDate: cleanDate,
+            endDate: item.endDate,
+            isAllDay: item.isAllDay,
+            time: formattedTime,
+            sourceType: 'calendar_edit_sync',
+            targetUids: [partnerLink.partner.id],
+            targetNames: [partnerLink.partner.nickname],
+            explicitRoomId: partnerLink.roomId,
+          );
     }
   }
 

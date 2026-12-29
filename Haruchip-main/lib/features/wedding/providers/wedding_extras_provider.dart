@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../services/storage/local_store.dart';
 import '../../categories/providers/category_provider.dart';
+import '../../plan/providers/plan_provider.dart';
 import '../models/wedding_extras_models.dart';
 
 const String _kWeddingExtrasStoreKey = 'haruchip.wedding.extras.v1';
@@ -85,6 +86,7 @@ class WeddingExtrasNotifier extends Notifier<WeddingExtrasState> {
           .map((m) => m.id == updated.id ? updated : m)
           .toList(),
     );
+    _syncMeetingCalendarMirror(ref, updated);
   }
 
   void toggleMeetingCompleted(String id) {
@@ -99,6 +101,7 @@ class WeddingExtrasNotifier extends Notifier<WeddingExtrasState> {
     state = state.copyWith(
       meetings: state.meetings.where((m) => m.id != id).toList(),
     );
+    _removeMeetingCalendarMirror(ref, id);
   }
 
   void addAfterTask(AfterWeddingTask task) {
@@ -205,6 +208,7 @@ class ScopedWeddingExtrasNotifier
           .map((m) => m.id == updated.id ? updated : m)
           .toList(),
     );
+    _syncMeetingCalendarMirror(ref, updated);
   }
 
   void toggleMeetingCompleted(String id) {
@@ -219,6 +223,7 @@ class ScopedWeddingExtrasNotifier
     state = state.copyWith(
       meetings: state.meetings.where((m) => m.id != id).toList(),
     );
+    _removeMeetingCalendarMirror(ref, id);
   }
 
   void addAfterTask(AfterWeddingTask task) {
@@ -271,3 +276,46 @@ final weddingExtrasByCategoryProvider = NotifierProvider.family<
     ScopedWeddingExtrasNotifier, WeddingExtrasState, String>(
   ScopedWeddingExtrasNotifier.new,
 );
+
+/// 청첩장 모임 수정 시 캘린더에 미러링된 `plan-wedding-meet-*` 일정을 함께 동기화한다.
+void _syncMeetingCalendarMirror(
+  Ref ref,
+  WeddingInvitationMeeting updated,
+) {
+  final suffix = '-${updated.id}';
+  final planNotifier = ref.read(planListProvider.notifier);
+  final linkedPlans = ref
+      .read(planListProvider)
+      .where(
+        (p) => p.id.startsWith('plan-wedding-meet-') && p.id.endsWith(suffix),
+      )
+      .toList();
+  for (final plan in linkedPlans) {
+    if (updated.meetingDate == null) {
+      planNotifier.removeItem(plan.id);
+    } else {
+      final d = updated.meetingDate!;
+      planNotifier.updateItem(
+        plan.copyWith(
+          title: '💌 ${updated.title}',
+          date: DateTime(d.year, d.month, d.day),
+        ),
+      );
+    }
+  }
+}
+
+/// 청첩장 모임 삭제 시 캘린더에 미러링된 `plan-wedding-meet-*` 고아 일정을 함께 제거한다.
+void _removeMeetingCalendarMirror(Ref ref, String meetingId) {
+  final suffix = '-$meetingId';
+  final planNotifier = ref.read(planListProvider.notifier);
+  final linkedPlans = ref
+      .read(planListProvider)
+      .where(
+        (p) => p.id.startsWith('plan-wedding-meet-') && p.id.endsWith(suffix),
+      )
+      .toList();
+  for (final plan in linkedPlans) {
+    planNotifier.removeItem(plan.id);
+  }
+}
