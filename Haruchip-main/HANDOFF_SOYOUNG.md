@@ -13,6 +13,18 @@
 git에 없어요. 소은이 AirDrop/USB로 주는 압축을 풀고 `apply.sh`를 실행하세요.
 AI에게는 `PROMPT_SOYOUNG_AI.md`의 글만 붙여넣고, **키는 보내지 마세요.**
 
+## 지금 바로 전부 시험하기
+1. `git pull soeun main` 후 압축의 `apply.sh` 실행 ("이미 있음"이 나온 파일은 옛 값일 수 있으니 압축 것으로 바꾸세요)
+2. Docker를 켜고 `sh haruchip-backend/deploy/run-local.sh` (서버·DB·푸시가 내 PC에서 실행)
+3. Android 에뮬레이터: `flutter run --dart-define-from-file=env/dev.json`
+   - Android 빌드는 Flutter 3.44.9 + Java 21
+   - 키 파일이 있으면 debug도 릴리스 키로 서명돼서 **지문 등록 없이** 카카오·구글 로그인이 됩니다
+   - 이전에 깔린 앱이 있으면 서명이 달라 먼저 삭제해야 합니다
+4. Android 실기기: `adb reverse tcp:8080 tcp:8080` 후 3번 명령에 `--dart-define=HARUCHIP_API_BASE_URL=http://localhost:8080` 추가
+5. 구글 로그인은 기기 설정에 구글 계정이 있어야 합니다
+
+확인된 것: Android 에뮬레이터 카카오 로그인 성공, 네이버는 로그인 화면까지. **Android 구글 로그인은 아직 성공 확인 전**
+
 ## 우리가 한 일
 - 로그인: 구글·카카오·네이버 키 연결, 서버 값 누락으로 안 되던 것 수정. 구글 로그인은 iOS 시뮬레이터에서 성공 확인
 - 로그인 후 닉네임 설정 필수
@@ -36,13 +48,12 @@ AI에게는 `PROMPT_SOYOUNG_AI.md`의 글만 붙여넣고, **키는 보내지 �
 - [ ] 서버 배포: `.env.prod` 작성(`.env.social` 4줄 포함), 푸시 compose 함께 실행
 - [ ] HTTPS 주소 만들기 → `env/dev.json`의 `HARUCHIP_API_BASE_URL`에 넣기
 - [ ] 서버 보안 점검 (3306 비공개, 백업)
-- [ ] Android 실기기에서 로그인·푸시 확인 (**Android 소셜 로그인은 아직 시험 전**)
-- [ ] (소영 PC에서 debug 실행으로 소셜 로그인을 시험할 때만) debug SHA-1 / 카카오 키 해시를 소은에게 전달
+- [ ] Android 실기기에서 로그인·푸시 확인 (Android 구글·네이버 로그인은 성공 확인 전)
 
 ## 남은 일 — 소은
 - [ ] 키 압축 전달, 서버 IP·사용자 이름 확인해서 전달
 - [x] Google 콘솔에 서명 SHA-1 등록 (릴리스, 소은 PC debug)
-- [ ] 카카오 콘솔에 키 해시 등록 (릴리스, 소은 PC debug)
+- [x] 카카오 콘솔에 키 해시 등록 (릴리스, 소은 PC debug)
 - [ ] 네이버 캘린더를 실제 계정으로 시험
 - [ ] Google·네이버 앱 검수 신청, Google 화면의 홈페이지/도메인 저장 확인
 - [ ] 앱 아이콘 이미지 준비 (지금은 Flutter 기본 아이콘)

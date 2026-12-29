@@ -71,6 +71,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // 키 파일이 있으면 debug 도 릴리스 키로 서명한다.
+            // 카카오·Google 콘솔에 등록된 지문이라 어느 PC 에서 빌드해도 소셜 로그인이 된다.
+            if (keyFile.exists()) signingConfig = signingConfigs.release
+        }
         release {
             // R8 코드 축소 · 리소스 축소 + ML Kit OCR / 소셜 SDK / Flutter 보존 규칙 연결
             minifyEnabled true
