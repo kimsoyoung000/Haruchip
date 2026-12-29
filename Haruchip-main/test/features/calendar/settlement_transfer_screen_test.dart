@@ -57,7 +57,7 @@ void main() {
     }});
     await tester.pumpWidget(MaterialApp(home: SettlementTransferScreen(recipient: member, amount: 27000)));
     expect(find.text('000-000'), findsOneWidget);
-    expect(find.text('27000원'), findsOneWidget);
+    expect(find.text('27,000원'), findsOneWidget);
 
     await tester.tap(find.text('토스로 송금하기'));
     await tester.pumpAndSettle();
@@ -94,7 +94,7 @@ void main() {
     await tester.tap(find.text('송금하기'));
     await tester.pumpAndSettle();
     expect(find.text('받는 분: 받는 사람'), findsOneWidget);
-    expect(find.text('27000원'), findsOneWidget);
+    expect(find.text('27,000원'), findsOneWidget);
     expect(container.read(scheduleRoomsProvider).single.settlementConfirmedAt, isNull);
   });
 }

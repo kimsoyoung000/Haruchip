@@ -33,6 +33,7 @@ class AppPermissionScreen extends ConsumerWidget {
       await showPermanentlyDeniedSettingsDialog(
         context,
         permissionTitle: item.title,
+        purpose: item.description,
         onOpenSettings: notifier.openDeviceAppSettings,
       );
     } else if (outcome == NativePermissionOutcome.limited &&
@@ -64,6 +65,7 @@ class AppPermissionScreen extends ConsumerWidget {
       await showPermanentlyDeniedSettingsDialog(
         context,
         permissionTitle: item.title,
+        purpose: item.description,
         onOpenSettings: notifier.openDeviceAppSettings,
       );
     }

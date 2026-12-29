@@ -129,6 +129,7 @@ Future<bool> showPermanentlyDeniedSettingsDialog(
   BuildContext context, {
   required String permissionTitle,
   required Future<bool> Function() onOpenSettings,
+  String? purpose,
 }) async {
   final moved = await showDialog<bool>(
     context: context,
@@ -144,6 +145,7 @@ Future<bool> showPermanentlyDeniedSettingsDialog(
         ),
       ),
       content: Text(
+        '${purpose == null ? '' : '이 권한은 "$purpose"에 사용해요.\n\n'}'
         '시스템 설정에서 권한이 거부되어 있어요.\n'
         '설정 > 하루칩에서 $permissionTitle 권한을 허용해 주세요.',
         style: const TextStyle(

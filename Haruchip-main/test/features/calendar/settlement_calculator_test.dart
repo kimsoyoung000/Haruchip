@@ -1,3 +1,4 @@
+import 'package:haruchip/features/calendar/models/schedule_room.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:haruchip/features/calendar/logic/settlement_calculator.dart';
 
@@ -62,6 +63,31 @@ void main() {
         const SettlementTransaction(from: 'b', to: 'a', amount: 3000),
         const SettlementTransaction(from: 'c', to: 'a', amount: 3000),
       ]);
+    });
+  });
+
+  group('다차수 정산 — 서로 낸 돈 상계', () {
+    RoomMember m(String id) => RoomMember(uid: id, name: id, icon: '🙂', colorHex: '#000000');
+    SettlementRound r(String payer, int amount, List<String> who) => SettlementRound(
+        id: '$payer-$amount', roundNumber: 1, title: 't', totalAmount: amount, payerUid: payer, attendeeUids: who);
+
+    test('내가 90,000원, 친구가 4,000원 냈으면 친구는 43,000원만 보낸다', () {
+      final result = calculateMultiRoundSettlement(
+        members: [m('me'), m('friend')],
+        rounds: [r('me', 90000, ['me', 'friend']), r('friend', 4000, ['me', 'friend'])],
+      );
+      expect(result.transactions, [const SettlementTransaction(from: 'friend', to: 'me', amount: 43000)]);
+    });
+
+    test('나누어떨어지지 않아도 부담액 합계는 결제액과 같다', () {
+      for (final total in [10000, 20000, 100, 7]) {
+        final result = calculateMultiRoundSettlement(
+          members: [m('a'), m('b'), m('c')],
+          rounds: [r('a', total, ['a', 'b', 'c'])],
+        );
+        expect(result.memberDetails.fold<int>(0, (s, d) => s + d.totalOwed), total);
+        expect(result.memberDetails.fold<int>(0, (s, d) => s + d.netBalance), 0);
+      }
     });
   });
 }

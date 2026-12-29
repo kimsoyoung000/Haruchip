@@ -115,6 +115,20 @@ SettlementResult calculateSettlement(
   return SettlementResult(total: total, share: share, tx: tx);
 }
 
+/// [amount]를 [uids]에게 원 단위로 나눈다. 남는 원은 결제자부터 1원씩 더해
+/// 부담액의 합이 결제액과 정확히 같게 한다.
+void _addShares(Map<String, int> owed, int amount, List<String> uids, String payerUid) {
+  final ordered = [
+    if (uids.contains(payerUid)) payerUid,
+    ...uids.where((uid) => uid != payerUid),
+  ];
+  final base = amount ~/ ordered.length;
+  final remainder = amount % ordered.length;
+  for (var i = 0; i < ordered.length; i++) {
+    owed[ordered[i]] = (owed[ordered[i]] ?? 0) + base + (i < remainder ? 1 : 0);
+  }
+}
+
 /// 1차, 2차... N차 다차수 & 예외자 공제 정밀 정산 연산 엔진
 MultiRoundSettlementResult calculateMultiRoundSettlement({
   required List<SettlementRound> rounds,
@@ -154,10 +168,7 @@ MultiRoundSettlementResult calculateMultiRoundSettlement({
     // 1. 기본 금액(공통 식대 등)은 참석자 전원 분배
     final attendees = round.attendeeUids.where((uid) => paidMap.containsKey(uid)).toList();
     if (attendees.isNotEmpty && baseAmount > 0) {
-      final basePerPerson = baseAmount / attendees.length;
-      for (final uid in attendees) {
-        owedMap[uid] = (owedMap[uid] ?? 0) + basePerPerson.round();
-      }
+      _addShares(owedMap, baseAmount, attendees, round.payerUid);
     }
 
     // 2. 예외 항목(술값, 특정 메뉴 등)은 비참여자 제외 후 분배
@@ -169,10 +180,7 @@ MultiRoundSettlementResult calculateMultiRoundSettlement({
 
       final targetGroup = eligibleAttendees.isNotEmpty ? eligibleAttendees : attendees;
       if (targetGroup.isNotEmpty) {
-        final expPerPerson = exp.amount / targetGroup.length;
-        for (final uid in targetGroup) {
-          owedMap[uid] = (owedMap[uid] ?? 0) + expPerPerson.round();
-        }
+        _addShares(owedMap, exp.amount, targetGroup, round.payerUid);
       }
     }
   }

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../design_system/colors.dart';
+import '../logic/money_format.dart';
 import '../logic/remittance_links.dart';
 import '../models/schedule_room.dart';
 
@@ -81,7 +82,7 @@ class SettlementTransferScreen extends StatelessWidget {
     if (!context.mounted) return;
     _toast(
       context,
-      opened ? '금액 $amount원을 복사했어요. 카카오페이에서 붙여넣어 주세요.' : '카카오페이를 열지 못했어요.',
+      opened ? '금액 ${formatWon(amount)}을 복사했어요. 카카오페이에서 붙여넣어 주세요.' : '카카오페이를 열지 못했어요.',
     );
   }
 
@@ -99,7 +100,7 @@ class SettlementTransferScreen extends StatelessWidget {
             const SizedBox(height: 8),
             Row(
               children: [
-                Text('$amount원', style: theme.textTheme.headlineMedium),
+                Text(formatWon(amount), style: theme.textTheme.headlineMedium),
                 IconButton(
                   tooltip: '금액 복사',
                   icon: const Icon(Icons.copy_rounded, size: 18),

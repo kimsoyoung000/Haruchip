@@ -8,6 +8,7 @@ import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
 import '../../../shared/widgets/app_skeleton.dart';
+import '../logic/money_format.dart';
 import '../logic/receipt_ocr_parser.dart';
 import '../logic/remittance_links.dart';
 import '../logic/settlement_calculator.dart';
@@ -53,6 +54,9 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
     showAppModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      clipBehavior: Clip.antiAlias,
       builder: (ctx) => StatefulBuilder(
         builder: (modalCtx, setModalState) => Padding(
           padding: EdgeInsets.fromLTRB(
@@ -261,7 +265,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                                     title: const Text('정산에 사용할 결제금액 선택'),
                                     children: [
                                       for (final item in drafts)
-                                        SimpleDialogOption(onPressed: () => Navigator.pop(ctx, item), child: Text('${item.title.isEmpty ? '금액 후보' : item.title} · ${item.amount}원')),
+                                        SimpleDialogOption(onPressed: () => Navigator.pop(ctx, item), child: Text('${item.title.isEmpty ? '금액 후보' : item.title} · ${formatWon(item.amount)}')),
                                       SimpleDialogOption(onPressed: () => Navigator.pop(ctx), child: const Text('직접 입력')),
                                     ],
                                   ));
@@ -300,6 +304,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                           TextField(
                             controller: amountController,
                             keyboardType: TextInputType.number,
+                            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9,-]'))],
                             decoration: InputDecoration(
                               hintText: '예: 85000',
                               filled: true,
@@ -425,6 +430,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                                 child: TextField(
                                   controller: exceptionAmountController,
                                   keyboardType: TextInputType.number,
+                                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9,-]'))],
                                   decoration: InputDecoration(
                                     hintText: '금액',
                                     filled: true,
@@ -483,7 +489,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                                   children: [
                                     Expanded(
                                       child: Text(
-                                        '${tempExceptions[idx].name}: ${tempExceptions[idx].amount}원 (${tempExceptions[idx].exemptMemberUids.length}명 제외)',
+                                        '${tempExceptions[idx].name}: ${formatWon(tempExceptions[idx].amount)} (${tempExceptions[idx].exemptMemberUids.length}명 제외)',
                                         style: const TextStyle(fontSize: 12, color: Color(0xFF991B1B), fontWeight: FontWeight.w600),
                                       ),
                                     ),
@@ -711,7 +717,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      '${multiResult.grandTotal}원',
+                      formatWon(multiResult.grandTotal),
                       style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: Colors.white),
                     ),
                     const SizedBox(height: 12),
@@ -797,7 +803,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                                 IconButton(tooltip: '차수 수정', onPressed: () => _showAddRoundDialog(room, existing: r), icon: const Icon(Icons.edit_outlined)),
                               const SizedBox(width: 8),
                               Text(
-                                '${r.totalAmount}원',
+                                formatWon(r.totalAmount),
                                 style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
                               ),
                             ],
@@ -818,7 +824,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Text(
-                                  '예외 항목: ${exp.name} ${exp.amount}원 (${exp.exemptMemberUids.length}명 제외)',
+                                  '예외 항목: ${exp.name} ${formatWon(exp.amount)} (${exp.exemptMemberUids.length}명 제외)',
                                   style: const TextStyle(fontSize: 11, color: Color(0xFFDC2626), fontWeight: FontWeight.w600),
                                 ),
                               ),
@@ -848,54 +854,13 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                 child: Column(
                   children: [
                     for (final d in multiResult.memberDetails)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 10,
-                              height: 10,
-                              decoration: BoxDecoration(
-                                color: _hexToColor(d.member.colorHex),
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                '${d.member.icon} ${d.member.name}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            // 금액은 자르지 않는다 — 좁으면 줄바꿈해서 다 보이게
-                            Flexible(
-                              flex: 2,
-                              child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Text(
-                                  d.netBalance >= 0
-                                      ? '+${d.netBalance}원 (받을 돈)'
-                                      : '${d.netBalance}원 (보낼 돈)',
-                                  textAlign: TextAlign.right,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
-                                    color: d.netBalance >= 0 ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
-                                  ),
-                                ),
-                                Text(
-                                  '결제: ${d.totalPaid}원 | 부담: ${d.totalOwed}원',
-                                  textAlign: TextAlign.right,
-                                  style: const TextStyle(fontSize: 10, color: Color(0xFF94A3B8)),
-                                ),
-                              ],
-                            ),
-                            ),
-                          ],
+                      _MemberBalanceRow(detail: d, dotColor: _hexToColor(d.member.colorHex)),
+                    if (room.members.length < 2)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 8),
+                        child: Text(
+                          '지금은 나 혼자라 주고받을 돈이 없어요. 멤버를 초대하면 나눠서 계산해요.',
+                          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                         ),
                       ),
                   ],
@@ -990,7 +955,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                             ),
                             const Spacer(),
                             Text(
-                              '${tx.amount}원',
+                              formatWon(tx.amount),
                               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Color(0xFF2563EB)),
                             ),
                           ],
@@ -1068,6 +1033,57 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// 멤버 한 명의 정산 결과 — 이름 / 받을·보낼 금액 / 낸 돈과 내 몫.
+class _MemberBalanceRow extends StatelessWidget {
+  const _MemberBalanceRow({required this.detail, required this.dotColor});
+
+  final MemberSettlementDetail detail;
+  final Color dotColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final net = detail.netBalance;
+    final label = net > 0
+        ? '${formatWon(net)} 받을 돈'
+        : net < 0
+            ? '${formatWon(-net)} 보낼 돈'
+            : '주고받을 돈 없음';
+    final color = net > 0
+        ? const Color(0xFF15803D)
+        : net < 0
+            ? const Color(0xFFDC2626)
+            : const Color(0xFF64748B);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(width: 10, height: 10, decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '${detail.member.icon} ${detail.member.name}',
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(label, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: color)),
+          const SizedBox(height: 2),
+          Text(
+            '낸 돈 ${formatWon(detail.totalPaid)} · 내 몫 ${formatWon(detail.totalOwed)}',
+            style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+          ),
+        ],
       ),
     );
   }

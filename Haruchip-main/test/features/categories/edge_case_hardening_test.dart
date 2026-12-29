@@ -208,7 +208,7 @@ void main() {
       );
       await tester.tap(find.text('예외 추가'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('술값: 10000원'), findsOneWidget);
+      expect(find.textContaining('술값: 10,000원'), findsOneWidget);
 
       await tester.enterText(
         find.widgetWithText(TextField, '예: 85000'),

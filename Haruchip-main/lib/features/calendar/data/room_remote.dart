@@ -128,8 +128,21 @@ class ApiRoomRemote implements RoomRemote {
 
   void _changed() => _refresh.add(null);
 
+  /// 서버의 멤버 이름 제한(20자). 이모지가 반으로 잘리지 않게 글자 단위로 자른다.
+  static String _memberName(String raw) {
+    final name = raw.trim();
+    if (name.isEmpty) return '멤버';
+    final out = StringBuffer();
+    for (final rune in name.runes) {
+      final next = String.fromCharCode(rune);
+      if (out.length + next.length > 20) break;
+      out.write(next);
+    }
+    return out.toString().trim();
+  }
+
   static Map<String, dynamic> _memberBody(RoomMember m) => {
-        'name': m.name.trim().isEmpty ? '멤버' : m.name.trim(),
+        'name': _memberName(m.name),
         'icon': m.icon,
         'colorHex': m.colorHex,
       };
