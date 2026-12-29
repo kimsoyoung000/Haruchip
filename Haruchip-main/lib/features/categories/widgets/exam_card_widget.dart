@@ -189,6 +189,32 @@ class _ExamCardWidgetState extends State<ExamCardWidget> {
                                 ),
                               ),
                             ),
+                            if (exam.isTemporary) ...[
+                              const SizedBox(width: 5),
+                              Container(
+                                key: Key('exam_temp_badge_${exam.id}'),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 1.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: tokens.subTones.statusWarning.background,
+                                  borderRadius: BorderRadius.circular(5),
+                                  border: Border.all(
+                                    color: tokens.subTones.statusWarning.border,
+                                    width: 0.8,
+                                  ),
+                                ),
+                                child: Text(
+                                  '임시',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: tokens.subTones.statusWarning.foreground,
+                                  ),
+                                ),
+                              ),
+                            ],
                             if (exam.isHidden) ...[
                               const SizedBox(width: 5),
                               Container(

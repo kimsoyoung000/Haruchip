@@ -75,159 +75,17 @@ class _WeddingBudgetSectionWidgetState
   Future<void> _showTargetBudgetEditSheet(
     BuildContext context,
     int currentTarget,
-  ) async {
-    final ctrl = TextEditingController(
-      text: (currentTarget ~/ 10000).toString(),
-    );
-    await showAppModalBottomSheet<void>(
+  ) {
+    return showAppModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-        child: Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-          ),
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 34,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE5E7EB),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                Text(
-                  '총 결혼 목표 예산 설정',
-                  style: TextStyle(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w800,
-                    color: _deepBrown,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  key: const Key('wedding_target_budget_input'),
-                  controller: ctrl,
-                  keyboardType: TextInputType.number,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: _deepBrown,
-                  ),
-                  decoration: InputDecoration(
-                    hintText: '예: 4000',
-                    suffixText: '만 원',
-                    suffixStyle: const TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF8C7E6A),
-                    ),
-                    filled: true,
-                    fillColor: _softGray,
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final presetMan in const [3000, 4000, 5000, 6000, 8000])
-                      InkWell(
-                        onTap: () => ctrl.text = presetMan.toString(),
-                        borderRadius: BorderRadius.circular(999),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFFF8E1),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            '${presetMan ~/ 1000},000만',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: _deepBrown,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                SizedBox(
-                  width: double.infinity,
-                  height: 44,
-                  child: ElevatedButton(
-                    key: const Key('wedding_target_budget_save_btn'),
-                    onPressed: () {
-                      final man =
-                          int.tryParse(ctrl.text.replaceAll(',', '').trim()) ??
-                              0;
-                      if (man > 0) {
-                        if (_hasCategoryId) {
-                          ref
-                              .read(
-                                weddingTargetBudgetByCategoryProvider(
-                                  widget.categoryId!,
-                                ).notifier,
-                              )
-                              .setTargetBudget(man * 10000);
-                        } else {
-                          ref
-                              .read(weddingTargetBudgetProvider.notifier)
-                              .setTargetBudget(man * 10000);
-                        }
-                      }
-                      Navigator.pop(ctx);
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _butterYellow,
-                      foregroundColor: _deepBrown,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: const Text(
-                      '목표 예산 저장',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+      builder: (_) => _TargetBudgetEditSheet(
+        categoryId: widget.categoryId,
+        currentTarget: currentTarget,
+        tokens: _tokens,
       ),
     );
-    ctrl.dispose();
   }
 
   @override
@@ -951,6 +809,196 @@ class _WeddingBudgetSectionWidgetState
               fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
               color: isSelected ? _deepBrown : const Color(0xFF6B7280),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TargetBudgetEditSheet extends ConsumerStatefulWidget {
+  const _TargetBudgetEditSheet({
+    required this.categoryId,
+    required this.currentTarget,
+    required this.tokens,
+  });
+
+  final String? categoryId;
+  final int currentTarget;
+  final CategoryThemeTokens tokens;
+
+  @override
+  ConsumerState<_TargetBudgetEditSheet> createState() =>
+      _TargetBudgetEditSheetState();
+}
+
+class _TargetBudgetEditSheetState
+    extends ConsumerState<_TargetBudgetEditSheet> {
+  static const Color _softGray = Color(0xFFF8F9FA);
+
+  late final TextEditingController _ctrl;
+
+  bool get _hasCategoryId =>
+      widget.categoryId != null && widget.categoryId!.isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(
+      text: (widget.currentTarget ~/ 10000).toString(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    FocusScope.of(context).unfocus();
+    final man = int.tryParse(_ctrl.text.replaceAll(',', '').trim()) ?? 0;
+    if (man > 0) {
+      if (_hasCategoryId) {
+        ref
+            .read(
+              weddingTargetBudgetByCategoryProvider(widget.categoryId!)
+                  .notifier,
+            )
+            .setTargetBudget(man * 10000);
+      } else {
+        ref
+            .read(weddingTargetBudgetProvider.notifier)
+            .setTargetBudget(man * 10000);
+      }
+    }
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final butterYellow = widget.tokens.borderAndBadgeColor;
+    final deepBrown = widget.tokens.accentTextColor;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 34,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE5E7EB),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Text(
+                '총 결혼 목표 예산 설정',
+                style: TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w800,
+                  color: deepBrown,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                key: const Key('wedding_target_budget_input'),
+                controller: _ctrl,
+                keyboardType: TextInputType.number,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: deepBrown,
+                ),
+                decoration: InputDecoration(
+                  hintText: '예: 4000',
+                  suffixText: '만 원',
+                  suffixStyle: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF8C7E6A),
+                  ),
+                  filled: true,
+                  fillColor: _softGray,
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final presetMan in const [3000, 4000, 5000, 6000, 8000])
+                    InkWell(
+                      onTap: () => _ctrl.text = presetMan.toString(),
+                      borderRadius: BorderRadius.circular(999),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFF8E1),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '${presetMan ~/ 1000},000만',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: deepBrown,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                height: 44,
+                child: ElevatedButton(
+                  key: const Key('wedding_target_budget_save_btn'),
+                  onPressed: _save,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: butterYellow,
+                    foregroundColor: deepBrown,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const Text(
+                    '목표 예산 저장',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

@@ -831,6 +831,177 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     if (v is int) _partnerVersions[linkKey] = v;
   }
 
+  /// 고유 `categoryId` 우선으로 연결된 파트너 정보를 조회한다 (레거시 키 폴백 포함).
+  CategoryPartnerLink? resolvePartnerLink({
+    required String categoryKey,
+    String? categoryId,
+    Map<String, dynamic>? categoryMetadata,
+  }) {
+    if (categoryId != null && categoryId.isNotEmpty) {
+      final byId = state.partnerLinks[categoryId];
+      if (byId != null) return byId;
+    }
+    final isIsolated = categoryMetadata?['isolatedInstance'] == true;
+    if (!isIsolated) {
+      final byKey = state.partnerFor(categoryKey);
+      if (byKey != null) return byKey;
+    }
+    final metaPartnerUid = (categoryMetadata?['partnerUid'] as String?)?.trim();
+    if (metaPartnerUid != null && metaPartnerUid.isNotEmpty) {
+      final metaRoomId =
+          (categoryMetadata?['partnerRoomId'] as String?)?.trim();
+      final friendMatch = state.friends.where((f) => f.uid == metaPartnerUid);
+      final partnerUser = friendMatch.isNotEmpty
+          ? friendMatch.first
+          : AppUser(
+              id: metaPartnerUid,
+              nickname: '파트너',
+              tag: '0000',
+            );
+      return CategoryPartnerLink(
+        categoryKey: categoryKey,
+        partner: partnerUser,
+        connectedAt: DateTime.now(),
+        roomId: (metaRoomId != null && metaRoomId.isNotEmpty)
+            ? metaRoomId
+            : '${categoryId ?? categoryKey}_$metaPartnerUid',
+      );
+    }
+    return null;
+  }
+
+  /// 로컬 공유 동기화 큐(`LocalStoreKeys.partnerSharedQueue`)에서 대기/반영 항목 목록을 읽는다.
+  List<Map<String, dynamic>> readSharedSyncQueue() {
+    final store = ref.read(localStoreProvider);
+    final raw = store.readString(LocalStoreKeys.partnerSharedQueue);
+    if (raw == null || raw.trim().isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// 결혼·커플 파트너 또는 여행 동행인에게 캘린더 일정을 자동 공유/동기화한다.
+  ///
+  /// - 서버 미연결(오프라인) 상태에서도 로컬 공유 동기화 큐(`partnerSharedQueue`)와
+  ///   카테고리 `metadata['sharedCalendarEvents']`에 즉시 반영되어 유실되지 않는다.
+  /// - 온라인/로그인 상태면 `/api/shared-rooms/{roomId}/payload`로도 즉시 푸시한다.
+  Future<bool> syncSharedCalendarEvent({
+    required String eventId,
+    required String categoryKey,
+    required String categoryId,
+    required String title,
+    required DateTime startDate,
+    DateTime? endDate,
+    required String sourceType,
+    bool isAllDay = true,
+    String? time,
+    List<String> targetUids = const [],
+    List<String> targetNames = const [],
+    String? explicitRoomId,
+  }) async {
+    final cats = ref.read(categoryListProvider);
+    final catMatch = cats.where((c) => c.id == categoryId && !c.isDeleted);
+    final liveCat = catMatch.isNotEmpty ? catMatch.first : null;
+
+    final partnerLink = resolvePartnerLink(
+      categoryKey: categoryKey,
+      categoryId: categoryId,
+      categoryMetadata: liveCat?.metadata,
+    );
+
+    final effectiveUids = <String>{
+      ...targetUids.where((u) => u.trim().isNotEmpty),
+      if (partnerLink != null && partnerLink.partner.uid.isNotEmpty)
+        partnerLink.partner.uid,
+    }.toList();
+
+    if (effectiveUids.isEmpty) return false;
+
+    final effectiveNames = <String>{
+      ...targetNames.where((n) => n.trim().isNotEmpty),
+      if (partnerLink != null && partnerLink.partner.nickname.isNotEmpty)
+        partnerLink.partner.nickname,
+    }.toList();
+
+    final roomId = (explicitRoomId != null && explicitRoomId.isNotEmpty)
+        ? explicitRoomId
+        : (partnerLink?.roomId ?? '${categoryKey}_$categoryId');
+
+    final entry = <String, dynamic>{
+      'id': eventId,
+      'categoryKey': categoryKey,
+      'categoryId': categoryId,
+      'roomId': roomId,
+      'sourceType': sourceType,
+      'title': title,
+      'startDate': startDate.toIso8601String(),
+      if (endDate != null) 'endDate': endDate.toIso8601String(),
+      'isAllDay': isAllDay,
+      if (time != null && time.isNotEmpty) 'time': time,
+      'targetUids': effectiveUids,
+      'targetNames': effectiveNames,
+      'updatedBy': state.myProfile.id,
+      'updatedAt': DateTime.now().toIso8601String(),
+      'syncedToServer': false,
+    };
+
+    // 1) 로컬 공유 동기화 큐에 영속 저장 (오프라인 완전 방어)
+    final store = ref.read(localStoreProvider);
+    final queue = List<Map<String, dynamic>>.from(readSharedSyncQueue())
+      ..removeWhere((e) => e['id'] == eventId);
+    queue.add(entry);
+    if (queue.length > 200) {
+      queue.removeRange(0, queue.length - 200);
+    }
+    store.writeString(LocalStoreKeys.partnerSharedQueue, jsonEncode(queue));
+
+    // 2) 카테고리 metadata['sharedCalendarEvents']에 공유 페이로드 미러링
+    if (liveCat != null) {
+      final meta = Map<String, dynamic>.from(liveCat.metadata ?? const {});
+      final existingList = (meta['sharedCalendarEvents'] as List<dynamic>?)
+              ?.whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList() ??
+          <Map<String, dynamic>>[];
+      existingList.removeWhere((e) => e['id'] == eventId);
+      existingList.add(entry);
+      meta['sharedCalendarEvents'] = existingList;
+      ref
+          .read(categoryListProvider.notifier)
+          .updateCategory(liveCat.copyWith(metadata: meta));
+    }
+
+    // 3) 서버 연결 시 공유방 페이로드 즉시 푸시 (오프라인/실패 시 예외 무시)
+    final res = await _server((api) => api.put<Map<String, dynamic>>(
+          '/api/shared-rooms/${Uri.encodeComponent(roomId)}/payload',
+          data: {
+            'payload': {
+              'sharedMetadata': {
+                'lastSharedCalendarEvent': entry,
+              },
+              'updatedBy': state.myProfile.id,
+              'updatedAt': entry['updatedAt'],
+            },
+            'merge': true,
+          },
+        ));
+    if (res != null) {
+      final v = res['version'];
+      if (v is int) _partnerVersions[categoryId] = v;
+      entry['syncedToServer'] = true;
+      store.writeString(LocalStoreKeys.partnerSharedQueue, jsonEncode(queue));
+    }
+
+    return true;
+  }
+
   /// 내 프로필을 서버에 반영 (닉네임·태그·아바타·사진). 다른 사람이 이미 쓰는 핸들이면 서버가 409 → 무시.
   Future<void> _syncMyProfileToServer(AppUser profile) async {
     final photo = profile.profileImageUrl;

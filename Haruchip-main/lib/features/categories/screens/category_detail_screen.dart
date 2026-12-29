@@ -779,21 +779,55 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     return 'D+${-diff}';
   }
 
-  List<BirthdayProfile> _getBirthdayFriends() {
+  List<BirthdayProfile> _getBirthdayFriends([List<PlanItem>? rawItems]) {
     final meta = _category.metadata;
     final friendsRaw = meta?['friends'];
+    final List<PlanItem> planItems = rawItems ??
+        ref.read(
+          planItemsForCategoryProvider((
+            categoryId: _category.id,
+            categoryKey: 'birthday',
+          )),
+        );
+
+    final metaList = <BirthdayProfile>[];
     if (friendsRaw is List) {
-      final result = <BirthdayProfile>[];
       for (final e in friendsRaw) {
         if (e is! Map) continue;
         try {
-          result.add(BirthdayProfile.fromJson(Map<String, dynamic>.from(e)));
+          metaList.add(BirthdayProfile.fromJson(Map<String, dynamic>.from(e)));
         } catch (_) {}
       }
-      return result;
     }
-    if (meta?['isolatedInstance'] == true) return const [];
-    return kDefaultMockBirthdayFriends;
+
+    if (friendsRaw == null &&
+        meta?['isolatedInstance'] != true &&
+        meta?['isInitialized'] != true &&
+        planItems.isEmpty) {
+      return kDefaultMockBirthdayFriends;
+    }
+
+    // metadata['friends']가 단일 원본이며, 캘린더/레거시 경로로 planListProvider에만
+    // 들어온 생일 항목이 있다면 기본값(양력) 카드로 병합해 누락을 방지한다.
+    final seenIds = {for (final f in metaList) f.id};
+    final merged = List<BirthdayProfile>.from(metaList);
+    for (final p in planItems) {
+      if (seenIds.contains(p.id)) continue;
+      seenIds.add(p.id);
+      merged.add(
+        BirthdayProfile(
+          id: p.id,
+          name: p.title,
+          birthDate: DateTime(p.date.year, p.date.month, p.date.day),
+          hasYear: true,
+          isLunar: false,
+          avatarType: BirthdayAvatarType.emoji,
+          emoji: '🎂',
+          photoUrl: p.photoUrl,
+        ),
+      );
+    }
+    return merged;
   }
 
   /// [before]에서 빠진(=사용자가 삭제한) 항목을 바로 지우지 않고 휴지통으로
@@ -848,11 +882,14 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     final allPlanItems = ref.read(planListProvider);
 
     for (final friend in friends) {
+      final trimmedName = friend.name.trim();
+      final displayTitle =
+          trimmedName.endsWith('생일') ? trimmedName : '$trimmedName 생일';
       final existing = allPlanItems.where((p) => p.id == friend.id).toList();
       if (existing.isNotEmpty) {
         planNotifier.updateItem(
           existing.first.copyWith(
-            title: '${friend.name} 생일',
+            title: displayTitle,
             date: friend.nextBirthdayDate(),
             photoUrl: friend.photoUrl,
           ),
@@ -1443,11 +1480,15 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
           result.add(ExamProfile.fromJson(Map<String, dynamic>.from(e)));
         } catch (_) {}
       }
-      if (result.isNotEmpty || meta?['isolatedInstance'] == true) {
+      if (result.isNotEmpty ||
+          meta?['isolatedInstance'] == true ||
+          meta?['isInitialized'] == true) {
         return result;
       }
     }
-    if (meta?['isolatedInstance'] == true) return const [];
+    if (meta?['isolatedInstance'] == true || meta?['isInitialized'] == true) {
+      return const [];
+    }
     // 시험이 하나도 없으면 예시 시험 1개를 보여준다.
     final now = DateTime.now();
     return [

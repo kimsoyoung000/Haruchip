@@ -9,6 +9,7 @@ import '../../categories/models/category.dart';
 import '../../categories/models/exam_model.dart';
 import '../../categories/models/fandom_profile.dart';
 import '../../categories/providers/category_provider.dart';
+import '../../friends/providers/friend_system_provider.dart';
 import '../../group/models/group_category_item.dart';
 import '../../group/providers/group_category_provider.dart';
 import '../../hobby/models/hobby_item.dart';
@@ -23,7 +24,9 @@ import '../../shared/widgets/add_event_bottom_sheet.dart'
     show generateRecurringDates;
 import '../../travel/models/trip_item.dart';
 import '../../travel/providers/travel_provider.dart';
+import '../../wedding/models/wedding_extras_models.dart';
 import '../../wedding/models/wedding_item.dart';
+import '../../wedding/providers/wedding_extras_provider.dart';
 import '../../wedding/providers/wedding_provider.dart';
 
 /// `WidgetRef`와 `ProviderContainer` 모두에서 동일하게 라우터를 실행하기 위한
@@ -84,6 +87,32 @@ class CalendarRoutePrompt {
   final MilitaryLeaveType? inferredLeaveType;
 }
 
+/// 시험/자격증 캘린더 2차 선택에서 고르는 세부 일정 유형.
+enum ExamCalendarStageChoice {
+  application('원서접수', ExamStageType.application),
+  writtenTest('필기', ExamStageType.writtenTest),
+  practicalTest('실기', ExamStageType.practicalTest),
+  finalResult('합격발표', ExamStageType.finalResult),
+  other('기타', null);
+
+  const ExamCalendarStageChoice(this.labelKo, this.stageType);
+
+  final String labelKo;
+  final ExamStageType? stageType;
+}
+
+/// 결혼 준비 캘린더 2차 선택('[항목 찾기 또는 추가]') 모드.
+enum WeddingCalendarTargetMode {
+  /// 기존 준비 항목에 날짜 연결/업데이트
+  existingItem,
+
+  /// 청첩장 모임(청모) 섹션에 등록
+  invitationMeeting,
+
+  /// 새 준비 항목으로 직접 추가
+  newItem,
+}
+
 /// 캘린더/모임 일정 입력 폼에서 라우터로 전달하는 정규화 초안.
 @immutable
 class CalendarEventDraft {
@@ -101,12 +130,21 @@ class CalendarEventDraft {
     this.reminder = EventReminder.none,
     this.calendarSync = const CalendarSyncFlags(haruchip: true),
     this.roomLinks = const [],
+    this.sourceRoomId,
+    this.ownerUserId,
     this.photoUrl,
     this.petTargetId,
     this.selectedHobbyId,
     this.selectedGoalType,
     this.selectedTripId,
     this.createNewTrip = false,
+    this.travelCompanionUids = const [],
+    this.travelCompanionNames = const [],
+    this.selectedExamId,
+    this.selectedExamStageChoice,
+    this.createTemporaryExam = false,
+    this.weddingTargetMode,
+    this.selectedWeddingItemId,
     this.matchedTargetId,
     this.updateExistingMatch = false,
     this.rerouteToPlanCategory,
@@ -126,6 +164,12 @@ class CalendarEventDraft {
   final EventReminder reminder;
   final CalendarSyncFlags calendarSync;
   final List<String> roomLinks;
+
+  /// 모임(Room) 캘린더에서 일정을 등록한 경우 출처 모임방 고유 ID (`category.id`와 분리 보관)
+  final String? sourceRoomId;
+
+  /// 작성/소유 주체 사용자 ID (`userId`별 공유/보관 상태 격리용)
+  final String? ownerUserId;
   final String? photoUrl;
 
   /// 반려동물 다중 프로필 대상 ID
@@ -142,6 +186,27 @@ class CalendarEventDraft {
 
   /// 여행 카테고리에서 명시적으로 '새 여행 만들기'를 선택한 경우
   final bool createNewTrip;
+
+  /// 새 여행 생성 시 함께 지정된 동행인 UID 목록
+  final List<String> travelCompanionUids;
+
+  /// 새 여행 생성 시 함께 지정된 동행인 이름 스냅샷 목록
+  final List<String> travelCompanionNames;
+
+  /// 시험 2차 하위 선택: 기존 시험 ID (`null`이면 신규/임시 또는 키워드 매칭)
+  final String? selectedExamId;
+
+  /// 시험 2차 하위 선택: 세부 일정 유형 (원서접수/필기/실기/합격발표/기타)
+  final ExamCalendarStageChoice? selectedExamStageChoice;
+
+  /// 시험 2차 하위 선택: '+ 새 시험 생성 / 임시로 넣기' 선택 시 `[임시]` 배지 생성
+  final bool createTemporaryExam;
+
+  /// 결혼 준비 2차 선택('[항목 찾기 또는 추가]') 모드
+  final WeddingCalendarTargetMode? weddingTargetMode;
+
+  /// 결혼 준비 2차 선택에서 고른 기존 준비 항목 ID
+  final String? selectedWeddingItemId;
 
   /// 키워드 매칭으로 기존 항목을 업데이트할 대상 ID
   final String? matchedTargetId;
@@ -169,12 +234,21 @@ class CalendarEventDraft {
     EventReminder? reminder,
     CalendarSyncFlags? calendarSync,
     List<String>? roomLinks,
+    String? sourceRoomId,
+    String? ownerUserId,
     String? photoUrl,
     String? petTargetId,
     String? selectedHobbyId,
     GoalType? selectedGoalType,
     String? selectedTripId,
     bool? createNewTrip,
+    List<String>? travelCompanionUids,
+    List<String>? travelCompanionNames,
+    String? selectedExamId,
+    ExamCalendarStageChoice? selectedExamStageChoice,
+    bool? createTemporaryExam,
+    WeddingCalendarTargetMode? weddingTargetMode,
+    String? selectedWeddingItemId,
     String? matchedTargetId,
     bool? updateExistingMatch,
     Category? rerouteToPlanCategory,
@@ -194,12 +268,23 @@ class CalendarEventDraft {
       reminder: reminder ?? this.reminder,
       calendarSync: calendarSync ?? this.calendarSync,
       roomLinks: roomLinks ?? this.roomLinks,
+      sourceRoomId: sourceRoomId ?? this.sourceRoomId,
+      ownerUserId: ownerUserId ?? this.ownerUserId,
       photoUrl: photoUrl ?? this.photoUrl,
       petTargetId: petTargetId ?? this.petTargetId,
       selectedHobbyId: selectedHobbyId ?? this.selectedHobbyId,
       selectedGoalType: selectedGoalType ?? this.selectedGoalType,
       selectedTripId: selectedTripId ?? this.selectedTripId,
       createNewTrip: createNewTrip ?? this.createNewTrip,
+      travelCompanionUids: travelCompanionUids ?? this.travelCompanionUids,
+      travelCompanionNames: travelCompanionNames ?? this.travelCompanionNames,
+      selectedExamId: selectedExamId ?? this.selectedExamId,
+      selectedExamStageChoice:
+          selectedExamStageChoice ?? this.selectedExamStageChoice,
+      createTemporaryExam: createTemporaryExam ?? this.createTemporaryExam,
+      weddingTargetMode: weddingTargetMode ?? this.weddingTargetMode,
+      selectedWeddingItemId:
+          selectedWeddingItemId ?? this.selectedWeddingItemId,
       matchedTargetId: matchedTargetId ?? this.matchedTargetId,
       updateExistingMatch: updateExistingMatch ?? this.updateExistingMatch,
       rerouteToPlanCategory:
@@ -461,15 +546,6 @@ class BirthdayCalendarHandler extends CalendarCategoryHandler {
   @override
   String get categoryKey => 'birthday';
 
-  String _extractPersonName(String rawTitle) {
-    final trimmed = rawTitle.trim();
-    final stripped = trimmed
-        .replaceFirst(RegExp(r'\s*생일\s*$'), '')
-        .replaceFirst(RegExp(r'\s*의\s*$'), '')
-        .trim();
-    return stripped.isEmpty ? trimmed : stripped;
-  }
-
   @override
   CalendarRouteResult save(
     CalendarRouterReader reader,
@@ -487,11 +563,13 @@ class BirthdayCalendarHandler extends CalendarCategoryHandler {
       }
     }
 
-    final personName = _extractPersonName(draft.title);
+    // 캘린더에서 입력한 제목(예: '엄마 생일', '지민이 생일') 그대로 생일 카드에 생성
+    // 양력(isLunar: false), 이모지(🎂) 등 기본값으로 먼저 생성하고 카드에서 언제든 수정 가능
+    final displayName = draft.title.trim();
     final birthDate = _dateOnly(draft.startDate);
     final profile = BirthdayProfile(
       id: _newId('bday-${liveCat.id}'),
-      name: personName,
+      name: displayName,
       birthDate: birthDate,
       hasYear: true,
       isLunar: false,
@@ -501,6 +579,7 @@ class BirthdayCalendarHandler extends CalendarCategoryHandler {
 
     friends.add(profile);
     meta['friends'] = friends.map((f) => f.toJson()).toList();
+    meta['isInitialized'] = true;
     reader
         .read(categoryListProvider.notifier)
         .updateCategory(liveCat.copyWith(metadata: meta));
@@ -518,7 +597,7 @@ class BirthdayCalendarHandler extends CalendarCategoryHandler {
       handlerKey: categoryKey,
       targetCategoryId: liveCat.id,
       primaryId: profile.id,
-      summaryMessage: '${profile.name} 생일 카드에 등록되었어요.',
+      summaryMessage: '\'${profile.name}\'이(가) 생일 카드에 등록되었어요.',
       createdPlanItems: [mirror],
     );
   }
@@ -597,18 +676,40 @@ class TravelCalendarHandler extends CalendarCategoryHandler {
       final tripStart = _dateOnly(targetTrip.startDate);
       final rawDayNum = startDay.difference(tripStart).inDays + 1;
       final clampedDayNum = rawDayNum.clamp(1, targetTrip.durationInDays);
+      final formattedTime = draft.isAllDay || draft.startTime == null
+          ? null
+          : _formatTimeOfDay(draft.startTime!);
+      final effectiveLinkedRoomId = draft.sourceRoomId ??
+          (draft.roomLinks.isNotEmpty ? draft.roomLinks.first : targetTrip.linkedRoomId);
       final schedItem = DayScheduleItem(
         id: _newId('trip-day-${liveCat.id}'),
         dayNumber: clampedDayNum,
         date: startDay,
-        time: draft.isAllDay || draft.startTime == null
-            ? null
-            : _formatTimeOfDay(draft.startTime!),
+        time: formattedTime,
         title: draft.title.trim(),
+        ownerUserId: draft.ownerUserId,
+        linkedRoomId: effectiveLinkedRoomId,
+        detachedFromShared: false,
       );
       reader
           .read(travelTripListProvider.notifier)
           .addDaySchedule(targetTrip.id, schedItem);
+
+      // 여행 동행인(또는 연결된 파트너)에게 해당 여행 캘린더 일정 자동 공유
+      reader.read(friendSystemProvider.notifier).syncSharedCalendarEvent(
+            eventId: 'travel-day-${liveCat.id}-${schedItem.id}',
+            categoryKey: 'travel',
+            categoryId: liveCat.id,
+            title: '${targetTrip.destination} · ${schedItem.title}',
+            startDate: startDay,
+            sourceType: 'travel_day_schedule',
+            isAllDay: formattedTime == null,
+            time: formattedTime,
+            targetUids: targetTrip.companionUserIds,
+            targetNames: targetTrip.companionNames,
+            explicitRoomId:
+                effectiveLinkedRoomId ?? 'travel_${liveCat.id}_${targetTrip.id}',
+          );
 
       return CalendarRouteResult(
         handlerKey: categoryKey,
@@ -620,6 +721,8 @@ class TravelCalendarHandler extends CalendarCategoryHandler {
       );
     }
 
+    final effectiveNewTripRoomId = draft.sourceRoomId ??
+        (draft.roomLinks.isNotEmpty ? draft.roomLinks.first : null);
     final newTrip = TripItem(
       id: _newId('trip-${liveCat.id}'),
       categoryId: liveCat.id,
@@ -628,8 +731,30 @@ class TravelCalendarHandler extends CalendarCategoryHandler {
       startDate: startDay,
       endDate: endDay,
       themeColorHex: liveCat.colorHex,
+      companionUserIds: draft.travelCompanionUids,
+      companionNames: draft.travelCompanionNames,
+      ownerUserId: draft.ownerUserId,
+      isSharedOwner: true,
+      linkedRoomId: effectiveNewTripRoomId,
+      detachedFromShared: false,
     );
     reader.read(travelTripListProvider.notifier).addTrip(newTrip);
+
+    // 동행인(또는 연결된 파트너)과 새 여행 일정 자동 공유
+    reader.read(friendSystemProvider.notifier).syncSharedCalendarEvent(
+          eventId: 'travel-trip-${newTrip.id}',
+          categoryKey: 'travel',
+          categoryId: liveCat.id,
+          title: newTrip.destination,
+          startDate: startDay,
+          endDate: endDay,
+          sourceType: 'travel_trip',
+          isAllDay: true,
+          targetUids: newTrip.companionUserIds,
+          targetNames: newTrip.companionNames,
+          explicitRoomId:
+              effectiveNewTripRoomId ?? 'travel_${liveCat.id}_${newTrip.id}',
+        );
 
     return CalendarRouteResult(
       handlerKey: categoryKey,
@@ -650,7 +775,8 @@ class ExamCalendarHandler extends CalendarCategoryHandler {
   @override
   String get categoryKey => 'exam';
 
-  static List<ExamProfile> _parseExams(Category cat) {
+  /// 해당 `category_id`에 등록된 시험 목록 반환 (`AddEventBottomSheet` 2차 선택과 공용).
+  static List<ExamProfile> examsForCategory(Category cat) {
     final raw = (cat.metadata?['exams'] as List<dynamic>?) ?? const [];
     final exams = <ExamProfile>[];
     for (final item in raw) {
@@ -662,6 +788,8 @@ class ExamCalendarHandler extends CalendarCategoryHandler {
     }
     return exams;
   }
+
+  static List<ExamProfile> _parseExams(Category cat) => examsForCategory(cat);
 
   static ExamStageType _inferStageType(String title) {
     final lower = title.toLowerCase();
@@ -733,6 +861,12 @@ class ExamCalendarHandler extends CalendarCategoryHandler {
     CalendarRouterReader reader,
     CalendarEventDraft draft,
   ) {
+    // 2차 선택 UI에서 이미 대상 시험 또는 '[임시] 새 시험 생성'을 명시한 경우 중복 팝업 생략
+    if ((draft.selectedExamId != null && draft.selectedExamId!.isNotEmpty) ||
+        draft.createTemporaryExam) {
+      return null;
+    }
+
     final liveCat = _resolveLiveCategory(reader, draft.category);
     final exams = _parseExams(liveCat);
     final matched = findMatchingExam(exams, draft.title);
@@ -782,9 +916,22 @@ class ExamCalendarHandler extends CalendarCategoryHandler {
     final endDay = draft.endDate != null && _dateOnly(draft.endDate!).isAfter(startDay)
         ? _dateOnly(draft.endDate!)
         : null;
+    final timeStr = draft.isAllDay || draft.startTime == null
+        ? null
+        : _formatTimeOfDay(draft.startTime!);
 
+    // 1) 2차 선택 UI에서 기존 시험 명시 선택 or 키워드 매칭 업데이트 승인
     ExamProfile? matched;
-    if (draft.updateExistingMatch) {
+    if (!draft.createTemporaryExam &&
+        draft.selectedExamId != null &&
+        draft.selectedExamId!.isNotEmpty) {
+      for (final e in exams) {
+        if (e.id == draft.selectedExamId) {
+          matched = e;
+          break;
+        }
+      }
+    } else if (!draft.createTemporaryExam && draft.updateExistingMatch) {
       if (draft.matchedTargetId != null) {
         for (final e in exams) {
           if (e.id == draft.matchedTargetId) {
@@ -797,12 +944,28 @@ class ExamCalendarHandler extends CalendarCategoryHandler {
     }
 
     if (matched != null) {
-      final inferredStageType = _inferStageType(draft.title);
+      final explicitChoice = draft.selectedExamStageChoice;
+      final inferredStageType =
+          explicitChoice?.stageType ?? _inferStageType(draft.title);
+      final isExplicitOther = explicitChoice == ExamCalendarStageChoice.other;
       ExamProfile updatedExam;
 
       if (matched.type == ExamType.midterm ||
           matched.type == ExamType.finalExam) {
-        if (matched.subjects.isNotEmpty) {
+        if (isExplicitOther) {
+          // 학교시험에 '기타' 선택 시 새 과목/일정 항목으로 추가
+          final nextSubjects = [
+            ...matched.subjects,
+            ExamSubjectItem(
+              id: _newId('subj-${liveCat.id}'),
+              subjectName: draft.title.trim(),
+              examDate: startDay,
+              period: matched.subjects.length + 1,
+              startTime: timeStr,
+            ),
+          ];
+          updatedExam = matched.copyWith(subjects: nextSubjects);
+        } else if (matched.subjects.isNotEmpty) {
           final normQuery = _normalizeToken(draft.title);
           var hitIdx = matched.subjects.indexWhere(
             (s) =>
@@ -813,15 +976,21 @@ class ExamCalendarHandler extends CalendarCategoryHandler {
           final nextSubjects = [
             for (int i = 0; i < matched.subjects.length; i++)
               i == hitIdx
-                  ? matched.subjects[i].copyWith(examDate: startDay)
+                  ? matched.subjects[i].copyWith(
+                      examDate: startDay,
+                      startTime: timeStr ?? matched.subjects[i].startTime,
+                    )
                   : matched.subjects[i],
           ];
           updatedExam = matched.copyWith(subjects: nextSubjects);
         } else {
           final nextStages = matched.stages.isNotEmpty
               ? [
-                  matched.stages.first
-                      .copyWith(startDate: startDay, endDate: endDay),
+                  matched.stages.first.copyWith(
+                    startDate: startDay,
+                    endDate: endDay,
+                    testTime: timeStr ?? matched.stages.first.testTime,
+                  ),
                   ...matched.stages.skip(1),
                 ]
               : [
@@ -831,17 +1000,32 @@ class ExamCalendarHandler extends CalendarCategoryHandler {
                     name: draft.title.trim(),
                     startDate: startDay,
                     endDate: endDay,
+                    testTime: timeStr,
                   ),
                 ];
           updatedExam = matched.copyWith(stages: nextStages);
         }
+      } else if (isExplicitOther) {
+        // 기존 자격증 시험에 '기타' 일정(예: 가답안 확인, 모의고사 등)을 새 단계로 바로 추가
+        final nextStages = [
+          ...matched.stages,
+          ExamStageItem(
+            id: _newId('exam-stage-${liveCat.id}'),
+            stageType: ExamStageType.writtenTest,
+            name: draft.title.trim(),
+            startDate: startDay,
+            endDate: endDay,
+            testTime: timeStr,
+          ),
+        ];
+        updatedExam = matched.copyWith(stages: nextStages);
       } else {
         var stageIdx = matched.stages
             .indexWhere((s) => s.stageType == inferredStageType);
-        if (stageIdx < 0) {
+        if (stageIdx < 0 && explicitChoice == null) {
           stageIdx = matched.stages.indexWhere((s) => s.stageType.isExamDay);
         }
-        if (stageIdx < 0 && matched.stages.isNotEmpty) {
+        if (stageIdx < 0 && explicitChoice == null && matched.stages.isNotEmpty) {
           stageIdx = 0;
         }
         final nextStages = stageIdx >= 0
@@ -851,16 +1035,19 @@ class ExamCalendarHandler extends CalendarCategoryHandler {
                       ? matched.stages[i].copyWith(
                           startDate: startDay,
                           endDate: endDay ?? matched.stages[i].endDate,
+                          testTime: timeStr ?? matched.stages[i].testTime,
                         )
                       : matched.stages[i],
               ]
             : [
+                ...matched.stages,
                 ExamStageItem(
-                  id: _newId('exam-stage'),
+                  id: _newId('exam-stage-${liveCat.id}'),
                   stageType: inferredStageType,
                   name: inferredStageType.labelKo,
                   startDate: startDay,
                   endDate: endDay,
+                  testTime: timeStr,
                 ),
               ];
         updatedExam = matched.copyWith(stages: nextStages);
@@ -870,6 +1057,7 @@ class ExamCalendarHandler extends CalendarCategoryHandler {
           .map((e) => e.id == updatedExam.id ? updatedExam : e)
           .toList();
       meta['exams'] = nextExams.map((e) => e.toJson()).toList();
+      meta['isInitialized'] = true;
       reader
           .read(categoryListProvider.notifier)
           .updateCategory(liveCat.copyWith(metadata: meta));
@@ -885,58 +1073,62 @@ class ExamCalendarHandler extends CalendarCategoryHandler {
         targetCategoryId: liveCat.id,
         primaryId: updatedExam.id,
         updatedExisting: true,
-        summaryMessage: '\'${updatedExam.title}\' 시험 날짜가 업데이트되었어요.',
+        summaryMessage: '\'${updatedExam.title}\' 시험 일정이 반영되었어요.',
         createdPlanItems: examMirrors(updatedExam, liveCat.id),
       );
     }
 
-    // 신규 시험 등록
-    final examType = _inferExamType(draft.title);
-    final stageType = _inferStageType(draft.title);
+    // 2) 신규 시험 등록 ('+ 새 시험 생성 / 임시로 넣기' 선택 시 [임시] 배지 부여)
+    final isTemp = draft.createTemporaryExam;
+    final examType = isTemp ? ExamType.custom : _inferExamType(draft.title);
+    final stageType =
+        draft.selectedExamStageChoice?.stageType ?? _inferStageType(draft.title);
     final newExamId = _newId('exam-${liveCat.id}');
     final stageId = _newId('stage-${liveCat.id}');
     final newExam = ExamProfile(
       id: newExamId,
       title: draft.title.trim(),
       type: examType,
-      categoryName: examType == ExamType.midterm || examType == ExamType.finalExam
-          ? '학교시험'
-          : '자격증 / 시험',
+      categoryName: isTemp
+          ? '임시 일정'
+          : (examType == ExamType.midterm || examType == ExamType.finalExam
+              ? '학교시험'
+              : '자격증 / 시험'),
       colorHex: liveCat.colorHex,
-      stages: examType == ExamType.midterm || examType == ExamType.finalExam
+      stages: !isTemp &&
+              (examType == ExamType.midterm || examType == ExamType.finalExam)
           ? const []
           : [
               ExamStageItem(
                 id: stageId,
                 stageType: stageType,
-                name: stageType.labelKo,
+                name: isTemp ? draft.title.trim() : stageType.labelKo,
                 startDate: startDay,
                 endDate: endDay,
-                testTime: draft.isAllDay || draft.startTime == null
-                    ? null
-                    : _formatTimeOfDay(draft.startTime!),
+                testTime: timeStr,
               ),
             ],
-      subjects: examType == ExamType.midterm || examType == ExamType.finalExam
+      subjects: !isTemp &&
+              (examType == ExamType.midterm || examType == ExamType.finalExam)
           ? [
               ExamSubjectItem(
                 id: _newId('subj-${liveCat.id}'),
                 subjectName: draft.title.trim(),
                 examDate: startDay,
                 period: 1,
-                startTime: draft.isAllDay || draft.startTime == null
-                    ? null
-                    : _formatTimeOfDay(draft.startTime!),
+                startTime: timeStr,
               ),
             ]
           : const [],
       showInMainCalendar: true,
+      isTemporary: isTemp,
       sortOrder: exams.length,
       createdAt: DateTime.now(),
     );
 
     final nextExams = [...exams, newExam];
     meta['exams'] = nextExams.map((e) => e.toJson()).toList();
+    meta['isInitialized'] = true;
     reader
         .read(categoryListProvider.notifier)
         .updateCategory(liveCat.copyWith(metadata: meta));
@@ -946,7 +1138,9 @@ class ExamCalendarHandler extends CalendarCategoryHandler {
       handlerKey: categoryKey,
       targetCategoryId: liveCat.id,
       primaryId: newExam.id,
-      summaryMessage: '\'${newExam.title}\' 시험 D-Day로 등록되었어요.',
+      summaryMessage: isTemp
+          ? '[임시] \'${newExam.title}\'이(가) 시험 카테고리에 등록되었어요.'
+          : '\'${newExam.title}\' 시험 D-Day로 등록되었어요.',
       createdPlanItems: examMirrors(newExam, liveCat.id),
     );
   }
@@ -1030,6 +1224,15 @@ class WeddingCalendarHandler extends CalendarCategoryHandler {
     CalendarRouterReader reader,
     CalendarEventDraft draft,
   ) {
+    // 2차 선택 UI('[항목 찾기 또는 추가]')에서 대상이 이미 명시된 경우 중복 팝업 생략
+    if (draft.weddingTargetMode ==
+            WeddingCalendarTargetMode.invitationMeeting ||
+        (draft.weddingTargetMode == WeddingCalendarTargetMode.existingItem &&
+            draft.selectedWeddingItemId != null &&
+            draft.selectedWeddingItemId!.isNotEmpty)) {
+      return null;
+    }
+
     final items = reader.read(weddingListByCategoryProvider(draft.category.id));
     final matched = findMatchingWeddingItem(items, draft.title);
     if (matched == null) return null;
@@ -1045,6 +1248,27 @@ class WeddingCalendarHandler extends CalendarCategoryHandler {
     );
   }
 
+  void _syncWeddingEventWithPartner(
+    CalendarRouterReader reader, {
+    required String eventId,
+    required String categoryId,
+    required String title,
+    required DateTime startDay,
+    required TimeOfDay? time,
+    required String sourceType,
+  }) {
+    reader.read(friendSystemProvider.notifier).syncSharedCalendarEvent(
+          eventId: eventId,
+          categoryKey: 'wedding',
+          categoryId: categoryId,
+          title: title,
+          startDate: startDay,
+          sourceType: sourceType,
+          isAllDay: time == null,
+          time: time == null ? null : _formatTimeOfDay(time),
+        );
+  }
+
   @override
   CalendarRouteResult save(
     CalendarRouterReader reader,
@@ -1056,8 +1280,64 @@ class WeddingCalendarHandler extends CalendarCategoryHandler {
     final startDay = _dateOnly(draft.startDate);
     final time = draft.isAllDay ? null : draft.startTime;
 
+    // 1) '청첩장 모임' 선택 시 결혼 준비 청첩장 모임 섹션에 즉시 등록 + 캘린더/파트너 동기화
+    if (draft.weddingTargetMode ==
+        WeddingCalendarTargetMode.invitationMeeting) {
+      final meeting = WeddingInvitationMeeting(
+        id: _newId('meeting-$catId'),
+        title: draft.title.trim(),
+        meetingDate: startDay,
+        affiliation: GuestAffiliation.joint,
+      );
+      reader
+          .read(weddingExtrasByCategoryProvider(catId).notifier)
+          .addMeeting(meeting);
+
+      final syncedPlan = PlanItem(
+        id: 'plan-wedding-meet-$catId-${meeting.id}',
+        title: '💌 ${meeting.title}',
+        date: startDay,
+        categoryKey: 'wedding',
+        categoryInstanceId: catId,
+        deadlineTime: time,
+        isAllDay: time == null,
+        reminder: draft.reminder,
+        calendarSync: draft.calendarSync,
+        roomLinks: draft.roomLinks,
+      );
+      reader.read(planListProvider.notifier).addItem(syncedPlan);
+
+      _syncWeddingEventWithPartner(
+        reader,
+        eventId: 'wedding-meet-$catId-${meeting.id}',
+        categoryId: catId,
+        title: '💌 ${meeting.title}',
+        startDay: startDay,
+        time: time,
+        sourceType: 'wedding_meeting',
+      );
+
+      return CalendarRouteResult(
+        handlerKey: categoryKey,
+        targetCategoryId: catId,
+        primaryId: meeting.id,
+        summaryMessage: '청첩장 모임 \'${meeting.title}\'이(가) 등록되었어요.',
+        createdPlanItems: [syncedPlan],
+      );
+    }
+
+    // 2) 기존 준비 항목 선택(2차 UI) 또는 키워드 매칭 업데이트
     WeddingItem? matched;
-    if (draft.updateExistingMatch) {
+    if (draft.weddingTargetMode == WeddingCalendarTargetMode.existingItem &&
+        draft.selectedWeddingItemId != null &&
+        draft.selectedWeddingItemId!.isNotEmpty) {
+      for (final item in items) {
+        if (item.id == draft.selectedWeddingItemId) {
+          matched = item;
+          break;
+        }
+      }
+    } else if (draft.updateExistingMatch) {
       if (draft.matchedTargetId != null) {
         for (final item in items) {
           if (item.id == draft.matchedTargetId) {
@@ -1076,6 +1356,15 @@ class WeddingCalendarHandler extends CalendarCategoryHandler {
         clearTime: time == null,
       );
       notifier.updateItem(updated);
+      _syncWeddingEventWithPartner(
+        reader,
+        eventId: 'wedding-item-$catId-${updated.id}',
+        categoryId: catId,
+        title: '💍 ${updated.title}',
+        startDay: startDay,
+        time: time,
+        sourceType: 'wedding_item',
+      );
       return CalendarRouteResult(
         handlerKey: categoryKey,
         targetCategoryId: catId,
@@ -1085,6 +1374,7 @@ class WeddingCalendarHandler extends CalendarCategoryHandler {
       );
     }
 
+    // 3) 새 결혼 준비 항목 직접 추가 + 파트너 자동 공유
     final newItem = WeddingItem(
       id: _newId('wedding-custom-$catId'),
       orderIndex: items.length,
@@ -1095,6 +1385,15 @@ class WeddingCalendarHandler extends CalendarCategoryHandler {
       deadlineTime: time,
     );
     notifier.addItem(newItem);
+    _syncWeddingEventWithPartner(
+      reader,
+      eventId: 'wedding-item-$catId-${newItem.id}',
+      categoryId: catId,
+      title: '💍 ${newItem.title}',
+      startDay: startDay,
+      time: time,
+      sourceType: 'wedding_item',
+    );
 
     return CalendarRouteResult(
       handlerKey: categoryKey,
@@ -1576,15 +1875,34 @@ class CoupleCalendarHandler extends CalendarCategoryHandler {
     CalendarRouterReader reader,
     CalendarEventDraft draft,
   ) {
+    final liveCat = _resolveLiveCategory(reader, draft.category);
     final items = _saveAsPlanItems(
       reader,
       draft,
-      idPrefix: 'couple-dday-${draft.category.id}',
+      idPrefix: 'couple-dday-${liveCat.id}',
     );
+    final primary = items.first;
+    final formattedTime = draft.isAllDay || draft.startTime == null
+        ? null
+        : _formatTimeOfDay(draft.startTime!);
+
+    // 연결된 연인(파트너)에게 커플 캘린더·기념일 일정 자동 공유
+    reader.read(friendSystemProvider.notifier).syncSharedCalendarEvent(
+          eventId: primary.id,
+          categoryKey: 'couple',
+          categoryId: liveCat.id,
+          title: primary.title,
+          startDate: _dateOnly(draft.startDate),
+          endDate: draft.endDate != null ? _dateOnly(draft.endDate!) : null,
+          sourceType: 'couple_event',
+          isAllDay: formattedTime == null,
+          time: formattedTime,
+        );
+
     return CalendarRouteResult(
       handlerKey: categoryKey,
-      targetCategoryId: draft.category.id,
-      primaryId: items.first.id,
+      targetCategoryId: liveCat.id,
+      primaryId: primary.id,
       summaryMessage: '커플 기념일·일정에 등록되었어요.',
       createdPlanItems: items,
     );

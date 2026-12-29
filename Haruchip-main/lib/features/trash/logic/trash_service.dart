@@ -10,9 +10,11 @@ import '../../calendar/providers/schedule_room_provider.dart';
 import '../../categories/models/category.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../friends/providers/friend_system_provider.dart';
+import '../../hobby/models/hobby_item.dart';
 import '../../hobby/providers/hobby_provider.dart';
 import '../../plan/models/plan_item.dart';
 import '../../plan/providers/plan_provider.dart';
+import '../../travel/models/trip_item.dart';
 import '../../travel/providers/travel_provider.dart';
 import '../../widgets/providers/home_widget_provider.dart';
 import '../models/trash_item.dart';
@@ -58,6 +60,8 @@ class TrashService {
     required Map<String, dynamic> entry,
     required String title,
     Set<String> mirrorPlanIds = const {},
+    String? ownerUserId,
+    bool detachedFromShared = false,
   }) {
     final planNotifier = _ref.read(planListProvider.notifier);
     final mirrors = _ref
@@ -75,6 +79,9 @@ class TrashService {
             originalTitle: title,
             deletedAt: DateTime.now(),
             categoryKey: category.categoryKey,
+            ownerUserId: ownerUserId,
+            trashScope: 'linked_category',
+            detachedFromShared: detachedFromShared,
             originalData: {
               'categoryInstanceId': category.id,
               'metaKey': metaKey,
@@ -85,9 +92,159 @@ class TrashService {
         );
   }
 
+  /// 여행(진행/예정 및 지난 여행 보관함 포함)을 내 휴지통으로 안전 이동한다.
+  ///
+  /// - [deleteForCompanions]가 `false`(기본 안전값)이면 `trip.detachForUser(ownerUserId)`로
+  ///   공유 격리 처리해 **동행인의 보관함과 데이터는 절대 건드리지 않고 내 것만** 휴지통으로 보낸다.
+  /// - [deleteRoomMirrors]가 `true`이면 연결된 모임방의 공유 일정도 별도 휴지통 레코드로 분리 보관한다.
+  TrashItem trashTravelTrip({
+    required TripItem trip,
+    required String ownerUserId,
+    bool deleteForCompanions = false,
+    bool deleteRoomMirrors = false,
+  }) {
+    final bool isDetached = !deleteForCompanions;
+    final storedTrip = isDetached ? trip.detachForUser(ownerUserId) : trip;
+    final trashItem = TrashItem(
+      id: 'trash-trip-${trip.id}-${DateTime.now().microsecondsSinceEpoch}',
+      entityType: TrashEntityType.event,
+      originalTitle: trip.destination,
+      deletedAt: DateTime.now(),
+      categoryKey: 'travel',
+      roomId: isDetached ? null : trip.linkedRoomId,
+      ownerUserId: ownerUserId,
+      trashScope: 'travel_trip',
+      detachedFromShared: isDetached,
+      originalData: {
+        'kind': 'travel_trip',
+        'trip': storedTrip.toJson(),
+      },
+    );
+
+    _ref.read(trashBinProvider.notifier).moveToTrash(trashItem);
+    _ref.read(travelTripListProvider.notifier).deleteTrip(trip.id);
+
+    // 모임 공유 일정 함께 삭제 선택 시 별도 휴지통 레코드로 이동
+    if (deleteRoomMirrors &&
+        trip.linkedRoomId != null &&
+        trip.linkedRoomId!.isNotEmpty) {
+      final roomId = trip.linkedRoomId!;
+      final rooms = _ref.read(scheduleRoomsProvider);
+      final room = rooms.where((r) => r.id == roomId).firstOrNull;
+      if (room != null) {
+        final related = room.sharedEvents.where(
+          (e) =>
+              e.linkedEntityId == trip.id ||
+              trip.daySchedules.any((d) => d.id == e.linkedEntityId),
+        );
+        for (final ev in related.toList()) {
+          trashRoomEventSeparately(
+            roomId: roomId,
+            event: ev,
+            ownerUserId: ownerUserId,
+            detachedFromShared: isDetached,
+          );
+        }
+      }
+    }
+
+    // 동행인에게도 함께 삭제를 명시적으로 체크한 경우에만 공유 삭제 동기화 기록
+    if (deleteForCompanions && trip.companionUserIds.isNotEmpty) {
+      final catId = trip.categoryId ?? 'travel';
+      _ref.read(friendSystemProvider.notifier).syncSharedCalendarEvent(
+            eventId: 'travel-trip-del-${trip.id}',
+            categoryKey: 'travel',
+            categoryId: catId,
+            title: trip.destination,
+            startDate: trip.startDate,
+            endDate: trip.endDate,
+            sourceType: 'travel_trip_delete',
+            targetUids: trip.companionUserIds,
+            targetNames: trip.companionNames,
+            explicitRoomId:
+                trip.linkedRoomId ?? 'travel_${catId}_${trip.id}',
+          );
+    }
+
+    return trashItem;
+  }
+
+  /// 취미 세부 일정을 고유 휴지통 레코드로 이동한다.
+  TrashItem trashHobbySchedule({
+    required HobbyScheduleItem schedule,
+    required String ownerUserId,
+  }) {
+    final trashItem = TrashItem(
+      id: 'trash-hobby-${schedule.id}-${DateTime.now().microsecondsSinceEpoch}',
+      entityType: TrashEntityType.event,
+      originalTitle: schedule.title,
+      deletedAt: DateTime.now(),
+      categoryKey: 'hobby',
+      ownerUserId: ownerUserId,
+      trashScope: 'hobby_schedule',
+      originalData: {
+        'kind': 'hobby_schedule',
+        'schedule': schedule.toJson(),
+      },
+    );
+    _ref.read(trashBinProvider.notifier).moveToTrash(trashItem);
+    _ref.read(hobbyScheduleListProvider.notifier).deleteSchedule(schedule.id);
+    return trashItem;
+  }
+
+  /// 개인 캘린더 `PlanItem` 하나를 독립 휴지통 레코드로 이동한다.
+  TrashItem trashPlanSeparately({
+    required PlanItem plan,
+    required String ownerUserId,
+    bool detachedFromShared = false,
+  }) {
+    final storedPlan = detachedFromShared
+        ? plan.copyWith(roomLinks: const [])
+        : plan;
+    final trashItem = TrashItem(
+      id: 'trash-plan-${plan.id}-${DateTime.now().microsecondsSinceEpoch}',
+      entityType: TrashEntityType.plan,
+      originalTitle: plan.title,
+      deletedAt: DateTime.now(),
+      categoryKey: plan.categoryKey,
+      ownerUserId: ownerUserId,
+      trashScope: 'personal_calendar',
+      detachedFromShared: detachedFromShared,
+      originalData: storedPlan.toJson(),
+    );
+    _ref.read(trashBinProvider.notifier).moveToTrash(trashItem);
+    _ref.read(planListProvider.notifier).removeItem(plan.id);
+    return trashItem;
+  }
+
+  /// 모임 공유 일정 `RoomSharedEvent` 하나를 독립 휴지통 레코드로 이동한다.
+  TrashItem trashRoomEventSeparately({
+    required String roomId,
+    required RoomSharedEvent event,
+    required String ownerUserId,
+    bool detachedFromShared = false,
+  }) {
+    final storedEvent = event.copyWith(detachedFromShared: detachedFromShared);
+    final trashItem = TrashItem(
+      id: 'trash-ev-${event.id}-${DateTime.now().microsecondsSinceEpoch}',
+      entityType: TrashEntityType.event,
+      originalTitle: event.title,
+      deletedAt: DateTime.now(),
+      categoryKey: event.linkedCategoryKey,
+      roomId: roomId,
+      ownerUserId: ownerUserId,
+      trashScope: 'room_shared',
+      detachedFromShared: detachedFromShared,
+      originalData: storedEvent.toJson(),
+    );
+    _ref.read(trashBinProvider.notifier).moveToTrash(trashItem);
+    _ref.read(scheduleRoomsProvider.notifier).removeRoomEvent(roomId, event.id);
+    return trashItem;
+  }
+
   /// [item]을 원래 자리로 되돌린다. 성공했을 때만 휴지통에서 빼고 true.
-  /// 되돌릴 곳(카테고리/방)이 사라졌거나 지원하지 않는 유형이면 false —
-  /// 이때 항목은 휴지통에 그대로 남는다(조용히 데이터가 사라지지 않게).
+  /// 되돌릴 곳(카테고리/방)이 사라졌거나 공유 격리된 상태여도 크래시 없이
+  /// 가능한 안전한 단독 복구를 수행한다.
   bool restore(TrashItem item) {
     final bool ok;
     try {
@@ -105,7 +262,32 @@ class TrashService {
     final data = item.originalData;
     if (data.isEmpty) return false;
 
-    // 카테고리 metadata 항목 (목표/약속/루틴/시험/생일친구)
+    // 1) 여행(TripItem) 복구 (신규 kind == 'travel_trip' + 레거시 호환)
+    if (data['kind'] == 'travel_trip' && data['trip'] is Map) {
+      return _restoreTravelTrip(
+        Map<String, dynamic>.from(data['trip'] as Map),
+        detached: item.detachedFromShared,
+      );
+    }
+    if (item.categoryKey == 'travel' &&
+        data['destination'] is String &&
+        data['startDate'] is String) {
+      return _restoreTravelTrip(data, detached: item.detachedFromShared);
+    }
+
+    // 2) 취미 세부 일정(HobbyScheduleItem) 복구
+    if (data['kind'] == 'hobby_schedule' && data['schedule'] is Map) {
+      final sched = HobbyScheduleItem.fromJson(
+        Map<String, dynamic>.from(data['schedule'] as Map),
+      );
+      final existing = _ref.read(hobbyScheduleListProvider);
+      if (!existing.any((s) => s.id == sched.id)) {
+        _ref.read(hobbyScheduleListProvider.notifier).addSchedule(sched);
+      }
+      return true;
+    }
+
+    // 3) 카테고리 metadata 항목 (목표/약속/루틴/시험/생일친구)
     if (data['metaKey'] is String && data['entry'] is Map) {
       return _restoreCategoryEntry(data);
     }
@@ -122,7 +304,19 @@ class TrashService {
           ...data,
           'categoryKey': data['categoryKey'] ?? item.categoryKey ?? 'plan',
         };
-        final plan = PlanItem.fromJson(json);
+        var plan = PlanItem.fromJson(json);
+        // 이미 삭제된 모임방이나 공유 격리된 레코드는 roomLinks를 안전 정리해 단독 복구
+        if (item.detachedFromShared) {
+          plan = plan.copyWith(roomLinks: const []);
+        } else if (plan.roomLinks.isNotEmpty) {
+          final existingRoomIds =
+              _ref.read(scheduleRoomsProvider).map((r) => r.id).toSet();
+          final validRooms =
+              plan.roomLinks.where(existingRoomIds.contains).toList();
+          if (validRooms.length != plan.roomLinks.length) {
+            plan = plan.copyWith(roomLinks: validRooms);
+          }
+        }
         if (!_ref.read(planListProvider).any((p) => p.id == plan.id)) {
           _ref.read(planListProvider.notifier).addItem(plan);
         }
@@ -142,14 +336,56 @@ class TrashService {
         _ref.read(scheduleRoomsProvider.notifier).createRoomVote(item.roomId!, RoomVote.fromJson(data));
         return true;
       case TrashEntityType.event:
-        if (!_roomExists(item.roomId)) return false;
-        _ref
-            .read(scheduleRoomsProvider.notifier)
-            .addRoomEvent(item.roomId!, RoomSharedEvent.fromJson(data));
+        final ev = RoomSharedEvent.fromJson(data);
+        if (_roomExists(item.roomId)) {
+          _ref.read(scheduleRoomsProvider.notifier).addRoomEvent(item.roomId!, ev);
+          return true;
+        }
+        // 모임방이 이미 삭제되었거나 탈퇴/격리된 상태면 내 개인 캘린더 일정으로 단독 안전 복구
+        final fallbackPlan = PlanItem(
+          id: 'restored-ev-${ev.id}',
+          title: ev.title,
+          date: DateTime(ev.date.year, ev.date.month, ev.date.day),
+          endDate: ev.endDate,
+          isAllDay: ev.isAllDay,
+          categoryKey: ev.linkedCategoryKey ?? item.categoryKey ?? 'plan',
+          categoryInstanceId: ev.linkedCategoryId,
+        );
+        if (!_ref.read(planListProvider).any((p) => p.id == fallbackPlan.id)) {
+          _ref.read(planListProvider.notifier).addItem(fallbackPlan);
+        }
         return true;
       default:
         return false;
     }
+  }
+
+  bool _restoreTravelTrip(
+    Map<String, dynamic> tripJson, {
+    required bool detached,
+  }) {
+    var trip = TripItem.fromJson(tripJson);
+    if (detached && !trip.detachedFromShared) {
+      trip = trip.copyWith(detachedFromShared: true, isSharedOwner: true);
+    }
+
+    // 원래 속했던 여행 카테고리가 영구 삭제되었다면 활성 여행 카테고리로 안전 폴백
+    final activeTravelCats = _ref
+        .read(categoryListProvider)
+        .where((c) => !c.isDeleted && c.categoryKey == 'travel')
+        .toList();
+    if (trip.categoryId != null &&
+        trip.categoryId!.isNotEmpty &&
+        !activeTravelCats.any((c) => c.id == trip.categoryId) &&
+        activeTravelCats.isNotEmpty) {
+      trip = trip.copyWith(categoryId: activeTravelCats.first.id);
+    }
+
+    final existingTrips = _ref.read(travelTripListProvider);
+    if (!existingTrips.any((t) => t.id == trip.id)) {
+      _ref.read(travelTripListProvider.notifier).addTrip(trip);
+    }
+    return true;
   }
 
   bool _roomExists(String? roomId) =>
@@ -160,26 +396,75 @@ class TrashService {
     final metaKey = data['metaKey'] as String;
     final entry = Map<String, dynamic>.from(data['entry'] as Map);
 
-    final matches = _ref.read(categoryListProvider).where((c) => c.id == categoryId);
-    if (matches.isEmpty) return false;
-    final category = matches.first;
+    final allCategories = _ref.read(categoryListProvider);
+    final activeExact = allCategories
+        .where((c) => !c.isDeleted && c.id == categoryId)
+        .firstOrNull;
+    final anyExact = allCategories.where((c) => c.id == categoryId).firstOrNull;
+    final targetCategory = activeExact ?? anyExact;
 
-    final meta = Map<String, dynamic>.from(category.metadata ?? {});
-    final list = List<dynamic>.from(meta[metaKey] as List<dynamic>? ?? const []);
-    final alreadyThere = list.any((e) => e is Map && e['id'] == entry['id']);
-    if (!alreadyThere) list.insert(0, entry);
-    meta[metaKey] = list;
-    meta['isInitialized'] = true;
-    _ref.read(categoryListProvider.notifier).updateCategory(category.copyWith(metadata: meta));
+    if (targetCategory != null) {
+      final meta = Map<String, dynamic>.from(targetCategory.metadata ?? {});
+      final list =
+          List<dynamic>.from(meta[metaKey] as List<dynamic>? ?? const []);
+      final alreadyThere = list.any((e) => e is Map && e['id'] == entry['id']);
+      if (!alreadyThere) list.insert(0, entry);
+      meta[metaKey] = list;
+      meta['isInitialized'] = true;
+      _ref
+          .read(categoryListProvider.notifier)
+          .updateCategory(targetCategory.copyWith(metadata: meta));
+    }
 
     final planNotifier = _ref.read(planListProvider.notifier);
     final existingIds = _ref.read(planListProvider).map((p) => p.id).toSet();
+    final existingRoomIds =
+        _ref.read(scheduleRoomsProvider).map((r) => r.id).toSet();
     final mirrors = (data['planItems'] as List<dynamic>? ?? const [])
         .whereType<Map>()
         .map((m) => PlanItem.fromJson(Map<String, dynamic>.from(m)))
         .where((p) => !existingIds.contains(p.id))
+        .map(
+          (p) => p.copyWith(
+            roomLinks: p.roomLinks.where(existingRoomIds.contains).toList(),
+          ),
+        )
         .toList();
-    if (mirrors.isNotEmpty) planNotifier.addItems(mirrors);
+    if (mirrors.isNotEmpty) {
+      planNotifier.addItems(mirrors);
+      return true;
+    }
+
+    // 원본 카테고리가 영구 삭제된 상태여도 크래시 없이 단독 PlanItem으로 안전 복구
+    if (targetCategory == null) {
+      final fallbackTitle = entry['title']?.toString() ??
+          entry['name']?.toString() ??
+          '복원된 일정';
+      final fallbackDateRaw = entry['date']?.toString() ??
+          entry['targetDate']?.toString() ??
+          entry['birthday']?.toString();
+      final fallbackDate = fallbackDateRaw != null
+          ? (DateTime.tryParse(fallbackDateRaw) ?? DateTime.now())
+          : DateTime.now();
+      final fallbackId =
+          'restored-entry-${entry['id'] ?? DateTime.now().microsecondsSinceEpoch}';
+      if (!existingIds.contains(fallbackId)) {
+        planNotifier.addItem(
+          PlanItem(
+            id: fallbackId,
+            title: fallbackTitle,
+            date: DateTime(
+              fallbackDate.year,
+              fallbackDate.month,
+              fallbackDate.day,
+            ),
+            isAllDay: true,
+            categoryKey: 'plan',
+          ),
+        );
+      }
+      return true;
+    }
     return true;
   }
 

@@ -398,26 +398,347 @@ class WeddingInvitationMeetingSection extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     WeddingExtrasState extras,
-  ) async {
-    final guaranteedCtrl =
-        TextEditingController(text: extras.guaranteedGuests.toString());
-    final extraCtrl =
-        TextEditingController(text: extras.extraConfirmedGuests.toString());
-
-    await showAppModalBottomSheet<void>(
+  ) {
+    return showAppModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-        child: Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      builder: (_) => _GuestCountEditSheet(
+        categoryId: categoryId,
+        extras: extras,
+      ),
+    );
+  }
+
+  Future<void> _showMeetingEditSheet(
+    BuildContext context,
+    WidgetRef ref, {
+    WeddingInvitationMeeting? existing,
+  }) {
+    return showAppModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _InvitationMeetingEditSheet(
+        categoryId: categoryId,
+        existing: existing,
+      ),
+    );
+  }
+}
+
+class _GuestCountEditSheet extends ConsumerStatefulWidget {
+  const _GuestCountEditSheet({
+    required this.categoryId,
+    required this.extras,
+  });
+
+  final String? categoryId;
+  final WeddingExtrasState extras;
+
+  @override
+  ConsumerState<_GuestCountEditSheet> createState() =>
+      _GuestCountEditSheetState();
+}
+
+class _GuestCountEditSheetState extends ConsumerState<_GuestCountEditSheet> {
+  static const Color _butterYellow = AppColors.chipYellowBg;
+  static const Color _deepBrown = AppColors.chipYellowText;
+  static const Color _softGray = Color(0xFFF8F9FA);
+
+  late final TextEditingController _guaranteedCtrl;
+  late final TextEditingController _extraCtrl;
+
+  bool get _hasCategoryId =>
+      widget.categoryId != null && widget.categoryId!.isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    _guaranteedCtrl = TextEditingController(
+      text: widget.extras.guaranteedGuests.toString(),
+    );
+    _extraCtrl = TextEditingController(
+      text: widget.extras.extraConfirmedGuests.toString(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _guaranteedCtrl.dispose();
+    _extraCtrl.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    FocusScope.of(context).unfocus();
+    final g = int.tryParse(_guaranteedCtrl.text.trim()) ??
+        widget.extras.guaranteedGuests;
+    final e = int.tryParse(_extraCtrl.text.trim()) ??
+        widget.extras.extraConfirmedGuests;
+    if (_hasCategoryId) {
+      ref
+          .read(weddingExtrasByCategoryProvider(widget.categoryId!).notifier)
+          .setGuestCounts(
+            guaranteedGuests: g,
+            extraConfirmedGuests: e,
+          );
+    } else {
+      ref.read(weddingExtrasProvider.notifier).setGuestCounts(
+            guaranteedGuests: g,
+            extraConfirmedGuests: e,
+          );
+    }
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = ref.watch(
+      categoryThemeTokensByIdProvider((
+        categoryId: widget.categoryId,
+        categoryKey: 'wedding',
+      )),
+    );
+    final btnBg = tokens.borderAndBadgeColor;
+    final btnFg = tokens.accentTextColor;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 34,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE5E7EB),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Text(
+                '보증인원 및 하객 수 설정',
+                style: TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w800,
+                  color: btnFg,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildSheetNumField(
+                      key: const Key('wedding_guaranteed_guests_input'),
+                      label: '웨딩홀 계약 보증인원',
+                      controller: _guaranteedCtrl,
+                      suffix: '명',
+                      textColor: _deepBrown,
+                      fillColor: _softGray,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _buildSheetNumField(
+                      key: const Key('wedding_extra_guests_input'),
+                      label: '청모 외 확정 하객',
+                      controller: _extraCtrl,
+                      suffix: '명',
+                      textColor: _deepBrown,
+                      fillColor: _softGray,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '청첩장 모임 등록 인원(${widget.extras.meetingGuestsTotal}명)과 자동 합산됩니다.',
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: Color(0xFF9CA3AF),
+                ),
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                height: 44,
+                child: ElevatedButton(
+                  key: const Key('wedding_guest_count_save_btn'),
+                  onPressed: _save,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: btnBg,
+                    foregroundColor: _butterYellow == btnBg ? _deepBrown : btnFg,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const Text(
+                    '저장하기',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
-          child: SafeArea(
-            top: false,
+        ),
+      ),
+    );
+  }
+}
+
+class _InvitationMeetingEditSheet extends ConsumerStatefulWidget {
+  const _InvitationMeetingEditSheet({
+    required this.categoryId,
+    this.existing,
+  });
+
+  final String? categoryId;
+  final WeddingInvitationMeeting? existing;
+
+  @override
+  ConsumerState<_InvitationMeetingEditSheet> createState() =>
+      _InvitationMeetingEditSheetState();
+}
+
+class _InvitationMeetingEditSheetState
+    extends ConsumerState<_InvitationMeetingEditSheet> {
+  static const Color _deepBrown = AppColors.chipYellowText;
+  static const Color _softGray = Color(0xFFF8F9FA);
+
+  late final TextEditingController _titleCtrl;
+  late final TextEditingController _locCtrl;
+  late final TextEditingController _countCtrl;
+  late final TextEditingController _mealCtrl;
+  DateTime? _selectedDate;
+  late GuestAffiliation _affiliation;
+
+  bool get _hasCategoryId =>
+      widget.categoryId != null && widget.categoryId!.isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existing;
+    _titleCtrl = TextEditingController(text: existing?.title ?? '');
+    _locCtrl = TextEditingController(text: existing?.location ?? '');
+    _countCtrl = TextEditingController(
+      text: (existing?.attendeeCount ?? 4).toString(),
+    );
+    _mealCtrl = TextEditingController(
+      text: (existing?.mealCostPerPerson ?? 50000).toString(),
+    );
+    _selectedDate = existing?.meetingDate;
+    _affiliation = existing?.affiliation ?? GuestAffiliation.joint;
+  }
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _locCtrl.dispose();
+    _countCtrl.dispose();
+    _mealCtrl.dispose();
+    super.dispose();
+  }
+
+  void _delete() {
+    final existing = widget.existing;
+    if (existing == null) return;
+    FocusScope.of(context).unfocus();
+    if (_hasCategoryId) {
+      ref
+          .read(weddingExtrasByCategoryProvider(widget.categoryId!).notifier)
+          .deleteMeeting(existing.id);
+    } else {
+      ref.read(weddingExtrasProvider.notifier).deleteMeeting(existing.id);
+    }
+    Navigator.of(context).pop();
+  }
+
+  void _save() {
+    FocusScope.of(context).unfocus();
+    final title = _titleCtrl.text.trim();
+    if (title.isEmpty) return;
+    final count = int.tryParse(_countCtrl.text.trim()) ?? 1;
+    final meal = int.tryParse(_mealCtrl.text.replaceAll(',', '').trim()) ?? 0;
+    final existing = widget.existing;
+
+    if (existing != null) {
+      final updated = existing.copyWith(
+        title: title,
+        location: _locCtrl.text.trim(),
+        meetingDate: _selectedDate,
+        clearMeetingDate: _selectedDate == null,
+        affiliation: _affiliation,
+        attendeeCount: count,
+        mealCostPerPerson: meal,
+      );
+      if (_hasCategoryId) {
+        ref
+            .read(weddingExtrasByCategoryProvider(widget.categoryId!).notifier)
+            .updateMeeting(updated);
+      } else {
+        ref.read(weddingExtrasProvider.notifier).updateMeeting(updated);
+      }
+    } else {
+      final created = WeddingInvitationMeeting(
+        id: 'meeting-${DateTime.now().microsecondsSinceEpoch}',
+        title: title,
+        location: _locCtrl.text.trim(),
+        meetingDate: _selectedDate,
+        affiliation: _affiliation,
+        attendeeCount: count,
+        mealCostPerPerson: meal,
+      );
+      if (_hasCategoryId) {
+        ref
+            .read(weddingExtrasByCategoryProvider(widget.categoryId!).notifier)
+            .addMeeting(created);
+      } else {
+        ref.read(weddingExtrasProvider.notifier).addMeeting(created);
+      }
+    }
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = ref.watch(
+      categoryThemeTokensByIdProvider((
+        categoryId: widget.categoryId,
+        categoryKey: 'wedding',
+      )),
+    );
+    final selectedBg = tokens.borderAndBadgeColor;
+    final selectedFg = tokens.accentTextColor;
+    final existing = widget.existing;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -433,89 +754,194 @@ class WeddingInvitationMeetingSection extends ConsumerWidget {
                     ),
                   ),
                 ),
-                const Text(
-                  '보증인원 및 하객 수 설정',
+                Text(
+                  existing != null ? '청첩장 모임 수정' : '새 청첩장 모임 등록',
                   style: TextStyle(
                     fontSize: 15.5,
                     fontWeight: FontWeight.w800,
-                    color: _deepBrown,
+                    color: selectedFg,
                   ),
                 ),
                 const SizedBox(height: 10),
+                _buildSheetTextField(
+                  key: const Key('wedding_meeting_title_input'),
+                  label: '모임명',
+                  controller: _titleCtrl,
+                  hint: '예: 초등 동창 청모, 회사 동기 모임',
+                  textColor: _deepBrown,
+                  fillColor: _softGray,
+                ),
+                const SizedBox(height: 8),
+                _buildSheetTextField(
+                  key: const Key('wedding_meeting_location_input'),
+                  label: '장소',
+                  controller: _locCtrl,
+                  hint: '예: 강남역 모임 식당',
+                  textColor: _deepBrown,
+                  fillColor: _softGray,
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  '소속 구분',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF8C7E6A),
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Row(
+                  children: [
+                    for (final a in GuestAffiliation.values) ...[
+                      Expanded(
+                        child: InkWell(
+                          onTap: () => setState(() => _affiliation = a),
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color:
+                                  _affiliation == a ? selectedBg : _softGray,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              a.labelKo,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: _affiliation == a
+                                    ? FontWeight.w800
+                                    : FontWeight.w600,
+                                color: _affiliation == a
+                                    ? selectedFg
+                                    : const Color(0xFF6B7280),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (a != GuestAffiliation.values.last)
+                        const SizedBox(width: 6),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  '모임 날짜',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF8C7E6A),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                InkWell(
+                  onTap: () async {
+                    FocusScope.of(context).unfocus();
+                    final picked = await showHaruDatePicker(
+                      context,
+                      initialDate: _selectedDate ?? DateTime.now(),
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime(2040),
+                    );
+                    if (picked != null && mounted) {
+                      setState(() => _selectedDate = picked);
+                    }
+                  },
+                  borderRadius: BorderRadius.circular(11),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _softGray,
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    child: Text(
+                      _selectedDate != null
+                          ? _fmtDateWithWd(_selectedDate!)
+                          : '날짜 선택 (미정)',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: _selectedDate != null
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: _selectedDate != null
+                            ? _deepBrown
+                            : const Color(0xFF9CA3AF),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     Expanded(
-                      child: _buildNumField(
-                        key: const Key('wedding_guaranteed_guests_input'),
-                        label: '웨딩홀 계약 보증인원',
-                        controller: guaranteedCtrl,
+                      child: _buildSheetNumField(
+                        key: const Key('wedding_meeting_count_input'),
+                        label: '참석 인원수',
+                        controller: _countCtrl,
                         suffix: '명',
+                        textColor: _deepBrown,
+                        fillColor: _softGray,
                       ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: _buildNumField(
-                        key: const Key('wedding_extra_guests_input'),
-                        label: '청모 외 확정 하객',
-                        controller: extraCtrl,
-                        suffix: '명',
+                      child: _buildSheetNumField(
+                        label: '1인당 예상 식대',
+                        controller: _mealCtrl,
+                        suffix: '원',
+                        textColor: _deepBrown,
+                        fillColor: _softGray,
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  '청첩장 모임 등록 인원(${extras.meetingGuestsTotal}명)과 자동 합산됩니다.',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: Color(0xFF9CA3AF),
-                  ),
-                ),
                 const SizedBox(height: 14),
-                SizedBox(
-                  width: double.infinity,
-                  height: 44,
-                  child: ElevatedButton(
-                    key: const Key('wedding_guest_count_save_btn'),
-                    onPressed: () {
-                      final g = int.tryParse(guaranteedCtrl.text.trim()) ??
-                          extras.guaranteedGuests;
-                      final e = int.tryParse(extraCtrl.text.trim()) ??
-                          extras.extraConfirmedGuests;
-                      if (_hasCategoryId) {
-                        ref
-                            .read(
-                              weddingExtrasByCategoryProvider(categoryId!)
-                                  .notifier,
-                            )
-                            .setGuestCounts(
-                              guaranteedGuests: g,
-                              extraConfirmedGuests: e,
-                            );
-                      } else {
-                        ref.read(weddingExtrasProvider.notifier).setGuestCounts(
-                              guaranteedGuests: g,
-                              extraConfirmedGuests: e,
-                            );
-                      }
-                      Navigator.pop(ctx);
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _butterYellow,
-                      foregroundColor: _deepBrown,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                Row(
+                  children: [
+                    if (existing != null) ...[
+                      TextButton(
+                        key: const Key('wedding_meeting_delete_btn'),
+                        onPressed: _delete,
+                        style: TextButton.styleFrom(
+                          foregroundColor: const Color(0xFF9CA3AF),
+                        ),
+                        child: const Text(
+                          '삭제',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    Expanded(
+                      child: SizedBox(
+                        height: 44,
+                        child: ElevatedButton(
+                          key: const Key('wedding_meeting_save_btn'),
+                          onPressed: _save,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: selectedBg,
+                            foregroundColor: selectedFg,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: Text(
+                            existing != null ? '수정 저장' : '모임 추가',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
-                    child: const Text(
-                      '저장하기',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
+                  ],
                 ),
               ],
             ),
@@ -523,409 +949,98 @@ class WeddingInvitationMeetingSection extends ConsumerWidget {
         ),
       ),
     );
-    guaranteedCtrl.dispose();
-    extraCtrl.dispose();
   }
+}
 
-  Future<void> _showMeetingEditSheet(
-    BuildContext context,
-    WidgetRef ref, {
-    WeddingInvitationMeeting? existing,
-  }) async {
-    final titleCtrl = TextEditingController(text: existing?.title ?? '');
-    final locCtrl = TextEditingController(text: existing?.location ?? '');
-    final countCtrl = TextEditingController(
-      text: (existing?.attendeeCount ?? 4).toString(),
-    );
-    final mealCtrl = TextEditingController(
-      text: (existing?.mealCostPerPerson ?? 50000).toString(),
-    );
-    DateTime? selectedDate = existing?.meetingDate;
-    GuestAffiliation affiliation =
-        existing?.affiliation ?? GuestAffiliation.joint;
-
-    await showAppModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setModalState) => Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-          child: Container(
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-            ),
-            padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
-            child: SafeArea(
-              top: false,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 34,
-                        height: 4,
-                        margin: const EdgeInsets.only(bottom: 10),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE5E7EB),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                    Text(
-                      existing != null ? '청첩장 모임 수정' : '새 청첩장 모임 등록',
-                      style: const TextStyle(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w800,
-                        color: _deepBrown,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    _buildTextField(
-                      key: const Key('wedding_meeting_title_input'),
-                      label: '모임명',
-                      controller: titleCtrl,
-                      hint: '예: 초등 동창 청모, 회사 동기 모임',
-                    ),
-                    const SizedBox(height: 8),
-                    _buildTextField(
-                      label: '장소',
-                      controller: locCtrl,
-                      hint: '예: 강남역 모임 식당',
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      '소속 구분',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF8C7E6A),
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Row(
-                      children: [
-                        for (final a in GuestAffiliation.values) ...[
-                          Expanded(
-                            child: InkWell(
-                              onTap: () => setModalState(() => affiliation = a),
-                              borderRadius: BorderRadius.circular(10),
-                              child: Container(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 8),
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: affiliation == a
-                                      ? _butterYellow
-                                      : _softGray,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  a.labelKo,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: affiliation == a
-                                        ? FontWeight.w800
-                                        : FontWeight.w600,
-                                    color: affiliation == a
-                                        ? _deepBrown
-                                        : const Color(0xFF6B7280),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          if (a != GuestAffiliation.values.last)
-                            const SizedBox(width: 6),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      '모임 날짜',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF8C7E6A),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    InkWell(
-                      onTap: () async {
-                        final picked = await showHaruDatePicker(
-                          context,
-                          initialDate: selectedDate ?? DateTime.now(),
-                          firstDate: DateTime(2020),
-                          lastDate: DateTime(2040),
-                        );
-                        if (picked != null) {
-                          setModalState(() => selectedDate = picked);
-                        }
-                      },
-                      borderRadius: BorderRadius.circular(11),
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _softGray,
-                          borderRadius: BorderRadius.circular(11),
-                        ),
-                        child: Text(
-                          selectedDate != null
-                              ? _fmtDateWithWd(selectedDate!)
-                              : '날짜 선택 (미정)',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: selectedDate != null
-                                ? FontWeight.w700
-                                : FontWeight.w500,
-                            color: selectedDate != null
-                                ? _deepBrown
-                                : const Color(0xFF9CA3AF),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _buildNumField(
-                            key: const Key('wedding_meeting_count_input'),
-                            label: '참석 인원수',
-                            controller: countCtrl,
-                            suffix: '명',
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _buildNumField(
-                            label: '1인당 예상 식대',
-                            controller: mealCtrl,
-                            suffix: '원',
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        if (existing != null) ...[
-                          TextButton(
-                            onPressed: () {
-                              if (_hasCategoryId) {
-                                ref
-                                    .read(
-                                      weddingExtrasByCategoryProvider(
-                                        categoryId!,
-                                      ).notifier,
-                                    )
-                                    .deleteMeeting(existing.id);
-                              } else {
-                                ref
-                                    .read(weddingExtrasProvider.notifier)
-                                    .deleteMeeting(existing.id);
-                              }
-                              Navigator.pop(ctx);
-                            },
-                            style: TextButton.styleFrom(
-                              foregroundColor: const Color(0xFF9CA3AF),
-                            ),
-                            child: const Text(
-                              '삭제',
-                              style: TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                        ],
-                        Expanded(
-                          child: SizedBox(
-                            height: 44,
-                            child: ElevatedButton(
-                              key: const Key('wedding_meeting_save_btn'),
-                              onPressed: () {
-                                final title = titleCtrl.text.trim();
-                                if (title.isEmpty) return;
-                                final count =
-                                    int.tryParse(countCtrl.text.trim()) ?? 1;
-                                final meal = int.tryParse(
-                                        mealCtrl.text.replaceAll(',', '').trim()) ??
-                                    0;
-                                if (existing != null) {
-                                  final updated = existing.copyWith(
-                                    title: title,
-                                    location: locCtrl.text.trim(),
-                                    meetingDate: selectedDate,
-                                    clearMeetingDate: selectedDate == null,
-                                    affiliation: affiliation,
-                                    attendeeCount: count,
-                                    mealCostPerPerson: meal,
-                                  );
-                                  if (_hasCategoryId) {
-                                    ref
-                                        .read(
-                                          weddingExtrasByCategoryProvider(
-                                            categoryId!,
-                                          ).notifier,
-                                        )
-                                        .updateMeeting(updated);
-                                  } else {
-                                    ref
-                                        .read(weddingExtrasProvider.notifier)
-                                        .updateMeeting(updated);
-                                  }
-                                } else {
-                                  final created = WeddingInvitationMeeting(
-                                    id: 'meeting-${DateTime.now().microsecondsSinceEpoch}',
-                                    title: title,
-                                    location: locCtrl.text.trim(),
-                                    meetingDate: selectedDate,
-                                    affiliation: affiliation,
-                                    attendeeCount: count,
-                                    mealCostPerPerson: meal,
-                                  );
-                                  if (_hasCategoryId) {
-                                    ref
-                                        .read(
-                                          weddingExtrasByCategoryProvider(
-                                            categoryId!,
-                                          ).notifier,
-                                        )
-                                        .addMeeting(created);
-                                  } else {
-                                    ref
-                                        .read(weddingExtrasProvider.notifier)
-                                        .addMeeting(created);
-                                  }
-                                }
-                                Navigator.pop(ctx);
-                              },
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: _butterYellow,
-                                foregroundColor: _deepBrown,
-                                elevation: 0,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              child: Text(
-                                existing != null ? '수정 저장' : '모임 추가',
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
+Widget _buildSheetTextField({
+  Key? key,
+  required String label,
+  required TextEditingController controller,
+  required String hint,
+  required Color textColor,
+  required Color fillColor,
+}) {
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        label,
+        style: const TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          color: Color(0xFF8C7E6A),
+        ),
+      ),
+      const SizedBox(height: 4),
+      TextField(
+        key: key,
+        controller: controller,
+        style: TextStyle(fontSize: 13, color: textColor),
+        decoration: InputDecoration(
+          hintText: hint,
+          hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF)),
+          filled: true,
+          fillColor: fillColor,
+          isDense: true,
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(11),
+            borderSide: BorderSide.none,
           ),
         ),
       ),
-    );
-    titleCtrl.dispose();
-    locCtrl.dispose();
-    countCtrl.dispose();
-    mealCtrl.dispose();
-  }
+    ],
+  );
+}
 
-  Widget _buildTextField({
-    Key? key,
-    required String label,
-    required TextEditingController controller,
-    required String hint,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 11.5,
+Widget _buildSheetNumField({
+  Key? key,
+  required String label,
+  required TextEditingController controller,
+  required String suffix,
+  required Color textColor,
+  required Color fillColor,
+}) {
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        label,
+        style: const TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          color: Color(0xFF8C7E6A),
+        ),
+      ),
+      const SizedBox(height: 4),
+      TextField(
+        key: key,
+        controller: controller,
+        keyboardType: TextInputType.number,
+        style: TextStyle(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w700,
+          color: textColor,
+        ),
+        decoration: InputDecoration(
+          suffixText: suffix,
+          suffixStyle: const TextStyle(
+            fontSize: 12,
             fontWeight: FontWeight.w700,
             color: Color(0xFF8C7E6A),
           ),
-        ),
-        const SizedBox(height: 4),
-        TextField(
-          key: key,
-          controller: controller,
-          style: const TextStyle(fontSize: 13, color: _deepBrown),
-          decoration: InputDecoration(
-            hintText: hint,
-            hintStyle: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF)),
-            filled: true,
-            fillColor: _softGray,
-            isDense: true,
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(11),
-              borderSide: BorderSide.none,
-            ),
+          filled: true,
+          fillColor: fillColor,
+          isDense: true,
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(11),
+            borderSide: BorderSide.none,
           ),
         ),
-      ],
-    );
-  }
-
-  Widget _buildNumField({
-    Key? key,
-    required String label,
-    required TextEditingController controller,
-    required String suffix,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w700,
-            color: Color(0xFF8C7E6A),
-          ),
-        ),
-        const SizedBox(height: 4),
-        TextField(
-          key: key,
-          controller: controller,
-          keyboardType: TextInputType.number,
-          style: const TextStyle(
-            fontSize: 13.5,
-            fontWeight: FontWeight.w700,
-            color: _deepBrown,
-          ),
-          decoration: InputDecoration(
-            suffixText: suffix,
-            suffixStyle: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: Color(0xFF8C7E6A),
-            ),
-            filled: true,
-            fillColor: _softGray,
-            isDense: true,
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(11),
-              borderSide: BorderSide.none,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+      ),
+    ],
+  );
 }

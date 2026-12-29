@@ -1048,7 +1048,10 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
             final d = DateTime(nextDate.year, nextDate.month, nextDate.day);
             if (d.isBefore(today)) continue;
             seenIds.add(friend.id);
-            final title = '${friend.name} 생일';
+            final trimmedName = friend.name.trim();
+            final title = trimmedName.endsWith('생일')
+                ? trimmedName
+                : '$trimmedName 생일';
             final dedupeKey =
                 '${title.toLowerCase()}|${d.year}-${d.month}-${d.day}';
             if (seenKeys.add(dedupeKey)) {
@@ -1064,6 +1067,76 @@ class CategorySummaryDashboardCard extends ConsumerWidget {
       final remainingPlans =
           countDownItems.where((p) => !seenIds.contains(p.id)).toList();
       for (final item in _upcomingFromPlanItems(remainingPlans, now, today)) {
+        final d = item.sortDateTime;
+        final dedupeKey =
+            '${item.title.toLowerCase()}|${d.year}-${d.month}-${d.day}';
+        if (seenKeys.add(dedupeKey)) {
+          entries.add(item);
+        }
+      }
+    } else if (key == 'exam') {
+      final rawExams = category.metadata?['exams'] as List<dynamic>?;
+      final seenKeys = <String>{};
+      final mirroredIds = <String>{};
+      if (rawExams != null) {
+        for (final raw in rawExams) {
+          try {
+            final exam = ExamProfile.fromJson(
+              Map<String, dynamic>.from(raw as Map),
+            );
+            if (exam.isHidden) continue;
+            final prefix = exam.isTemporary ? '[임시] ' : '';
+            if (exam.type == ExamType.midterm ||
+                exam.type == ExamType.finalExam) {
+              for (final sub in exam.subjects) {
+                mirroredIds.add('exam-plan-${sub.id}');
+                final d = DateTime(
+                  sub.examDate.year,
+                  sub.examDate.month,
+                  sub.examDate.day,
+                );
+                if (d.isBefore(today)) continue;
+                final title = '$prefix${exam.title} · ${sub.subjectName}';
+                final dedupeKey =
+                    '${title.toLowerCase()}|${d.year}-${d.month}-${d.day}';
+                if (seenKeys.add(dedupeKey)) {
+                  entries.add(_UpcomingDdayEntry(
+                    title: title,
+                    dDayBadge: _formatUpcomingDday(d, today),
+                    sortDateTime: DateTime(d.year, d.month, d.day, 23, 59),
+                  ));
+                }
+              }
+            } else {
+              for (final stage in exam.stages) {
+                mirroredIds.add('exam-plan-${stage.id}');
+                if (stage.isCompleted) continue;
+                final target = (stage.stageType == ExamStageType.application &&
+                        stage.endDate != null)
+                    ? stage.endDate!
+                    : stage.startDate;
+                final d = DateTime(target.year, target.month, target.day);
+                if (d.isBefore(today)) continue;
+                final stageTitle = stage.name == exam.title
+                    ? '$prefix${exam.title}'
+                    : '$prefix${exam.title} · ${stage.name}';
+                final dedupeKey =
+                    '${stageTitle.toLowerCase()}|${d.year}-${d.month}-${d.day}';
+                if (seenKeys.add(dedupeKey)) {
+                  entries.add(_UpcomingDdayEntry(
+                    title: stageTitle,
+                    dDayBadge: _formatUpcomingDday(d, today),
+                    sortDateTime: DateTime(d.year, d.month, d.day, 23, 59),
+                  ));
+                }
+              }
+            }
+          } catch (_) {}
+        }
+      }
+      final extraPlans =
+          countDownItems.where((p) => !mirroredIds.contains(p.id)).toList();
+      for (final item in _upcomingFromPlanItems(extraPlans, now, today)) {
         final d = item.sortDateTime;
         final dedupeKey =
             '${item.title.toLowerCase()}|${d.year}-${d.month}-${d.day}';

@@ -262,29 +262,140 @@ class WeddingAfterWeddingSection extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref, {
     AfterWeddingTask? existing,
-  }) async {
-    final titleCtrl = TextEditingController(text: existing?.title ?? '');
-    final costCtrl = TextEditingController(
+  }) {
+    return showAppModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _AfterWeddingTaskEditSheet(
+        categoryId: categoryId,
+        existing: existing,
+      ),
+    );
+  }
+}
+
+class _AfterWeddingTaskEditSheet extends ConsumerStatefulWidget {
+  const _AfterWeddingTaskEditSheet({
+    required this.categoryId,
+    this.existing,
+  });
+
+  final String? categoryId;
+  final AfterWeddingTask? existing;
+
+  @override
+  ConsumerState<_AfterWeddingTaskEditSheet> createState() =>
+      _AfterWeddingTaskEditSheetState();
+}
+
+class _AfterWeddingTaskEditSheetState
+    extends ConsumerState<_AfterWeddingTaskEditSheet> {
+  static const Color _softGray = Color(0xFFF8F9FA);
+
+  late final TextEditingController _titleCtrl;
+  late final TextEditingController _costCtrl;
+  late final TextEditingController _memoCtrl;
+
+  bool get _hasCategoryId =>
+      widget.categoryId != null && widget.categoryId!.isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existing;
+    _titleCtrl = TextEditingController(text: existing?.title ?? '');
+    _costCtrl = TextEditingController(
       text: existing != null && existing.costAmount > 0
           ? existing.costAmount.toString()
           : '',
     );
-    final memoCtrl = TextEditingController(text: existing?.memo ?? '');
+    _memoCtrl = TextEditingController(text: existing?.memo ?? '');
+  }
 
-    await showAppModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-        child: Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-          ),
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
-          child: SafeArea(
-            top: false,
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _costCtrl.dispose();
+    _memoCtrl.dispose();
+    super.dispose();
+  }
+
+  void _delete() {
+    final existing = widget.existing;
+    if (existing == null) return;
+    FocusScope.of(context).unfocus();
+    if (_hasCategoryId) {
+      ref
+          .read(weddingExtrasByCategoryProvider(widget.categoryId!).notifier)
+          .deleteAfterTask(existing.id);
+    } else {
+      ref.read(weddingExtrasProvider.notifier).deleteAfterTask(existing.id);
+    }
+    Navigator.of(context).pop();
+  }
+
+  void _save() {
+    FocusScope.of(context).unfocus();
+    final title = _titleCtrl.text.trim();
+    if (title.isEmpty) return;
+    final cost = int.tryParse(_costCtrl.text.replaceAll(',', '').trim()) ?? 0;
+    final existing = widget.existing;
+
+    if (existing != null) {
+      final updated = existing.copyWith(
+        title: title,
+        costAmount: cost,
+        memo: _memoCtrl.text.trim(),
+      );
+      if (_hasCategoryId) {
+        ref
+            .read(weddingExtrasByCategoryProvider(widget.categoryId!).notifier)
+            .updateAfterTask(updated);
+      } else {
+        ref.read(weddingExtrasProvider.notifier).updateAfterTask(updated);
+      }
+    } else {
+      final created = AfterWeddingTask(
+        id: 'after-${DateTime.now().microsecondsSinceEpoch}',
+        title: title,
+        costAmount: cost,
+        memo: _memoCtrl.text.trim(),
+      );
+      if (_hasCategoryId) {
+        ref
+            .read(weddingExtrasByCategoryProvider(widget.categoryId!).notifier)
+            .addAfterTask(created);
+      } else {
+        ref.read(weddingExtrasProvider.notifier).addAfterTask(created);
+      }
+    }
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = ref.watch(
+      categoryThemeTokensByIdProvider((
+        categoryId: widget.categoryId,
+        categoryKey: 'wedding',
+      )),
+    );
+    final butterYellow = tokens.borderAndBadgeColor;
+    final deepBrown = tokens.accentTextColor;
+    final existing = widget.existing;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -305,7 +416,7 @@ class WeddingAfterWeddingSection extends ConsumerWidget {
                   style: TextStyle(
                     fontSize: 15.5,
                     fontWeight: FontWeight.w800,
-                    color: _deepBrown,
+                    color: deepBrown,
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -319,8 +430,8 @@ class WeddingAfterWeddingSection extends ConsumerWidget {
                 ),
                 const SizedBox(height: 4),
                 TextField(
-                  controller: titleCtrl,
-                  style: TextStyle(fontSize: 13, color: _deepBrown),
+                  controller: _titleCtrl,
+                  style: TextStyle(fontSize: 13, color: deepBrown),
                   decoration: _dec('예: 사회자 수고비 정산'),
                 ),
                 const SizedBox(height: 8),
@@ -335,12 +446,12 @@ class WeddingAfterWeddingSection extends ConsumerWidget {
                 const SizedBox(height: 4),
                 TextField(
                   key: const Key('wedding_after_task_cost_input'),
-                  controller: costCtrl,
+                  controller: _costCtrl,
                   keyboardType: TextInputType.number,
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
-                    color: _deepBrown,
+                    color: deepBrown,
                   ),
                   decoration: _dec('예: 200000', suffix: '원'),
                 ),
@@ -355,9 +466,9 @@ class WeddingAfterWeddingSection extends ConsumerWidget {
                 ),
                 const SizedBox(height: 4),
                 TextField(
-                  controller: memoCtrl,
+                  controller: _memoCtrl,
                   maxLines: 2,
-                  style: TextStyle(fontSize: 13, color: _deepBrown),
+                  style: TextStyle(fontSize: 13, color: deepBrown),
                   decoration: _dec('송금 계좌, 전달 완료 여부 등 메모'),
                 ),
                 const SizedBox(height: 14),
@@ -365,21 +476,7 @@ class WeddingAfterWeddingSection extends ConsumerWidget {
                   children: [
                     if (existing != null) ...[
                       TextButton(
-                        onPressed: () {
-                          if (_hasCategoryId) {
-                            ref
-                                .read(
-                                  weddingExtrasByCategoryProvider(categoryId!)
-                                      .notifier,
-                                )
-                                .deleteAfterTask(existing.id);
-                          } else {
-                            ref
-                                .read(weddingExtrasProvider.notifier)
-                                .deleteAfterTask(existing.id);
-                          }
-                          Navigator.pop(ctx);
-                        },
+                        onPressed: _delete,
                         style: TextButton.styleFrom(
                           foregroundColor: const Color(0xFF9CA3AF),
                         ),
@@ -395,57 +492,10 @@ class WeddingAfterWeddingSection extends ConsumerWidget {
                         height: 44,
                         child: ElevatedButton(
                           key: const Key('wedding_after_task_save_btn'),
-                          onPressed: () {
-                            final title = titleCtrl.text.trim();
-                            if (title.isEmpty) return;
-                            final cost = int.tryParse(
-                                    costCtrl.text.replaceAll(',', '').trim()) ??
-                                0;
-                            if (existing != null) {
-                              final updated = existing.copyWith(
-                                title: title,
-                                costAmount: cost,
-                                memo: memoCtrl.text.trim(),
-                              );
-                              if (_hasCategoryId) {
-                                ref
-                                    .read(
-                                      weddingExtrasByCategoryProvider(
-                                        categoryId!,
-                                      ).notifier,
-                                    )
-                                    .updateAfterTask(updated);
-                              } else {
-                                ref
-                                    .read(weddingExtrasProvider.notifier)
-                                    .updateAfterTask(updated);
-                              }
-                            } else {
-                              final created = AfterWeddingTask(
-                                id: 'after-${DateTime.now().microsecondsSinceEpoch}',
-                                title: title,
-                                costAmount: cost,
-                                memo: memoCtrl.text.trim(),
-                              );
-                              if (_hasCategoryId) {
-                                ref
-                                    .read(
-                                      weddingExtrasByCategoryProvider(
-                                        categoryId!,
-                                      ).notifier,
-                                    )
-                                    .addAfterTask(created);
-                              } else {
-                                ref
-                                    .read(weddingExtrasProvider.notifier)
-                                    .addAfterTask(created);
-                              }
-                            }
-                            Navigator.pop(ctx);
-                          },
+                          onPressed: _save,
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: _butterYellow,
-                            foregroundColor: _deepBrown,
+                            backgroundColor: butterYellow,
+                            foregroundColor: deepBrown,
                             elevation: 0,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
@@ -469,9 +519,6 @@ class WeddingAfterWeddingSection extends ConsumerWidget {
         ),
       ),
     );
-    titleCtrl.dispose();
-    costCtrl.dispose();
-    memoCtrl.dispose();
   }
 
   InputDecoration _dec(String hint, {String? suffix}) {

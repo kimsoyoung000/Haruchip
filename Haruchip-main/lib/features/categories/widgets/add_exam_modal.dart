@@ -816,6 +816,7 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
       subjects: _subjects,
       showInMainCalendar: _showInMainCalendar,
       isHidden: widget.existingExam?.isHidden ?? false,
+      isTemporary: false, // 수정 저장 시 정식 시험으로 전환
       sortOrder: widget.existingExam?.sortOrder ?? 0,
       createdAt: widget.existingExam?.createdAt ?? DateTime.now(),
     );

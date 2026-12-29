@@ -25,23 +25,35 @@ class AddTripModal extends ConsumerStatefulWidget {
     super.key,
     this.initialTrip,
     this.categoryId,
+    this.initialDestination,
+    this.initialStartDate,
+    this.initialEndDate,
   });
 
   final TripItem? initialTrip;
   final String? categoryId;
+  final String? initialDestination;
+  final DateTime? initialStartDate;
+  final DateTime? initialEndDate;
 
-  static Future<void> show(
+  static Future<TripItem?> show(
     BuildContext context, {
     TripItem? initialTrip,
     String? categoryId,
+    String? initialDestination,
+    DateTime? initialStartDate,
+    DateTime? initialEndDate,
   }) {
-    return showAppModalBottomSheet(
+    return showAppModalBottomSheet<TripItem>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => AddTripModal(
         initialTrip: initialTrip,
         categoryId: categoryId ?? initialTrip?.categoryId,
+        initialDestination: initialDestination,
+        initialStartDate: initialStartDate,
+        initialEndDate: initialEndDate,
       ),
     );
   }
@@ -64,10 +76,18 @@ class _AddTripModalState extends ConsumerState<AddTripModal> {
     final trip = widget.initialTrip;
     final now = DateTime.now();
 
-    _destinationController =
-        TextEditingController(text: trip?.destination ?? '');
-    _startDate = trip?.startDate ?? now.add(const Duration(days: 7));
-    _endDate = trip?.endDate ?? now.add(const Duration(days: 9));
+    _destinationController = TextEditingController(
+      text: trip?.destination ?? widget.initialDestination ?? '',
+    );
+    _startDate = trip?.startDate ??
+        widget.initialStartDate ??
+        now.add(const Duration(days: 7));
+    _endDate = trip?.endDate ??
+        widget.initialEndDate ??
+        _startDate.add(const Duration(days: 2));
+    if (_endDate.isBefore(_startDate)) {
+      _endDate = _startDate;
+    }
     _selectedFriendIds = Set<String>.from(trip?.companionUserIds ?? const []);
     _selectedNamesByUid = {};
     if (trip != null) {
@@ -207,7 +227,23 @@ class _AddTripModalState extends ConsumerState<AddTripModal> {
         companionNames: finalCompanionNames,
       );
       ref.read(travelTripListProvider.notifier).updateTrip(updated);
-      Navigator.of(context).pop();
+      if (updated.companionUserIds.isNotEmpty) {
+        final catId = updated.categoryId ?? widget.categoryId ?? 'travel';
+        ref.read(friendSystemProvider.notifier).syncSharedCalendarEvent(
+              eventId: 'travel-trip-${updated.id}',
+              categoryKey: 'travel',
+              categoryId: catId,
+              title: updated.destination,
+              startDate: updated.startDate,
+              endDate: updated.endDate,
+              sourceType: 'travel_trip',
+              isAllDay: true,
+              targetUids: updated.companionUserIds,
+              targetNames: updated.companionNames,
+              explicitRoomId: 'travel_${catId}_${updated.id}',
+            );
+      }
+      Navigator.of(context).pop(updated);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('[$dest] 여행 정보가 수정되었습니다.')),
       );
@@ -223,7 +259,23 @@ class _AddTripModalState extends ConsumerState<AddTripModal> {
         categoryId: widget.categoryId,
       );
       ref.read(travelTripListProvider.notifier).addTrip(newTrip);
-      Navigator.of(context).pop();
+      if (newTrip.companionUserIds.isNotEmpty) {
+        final catId = newTrip.categoryId ?? widget.categoryId ?? 'travel';
+        ref.read(friendSystemProvider.notifier).syncSharedCalendarEvent(
+              eventId: 'travel-trip-${newTrip.id}',
+              categoryKey: 'travel',
+              categoryId: catId,
+              title: newTrip.destination,
+              startDate: newTrip.startDate,
+              endDate: newTrip.endDate,
+              sourceType: 'travel_trip',
+              isAllDay: true,
+              targetUids: newTrip.companionUserIds,
+              targetNames: newTrip.companionNames,
+              explicitRoomId: 'travel_${catId}_${newTrip.id}',
+            );
+      }
+      Navigator.of(context).pop(newTrip);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('[$dest] 여행이 등록되었습니다.')),
       );

@@ -75,6 +75,7 @@ class _WeddingItemEditModalState extends ConsumerState<WeddingItemEditModal> {
   }
 
   void _save() {
+    FocusScope.of(context).unfocus();
     final title = _titleController.text.trim();
     if (title.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -135,6 +136,7 @@ class _WeddingItemEditModalState extends ConsumerState<WeddingItemEditModal> {
 
   void _delete() {
     if (widget.item == null) return;
+    FocusScope.of(context).unfocus();
     ref.read(weddingListProvider.notifier).removeItem(widget.item!.id);
     Navigator.of(context).pop();
 

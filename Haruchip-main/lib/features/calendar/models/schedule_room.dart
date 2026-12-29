@@ -59,6 +59,11 @@ class RoomSharedEvent {
     this.memo,
     this.participantUids = const [],
     this.isSharedGroupEvent = false,
+    this.linkedCategoryId,
+    this.linkedCategoryKey,
+    this.linkedEntityId,
+    this.isSharedOwner = true,
+    this.detachedFromShared = false,
     this.isDeleted = false,
     this.deletedAt,
   });
@@ -80,6 +85,21 @@ class RoomSharedEvent {
   /// 명시적 공통 모임 일정 플래그 (일정 조율 확정 또는 2인 이상 참여)
   final bool isSharedGroupEvent;
 
+  /// 연동된 개인 카테고리 인스턴스 고유 ID (`roomId`와 분리 보관)
+  final String? linkedCategoryId;
+
+  /// 연동된 개인 카테고리 템플릿 키 (예: 'travel', 'exam', 'wedding')
+  final String? linkedCategoryKey;
+
+  /// `CalendarToCategoryRouter`가 생성/업데이트한 도메인 고유 엔티티 ID
+  final String? linkedEntityId;
+
+  /// 현재 사용자가 공유 원본의 작성/소유 주체인지 여부
+  final bool isSharedOwner;
+
+  /// 모임 탈퇴·보관 처리 등으로 공유 동기화에서 분리된 로컬 독립 사본 여부
+  final bool detachedFromShared;
+
   /// 실제 캘린더 렌더링 시 공통 모임 대표 컬러를 적용할지 여부
   bool get isEffectiveSharedGroupEvent =>
       isSharedGroupEvent || participantUids.length >= 2;
@@ -100,6 +120,11 @@ class RoomSharedEvent {
     String? memo,
     List<String>? participantUids,
     bool? isSharedGroupEvent,
+    String? linkedCategoryId,
+    String? linkedCategoryKey,
+    String? linkedEntityId,
+    bool? isSharedOwner,
+    bool? detachedFromShared,
     bool? isDeleted,
     DateTime? deletedAt,
   }) {
@@ -116,6 +141,11 @@ class RoomSharedEvent {
       memo: memo ?? this.memo,
       participantUids: participantUids ?? this.participantUids,
       isSharedGroupEvent: isSharedGroupEvent ?? this.isSharedGroupEvent,
+      linkedCategoryId: linkedCategoryId ?? this.linkedCategoryId,
+      linkedCategoryKey: linkedCategoryKey ?? this.linkedCategoryKey,
+      linkedEntityId: linkedEntityId ?? this.linkedEntityId,
+      isSharedOwner: isSharedOwner ?? this.isSharedOwner,
+      detachedFromShared: detachedFromShared ?? this.detachedFromShared,
       isDeleted: isDeleted ?? this.isDeleted,
       deletedAt: deletedAt ?? this.deletedAt,
     );
@@ -134,6 +164,11 @@ class RoomSharedEvent {
         'memo': memo,
         'participantUids': participantUids,
         'isSharedGroupEvent': isSharedGroupEvent,
+        if (linkedCategoryId != null) 'linkedCategoryId': linkedCategoryId,
+        if (linkedCategoryKey != null) 'linkedCategoryKey': linkedCategoryKey,
+        if (linkedEntityId != null) 'linkedEntityId': linkedEntityId,
+        'isSharedOwner': isSharedOwner,
+        if (detachedFromShared) 'detachedFromShared': true,
         'isDeleted': isDeleted,
         'deletedAt': deletedAt?.toIso8601String(),
       };
@@ -155,6 +190,11 @@ class RoomSharedEvent {
               .toList() ??
           const [],
       isSharedGroupEvent: json['isSharedGroupEvent'] as bool? ?? false,
+      linkedCategoryId: json['linkedCategoryId'] as String?,
+      linkedCategoryKey: json['linkedCategoryKey'] as String?,
+      linkedEntityId: json['linkedEntityId'] as String?,
+      isSharedOwner: json['isSharedOwner'] as bool? ?? true,
+      detachedFromShared: json['detachedFromShared'] as bool? ?? false,
       isDeleted: json['isDeleted'] as bool? ?? false,
       deletedAt: json['deletedAt'] != null ? DateTime.parse(json['deletedAt'] as String) : null,
     );

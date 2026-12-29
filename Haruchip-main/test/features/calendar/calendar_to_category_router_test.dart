@@ -255,10 +255,12 @@ void main() {
       final profile = BirthdayProfile.fromJson(
         Map<String, dynamic>.from(rawFriends.first as Map),
       );
-      expect(profile.name, '민수');
+      expect(profile.name, '민수 생일');
       expect(profile.birthDate, DateTime(1998, 5, 20));
-      // 5년치 덤프가 아닌 단일 미러 1건만 존재
+      expect(profile.isLunar, isFalse);
+      // 5년치 덤프가 아닌 단일 미러 1건만 존재 (제목 '민수 생일' 중복 없음)
       expect(container.read(planListProvider), hasLength(1));
+      expect(container.read(planListProvider).first.title, '민수 생일');
       expect(container.read(planListProvider).first.repeatConfig.type, RepeatType.yearly);
     });
 

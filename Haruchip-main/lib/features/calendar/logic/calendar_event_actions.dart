@@ -10,13 +10,14 @@ import '../../../design_system/colors.dart';
 import '../../categories/logic/repeat_rule.dart';
 import '../../categories/models/category.dart';
 import '../../categories/providers/category_provider.dart';
+import '../../friends/providers/friend_system_provider.dart';
 import '../../hobby/providers/hobby_provider.dart';
 import '../../plan/models/plan_item.dart';
 import '../../plan/providers/plan_provider.dart';
 import '../../shared/widgets/add_event_bottom_sheet.dart';
+import '../../shared/widgets/smart_delete_confirmation_sheet.dart';
 import '../../trash/logic/trash_service.dart';
 import '../../trash/models/trash_item.dart';
-import '../../trash/providers/trash_provider.dart';
 import '../../travel/providers/travel_provider.dart';
 import '../../widgets/providers/home_widget_provider.dart';
 import '../models/calendar_event.dart';
@@ -443,21 +444,38 @@ Future<void> handlePersonalCalendarEventLongPress(
       break;
 
     case EventQuickAction.delete:
-      final confirmed = await _confirmDeleteDialog(
-        context,
-        title: matchedPlan?.title ?? ev.title,
-        hasLinkedSources: hasLinkedTargets,
+      final targets = _buildPersonalDeleteTargets(
+        ref,
+        event: ev,
+        matchedPlan: matchedPlan,
+        hasLinkedCategory: hasLinkedTargets,
       );
-      if (!confirmed || !context.mounted) return;
+      SmartDeleteSelection? selection;
+      if (targets.length > 1) {
+        selection = await showSmartDeleteConfirmationSheet(
+          context,
+          itemTitle: matchedPlan?.title ?? ev.title,
+          targets: targets,
+        );
+        if (selection == null || !context.mounted) return;
+      } else {
+        final confirmed = await _confirmDeleteDialog(
+          context,
+          title: matchedPlan?.title ?? ev.title,
+          hasLinkedSources: hasLinkedTargets,
+        );
+        if (!confirmed || !context.mounted) return;
+      }
       await deletePersonalCalendarEvent(
         ref,
         event: ev,
         matchedPlan: matchedPlan,
+        selection: selection,
       );
       if (!context.mounted) return;
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         const SnackBar(
-          content: Text('일정이 휴지통으로 이동되었습니다. (30일 이내 복원 가능)'),
+          content: Text('선택한 항목이 휴지통으로 이동되었습니다. (30일 이내 개별 복원 가능)'),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -604,14 +622,133 @@ Future<PlanItem> duplicatePersonalPlanItem(
   return duplicated;
 }
 
-/// 개인 일정 삭제 — 휴지통 보관(30일) + 연결 카테고리/모임/홈 위젯 일괄 정리
+/// 개인 캘린더 일정 삭제 시 연동 범위를 분석해 스마트 체크박스 타깃 목록을 생성한다.
+///
+/// - `sharedPartnerOrCompanions`는 항상 `initialSelected: false`(기본 해제 — 내 것만 삭제)
+///   안전 원칙을 유지한다.
+List<SmartDeleteTarget> _buildPersonalDeleteTargets(
+  WidgetRef ref, {
+  required CalendarEvent event,
+  PlanItem? matchedPlan,
+  required bool hasLinkedCategory,
+}) {
+  final lookupId = matchedPlan?.id ?? event.planItemId ?? event.id;
+  final metaMatch = _findLinkedCategoryEntry(ref, lookupId);
+  final trip = event.id.startsWith('cal-trip-')
+      ? ref
+          .read(travelTripListProvider)
+          .where((t) => t.id == event.id.substring('cal-trip-'.length))
+          .firstOrNull
+      : null;
+  final hobbySched = event.id.startsWith('cal-hobby-')
+      ? ref
+          .read(hobbyScheduleListProvider)
+          .where((s) => s.id == event.id.substring('cal-hobby-'.length))
+          .firstOrNull
+      : null;
+
+  final catId = metaMatch?.category.id ??
+      matchedPlan?.categoryInstanceId ??
+      trip?.categoryId;
+  final matchedCat = catId == null || catId.isEmpty
+      ? null
+      : ref.read(categoryListProvider).where((c) => c.id == catId).firstOrNull;
+
+  final targets = <SmartDeleteTarget>[
+    const SmartDeleteTarget(
+      scope: DeleteTargetScope.personalCalendar,
+      title: '내 캘린더',
+      subtitle: '캘린더 일정에서 제거하고 내 휴지통으로 이동해요',
+      initialSelected: true,
+    ),
+  ];
+
+  final hasDomainCategory = trip != null ||
+      hobbySched != null ||
+      metaMatch != null ||
+      (hasLinkedCategory &&
+          matchedCat != null &&
+          matchedCat.categoryKey != 'plan');
+  if (hasDomainCategory) {
+    final catLabel = matchedCat?.name ??
+        (trip != null
+            ? '여행'
+            : hobbySched != null
+                ? '취미'
+                : '연결된 카테고리');
+    targets.add(
+      SmartDeleteTarget(
+        scope: DeleteTargetScope.linkedCategory,
+        title: '연결된 카테고리 ($catLabel)',
+        subtitle: '카테고리 내부 목록에서도 제거하며 휴지통에서 개별 복원 가능해요',
+        initialSelected: true,
+      ),
+    );
+  }
+
+  final hasRoomMirror = (matchedPlan != null &&
+          matchedPlan.roomLinks.isNotEmpty) ||
+      (trip != null &&
+          trip.linkedRoomId != null &&
+          trip.linkedRoomId!.isNotEmpty);
+  if (hasRoomMirror) {
+    targets.add(
+      const SmartDeleteTarget(
+        scope: DeleteTargetScope.roomShared,
+        title: '모임 공유 일정',
+        subtitle: '연결된 모임 캘린더의 공유 일정도 별도 휴지통으로 이동해요',
+        initialSelected: false,
+      ),
+    );
+  }
+
+  final partnerLink = (matchedCat != null)
+      ? ref.read(friendSystemProvider.notifier).resolvePartnerLink(
+            categoryKey: matchedCat.categoryKey,
+            categoryId: matchedCat.id,
+            categoryMetadata: matchedCat.metadata,
+          )
+      : (matchedPlan != null
+          ? ref.read(friendSystemProvider.notifier).resolvePartnerLink(
+                categoryKey: matchedPlan.categoryKey,
+                categoryId: matchedPlan.categoryInstanceId,
+              )
+          : null);
+  final hasSharedOthers =
+      (trip != null && trip.companionUserIds.isNotEmpty) || partnerLink != null;
+  if (hasSharedOthers) {
+    final othersLabel = trip != null && trip.companionNames.isNotEmpty
+        ? trip.companionNames.join(', ')
+        : (partnerLink?.partner.nickname ?? '상대방/동행인');
+    targets.add(
+      SmartDeleteTarget(
+        scope: DeleteTargetScope.sharedPartnerOrCompanions,
+        title: '상대방/동행인($othersLabel)에게서도 함께 삭제',
+        subtitle: '해제하면 내 것만 삭제(공유 격리)되고 상대방 데이터는 그대로 유지돼요',
+        initialSelected: false,
+      ),
+    );
+  }
+
+  return targets;
+}
+
+/// 개인 일정 삭제 — 선택된 범위별 개별 휴지통 보관(30일) + 공유 격리(내 것만 삭제 기본) + 홈 위젯 갱신
 Future<void> deletePersonalCalendarEvent(
   WidgetRef ref, {
   required CalendarEvent event,
   PlanItem? matchedPlan,
+  SmartDeleteSelection? selection,
 }) async {
   final lookupId = matchedPlan?.id ?? event.planItemId ?? event.id;
   final metaMatch = _findLinkedCategoryEntry(ref, lookupId);
+  final myUid = ref.read(friendSystemProvider).myProfile.id;
+  final trashService = ref.read(trashServiceProvider);
+
+  final delCal = selection?.deletePersonalCalendar ?? true;
+  final delCat = selection?.deleteLinkedCategory ?? true;
+  final delRoom = selection?.deleteRoomShared ?? true;
+  final delOthers = selection?.deleteForSharedOthers ?? false;
 
   if (event.id.startsWith('cal-trip-')) {
     final tripId = event.id.substring('cal-trip-'.length);
@@ -619,18 +756,13 @@ Future<void> deletePersonalCalendarEvent(
         .read(travelTripListProvider)
         .where((t) => t.id == tripId)
         .firstOrNull;
-    if (trip != null) {
-      ref.read(trashBinProvider.notifier).moveToTrash(
-            TrashItem(
-              id: 'trash-trip-$tripId-${DateTime.now().microsecondsSinceEpoch}',
-              entityType: TrashEntityType.event,
-              originalTitle: trip.destination,
-              deletedAt: DateTime.now(),
-              categoryKey: 'travel',
-              originalData: trip.toJson(),
-            ),
-          );
-      ref.read(travelTripListProvider.notifier).deleteTrip(tripId);
+    if (trip != null && (delCat || delCal)) {
+      trashService.trashTravelTrip(
+        trip: trip,
+        ownerUserId: myUid,
+        deleteForCompanions: delOthers,
+        deleteRoomMirrors: delRoom,
+      );
     }
   } else if (event.id.startsWith('cal-hobby-')) {
     final schedId = event.id.substring('cal-hobby-'.length);
@@ -638,87 +770,142 @@ Future<void> deletePersonalCalendarEvent(
         .read(hobbyScheduleListProvider)
         .where((s) => s.id == schedId)
         .firstOrNull;
-    if (sched != null) {
-      ref.read(trashBinProvider.notifier).moveToTrash(
-            TrashItem(
-              id: 'trash-hobby-$schedId-${DateTime.now().microsecondsSinceEpoch}',
-              entityType: TrashEntityType.event,
-              originalTitle: sched.title,
-              deletedAt: DateTime.now(),
-              categoryKey: 'hobby',
-              originalData: sched.toJson(),
-            ),
-          );
-      ref.read(hobbyScheduleListProvider.notifier).deleteSchedule(schedId);
+    if (sched != null && (delCat || delCal)) {
+      trashService.trashHobbySchedule(
+        schedule: sched,
+        ownerUserId: myUid,
+      );
     }
   } else if (metaMatch != null) {
-    // 카테고리 metadata 항목 삭제 + 미러 PlanItem 동시 정리 (30일 휴지통 복구 지원)
-    final meta = Map<String, dynamic>.from(metaMatch.category.metadata ?? {});
-    final list = List<dynamic>.from(meta[metaMatch.metaKey] as List? ?? const []);
-    list.removeWhere(
-      (e) => e is Map && e['id']?.toString() == metaMatch.entryId,
-    );
-    meta[metaMatch.metaKey] = list;
-    ref
-        .read(categoryListProvider.notifier)
-        .updateCategory(metaMatch.category.copyWith(metadata: meta));
+    if (delCat) {
+      // 카테고리 metadata 항목 삭제 + 미러 PlanItem 선택적 정리 (30일 휴지통 개별 복구 지원)
+      final meta = Map<String, dynamic>.from(metaMatch.category.metadata ?? {});
+      final list =
+          List<dynamic>.from(meta[metaMatch.metaKey] as List? ?? const []);
+      list.removeWhere(
+        (e) => e is Map && e['id']?.toString() == metaMatch.entryId,
+      );
+      meta[metaMatch.metaKey] = list;
+      ref
+          .read(categoryListProvider.notifier)
+          .updateCategory(metaMatch.category.copyWith(metadata: meta));
 
-    final mirrorIds = <String>{
-      lookupId,
-      metaMatch.entryId,
-      if (metaMatch.metaKey == 'exams') ...[
-        for (final s in (metaMatch.entryJson['stages'] as List? ?? const []))
-          if (s is Map && s['id'] != null) 'exam-plan-${s['id']}',
-        for (final s in (metaMatch.entryJson['subjects'] as List? ?? const []))
-          if (s is Map && s['id'] != null) 'exam-plan-${s['id']}',
-      ],
-    };
+      final mirrorIds = <String>{
+        lookupId,
+        metaMatch.entryId,
+        if (metaMatch.metaKey == 'exams') ...[
+          for (final s in (metaMatch.entryJson['stages'] as List? ?? const []))
+            if (s is Map && s['id'] != null) 'exam-plan-${s['id']}',
+          for (final s
+              in (metaMatch.entryJson['subjects'] as List? ?? const []))
+            if (s is Map && s['id'] != null) 'exam-plan-${s['id']}',
+        ],
+      };
 
-    ref.read(trashServiceProvider).trashCategoryEntry(
-          type: metaMatch.trashType,
-          category: metaMatch.category,
-          metaKey: metaMatch.metaKey,
-          entry: metaMatch.entryJson,
-          title: matchedPlan?.title ?? event.title,
-          mirrorPlanIds: mirrorIds,
-        );
+      trashService.trashCategoryEntry(
+        type: metaMatch.trashType,
+        category: metaMatch.category,
+        metaKey: metaMatch.metaKey,
+        entry: metaMatch.entryJson,
+        title: matchedPlan?.title ?? event.title,
+        mirrorPlanIds: delCal ? mirrorIds : const {},
+        ownerUserId: myUid,
+        detachedFromShared: !delOthers,
+      );
+    } else if (delCal && matchedPlan != null) {
+      trashService.trashPlanSeparately(
+        plan: matchedPlan,
+        ownerUserId: myUid,
+        detachedFromShared: true,
+      );
+    }
+
+    if (delRoom && matchedPlan != null && matchedPlan.roomLinks.isNotEmpty) {
+      _trashRoomMirrorsForPlan(
+        ref,
+        plan: matchedPlan,
+        ownerUserId: myUid,
+        detachedFromShared: !delOthers,
+      );
+    }
   } else if (matchedPlan != null) {
-    ref.read(trashBinProvider.notifier).moveToTrash(
-          TrashItem(
-            id: 'trash-plan-${matchedPlan.id}-${DateTime.now().microsecondsSinceEpoch}',
-            entityType: TrashEntityType.plan,
-            originalTitle: matchedPlan.title,
-            deletedAt: DateTime.now(),
-            categoryKey: matchedPlan.categoryKey,
-            originalData: matchedPlan.toJson(),
-          ),
-        );
-    ref.read(planListProvider.notifier).removeItem(matchedPlan.id);
+    if (delCal || delCat) {
+      trashService.trashPlanSeparately(
+        plan: matchedPlan,
+        ownerUserId: myUid,
+        detachedFromShared: !delRoom && !delOthers,
+      );
+    }
 
-    // 모임방에 연동 미러('room-plan-${matchedPlan.id}')가 있으면 함께 정리
-    if (matchedPlan.roomLinks.isNotEmpty) {
-      final mirrorId = 'room-plan-${matchedPlan.id}';
-      final roomNotifier = ref.read(scheduleRoomsProvider.notifier);
-      final rooms = ref.read(scheduleRoomsProvider);
-      for (final roomId in matchedPlan.roomLinks) {
-        final hasMirror = rooms
-            .where((r) => r.id == roomId)
-            .expand((r) => r.events)
-            .any((e) => e.id == mirrorId);
-        if (hasMirror) {
-          roomNotifier.removeRoomEvent(roomId, mirrorId);
-        }
+    if (delRoom && matchedPlan.roomLinks.isNotEmpty) {
+      _trashRoomMirrorsForPlan(
+        ref,
+        plan: matchedPlan,
+        ownerUserId: myUid,
+        detachedFromShared: !delOthers,
+      );
+    }
+
+    if (delOthers) {
+      final partnerLink =
+          ref.read(friendSystemProvider.notifier).resolvePartnerLink(
+                categoryKey: matchedPlan.categoryKey,
+                categoryId: matchedPlan.categoryInstanceId,
+              );
+      if (partnerLink != null) {
+        ref.read(friendSystemProvider.notifier).syncSharedCalendarEvent(
+              eventId: 'shared-del-${matchedPlan.id}',
+              categoryKey: matchedPlan.categoryKey,
+              categoryId:
+                  matchedPlan.categoryInstanceId ?? matchedPlan.categoryKey,
+              title: matchedPlan.title,
+              startDate: matchedPlan.date,
+              endDate: matchedPlan.endDate,
+              sourceType: 'shared_event_delete',
+              targetUids: [partnerLink.partner.id],
+              targetNames: [partnerLink.partner.nickname],
+              explicitRoomId: partnerLink.roomId,
+            );
       }
     }
   }
 
-  // 홈 위젯에 고정돼 있던 항목이라면 고정 해제 후 네이티브 위젯까지 즉시 동기화
-  final widgetSettings = ref.read(homeWidgetSettingsProvider);
-  final pinnedId = widgetSettings.planId ?? widgetSettings.themeConfig.pinnedItemId;
-  if (pinnedId == lookupId || pinnedId == event.id) {
-    await ref.read(homeWidgetSettingsProvider.notifier).selectPlan(null);
+  // 홈 위젯에 고정돼 있던 항목이라면 고정 해제 후 네이티브 위젯까지 비동기 즉시 동기화
+  if (delCal || delCat) {
+    final widgetSettings = ref.read(homeWidgetSettingsProvider);
+    final pinnedId =
+        widgetSettings.planId ?? widgetSettings.themeConfig.pinnedItemId;
+    if (pinnedId == lookupId || pinnedId == event.id) {
+      await ref.read(homeWidgetSettingsProvider.notifier).selectPlan(null);
+    }
   }
-  await _syncHomeWidgets(ref);
+  unawaited(_syncHomeWidgets(ref));
+}
+
+void _trashRoomMirrorsForPlan(
+  WidgetRef ref, {
+  required PlanItem plan,
+  required String ownerUserId,
+  required bool detachedFromShared,
+}) {
+  final mirrorId = 'room-plan-${plan.id}';
+  final rooms = ref.read(scheduleRoomsProvider);
+  final trashService = ref.read(trashServiceProvider);
+  for (final roomId in plan.roomLinks) {
+    final room = rooms.where((r) => r.id == roomId).firstOrNull;
+    if (room == null) continue;
+    final matchedEvents = room.events.where(
+      (e) => e.id == mirrorId || e.linkedEntityId == plan.id,
+    );
+    for (final roomEv in matchedEvents.toList()) {
+      trashService.trashRoomEventSeparately(
+        roomId: roomId,
+        event: roomEv,
+        ownerUserId: ownerUserId,
+        detachedFromShared: detachedFromShared,
+      );
+    }
+  }
 }
 
 /// 모임(공유방) 캘린더 일정 꾹 누르기(Long Press) 퀵 액션 전체 흐름
@@ -873,27 +1060,77 @@ Future<void> handleRoomCalendarEventLongPress(
       if (!canModify) return;
       final linkedPlanId = event.id.startsWith('room-plan-')
           ? event.id.substring('room-plan-'.length)
-          : null;
-      final hasLinkedPlan = linkedPlanId != null &&
-          ref.read(planListProvider).any((p) => p.id == linkedPlanId);
-      final confirmed = await _confirmDeleteDialog(
-        context,
-        title: event.title,
-        hasLinkedSources: hasLinkedPlan,
-        customWarning: hasLinkedPlan
-            ? '연결된 카테고리/캘린더 연동 정보도 함께 정리됩니다.\n삭제된 일정은 설정 > 휴지통에서 30일 이내에 복원할 수 있어요.'
-            : null,
-      );
-      if (!confirmed || !context.mounted) return;
+          : event.linkedEntityId;
+      final linkedPlan = linkedPlanId == null
+          ? null
+          : ref
+              .read(planListProvider)
+              .where((p) => p.id == linkedPlanId)
+              .firstOrNull;
+      final linkedCat = event.linkedCategoryId == null ||
+              event.linkedCategoryId!.isEmpty
+          ? null
+          : ref
+              .read(categoryListProvider)
+              .where((c) => c.id == event.linkedCategoryId)
+              .firstOrNull;
+
+      final roomTargets = <SmartDeleteTarget>[
+        SmartDeleteTarget(
+          scope: DeleteTargetScope.roomShared,
+          title: '모임 공유 일정 (${room.name})',
+          subtitle: '모임 캘린더에서 제거하고 휴지통으로 이동해요',
+          initialSelected: true,
+        ),
+        if (linkedPlan != null)
+          SmartDeleteTarget(
+            scope: DeleteTargetScope.personalCalendar,
+            title: '내 캘린더 (${linkedPlan.title})',
+            subtitle: '연동된 개인 일정도 내 휴지통으로 별도 이동해요',
+            initialSelected: false,
+          ),
+        if (linkedCat != null)
+          SmartDeleteTarget(
+            scope: DeleteTargetScope.linkedCategory,
+            title: '연결된 카테고리 (${linkedCat.name})',
+            subtitle: '개인 카테고리 연동 항목도 분리·정리해요',
+            initialSelected: false,
+          ),
+        if (room.members.length > 1)
+          const SmartDeleteTarget(
+            scope: DeleteTargetScope.sharedPartnerOrCompanions,
+            title: '상대방/동행인(모임 멤버)에게서도 함께 삭제',
+            subtitle: '해제하면 내 화면/사본만 정리되고 상대방 데이터는 격리 유지돼요',
+            initialSelected: false,
+          ),
+      ];
+
+      SmartDeleteSelection? selection;
+      if (roomTargets.length > 1) {
+        selection = await showSmartDeleteConfirmationSheet(
+          context,
+          itemTitle: event.title,
+          targets: roomTargets,
+        );
+        if (selection == null || !context.mounted) return;
+      } else {
+        final confirmed = await _confirmDeleteDialog(
+          context,
+          title: event.title,
+          hasLinkedSources: linkedPlan != null,
+        );
+        if (!confirmed || !context.mounted) return;
+      }
       deleteRoomEventWithTrash(
         ref,
         roomId: room.id,
         event: event,
+        selection: selection,
       );
       if (!context.mounted) return;
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         const SnackBar(
-          content: Text('모임 일정이 휴지통으로 이동되었습니다. (30일 보존)'),
+          content: Text('선택한 항목이 휴지통으로 이동되었습니다. (30일 이내 개별 복원 가능)'),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -979,23 +1216,72 @@ RoomSharedEvent duplicateRoomEvent(
   return duplicated;
 }
 
-/// 모임 일정 삭제 + 30일 휴지통 보관
+/// 모임 일정 삭제 + 선택된 범위별 독립 휴지통 보관(30일) + 상대방 격리 기본 보장
 void deleteRoomEventWithTrash(
   WidgetRef ref, {
   required String roomId,
   required RoomSharedEvent event,
+  SmartDeleteSelection? selection,
 }) {
-  ref.read(trashBinProvider.notifier).moveToTrash(
-        TrashItem(
-          id: 'trash-ev-${event.id}-${DateTime.now().microsecondsSinceEpoch}',
-          entityType: TrashEntityType.event,
-          originalTitle: event.title,
-          deletedAt: DateTime.now(),
-          originalData: event.toJson(),
-          roomId: roomId,
-        ),
-      );
-  ref.read(scheduleRoomsProvider.notifier).removeRoomEvent(roomId, event.id);
+  final myUid = ref.read(friendSystemProvider).myProfile.id;
+  final trashService = ref.read(trashServiceProvider);
+
+  final delRoom = selection?.deleteRoomShared ?? true;
+  final delCal = selection?.deletePersonalCalendar ?? false;
+  final delCat = selection?.deleteLinkedCategory ?? false;
+  final delOthers = selection?.deleteForSharedOthers ?? false;
+
+  if (delRoom) {
+    trashService.trashRoomEventSeparately(
+      roomId: roomId,
+      event: event,
+      ownerUserId: myUid,
+      detachedFromShared: !delOthers,
+    );
+  }
+
+  if (delCal || delCat) {
+    final linkedPlanId = event.id.startsWith('room-plan-')
+        ? event.id.substring('room-plan-'.length)
+        : event.linkedEntityId;
+    if (linkedPlanId != null && linkedPlanId.isNotEmpty) {
+      final matchedPlan = ref
+          .read(planListProvider)
+          .where((p) => p.id == linkedPlanId)
+          .firstOrNull;
+      if (matchedPlan != null) {
+        trashService.trashPlanSeparately(
+          plan: matchedPlan,
+          ownerUserId: myUid,
+          detachedFromShared: true,
+        );
+      }
+    }
+  }
+
+  if (delOthers) {
+    final room = ref
+        .read(scheduleRoomsProvider)
+        .where((r) => r.id == roomId)
+        .firstOrNull;
+    if (room != null) {
+      final otherMembers = room.members.where((m) => m.uid != myUid).toList();
+      if (otherMembers.isNotEmpty) {
+        ref.read(friendSystemProvider.notifier).syncSharedCalendarEvent(
+              eventId: 'room-ev-del-${event.id}',
+              categoryKey: event.linkedCategoryKey ?? 'group',
+              categoryId: event.linkedCategoryId ?? roomId,
+              title: event.title,
+              startDate: event.date,
+              endDate: event.endDate,
+              sourceType: 'room_event_delete',
+              targetUids: otherMembers.map((m) => m.uid).toList(),
+              targetNames: otherMembers.map((m) => m.name).toList(),
+              explicitRoomId: roomId,
+            );
+      }
+    }
+  }
 }
 
 TimeOfDay? _parseTimeOfDay(String? raw) {

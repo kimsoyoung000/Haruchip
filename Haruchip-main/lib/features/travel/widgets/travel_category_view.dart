@@ -12,6 +12,8 @@ import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 import '../../friends/models/battle_tag_user.dart';
 import '../../friends/providers/friend_system_provider.dart';
 import '../../shared/widgets/inline_friend_invite_sheet.dart';
+import '../../shared/widgets/smart_delete_confirmation_sheet.dart';
+import '../../trash/logic/trash_service.dart';
 import '../models/trip_item.dart';
 import '../providers/travel_provider.dart';
 import 'add_day_schedule_modal.dart';
@@ -659,38 +661,61 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
     );
   }
 
-  void _confirmDeleteTrip(BuildContext context, TripItem trip) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.cleanWhiteBg,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text(
-          '여행 삭제',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-        ),
-        content: Text(
-          '[${trip.destination}] 여행을 삭제할까요?',
-          style: const TextStyle(fontSize: 13),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('취소'),
-          ),
-          TextButton(
-            onPressed: () {
-              ref.read(travelTripListProvider.notifier).deleteTrip(trip.id);
-              Navigator.of(ctx).pop();
-            },
-            style:
-                TextButton.styleFrom(foregroundColor: _kDangerText),
-            child: const Text('삭제'),
-          ),
-        ],
-      ),
+  Future<void> _confirmDeleteTrip(BuildContext context, TripItem trip) async {
+    final tokens = ref.read(
+      categoryThemeTokensByIdProvider((
+        categoryId: trip.categoryId ?? widget.categoryId,
+        categoryKey: 'travel',
+      )),
     );
+    final companionLabel = trip.companionNames.isNotEmpty
+        ? trip.companionNames.join(', ')
+        : '${trip.companionUserIds.length}명';
+    final targets = <SmartDeleteTarget>[
+      const SmartDeleteTarget(
+        scope: DeleteTargetScope.personalCalendar,
+        title: '내 캘린더',
+        subtitle: '캘린더에 표시된 여행 기간 일정',
+        initialSelected: true,
+      ),
+      const SmartDeleteTarget(
+        scope: DeleteTargetScope.linkedCategory,
+        title: '연결된 카테고리 (여행)',
+        subtitle: '내 여행 목록·짐 싸기·가계부 (휴지통 30일 보관)',
+        initialSelected: true,
+      ),
+      if (trip.linkedRoomId != null && trip.linkedRoomId!.isNotEmpty)
+        const SmartDeleteTarget(
+          scope: DeleteTargetScope.roomShared,
+          title: '모임 공유 일정',
+          subtitle: '연결된 모임방에 올라간 여행 공유 일정',
+          initialSelected: false,
+        ),
+      if (trip.companionUserIds.isNotEmpty)
+        SmartDeleteTarget(
+          scope: DeleteTargetScope.sharedPartnerOrCompanions,
+          title: '동행인($companionLabel)에게서도 함께 삭제',
+          subtitle: '해제하면 내 목록에서만 삭제되고 동행인 보관함은 유지돼요',
+          initialSelected: false,
+        ),
+    ];
+
+    final selection = await showSmartDeleteConfirmationSheet(
+      context,
+      itemTitle: trip.destination,
+      targets: targets,
+      themeTokens: tokens,
+    );
+    if (selection == null || !mounted) return;
+    if (selection.deleteLinkedCategory || selection.deletePersonalCalendar) {
+      final myUid = ref.read(friendSystemProvider).myProfile.id;
+      ref.read(trashServiceProvider).trashTravelTrip(
+            trip: trip,
+            ownerUserId: myUid,
+            deleteForCompanions: selection.deleteForSharedOthers,
+            deleteRoomMirrors: selection.deleteRoomShared,
+          );
+    }
   }
 
   /// 일자별(Day 1, Day 2...) 접기/열기 타임라인 아코디언 + 드래그 순서 변경
@@ -1877,44 +1902,58 @@ class _TravelArchiveModalSheet extends ConsumerWidget {
     return result;
   }
 
-  void _confirmDeleteArchivedTrip(
+  Future<void> _confirmDeleteArchivedTrip(
     BuildContext context,
     WidgetRef ref,
     TripItem trip,
     CategoryThemeTokens tokens,
-  ) {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.cleanWhiteBg,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text(
-          '여행 삭제',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-        ),
-        content: Text(
-          '[${trip.destination}] 여행을 삭제할까요?',
-          style: const TextStyle(fontSize: 13),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('취소'),
-          ),
-          TextButton(
-            onPressed: () {
-              ref.read(travelTripListProvider.notifier).deleteTrip(trip.id);
-              Navigator.of(ctx).pop();
-            },
-            style: TextButton.styleFrom(
-              foregroundColor: tokens.subTones.statusDanger.foreground,
-            ),
-            child: const Text('삭제'),
-          ),
-        ],
+  ) async {
+    final companionLabel = trip.companionNames.isNotEmpty
+        ? trip.companionNames.join(', ')
+        : '${trip.companionUserIds.length}명';
+    final targets = <SmartDeleteTarget>[
+      const SmartDeleteTarget(
+        scope: DeleteTargetScope.personalCalendar,
+        title: '내 캘린더',
+        initialSelected: true,
       ),
+      const SmartDeleteTarget(
+        scope: DeleteTargetScope.linkedCategory,
+        title: '지난 여행 보관함 (내 목록)',
+        subtitle: '내 휴지통으로 이동하며 30일 이내 개별 복구 가능',
+        initialSelected: true,
+      ),
+      if (trip.linkedRoomId != null && trip.linkedRoomId!.isNotEmpty)
+        const SmartDeleteTarget(
+          scope: DeleteTargetScope.roomShared,
+          title: '모임 공유 일정',
+          initialSelected: false,
+        ),
+      if (trip.companionUserIds.isNotEmpty)
+        SmartDeleteTarget(
+          scope: DeleteTargetScope.sharedPartnerOrCompanions,
+          title: '동행인($companionLabel) 보관함에서도 함께 삭제',
+          subtitle: '해제하면 내 보관함에서만 삭제되고 친구 보관함은 그대로 유지돼요',
+          initialSelected: false,
+        ),
+    ];
+
+    final selection = await showSmartDeleteConfirmationSheet(
+      context,
+      itemTitle: trip.destination,
+      targets: targets,
+      themeTokens: tokens,
     );
+    if (selection == null) return;
+    if (selection.deleteLinkedCategory || selection.deletePersonalCalendar) {
+      final myUid = ref.read(friendSystemProvider).myProfile.id;
+      ref.read(trashServiceProvider).trashTravelTrip(
+            trip: trip,
+            ownerUserId: myUid,
+            deleteForCompanions: selection.deleteForSharedOthers,
+            deleteRoomMirrors: selection.deleteRoomShared,
+          );
+    }
   }
 
   @override

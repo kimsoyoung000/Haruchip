@@ -133,6 +133,7 @@ class _WeddingBudgetEditModalState
   }
 
   void _save() {
+    FocusScope.of(context).unfocus();
     final title = _titleController.text.trim();
     if (title.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -220,6 +221,7 @@ class _WeddingBudgetEditModalState
 
   void _delete() {
     if (widget.item == null) return;
+    FocusScope.of(context).unfocus();
     final budgetNotifier =
         (widget.categoryId != null && widget.categoryId!.isNotEmpty)
             ? ref.read(

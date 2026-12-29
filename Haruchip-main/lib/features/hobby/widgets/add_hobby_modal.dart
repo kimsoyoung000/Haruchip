@@ -29,12 +29,12 @@ class AddHobbyModal extends ConsumerStatefulWidget {
   final HobbyItem? initialHobby;
   final String? categoryId;
 
-  static Future<void> show(
+  static Future<HobbyItem?> show(
     BuildContext context, {
     HobbyItem? initialHobby,
     String? categoryId,
   }) {
-    return showAppModalBottomSheet(
+    return showAppModalBottomSheet<HobbyItem>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -129,7 +129,7 @@ class _AddHobbyModalState extends ConsumerState<AddHobbyModal> {
       }
     }
 
-    Navigator.pop(context);
+    Navigator.pop(context, newHobby);
   }
 
   void _onDelete() {

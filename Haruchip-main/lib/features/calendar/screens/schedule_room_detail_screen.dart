@@ -178,7 +178,7 @@ class _ScheduleRoomDetailScreenState
         ));
       }
 
-      // 공유 캘린더 일정 — 마찬가지로 고정 id로 교체.
+      // 공유 캘린더 일정 — 마찬가지로 고정 id로 교체 (roomId와 linkedCategoryId 분리 보관).
       final eventId = 'room-ev-${room.id}-meeting';
       final rooms = ref.read(scheduleRoomsProvider.notifier);
       rooms.removeRoomEvent(room.id, eventId);
@@ -193,6 +193,9 @@ class _ScheduleRoomDetailScreenState
           isAllDay: true,
           participantUids: room.members.map((m) => m.uid).toList(),
           isSharedGroupEvent: true,
+          linkedCategoryId: linkedCat?.id,
+          linkedCategoryKey: linkedCat?.categoryKey,
+          linkedEntityId: planId,
         ),
       );
     }
