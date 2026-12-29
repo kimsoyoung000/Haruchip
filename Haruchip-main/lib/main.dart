@@ -25,6 +25,7 @@ import 'services/auth/auth_service.dart';
 import 'services/auth/kakao_auth_service.dart';
 import 'services/calendar/external_calendar_push_service.dart';
 import 'services/calendar/google_calendar_client.dart';
+import 'services/calendar/naver_calendar_client.dart';
 import 'services/storage/item_sync_remote.dart';
 import 'services/storage/local_store.dart';
 import 'services/storage/user_data_remote.dart';
@@ -127,6 +128,11 @@ void main() async {
       auth: const SdkGoogleCalendarAuth(),
       api: GoogleCalendarApi(),
       eventIds: GoogleEventIdStore(baseStore),
+    );
+    ExternalCalendarPushService.instance.configureNaver(
+      auth: const SdkNaverCalendarAuth(),
+      api: NaverCalendarApi(),
+      sent: NaverSentStore(baseStore),
     );
   }
   final container = ProviderContainer(

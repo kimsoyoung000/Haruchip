@@ -4,6 +4,7 @@ import 'dart:developer' as developer;
 import '../auth/social_auth_errors.dart';
 import '../storage/local_store.dart';
 import 'google_calendar_client.dart';
+import 'naver_calendar_client.dart';
 import '../../features/categories/logic/repeat_rule.dart';
 import '../../features/plan/models/plan_item.dart';
 
@@ -73,10 +74,6 @@ class ExternalCalendarPushService {
   bool isGoogleConnected = false;
   bool isNaverConnected = false;
 
-  /// 네이버 캘린더 API 실제 호출이 구현됐는지. 구현 전에는 절대 "성공"을 반환하지 않는다.
-  /// (구글은 [configureGoogle] 로 실제 클라이언트가 연결돼 있을 때만 전송)
-  static const bool realApiImplemented = false;
-
   GoogleCalendarAuth? _googleAuth;
   GoogleCalendarApi? _googleApi;
   GoogleEventIdStore? _googleEventIds;
@@ -106,6 +103,37 @@ class ExternalCalendarPushService {
       return const CalendarPushResult(isSuccess: false, targetService: 'google', message: '구글 캘린더에 연결하지 못했어요. 잠시 후 다시 시도해주세요.');
     }
   }
+
+  NaverCalendarAuth? _naverAuth;
+  NaverCalendarApi? _naverApi;
+  NaverSentStore? _naverSent;
+
+  /// main.dart 에서 실제 네이버 클라이언트를 연결한다. 연결 전(테스트·데스크톱)에는 "준비 중"을 반환.
+  void configureNaver({required NaverCalendarAuth auth, required NaverCalendarApi api, NaverSentStore? sent}) {
+    _naverAuth = auth;
+    _naverApi = api;
+    _naverSent = sent;
+  }
+
+  /// 설정의 "네이버 캘린더 연결" — 네이버 로그인 토큰을 실제로 받았을 때만 연결로 표시.
+  Future<CalendarPushResult> connectNaver() async {
+    final auth = _naverAuth;
+    if (auth == null || _naverApi == null) return _naverNotReady;
+    try {
+      isNaverConnected = await auth.accessToken(interactive: true) != null;
+      return CalendarPushResult(
+        isSuccess: isNaverConnected,
+        targetService: 'naver',
+        message: isNaverConnected ? '네이버 캘린더가 연결됐어요. 새로 등록하는 일정이 추가돼요.' : '네이버 로그인을 완료하지 못했어요.',
+      );
+    } on AuthCancelledException {
+      return const CalendarPushResult(isSuccess: false, targetService: 'naver', message: '네이버 캘린더 연결을 취소했어요.');
+    } catch (_) {
+      return const CalendarPushResult(isSuccess: false, targetService: 'naver', message: '네이버 캘린더에 연결하지 못했어요. 잠시 후 다시 시도해주세요.');
+    }
+  }
+
+  void disconnectNaver() => isNaverConnected = false;
 
   /// 하루칩에서 연결 표시만 끈다 (구글 계정의 권한 회수는 구글 계정 설정에서)
   void disconnectGoogle() => isGoogleConnected = false;
@@ -392,7 +420,7 @@ class ExternalCalendarPushService {
     }
   }
 
-  /// 네이버 캘린더 단방향 Push (일정 등록 및 사전 알림 연동)
+  /// 네이버 캘린더 단방향 Push. 네이버는 일정 추가만 제공해서, 이미 보낸 일정은 다시 보내지 않는다.
   Future<CalendarPushResult> pushToNaverCalendar({
     required String calendarId,
     required String title,
@@ -402,46 +430,50 @@ class ExternalCalendarPushService {
     String? description,
     EventReminder reminder = EventReminder.none,
     RepeatConfig? repeatConfig,
+    String? planId,
   }) async {
+    final auth = _naverAuth;
+    final api = _naverApi;
+    if (auth == null || api == null) return _naverNotReady;
+    CalendarPushResult fail(String message, {bool reauth = false}) =>
+        CalendarPushResult(isSuccess: false, targetService: 'naver', requiresReauth: reauth, message: message);
     try {
-      if (!realApiImplemented) return _naverNotReady;
-      if (!isNaverConnected) {
-        return const CalendarPushResult(
-          isSuccess: false,
-          targetService: 'naver',
-          requiresReauth: true,
-          message: '네이버 캘린더가 연결되어 있지 않아요. 일정은 하루칩에 저장됐어요.',
-        );
+      if (planId != null && (_naverSent?.contains(planId) ?? false)) {
+        return fail('이미 네이버에 추가한 일정이에요. 네이버는 수정을 지원하지 않아 네이버 캘린더에서 직접 고쳐주세요.');
       }
-
-      final formattedStart = formatKstDate(startDate, isAllDay: isAllDay);
-      final formattedEnd = formatKstDate(endDate ?? startDate, isAllDay: isAllDay);
-      final rrule = repeatConfig != null ? buildRRule(repeatConfig) : null;
-
-      final payload = {
-        'calendarId': calendarId,
-        'title': title,
-        'start': formattedStart,
-        'end': formattedEnd,
-        'isAllDay': isAllDay,
-        'description': description ?? '하루칩 D-Day 앱에서 자동 동기화된 일정',
-        if (rrule != null) 'rrule': rrule,
-        if (reminder != EventReminder.none) 'reminderMinutes': reminder.minutesBefore,
-      };
-
-      developer.log(
-        '[Naver Calendar Push] Target: $calendarId, Payload: $payload',
-        name: 'Haruchip.CalendarSync',
+      final token = await auth.accessToken(interactive: false);
+      if (token == null) {
+        isNaverConnected = false;
+        return fail('네이버 캘린더가 연결되어 있지 않아요. 설정에서 연결해주세요. 일정은 하루칩에 저장됐어요.', reauth: true);
+      }
+      final uid = await api.createSchedule(
+        token,
+        buildNaverIcal(
+          uid: planId ?? 'plan-${DateTime.now().microsecondsSinceEpoch}',
+          title: title,
+          start: startDate,
+          end: endDate,
+          isAllDay: isAllDay,
+          description: description ?? '하루칩에서 추가한 일정',
+          rrule: repeatConfig != null ? buildRRule(repeatConfig) : null,
+        ),
       );
-
-      // TODO(§26): 네이버 캘린더 API 실제 호출 (payload 변환까지만 구현됨). 호출 성공 시에만 isSuccess: true.
-      return _naverNotReady;
-    } catch (e) {
+      if (planId != null) await _naverSent?.add(planId);
+      isNaverConnected = true;
       return CalendarPushResult(
-        isSuccess: false,
+        isSuccess: true,
         targetService: 'naver',
-        message: '네이버 캘린더 전송 중 오류 발생: $e',
+        pushedEventId: uid,
+        message: '네이버 캘린더에 일정을 추가했어요.',
       );
+    } on NaverCalendarAuthExpired {
+      isNaverConnected = false;
+      return fail('네이버 캘린더 연결이 만료됐어요. 설정에서 다시 연결해주세요. 일정은 하루칩에 저장됐어요.', reauth: true);
+    } on NaverCalendarForbidden {
+      return fail('네이버 캘린더 사용 권한이 없어요. 네이버 개발자센터에서 캘린더 API를 추가해야 해요.');
+    } catch (e) {
+      developer.log('naver calendar push failed: ${e.runtimeType}', name: 'Haruchip.CalendarSync');
+      return fail('네이버 캘린더로 보내지 못했어요. 일정은 하루칩에 저장됐어요.');
     }
   }
 
@@ -472,6 +504,7 @@ class ExternalCalendarPushService {
 
     if (item.calendarSync.naver) {
       final nResult = await pushToNaverCalendar(
+        planId: item.id,
         calendarId: naverCalendarId ?? selectedNaverCalendarId,
         title: item.title,
         startDate: item.date,
@@ -516,4 +549,24 @@ class GoogleEventIdStore {
     final all = _all();
     if (all.remove(planId) != null) await _store.writeString(key, jsonEncode(all));
   }
+}
+
+/// 네이버에 이미 추가한 하루칩 일정 ID (중복 추가 방지). 이 기기에만 저장.
+class NaverSentStore {
+  NaverSentStore(this._store);
+
+  static const key = 'haruchip.device.naverSentPlans.v1';
+  final LocalStore _store;
+
+  Set<String> _all() {
+    try {
+      final list = jsonDecode(_store.readString(key) ?? '[]');
+      if (list is List) return list.whereType<String>().toSet();
+    } catch (_) {}
+    return {};
+  }
+
+  bool contains(String planId) => _all().contains(planId);
+
+  Future<void> add(String planId) async => _store.writeString(key, jsonEncode([..._all(), planId]));
 }

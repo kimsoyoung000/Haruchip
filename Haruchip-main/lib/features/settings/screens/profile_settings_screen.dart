@@ -287,7 +287,7 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('구글·네이버 캘린더 연동은 아직 준비 중이에요. 하루칩 일정은 계정에 자동 저장되고 있어요.'),
+        content: Text('연결한 캘린더에는 일정을 저장할 때 자동으로 보내져요.'),
         behavior: SnackBarBehavior.floating,
         duration: Duration(seconds: 2),
       ),
@@ -1061,7 +1061,7 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
                           ),
                           _buildToggleRow(
                             title: '네이버 캘린더 연동',
-                            subtitle: '하루칩 일정을 네이버 캘린더와 동기화합니다. (준비 중)',
+                            subtitle: '새 일정을 네이버 캘린더에 추가합니다. (수정·삭제는 네이버에서)',
                             value: isNaverSync,
                             onChanged: (_) => toggleExternalCalendar(context, ref, 'naver'),
                           ),

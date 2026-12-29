@@ -72,7 +72,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('구글·네이버 캘린더 연동은 아직 준비 중이에요. 하루칩 일정은 계정에 자동 저장되고 있어요.'),
+        content: Text('연결한 캘린더에는 일정을 저장할 때 자동으로 보내져요.'),
         behavior: SnackBarBehavior.floating,
         duration: Duration(seconds: 2),
       ),

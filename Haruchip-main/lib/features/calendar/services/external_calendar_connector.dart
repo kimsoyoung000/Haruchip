@@ -17,16 +17,16 @@ class ServiceExternalCalendarConnector implements ExternalCalendarConnector {
   @override
   Future<CalendarPushResult> connect(String providerKey) async {
     if (providerKey == 'google') return ExternalCalendarPushService.instance.connectGoogle();
-    return const CalendarPushResult(
-      isSuccess: false,
-      targetService: 'naver',
-      message: '네이버 캘린더 연동은 아직 준비 중이에요.',
-    );
+    return ExternalCalendarPushService.instance.connectNaver();
   }
 
   @override
   void disconnect(String providerKey) {
-    if (providerKey == 'google') ExternalCalendarPushService.instance.disconnectGoogle();
+    if (providerKey == 'google') {
+      ExternalCalendarPushService.instance.disconnectGoogle();
+    } else {
+      ExternalCalendarPushService.instance.disconnectNaver();
+    }
   }
 }
 
