@@ -76,6 +76,13 @@ sudoedit /etc/haruchip/haruchip.env
 
 Apple 키를 배치할 때만 /etc/haruchip의 그룹을 haruchip으로 변경(0750)하고 apple 하위 디렉터리를 root:haruchip 0750으로 만든다. haruchip.env와 backup.cnf는 계속 root 전용 0600으로 유지한다.
 
+푸시 알림: 키 압축의 `firebase-service-account.json`을 서버의 /etc/haruchip/firebase.json으로 옮겨
+root:haruchip 0640으로 두고(상위 /etc/haruchip은 haruchip 그룹 0750), haruchip.env에
+`FIREBASE_CREDENTIALS_FILE=/etc/haruchip/firebase.json`을 넣는다. 기동 로그에 `Push enabled`가 나와야 한다.
+
+도메인이 아직 없으면 `서버IP를-로-바꾼-값.sslip.io`(예: 1-2-3-4.sslip.io)로 무료 HTTPS 인증서를 받아 시험할 수 있다.
+스토어 출시용으로는 소유한 도메인을 권장한다.
+
 ```sh
 sudo systemctl daemon-reload
 sudo systemctl enable --now haruchip
@@ -83,7 +90,7 @@ curl --fail http://127.0.0.1:8080/api/health
 sudo ss -lntp | grep ':8080'
 ```
 
-Spring은 prod 프로필에서 Flyway V1→V2→V3 적용 후 Hibernate validate를 수행하며, 8080은 127.0.0.1에만 바인딩된다. 이미 데이터가 있는 DB는 자동 baseline 또는 초기화하지 않는다.
+Spring은 prod 프로필에서 Flyway 마이그레이션(현재 V1~V8) 적용 후 Hibernate validate를 수행하며, 8080은 127.0.0.1에만 바인딩된다. 이미 데이터가 있는 DB는 자동 baseline 또는 초기화하지 않는다.
 
 ## 4. 도메인 + Nginx + HTTPS
 

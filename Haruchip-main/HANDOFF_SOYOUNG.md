@@ -45,7 +45,7 @@ AI에게는 `PROMPT_SOYOUNG_AI.md`의 글만 붙여넣고, **키는 보내지 �
 
 ## 남은 일 — 소영
 - [ ] 코드 받기, 키 붙이기
-- [ ] 서버 배포: `.env.prod` 작성(`.env.social` 4줄 포함), 푸시 compose 함께 실행
+- [ ] 서버 배포: `haruchip-backend/deploy/native/README.md` 순서대로 (Docker로 할 경우 `deploy/README.md` + `compose.push.yml`)
 - [ ] HTTPS 주소 만들기 → `env/dev.json`의 `HARUCHIP_API_BASE_URL`에 넣기
 - [ ] 서버 보안 점검 (3306 비공개, 백업)
 - [ ] Android 실기기에서 로그인·푸시 확인 (Android 구글·네이버 로그인은 성공 확인 전)
@@ -56,9 +56,16 @@ AI에게는 `PROMPT_SOYOUNG_AI.md`의 글만 붙여넣고, **키는 보내지 �
 - [x] 카카오 콘솔에 키 해시 등록 (릴리스, 소은 PC debug)
 - [ ] 네이버 캘린더를 실제 계정으로 시험
 - [ ] Google·네이버 앱 검수 신청, Google 화면의 홈페이지/도메인 저장 확인
-- [ ] 앱 아이콘 이미지 준비 (지금은 Flutter 기본 아이콘)
+- [x] 앱 아이콘 적용 (Android·iOS), 스토어용 `assets/store/play_icon_512.png`
 - [ ] Google Play 개발자 계정
 - [ ] (아이폰 출시 시) Apple Developer 계정 → Apple 로그인·APNs 푸시
+
+## 출시 빌드 (서버 주소가 생긴 뒤)
+    export GRADLE_OPTS="-Dorg.gradle.java.home=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home"
+    flutter build appbundle --release --dart-define-from-file=env/dev.json --dart-define=HARUCHIP_API_BASE_URL=https://실제주소
+
+Android Studio 내장 Java 17로 빌드하면 Java가 중간에 죽어서 위 첫 줄이 필요합니다.
+임시 주소로 빌드·실행은 확인했습니다. 결과물: `build/app/outputs/bundle/release/app-release.aab`
 
 ## 같이 정할 일
 - 수익 분배를 문서로 남기기, 수익 받을 계좌
