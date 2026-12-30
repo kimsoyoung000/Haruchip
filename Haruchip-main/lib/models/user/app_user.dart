@@ -4,6 +4,55 @@ import 'package:flutter/foundation.dart';
 
 const String _kBattleTagChars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
+const List<String> _kRandomNicknameAdjectives = [
+  '귀여운',
+  '포근한',
+  '반짝이는',
+  '행복한',
+  '달콤한',
+  '다정한',
+  '신나는',
+  '졸린',
+  '명랑한',
+  '느긋한',
+  '용감한',
+  '말랑한',
+  '따뜻한',
+  '상큼한',
+  '똑똑한',
+  '부드러운',
+];
+
+const List<String> _kRandomNicknameNouns = [
+  '수달',
+  '토끼',
+  '고양이',
+  '강아지',
+  '여우',
+  '판다',
+  '펭귄',
+  '코알라',
+  '병아리',
+  '곰돌이',
+  '다람쥐',
+  '햄스터',
+  '돌고래',
+  '사슴',
+  '부엉이',
+  '아기새',
+];
+
+/// 최초 소셜 로그인 시 자동 배정하는 랜덤 한글 닉네임 생성 (2~10자, 공백·금칙어 없음)
+/// 예: `귀여운수달`, `포근한토끼` (기존 users 테이블의 nickname + 4자리 tag 구조 그대로 유지)
+String generateRandomNickname() {
+  final rng = Random.secure();
+  final adj =
+      _kRandomNicknameAdjectives[rng.nextInt(_kRandomNicknameAdjectives.length)];
+  final noun = _kRandomNicknameNouns[rng.nextInt(_kRandomNicknameNouns.length)];
+  final combined = '$adj$noun';
+  return combined.length <= 10 ? combined : combined.substring(0, 10);
+}
+
 /// 영문 대문자/숫자 4자리 암호학적 난수 배틀태그 생성 (예: '7F2K')
 String generateBattleTag() {
   final rng = Random.secure();

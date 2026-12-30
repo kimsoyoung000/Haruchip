@@ -2,9 +2,11 @@ import 'package:flutter/foundation.dart';
 
 import '../../../models/friend/friend_relationship.dart';
 import '../../../models/user/app_user.dart';
+import 'category_share_request.dart';
 
 export '../../../models/friend/friend_relationship.dart';
 export '../../../models/user/app_user.dart';
+export 'category_share_request.dart';
 
 /// 하위 호환 Type Alias (`BattleTagUser` -> 단일 표준 `AppUser`)
 typedef BattleTagUser = AppUser;
@@ -101,6 +103,7 @@ class FriendSystemState {
     required this.myProfile,
     this.relationships = const [],
     this.partnerLinks = const {},
+    this.categoryShareRequests = const [],
   });
 
   final AppUser myProfile;
@@ -109,6 +112,9 @@ class FriendSystemState {
   final List<FriendRelationship> relationships;
 
   final Map<String, CategoryPartnerLink> partnerLinks;
+
+  /// 커플 · 여행 · 군대 · 결혼준비 카테고리 연동 요청 목록
+  final List<CategoryShareRequest> categoryShareRequests;
 
   // ── 상태별 단일 필터링 뷰 ─────────────────────────────────────────────
 
@@ -127,6 +133,49 @@ class FriendSystemState {
   List<FriendRelationship> get blockedRelationships => relationships
       .where((r) => r.status == FriendStatus.blocked)
       .toList(growable: false);
+
+  /// 받은 카테고리 연동 요청 (대기 중)
+  List<CategoryShareRequest> get incomingCategoryRequests =>
+      categoryShareRequests
+          .where((r) => r.isIncoming && r.isPending)
+          .toList(growable: false);
+
+  /// 보낸 카테고리 연동 요청 (대기 중)
+  List<CategoryShareRequest> get outgoingCategoryRequests =>
+      categoryShareRequests
+          .where((r) => r.isOutgoing && r.isPending)
+          .toList(growable: false);
+
+  /// 커플·군대·결혼준비 카테고리 보낸 연동 요청 조회
+  CategoryShareRequest? pendingOutgoingCategoryRequest({
+    String? categoryId,
+    required String categoryKey,
+    bool allowLegacyKeyFallback = false,
+  }) {
+    if (categoryId != null && categoryId.isNotEmpty) {
+      final byId = outgoingCategoryRequests
+          .where((r) => !r.isTripScope && r.categoryId == categoryId)
+          .firstOrNull;
+      if (byId != null) return byId;
+      if (!allowLegacyKeyFallback) return null;
+    }
+    return outgoingCategoryRequests
+        .where(
+          (r) =>
+              !r.isTripScope &&
+              r.categoryKey == categoryKey &&
+              (r.categoryId == null ||
+                  r.categoryId!.isEmpty ||
+                  allowLegacyKeyFallback),
+        )
+        .firstOrNull;
+  }
+
+  /// 특정 여행 일정 1건(`tripId`)에 보낸 연동 요청 목록 조회
+  List<CategoryShareRequest> pendingOutgoingTripRequests(String tripId) =>
+      outgoingCategoryRequests
+          .where((r) => r.isTripScope && r.targetTripId == tripId)
+          .toList(growable: false);
 
   // ── 기존 UI/테스트 호환 파생 게터 ──────────────────────────────────────
 
@@ -205,11 +254,14 @@ class FriendSystemState {
     AppUser? myProfile,
     List<FriendRelationship>? relationships,
     Map<String, CategoryPartnerLink>? partnerLinks,
+    List<CategoryShareRequest>? categoryShareRequests,
   }) {
     return FriendSystemState(
       myProfile: myProfile ?? this.myProfile,
       relationships: relationships ?? this.relationships,
       partnerLinks: partnerLinks ?? this.partnerLinks,
+      categoryShareRequests:
+          categoryShareRequests ?? this.categoryShareRequests,
     );
   }
 
@@ -217,6 +269,9 @@ class FriendSystemState {
         'myProfile': myProfile.toJson(),
         'relationships': relationships.map((r) => r.toJson()).toList(),
         'partnerLinks': partnerLinks.map((k, v) => MapEntry(k, v.toJson())),
+        if (categoryShareRequests.isNotEmpty)
+          'categoryShareRequests':
+              categoryShareRequests.map((r) => r.toJson()).toList(),
       };
 
   factory FriendSystemState.fromJson(Map<String, dynamic> json) {
@@ -227,6 +282,15 @@ class FriendSystemState {
         CategoryPartnerLink.fromJson(Map<String, dynamic>.from(v as Map)),
       ),
     );
+    final categoryShareRequests = (json['categoryShareRequests'] as List?)
+            ?.whereType<Map>()
+            .map(
+              (e) => CategoryShareRequest.fromJson(
+                Map<String, dynamic>.from(e),
+              ),
+            )
+            .toList() ??
+        const <CategoryShareRequest>[];
 
     final myProfile = AppUser.fromJson(
       Map<String, dynamic>.from(json['myProfile'] as Map),
@@ -242,6 +306,7 @@ class FriendSystemState {
         myProfile: myProfile,
         relationships: rels,
         partnerLinks: partnerLinks,
+        categoryShareRequests: categoryShareRequests,
       );
     }
 

@@ -80,9 +80,6 @@ class _TripDetailSheetState extends ConsumerState<TripDetailSheet>
   }
 
   Future<void> _confirmDeleteTrip(TripItem trip) async {
-    final companionLabel = trip.companionNames.isNotEmpty
-        ? trip.companionNames.join(', ')
-        : '${trip.companionUserIds.length}명';
     final targets = <SmartDeleteTarget>[
       const SmartDeleteTarget(
         scope: DeleteTargetScope.personalCalendar,
@@ -91,21 +88,14 @@ class _TripDetailSheetState extends ConsumerState<TripDetailSheet>
       ),
       const SmartDeleteTarget(
         scope: DeleteTargetScope.linkedCategory,
-        title: '지난 여행 보관함 (내 목록)',
-        subtitle: '휴지통으로 이동하며 30일 이내 개별 복구 가능',
+        title: '지난 여행 보관함 (내 목록에서만 삭제)',
+        subtitle: '상대방 기록은 유지되며 내 휴지통에 30일 보관돼요',
         initialSelected: true,
       ),
       if (trip.linkedRoomId != null && trip.linkedRoomId!.isNotEmpty)
         const SmartDeleteTarget(
           scope: DeleteTargetScope.roomShared,
           title: '모임 공유 일정',
-          initialSelected: false,
-        ),
-      if (trip.companionUserIds.isNotEmpty)
-        SmartDeleteTarget(
-          scope: DeleteTargetScope.sharedPartnerOrCompanions,
-          title: '동행인($companionLabel) 보관함에서도 함께 삭제',
-          subtitle: '해제하면 내 보관함에서만 삭제되고 동행인 기록은 그대로 남아요',
           initialSelected: false,
         ),
     ];
@@ -121,7 +111,7 @@ class _TripDetailSheetState extends ConsumerState<TripDetailSheet>
       ref.read(trashServiceProvider).trashTravelTrip(
             trip: trip,
             ownerUserId: myUid,
-            deleteForCompanions: selection.deleteForSharedOthers,
+            deleteForCompanions: false,
             deleteRoomMirrors: selection.deleteRoomShared,
           );
       Navigator.of(context).pop();

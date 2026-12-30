@@ -140,31 +140,33 @@ class ScheduleRoomListScreen extends ConsumerWidget {
                                 ],
                               ),
                             ),
-                            TextButton(
+                            IconButton(
+                              key: Key('room_invite_reject_sheet_${inv.id}'),
+                              tooltip: '거절',
                               onPressed: () {
                                 ref
-                                    .read(
-                                        pendingRoomInvitationsProvider.notifier)
-                                    .state = invites
-                                    .where((i) => i.id != inv.id)
-                                    .toList();
+                                    .read(scheduleRoomsProvider.notifier)
+                                    .rejectRoomInvitation(inv.id);
                               },
-                              style: TextButton.styleFrom(
-                                minimumSize: const Size(
-                                  AppSpacing.minTouchTarget,
-                                  AppSpacing.minTouchTarget,
-                                ),
+                              icon: const Icon(
+                                Icons.close_rounded,
+                                size: 18,
+                                color: Color(0xFF9CA3AF),
                               ),
-                              child: Text(
-                                '거절',
-                                style: AppTypography.label.copyWith(
-                                  color: const Color(0xFF9CA3AF),
-                                  fontWeight: FontWeight.w700,
+                              constraints: const BoxConstraints(
+                                minWidth: 36,
+                                minHeight: 36,
+                              ),
+                              style: IconButton.styleFrom(
+                                backgroundColor: Colors.white,
+                                side: const BorderSide(
+                                  color: Color(0xFFE5E7EB),
                                 ),
                               ),
                             ),
-                            const SizedBox(width: AppSpacing.sm),
+                            const SizedBox(width: AppSpacing.xs),
                             ElevatedButton(
+                              key: Key('room_invite_accept_sheet_${inv.id}'),
                               onPressed: () {
                                 ref
                                     .read(scheduleRoomsProvider.notifier)
@@ -346,6 +348,140 @@ class ScheduleRoomListScreen extends ConsumerWidget {
               ),
               const SizedBox(height: AppSpacing.lg),
 
+              // 받은 모임 요청 인라인 섹션 (받는 사람 화면에 즉시 노출 + [수락] / [X])
+              if (pendingInvites.isNotEmpty) ...[
+                Text(
+                  '받은 모임 요청 (${pendingInvites.length})',
+                  style: AppTypography.cardTitle.copyWith(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: const Color(0xFF0F172A),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                for (final inv in pendingInvites)
+                  Container(
+                    key: Key('inline_room_invite_card_${inv.id}'),
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFFBF0),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: AppColors.chipGoldOutline.withValues(alpha: 0.45),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                inv.roomName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.protoHeading,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${inv.inviterName}님의 모임 요청 · ${inv.categoryTag}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: Color(0xFF6B7280),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        ElevatedButton(
+                          key: Key('inline_room_invite_accept_${inv.id}'),
+                          onPressed: () {
+                            final myBattle =
+                                ref.read(friendSystemProvider).myProfile;
+                            final myRoomProfile =
+                                ref.read(currentUserProfileProvider);
+                            ref
+                                .read(scheduleRoomsProvider.notifier)
+                                .acceptRoomInvitation(
+                                  inv,
+                                  RoomMember(
+                                    uid: myRoomProfile.uid,
+                                    name: myBattle.nickname,
+                                    icon: myBattle.avatarIcon,
+                                    colorHex: myRoomProfile.colorHex,
+                                  ),
+                                );
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content:
+                                    Text('[${inv.roomName}] 모임에 참여했습니다!'),
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.chipYellowBg,
+                            foregroundColor: AppColors.chipYellowText,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 7,
+                            ),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                          ),
+                          child: const Text(
+                            '수락',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        IconButton(
+                          key: Key('inline_room_invite_reject_${inv.id}'),
+                          tooltip: '거절',
+                          onPressed: () {
+                            ref
+                                .read(scheduleRoomsProvider.notifier)
+                                .rejectRoomInvitation(inv.id);
+                          },
+                          icon: const Icon(
+                            Icons.close_rounded,
+                            size: 17,
+                            color: Color(0xFF9CA3AF),
+                          ),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 32,
+                            minHeight: 32,
+                          ),
+                          style: IconButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            side: const BorderSide(color: Color(0xFFE5E7EB)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: AppSpacing.md),
+              ],
+
               // 섹션 헤더
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -430,6 +566,17 @@ class ScheduleRoomListScreen extends ConsumerWidget {
                 for (final room in rooms) ...[
                   RoomCard(
                     room: room,
+                    onCancelPendingInvite: (targetUid) {
+                      ref
+                          .read(scheduleRoomsProvider.notifier)
+                          .cancelRoomInvitation(room.id, targetUid);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('보낸 모임 요청을 취소했습니다.'),
+                          behavior: SnackBarBehavior.floating,
+                        ),
+                      );
+                    },
                     onTap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(

@@ -78,28 +78,30 @@ class _WeddingCoupleShareModalState extends ConsumerState<WeddingCoupleShareModa
   Future<void> _invitePartnerFromFriends() async {
     final picked = await showInlineFriendInviteSheet(
       context,
-      title: '신랑 · 신부 파트너 초대',
-      subtitle: '내 친구에서 바로 선택하거나 닉네임#태그로 검색해 추가 후 초대하세요.',
+      title: '결혼준비 연동 요청',
+      subtitle: '먼저 친구로 수락된 내 친구 목록에서만 연동 요청을 보낼 수 있어요.',
       allowMultiSelect: false,
-      singleActionLabel: '초대',
+      friendsOnly: true,
+      singleActionLabel: '요청',
     );
     if (picked == null || picked.isEmpty || !mounted) return;
     final partner = picked.first;
-    final linkKey =
-        (widget.categoryId != null && widget.categoryId!.isNotEmpty)
-            ? widget.categoryId!
-            : 'wedding';
-    await ref.read(friendSystemProvider.notifier).connectCategoryPartner(
-          categoryKey: linkKey,
-          partner: partner,
+    final res = await ref
+        .read(friendSystemProvider.notifier)
+        .sendCategoryShareRequest(
+          categoryKey: 'wedding',
+          categoryId: widget.categoryId,
+          categoryName: '결혼준비',
+          target: partner,
         );
-    ref.read(weddingCouplePartnerProvider.notifier).state = partner.fullHandle;
     if (!mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    Navigator.pop(context);
-    messenger.showSnackBar(
+    ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('🎉 ${partner.nickname}님과 신랑 · 신부 공동 관리가 연결되었습니다!'),
+        content: Text(
+          res.ok
+              ? '${partner.nickname}님에게 결혼준비 연동 요청을 보냈어요. 수락하면 연동됩니다.'
+              : (res.error ?? '연동 요청을 보내지 못했어요.'),
+        ),
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 3),
       ),
@@ -122,6 +124,15 @@ class _WeddingCoupleShareModalState extends ConsumerState<WeddingCoupleShareModa
     final linkedPartner = ref.watch(
       friendSystemProvider.select(
         (s) => s.partnerFor(linkKey) ?? s.partnerFor('wedding'),
+      ),
+    );
+    final pendingReq = ref.watch(
+      friendSystemProvider.select(
+        (s) => s.pendingOutgoingCategoryRequest(
+          categoryId: widget.categoryId,
+          categoryKey: 'wedding',
+          allowLegacyKeyFallback: true,
+        ),
       ),
     );
     final connectedLabel = linkedPartner?.partner.fullHandle ?? partnerCode;
@@ -195,48 +206,103 @@ class _WeddingCoupleShareModalState extends ConsumerState<WeddingCoupleShareModa
             ),
             const SizedBox(height: 20),
 
-            // 현재 연동 상태 배지
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                color: connectedLabel != null
-                    ? tokens.subTones.statusDone.background
-                    : tokens.cardTintColor,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: connectedLabel != null
-                      ? tokens.subTones.statusDone.border
-                      : tokens.borderColor,
+            // 현재 연동 상태 배지 (대기 중 요청이 있으면 회색 `OOO님 요청중...` + [취소] 표시)
+            if (connectedLabel == null && pendingReq != null)
+              Container(
+                key: Key('wedding_pending_share_${pendingReq.id}'),
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF3F4F6),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFE5E7EB)),
                 ),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    connectedLabel != null ? Icons.favorite_rounded : Icons.sync_rounded,
-                    size: 20,
-                    color: connectedLabel != null
-                        ? tokens.subTones.statusDone.foreground
-                        : tokens.accentTextColor,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      connectedLabel != null
-                          ? '공동 관리 파트너 ($connectedLabel) 연결됨 💕'
-                          : '파트너 연결 대기 중 (친구를 초대하거나 코드를 입력하세요)',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: connectedLabel != null
-                            ? tokens.subTones.statusDone.foreground
-                            : tokens.accentTextColor,
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.hourglass_top_rounded,
+                      size: 18,
+                      color: Color(0xFF9CA3AF),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        pendingReq.outgoingPendingLabel,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF9CA3AF),
+                        ),
                       ),
                     ),
+                    TextButton(
+                      key: Key('wedding_cancel_pending_${pendingReq.id}'),
+                      onPressed: () async {
+                        await ref
+                            .read(friendSystemProvider.notifier)
+                            .cancelCategoryShareRequest(pendingReq.id);
+                      },
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: const Text(
+                        '취소',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF6B7280),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                decoration: BoxDecoration(
+                  color: connectedLabel != null
+                      ? tokens.subTones.statusDone.background
+                      : tokens.cardTintColor,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: connectedLabel != null
+                        ? tokens.subTones.statusDone.border
+                        : tokens.borderColor,
                   ),
-                ],
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      connectedLabel != null ? Icons.favorite_rounded : Icons.sync_rounded,
+                      size: 20,
+                      color: connectedLabel != null
+                          ? tokens.subTones.statusDone.foreground
+                          : tokens.accentTextColor,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        connectedLabel != null
+                            ? '공동 관리 파트너 ($connectedLabel) 연결됨 💕'
+                            : '파트너 연결 대기 중 (내 친구에게 연동 요청을 보내보세요)',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: connectedLabel != null
+                              ? tokens.subTones.statusDone.foreground
+                              : tokens.accentTextColor,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
             const SizedBox(height: 14),
 
             // Section 0: 내 친구 선택 · 배틀태그 검색 후 바로 초대 (단일 선택)

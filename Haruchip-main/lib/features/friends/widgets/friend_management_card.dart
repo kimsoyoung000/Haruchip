@@ -97,6 +97,7 @@ class _FriendManagementCardState extends ConsumerState<FriendManagementCard> {
   bool _hasSearched = false;
   bool _isSearching = false;
   bool _showBlockedList = false;
+  int _selectedTabIndex = 0; // 0: 친구 요청, 1: 카테고리 요청
 
   @override
   void initState() {
@@ -185,6 +186,414 @@ class _FriendManagementCardState extends ConsumerState<FriendManagementCard> {
     );
   }
 
+  Widget _buildTabBar(FriendSystemState state) {
+    final friendReqCount = state.incomingRequests.length;
+    final categoryReqCount = state.incomingCategoryRequests.length;
+
+    Widget buildTab({
+      required Key key,
+      required String label,
+      required int badgeCount,
+      required bool selected,
+      required VoidCallback onTap,
+    }) {
+      return Expanded(
+        child: InkWell(
+          key: key,
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+            decoration: BoxDecoration(
+              color: selected ? Colors.white : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
+              boxShadow: selected
+                  ? [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.05),
+                        blurRadius: 6,
+                        offset: const Offset(0, 1),
+                      ),
+                    ]
+                  : null,
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                      color: selected
+                          ? AppColors.protoHeading
+                          : const Color(0xFF6B7280),
+                    ),
+                  ),
+                ),
+                if (badgeCount > 0) ...[
+                  const SizedBox(width: 5),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 5.5, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFEAEA),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '$badgeCount',
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFFE11D48),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: AppColors.cleanCanvasBg,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          buildTab(
+            key: const Key('friend_tab_friend_requests'),
+            label: '친구 요청',
+            badgeCount: friendReqCount,
+            selected: _selectedTabIndex == 0,
+            onTap: () => setState(() => _selectedTabIndex = 0),
+          ),
+          buildTab(
+            key: const Key('friend_tab_category_requests'),
+            label: '카테고리 요청',
+            badgeCount: categoryReqCount,
+            selected: _selectedTabIndex == 1,
+            onTap: () => setState(() => _selectedTabIndex = 1),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCategoryRequestsTab(FriendSystemState state) {
+    final incoming = state.incomingCategoryRequests;
+    final outgoing = state.outgoingCategoryRequests;
+
+    return Column(
+      key: const Key('category_requests_tab_body'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '받은 카테고리 요청 (${incoming.length})',
+          style: const TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w800,
+            color: AppColors.protoHeading,
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (incoming.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+            decoration: BoxDecoration(
+              color: AppColors.cleanCanvasBg,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Text(
+              '받은 카테고리 연동 요청이 아직 없어요.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, color: Color(0xFF9CA3AF)),
+            ),
+          )
+        else
+          for (final req in incoming)
+            Container(
+              key: Key('incoming_category_req_${req.id}'),
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFFBF0),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: AppColors.chipGoldOutline.withValues(alpha: 0.35),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      HaruChipIconViewer(
+                        iconKey: req.fromUser.avatarIcon,
+                        size: 26,
+                        circular: true,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              req.incomingMessage,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.protoHeading,
+                                height: 1.35,
+                              ),
+                            ),
+                            if (req.isTripScope &&
+                                req.targetTripTitle != null &&
+                                req.targetTripTitle!.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: const Color(0xFFE5E7EB),
+                                  ),
+                                ),
+                                child: Text(
+                                  '연동 여행 일정: ${req.targetTripTitle}',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(0xFF4B5563),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      OutlinedButton.icon(
+                        key: Key('category_req_reject_${req.id}'),
+                        onPressed: () async {
+                          final res = await ref
+                              .read(friendSystemProvider.notifier)
+                              .rejectCategoryShareRequest(req.id);
+                          if (!mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                res.ok
+                                    ? '[${req.categoryLabel}] 요청을 거절했습니다.'
+                                    : (res.error ?? '요청을 거절하지 못했어요.'),
+                              ),
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.close_rounded, size: 14),
+                        label: const Text(
+                          '거절',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF6B7280),
+                          side: const BorderSide(color: Color(0xFFD1D5DB)),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      ElevatedButton(
+                        key: Key('category_req_accept_${req.id}'),
+                        onPressed: () async {
+                          final res = await ref
+                              .read(friendSystemProvider.notifier)
+                              .acceptCategoryShareRequest(req.id);
+                          if (!mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                res.ok
+                                    ? (req.isTripScope
+                                        ? '[${req.targetTripTitle ?? '여행'}] 일정이 내 여행 목록에 연동되었어요!'
+                                        : '[${req.categoryLabel}] 카테고리가 연동되었어요!')
+                                    : (res.error ?? '요청을 수락하지 못했어요.'),
+                              ),
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.chipYellowBg,
+                          foregroundColor: AppColors.chipYellowText,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        child: const Text(
+                          '수락',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 12),
+          child: Divider(height: 1, color: Color(0xFFF3F4F6)),
+        ),
+
+        Text(
+          '보낸 카테고리 요청 (${outgoing.length})',
+          style: const TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w800,
+            color: AppColors.protoHeading,
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (outgoing.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 6),
+            child: Text(
+              '대기 중인 카테고리 연동 요청이 없어요.',
+              style: TextStyle(fontSize: 12, color: Color(0xFF9CA3AF)),
+            ),
+          )
+        else
+          for (final req in outgoing)
+            Container(
+              key: Key('outgoing_category_req_${req.id}'),
+              margin: const EdgeInsets.only(bottom: 6),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF3F4F6),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Opacity(
+                    opacity: 0.5,
+                    child: HaruChipIconViewer(
+                      iconKey: req.toUser.avatarIcon,
+                      size: 24,
+                      circular: true,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          req.outgoingPendingLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF9CA3AF),
+                          ),
+                        ),
+                        Text(
+                          req.isTripScope && req.targetTripTitle != null
+                              ? '[${req.categoryLabel}] ${req.targetTripTitle}'
+                              : '[${req.categoryLabel}] 카테고리',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: Color(0xFF9CA3AF),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  TextButton(
+                    key: Key('category_req_cancel_${req.id}'),
+                    onPressed: () async {
+                      final res = await ref
+                          .read(friendSystemProvider.notifier)
+                          .cancelCategoryShareRequest(req.id);
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            res.ok
+                                ? '${req.toUser.nickname}님에게 보낸 [${req.categoryLabel}] 요청을 취소했습니다.'
+                                : (res.error ?? '요청을 취소하지 못했어요.'),
+                          ),
+                          behavior: SnackBarBehavior.floating,
+                        ),
+                      );
+                    },
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Text(
+                      '취소',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF6B7280),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(friendSystemProvider);
@@ -207,6 +616,11 @@ class _FriendManagementCardState extends ConsumerState<FriendManagementCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          _buildTabBar(state),
+          const SizedBox(height: 12),
+          if (_selectedTabIndex == 1) ...[
+            _buildCategoryRequestsTab(state),
+          ] else ...[
           // 1) 친구 검색 및 추가 (닉네임#태그)
           Row(
             children: [
@@ -389,38 +803,8 @@ class _FriendManagementCardState extends ConsumerState<FriendManagementCard> {
                         ),
                       ),
                     ),
-                    TextButton(
-                      onPressed: () async {
-                        final res = await ref
-                            .read(friendSystemProvider.notifier)
-                            .rejectFriendRequest(req.id);
-                        if (!context.mounted) return;
-                        if (!res.ok && res.error != null) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(res.error!),
-                              behavior: SnackBarBehavior.floating,
-                            ),
-                          );
-                        }
-                      },
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      child: const Text(
-                        '거절',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Color(0xFF9CA3AF),
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
                     ElevatedButton(
+                      key: Key('friend_accept_request_${req.id}'),
                       onPressed: () async {
                         final res = await ref
                             .read(friendSystemProvider.notifier)
@@ -455,12 +839,45 @@ class _FriendManagementCardState extends ConsumerState<FriendManagementCard> {
                         ),
                       ),
                     ),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      key: Key('friend_reject_request_${req.id}'),
+                      tooltip: '거절',
+                      onPressed: () async {
+                        final res = await ref
+                            .read(friendSystemProvider.notifier)
+                            .rejectFriendRequest(req.id);
+                        if (!context.mounted) return;
+                        if (!res.ok && res.error != null) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(res.error!),
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        }
+                      },
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        size: 16,
+                        color: Color(0xFF9CA3AF),
+                      ),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 28,
+                        minHeight: 28,
+                      ),
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        side: const BorderSide(color: Color(0xFFE5E7EB)),
+                      ),
+                    ),
                   ],
                 ),
               ),
           ],
 
-          // 2-b) 보낸 친구 요청 (요청 취소 지원)
+          // 2-b) 보낸 친구 요청 (수락 전 회색/흐린 스타일로 `OOO 요청중...` + [취소] 제공)
           if (state.pendingRelationships.isNotEmpty) ...[
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 12),
@@ -481,27 +898,44 @@ class _FriendManagementCardState extends ConsumerState<FriendManagementCard> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                 decoration: BoxDecoration(
-                  color: AppColors.cleanCanvasBg,
+                  color: const Color(0xFFF3F4F6),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
                   children: [
-                    HaruChipIconViewer(
-                      iconKey: rel.targetUser.avatarIcon,
-                      size: 26,
-                      circular: true,
+                    Opacity(
+                      opacity: 0.5,
+                      child: HaruChipIconViewer(
+                        iconKey: rel.targetUser.avatarIcon,
+                        size: 26,
+                        circular: true,
+                      ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: Text(
-                        rel.targetUser.fullHandle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.protoHeading,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${rel.targetUser.nickname} 요청중...',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF9CA3AF),
+                            ),
+                          ),
+                          Text(
+                            rel.targetUser.fullHandle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Color(0xFF9CA3AF),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     TextButton(
@@ -560,7 +994,7 @@ class _FriendManagementCardState extends ConsumerState<FriendManagementCard> {
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
                       child: const Text(
-                        '요청 취소',
+                        '취소',
                         style: TextStyle(
                           fontSize: 12,
                           color: Color(0xFF6B7280),
@@ -785,6 +1219,7 @@ class _FriendManagementCardState extends ConsumerState<FriendManagementCard> {
                   ),
                 ),
           ],
+          ],
         ],
       ),
     );
@@ -797,24 +1232,29 @@ class _FriendManagementCardState extends ConsumerState<FriendManagementCard> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: AppColors.cleanCanvasBg,
+        color: alreadySent ? const Color(0xFFF3F4F6) : AppColors.cleanCanvasBg,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
         children: [
-          HaruChipIconViewer(
-            iconKey: user.avatarIcon,
-            size: 28,
-            circular: true,
+          Opacity(
+            opacity: alreadySent ? 0.5 : 1.0,
+            child: HaruChipIconViewer(
+              iconKey: user.avatarIcon,
+              size: 28,
+              circular: true,
+            ),
           ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              user.fullHandle,
-              style: const TextStyle(
+              alreadySent ? '${user.nickname} 요청중...' : user.fullHandle,
+              style: TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w800,
-                color: AppColors.protoHeading,
+                color: alreadySent
+                    ? const Color(0xFF9CA3AF)
+                    : AppColors.protoHeading,
               ),
             ),
           ),
@@ -828,52 +1268,38 @@ class _FriendManagementCardState extends ConsumerState<FriendManagementCard> {
               ),
             )
           else if (alreadySent)
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  '요청 완료',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF9CA3AF),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                TextButton(
-                  key: Key('friend_search_cancel_request_${user.uid}'),
-                  onPressed: () async {
-                    final res = await ref
-                        .read(friendSystemProvider.notifier)
-                        .cancelFriendRequest(user.uid);
-                    if (!mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          res.ok
-                              ? '${user.fullHandle}님에게 보낸 요청을 취소했습니다.'
-                              : (res.error ?? '친구 요청을 취소하지 못했어요.'),
-                        ),
-                        behavior: SnackBarBehavior.floating,
-                      ),
-                    );
-                  },
-                  style: TextButton.styleFrom(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  child: const Text(
-                    '요청 취소',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF6B7280),
+            TextButton(
+              key: Key('friend_search_cancel_request_${user.uid}'),
+              onPressed: () async {
+                final res = await ref
+                    .read(friendSystemProvider.notifier)
+                    .cancelFriendRequest(user.uid);
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      res.ok
+                          ? '${user.fullHandle}님에게 보낸 요청을 취소했습니다.'
+                          : (res.error ?? '친구 요청을 취소하지 못했어요.'),
                     ),
+                    behavior: SnackBarBehavior.floating,
                   ),
+                );
+              },
+              style: TextButton.styleFrom(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text(
+                '취소',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF6B7280),
                 ),
-              ],
+              ),
             )
           else
             ElevatedButton(

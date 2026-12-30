@@ -5,7 +5,6 @@ import '../../../core/icons/haruchip_icon_viewer.dart';
 import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
 import '../../categories/providers/category_provider.dart';
-import '../../couple/providers/couple_provider.dart';
 import '../../shared/widgets/inline_friend_invite_sheet.dart';
 import '../models/battle_tag_user.dart';
 import '../providers/friend_system_provider.dart';
@@ -123,7 +122,12 @@ class _PartnerSoftDropdownButtonState
                           categoryKey: widget.categoryKey,
                           allowLegacyKeyFallback: allowLegacy,
                         );
-                        return _buildFlyoutCard(link);
+                        final pendingReq = state.pendingOutgoingCategoryRequest(
+                          categoryId: widget.categoryId,
+                          categoryKey: widget.categoryKey,
+                          allowLegacyKeyFallback: allowLegacy,
+                        );
+                        return _buildFlyoutCard(link, pendingReq);
                       },
                     ),
                   ),
@@ -138,7 +142,10 @@ class _PartnerSoftDropdownButtonState
     _animController.forward(from: 0.0);
   }
 
-  Widget _buildFlyoutCard(CategoryPartnerLink? link) {
+  Widget _buildFlyoutCard(
+    CategoryPartnerLink? link,
+    CategoryShareRequest? pendingReq,
+  ) {
     return Container(
       key: Key('partner_soft_flyout_${widget.categoryKey}'),
       width: 256,
@@ -154,7 +161,102 @@ class _PartnerSoftDropdownButtonState
           ),
         ],
       ),
-      child: link == null ? _buildUnconnectedBody() : _buildConnectedBody(link),
+      child: link != null
+          ? _buildConnectedBody(link)
+          : (pendingReq != null
+              ? _buildPendingBody(pendingReq)
+              : _buildUnconnectedBody()),
+    );
+  }
+
+  Widget _buildPendingBody(CategoryShareRequest pending) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Row(
+          children: [
+            Icon(Icons.hourglass_top_rounded, size: 16, color: Color(0xFF9CA3AF)),
+            SizedBox(width: 6),
+            Text(
+              '카테고리 연동 요청중',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF6B7280),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Container(
+          key: Key('partner_pending_row_${pending.id}'),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF3F4F6),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: [
+              Opacity(
+                opacity: 0.5,
+                child: HaruChipIconViewer(
+                  iconKey: pending.toUser.avatarIcon,
+                  size: 24,
+                  circular: true,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  pending.outgoingPendingLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF9CA3AF),
+                  ),
+                ),
+              ),
+              TextButton(
+                key: Key('partner_cancel_pending_${pending.id}'),
+                onPressed: () async {
+                  final res = await ref
+                      .read(friendSystemProvider.notifier)
+                      .cancelCategoryShareRequest(pending.id);
+                  await _removeOverlay(immediate: true);
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        res.ok
+                            ? '${pending.toUser.nickname}님에게 보낸 연동 요청을 취소했습니다.'
+                            : (res.error ?? '연동 요청을 취소하지 못했어요.'),
+                      ),
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                },
+                style: TextButton.styleFrom(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text(
+                  '취소',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF6B7280),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -289,38 +391,29 @@ class _PartnerSoftDropdownButtonState
   Future<void> _showInviteFriendBottomSheet() async {
     final picked = await showInlineFriendInviteSheet(
       context,
-      title: '${widget.categoryName} 파트너 초대',
-      subtitle: '내 친구에서 바로 선택하거나 닉네임#태그로 검색해 추가 후 초대하세요.',
+      title: '${widget.categoryName} 연동 요청',
+      subtitle: '먼저 친구로 수락된 내 친구 목록에서만 연동 요청을 보낼 수 있어요.',
       allowMultiSelect: false,
-      singleActionLabel: '연결',
+      friendsOnly: true,
+      singleActionLabel: '요청',
     );
     if (picked == null || picked.isEmpty || !mounted) return;
     final friend = picked.first;
-    await ref.read(friendSystemProvider.notifier).connectCategoryPartner(
+    final res = await ref
+        .read(friendSystemProvider.notifier)
+        .sendCategoryShareRequest(
           categoryKey: widget.categoryKey,
           categoryId: widget.categoryId,
-          partner: friend,
+          categoryName: widget.categoryName,
+          target: friend,
         );
-    if (widget.categoryKey == 'couple') {
-      if (widget.categoryId != null && widget.categoryId!.isNotEmpty) {
-        ref
-            .read(coupleByCategoryProvider(widget.categoryId!).notifier)
-            .updatePartner(
-              partnerName: friend.nickname,
-              partnerIcon: friend.avatarIcon,
-            );
-      } else {
-        ref.read(coupleProvider.notifier).updatePartner(
-              partnerName: friend.nickname,
-              partnerIcon: friend.avatarIcon,
-            );
-      }
-    }
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          '${friend.nickname}님과 실시간 동기화가 연결되었습니다.',
+          res.ok
+              ? '${friend.nickname}님에게 연동 요청을 보냈어요. 수락하면 바로 연동됩니다.'
+              : (res.error ?? '연동 요청을 보내지 못했어요.'),
         ),
         behavior: SnackBarBehavior.floating,
       ),
@@ -451,6 +544,15 @@ class _PartnerSoftDropdownButtonState
         ),
       ),
     );
+    final pendingReq = ref.watch(
+      friendSystemProvider.select(
+        (s) => s.pendingOutgoingCategoryRequest(
+          categoryId: widget.categoryId,
+          categoryKey: widget.categoryKey,
+          allowLegacyKeyFallback: allowLegacy,
+        ),
+      ),
+    );
 
     return CompositedTransformTarget(
       link: _layerLink,
@@ -471,15 +573,17 @@ class _PartnerSoftDropdownButtonState
               size: 21,
               color: AppColors.protoHeading,
             ),
-            if (link != null)
+            if (link != null || pendingReq != null)
               Positioned(
                 right: -2,
                 top: -2,
                 child: Container(
                   width: 8,
                   height: 8,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFF22C55E),
+                  decoration: BoxDecoration(
+                    color: link != null
+                        ? const Color(0xFF22C55E)
+                        : const Color(0xFF9CA3AF),
                     shape: BoxShape.circle,
                   ),
                 ),

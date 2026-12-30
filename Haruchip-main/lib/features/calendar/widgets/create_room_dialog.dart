@@ -130,7 +130,7 @@ class _CreateRoomDialogState extends ConsumerState<_CreateRoomDialog> {
       if (_invitedFriends.isNotEmpty) {
         ref
             .read(scheduleRoomsProvider.notifier)
-            .inviteFriendsToRoom(newRoom.id, _invitedFriends);
+            .sendRoomInvitations(newRoom.id, _invitedFriends);
       }
       if (!mounted) return;
       Navigator.of(context).pop(newRoom);

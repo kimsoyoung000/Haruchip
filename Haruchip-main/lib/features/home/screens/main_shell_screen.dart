@@ -6,9 +6,7 @@ import '../../../design_system/app_touch_target.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
-import '../../auth/providers/auth_provider.dart';
 import '../../friends/widgets/friend_request_watcher.dart';
-import '../../onboarding/screens/nickname_setup_screen.dart';
 import '../../calendar/providers/calendar_display_settings_provider.dart';
 import '../../calendar/screens/calendar_screen.dart';
 import '../../calendar/screens/schedule_room_list_screen.dart';
@@ -50,11 +48,6 @@ class MainShellScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // 저장된 로그인으로 바로 들어온 경우에도 닉네임을 먼저 정하게 한다
-    if (ref.watch(currentUserProvider)?.nicknameConfirmed == false) {
-      return const NicknameSetupScreen();
-    }
-
     final tabIndex = ref.watch(mainTabIndexProvider);
 
     final isCalendarTab = tabIndex == 1;

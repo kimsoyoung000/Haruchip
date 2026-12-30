@@ -125,15 +125,23 @@ void main() {
         expect(find.text('아직 함께하는 파트너가 없어요'), findsOneWidget);
         expect(find.text('내 친구에서 초대하기'), findsOneWidget);
 
-        // 내 친구에서 초대하기 -> 친구 선택 바텀시트 -> 연결
+        // 내 친구에서 초대하기 -> 친구 선택 바텀시트 -> 연동 요청 전송
         await tester.tap(find.byKey(const Key('partner_invite_from_friends_btn')));
         await tester.pumpAndSettle();
         expect(find.text('소영#7F2K'), findsOneWidget);
-        await tester.tap(find.text('연결'));
+        await tester.tap(find.text('요청'));
         await tester.pumpAndSettle();
 
-        // 연결 완료 후 다시 드롭다운 오픈 -> '실시간 동기화 중 💚' 노출
+        // 수락 전: 드롭다운 오픈 -> 회색 `소영님 요청중...` + [취소]
         await tester.tap(find.byKey(const Key('partner_share_dropdown_button_couple')));
+        await tester.pumpAndSettle();
+        expect(find.text('소영님 요청중...'), findsOneWidget);
+
+        // 파트너 연결 완료 상태 전환 후 다시 드롭다운 오픈 -> '실시간 동기화 중 💚' 노출
+        await container.read(friendSystemProvider.notifier).connectCategoryPartner(
+              categoryKey: 'couple',
+              partner: friend,
+            );
         await tester.pumpAndSettle();
         expect(find.text('실시간 동기화 중 💚'), findsOneWidget);
 
@@ -174,7 +182,7 @@ void main() {
 
         await tester.tap(find.byKey(const Key('friend_send_request_button')));
         await tester.pumpAndSettle();
-        expect(find.text('요청 완료'), findsOneWidget);
+        expect(find.text('소영 요청중...'), findsWidgets);
       },
     );
 

@@ -2210,33 +2210,31 @@ class _MilitaryGomshinShareModalSheetState
     _unfocusAll();
     final picked = await showInlineFriendInviteSheet(
       context,
-      title: '곰신 · 군인 파트너 초대',
-      subtitle: '내 친구를 선택하거나 닉네임#태그로 검색해 바로 추가 후 초대하세요.',
+      title: '군대 카테고리 연동 요청',
+      subtitle: '먼저 친구로 수락된 내 친구 목록에서만 연동 요청을 보낼 수 있어요.',
       allowMultiSelect: false,
-      singleActionLabel: '초대',
+      friendsOnly: true,
+      singleActionLabel: '요청',
     );
     if (picked == null || picked.isEmpty || !mounted) return;
     final partner = picked.first;
     final messenger = ScaffoldMessenger.of(context);
-    await ref.read(friendSystemProvider.notifier).connectCategoryPartner(
+    final res = await ref
+        .read(friendSystemProvider.notifier)
+        .sendCategoryShareRequest(
           categoryKey: 'military',
           categoryId: widget.categoryId,
-          partner: partner,
+          categoryName: '군대',
+          target: partner,
         );
-    if (_hasCategoryId) {
-      await ref
-          .read(militaryServiceByCategoryProvider(widget.categoryId!).notifier)
-          .connectPartnerRoom(partner.fullHandle);
-    } else {
-      await ref
-          .read(militaryServiceProvider.notifier)
-          .connectPartnerRoom(partner.fullHandle);
-    }
     if (!mounted) return;
-    Navigator.of(context).pop();
     messenger.showSnackBar(
       SnackBar(
-        content: Text('${partner.nickname}님과 곰신 · 군인 실시간 동기화가 연결되었습니다.'),
+        content: Text(
+          res.ok
+              ? '${partner.nickname}님에게 군대 연동 요청을 보냈어요. 수락하면 연동됩니다.'
+              : (res.error ?? '연동 요청을 보내지 못했어요.'),
+        ),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -2257,6 +2255,15 @@ class _MilitaryGomshinShareModalSheetState
     final linkedPartner = ref.watch(
       friendSystemProvider.select(
         (s) => s.partnerForCategory(
+          categoryId: widget.categoryId,
+          categoryKey: 'military',
+          allowLegacyKeyFallback: allowLegacy,
+        ),
+      ),
+    );
+    final pendingReq = ref.watch(
+      friendSystemProvider.select(
+        (s) => s.pendingOutgoingCategoryRequest(
           categoryId: widget.categoryId,
           categoryKey: 'military',
           allowLegacyKeyFallback: allowLegacy,
@@ -2328,6 +2335,65 @@ class _MilitaryGomshinShareModalSheetState
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (!isConnected && pendingReq != null) ...[
+                          Container(
+                            key: Key('military_pending_share_${pendingReq.id}'),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 9,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF3F4F6),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.hourglass_top_rounded,
+                                  size: 16,
+                                  color: Color(0xFF9CA3AF),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    pendingReq.outgoingPendingLabel,
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF9CA3AF),
+                                    ),
+                                  ),
+                                ),
+                                TextButton(
+                                  key: Key('military_cancel_pending_${pendingReq.id}'),
+                                  onPressed: () async {
+                                    await ref
+                                        .read(friendSystemProvider.notifier)
+                                        .cancelCategoryShareRequest(pendingReq.id);
+                                  },
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  child: const Text(
+                                    '취소',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF6B7280),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                        ],
                         SizedBox(
                           width: double.infinity,
                           child: ElevatedButton.icon(
@@ -2337,7 +2403,7 @@ class _MilitaryGomshinShareModalSheetState
                             label: Text(
                               isConnected
                                   ? '다른 친구로 파트너 변경하기'
-                                  : '내 친구에서 검색 · 바로 초대하기',
+                                  : '내 친구에게 연동 요청하기',
                               style: const TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w800,

@@ -134,12 +134,19 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
     return const [];
   }
 
-  /// 공지·투표·정산은 아직 서버에 없다 — 메모리 상태 또는 `localStoreProvider`의
-  /// `roomId`별 저장 값을 우선 복원한다.
+  /// 공지·투표·정산 및 수락 대기 중 보낸 모임 요청은 메모리 상태 또는 `localStoreProvider`의
+  /// `roomId`별 저장 값을 우선 복원한다 (이미 멤버로 합류된 uid는 대기 목록에서 자동 제거).
   ScheduleRoom _keepLocalOnly(ScheduleRoom remoteRoom, LocalStore store) {
+    final memberUids = remoteRoom.members.map((m) => m.uid).toSet();
     final local = state.where((r) => r.id == remoteRoom.id);
     if (local.isNotEmpty) {
       final l = local.first;
+      final mergedPending = <String, SentRoomInvite>{
+        for (final p in l.pendingInvites)
+          if (!memberUids.contains(p.uid)) p.uid: p,
+        for (final p in remoteRoom.pendingInvites)
+          if (!memberUids.contains(p.uid)) p.uid: p,
+      }.values.toList();
       return remoteRoom.copyWith(
         notices: l.notices,
         votes: l.votes,
@@ -147,6 +154,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         settlementHistory: l.settlementHistory,
         payments: l.payments,
         settlementConfirmedAt: l.settlementConfirmedAt,
+        pendingInvites: mergedPending,
       );
     }
     return _mergePersistedExtras(store, remoteRoom);
@@ -222,6 +230,14 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
             rawTs is String && rawTs.isNotEmpty ? DateTime.tryParse(rawTs) : null;
       }
 
+      final memberUids = room.members.map((m) => m.uid).toSet();
+      final pendingInvites = map.containsKey('pendingInvites')
+          ? parseList<SentRoomInvite>(
+              map['pendingInvites'],
+              SentRoomInvite.fromJson,
+            ).where((p) => !memberUids.contains(p.uid)).toList()
+          : room.pendingInvites;
+
       return room.copyWith(
         notices: notices,
         votes: votes,
@@ -229,6 +245,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         settlementHistory: history,
         payments: payments,
         settlementConfirmedAt: confirmedAt,
+        pendingInvites: pendingInvites,
       );
     } catch (e) {
       developer.log(
@@ -255,6 +272,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         'payments': target.payments,
         'settlementConfirmedAt':
             target.settlementConfirmedAt?.toIso8601String(),
+        'pendingInvites': target.pendingInvites.map((p) => p.toJson()).toList(),
       });
       store.writeString(LocalStoreKeys.roomExtrasForRoom(roomId), encoded);
     } catch (e) {
@@ -462,6 +480,84 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
     if (s != null) _push(() => s.remote.kickMember(roomId: roomId, uid: targetUid));
   }
 
+  /// 친구에게 모임 참여 요청 전송 (수락 전에는 회색 `OOO 요청중...` 대기 상태 유지 + [취소] 지원)
+  void sendRoomInvitations(String roomId, List<BattleTagUser> friends) {
+    final addedUids = <String>[];
+    final now = DateTime.now();
+    state = [
+      for (final room in state)
+        if (room.id == roomId)
+          () {
+            final existingMemberUids = room.members.map((m) => m.uid).toSet();
+            final existingPendingUids =
+                room.pendingInvites.map((p) => p.uid).toSet();
+            final nextPending = List<SentRoomInvite>.from(room.pendingInvites);
+            for (final f in friends) {
+              if (existingMemberUids.contains(f.uid) ||
+                  existingPendingUids.contains(f.uid)) {
+                continue;
+              }
+              existingPendingUids.add(f.uid);
+              addedUids.add(f.uid);
+              nextPending.add(
+                SentRoomInvite(
+                  uid: f.uid,
+                  nickname: f.nickname,
+                  tag: f.tag,
+                  avatarIcon: f.avatarIcon,
+                  invitedAt: now,
+                ),
+              );
+            }
+            return room.copyWith(pendingInvites: nextPending);
+          }()
+        else
+          room,
+    ];
+    if (addedUids.isNotEmpty) {
+      _persistRoomExtras(roomId);
+      final s = _sync;
+      if (s != null) {
+        _push(
+          () => s.remote.inviteFriends(roomId: roomId, friendUids: addedUids),
+        );
+      }
+    }
+  }
+
+  /// 보낸 모임 요청 취소 (수락 전 대기 목록에서 즉시 제거)
+  void cancelRoomInvitation(String roomId, String targetUid) {
+    final hasPending = state.any(
+      (r) =>
+          r.id == roomId && r.pendingInvites.any((p) => p.uid == targetUid),
+    );
+    if (!hasPending) return;
+    state = [
+      for (final room in state)
+        if (room.id == roomId)
+          room.copyWith(
+            pendingInvites: room.pendingInvites
+                .where((p) => p.uid != targetUid)
+                .toList(),
+          )
+        else
+          room,
+    ];
+    _persistRoomExtras(roomId);
+    final s = _sync;
+    if (s != null) {
+      _push(() => s.remote.cancelInvite(roomId: roomId, targetUid: targetUid));
+    }
+  }
+
+  /// 받은 모임 초대 거절
+  void rejectRoomInvitation(String invitationId) {
+    ref.read(pendingRoomInvitationsProvider.notifier).state = ref
+        .read(pendingRoomInvitationsProvider)
+        .where((i) => i.id != invitationId)
+        .toList();
+  }
+
   /// 친구 목록에서 다중 선택하여 모임에 초대 (즉시 멤버 합류 + 원격 동기화)
   void inviteFriendsToRoom(String roomId, List<BattleTagUser> friends) {
     final addedUids = <String>[];
@@ -586,7 +682,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
     }
   }
 
-  /// 받은 모임 초대 수락 -> 모임 방 합류
+  /// 받은 모임 초대 수락 -> 모임 방 합류 (즉시 활성화)
   void acceptRoomInvitation(RoomInvitation invite, RoomMember me) {
     final exists = state.any((r) => r.id == invite.roomId);
     if (!exists) {
@@ -613,6 +709,22 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
       );
       state = [joined, ...state];
       _persistLocalRoomsIfOffline();
+    } else {
+      state = [
+        for (final room in state)
+          if (room.id == invite.roomId)
+            room.copyWith(
+              pendingInvites: room.pendingInvites
+                  .where((p) => p.uid != me.uid)
+                  .toList(),
+              members: room.members.any((m) => m.uid == me.uid)
+                  ? room.members
+                  : [...room.members, me.copyWith(isHost: false)],
+            )
+          else
+            room,
+      ];
+      _persistRoomExtras(invite.roomId);
     }
     ref.read(pendingRoomInvitationsProvider.notifier).state = ref
         .read(pendingRoomInvitationsProvider)

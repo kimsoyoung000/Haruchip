@@ -43,6 +43,46 @@ class RoomInvitation {
   final DateTime createdAt;
 }
 
+/// 내가 보낸 모임 요청 (수락 전 대기 상태 — 회색/흐린 스타일로 `OOO 요청중...` + [취소] 표시)
+@immutable
+class SentRoomInvite {
+  const SentRoomInvite({
+    required this.uid,
+    required this.nickname,
+    this.tag = '',
+    this.avatarIcon = 'simple_chick',
+    required this.invitedAt,
+  });
+
+  final String uid;
+  final String nickname;
+  final String tag;
+  final String avatarIcon;
+  final DateTime invitedAt;
+
+  String get displayLabel => tag.isNotEmpty ? '$nickname#$tag' : nickname;
+
+  Map<String, dynamic> toJson() => {
+        'uid': uid,
+        'nickname': nickname,
+        if (tag.isNotEmpty) 'tag': tag,
+        'avatarIcon': avatarIcon,
+        'invitedAt': invitedAt.toIso8601String(),
+      };
+
+  factory SentRoomInvite.fromJson(Map<String, dynamic> json) {
+    return SentRoomInvite(
+      uid: json['uid'] as String? ?? '',
+      nickname: json['nickname'] as String? ?? '친구',
+      tag: json['tag'] as String? ?? '',
+      avatarIcon: json['avatarIcon'] as String? ?? 'simple_chick',
+      invitedAt: json['invitedAt'] != null
+          ? (DateTime.tryParse(json['invitedAt'].toString()) ?? DateTime.now())
+          : DateTime.now(),
+    );
+  }
+}
+
 /// 모임 공유 캘린더 전용 일정 모델
 @immutable
 class RoomSharedEvent {
@@ -757,6 +797,7 @@ class ScheduleRoom {
     this.rounds = const [],
     this.settlementHistory = const [],
     this.meetingComments = const [],
+    this.pendingInvites = const [],
     this.isDeleted = false,
     this.deletedAt,
   });
@@ -789,6 +830,9 @@ class ScheduleRoom {
 
   /// 확정된 모임 일정에 멤버들이 남기는 댓글 (참석 여부·한마디)
   final List<NoticeComment> meetingComments;
+
+  /// 수락 대기 중인 보낸 모임 요청 목록
+  final List<SentRoomInvite> pendingInvites;
 
   final bool isDeleted;
   final DateTime? deletedAt;
@@ -827,6 +871,7 @@ class ScheduleRoom {
     List<SettlementRound>? rounds,
     List<SettlementRecord>? settlementHistory,
     List<NoticeComment>? meetingComments,
+    List<SentRoomInvite>? pendingInvites,
     bool? isDeleted,
     DateTime? deletedAt,
   }) {
@@ -852,6 +897,7 @@ class ScheduleRoom {
       rounds: rounds ?? this.rounds,
       settlementHistory: settlementHistory ?? this.settlementHistory,
       meetingComments: meetingComments ?? this.meetingComments,
+      pendingInvites: pendingInvites ?? this.pendingInvites,
       isDeleted: isDeleted ?? this.isDeleted,
       deletedAt: deletedAt ?? this.deletedAt,
     );
@@ -876,6 +922,8 @@ class ScheduleRoom {
         'rounds': rounds.map((r) => r.toJson()).toList(),
         'settlementHistory': settlementHistory.map((r) => r.toJson()).toList(),
         'meetingComments': meetingComments.map((c) => c.toJson()).toList(),
+        if (pendingInvites.isNotEmpty)
+          'pendingInvites': pendingInvites.map((p) => p.toJson()).toList(),
         'isDeleted': isDeleted,
         if (deletedAt != null) 'deletedAt': deletedAt!.toIso8601String(),
       };
@@ -938,6 +986,8 @@ class ScheduleRoom {
           parseList(json['settlementHistory'], SettlementRecord.fromJson),
       meetingComments:
           parseList(json['meetingComments'], NoticeComment.fromJson),
+      pendingInvites:
+          parseList(json['pendingInvites'], SentRoomInvite.fromJson),
       isDeleted: json['isDeleted'] as bool? ?? false,
       deletedAt: json['deletedAt'] is String
           ? DateTime.tryParse(json['deletedAt'] as String)

@@ -42,7 +42,10 @@ class RoomManagementDrawer extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
   ) async {
-    final existingUids = room.members.map((m) => m.uid).toSet();
+    final existingUids = {
+      ...room.members.map((m) => m.uid),
+      ...room.pendingInvites.map((p) => p.uid),
+    };
     final picked = await showInlineFriendInviteSheet(
       context,
       title: '모임에 친구 초대하기',
@@ -52,10 +55,10 @@ class RoomManagementDrawer extends ConsumerWidget {
       multiSubmitLabelPrefix: '선택한 친구 초대',
     );
     if (picked == null || picked.isEmpty || !context.mounted) return;
-    ref.read(scheduleRoomsProvider.notifier).inviteFriendsToRoom(room.id, picked);
+    ref.read(scheduleRoomsProvider.notifier).sendRoomInvitations(room.id, picked);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('친구 ${picked.length}명을 모임에 초대했습니다.'),
+        content: Text('친구 ${picked.length}명에게 모임 요청을 보냈습니다.'),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -920,233 +923,332 @@ class RoomManagementDrawer extends ConsumerWidget {
             ),
 
             Expanded(
-              child: ListView.builder(
+              child: ListView(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
-                itemCount: liveRoom.members.length,
-                itemBuilder: (context, index) {
-                  final m = liveRoom.members[index];
-                  final isSelf = m.uid == liveMe.uid;
-                  final displayName = isSelf
-                      ? m.name
-                      : friendState.displayMemberName(m.uid, m.name);
-                  final isFriend = friendState.isFriend(m.uid);
-                  final hasSent = friendState.hasSentRequest(m.uid);
-                  final isBlocked = friendState.isBlocked(m.uid);
+                children: [
+                  for (final m in liveRoom.members)
+                    () {
+                      final isSelf = m.uid == liveMe.uid;
+                      final displayName = isSelf
+                          ? m.name
+                          : friendState.displayMemberName(m.uid, m.name);
+                      final isFriend = friendState.isFriend(m.uid);
+                      final hasSent = friendState.hasSentRequest(m.uid);
+                      final isBlocked = friendState.isBlocked(m.uid);
 
-                  return ListTile(
-                    key: isSelf
-                        ? const Key('drawer_self_profile_tile')
-                        : Key('drawer_member_tile_${m.uid}'),
-                    dense: true,
-                    onTap: isSelf
-                        ? () => _showMyRoomProfileAndColorModal(
-                              context,
-                              ref,
-                              liveRoom,
-                              liveMe,
-                            )
-                        : null,
-                    contentPadding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    leading: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        CircleAvatar(
-                          radius: 17,
-                          backgroundColor: _parseHexColor(m.colorHex)
-                              .withValues(alpha: 0.45),
-                          child: (m.customPhotoUrl != null &&
-                                  m.customPhotoUrl!.isNotEmpty)
-                              ? ClipOval(
-                                  child: buildUserImage(
-                                    m.customPhotoUrl!,
-                                    width: 32,
-                                    height: 32,
-                                    fit: BoxFit.cover,
+                      return ListTile(
+                        key: isSelf
+                            ? const Key('drawer_self_profile_tile')
+                            : Key('drawer_member_tile_${m.uid}'),
+                        dense: true,
+                        onTap: isSelf
+                            ? () => _showMyRoomProfileAndColorModal(
+                                  context,
+                                  ref,
+                                  liveRoom,
+                                  liveMe,
+                                )
+                            : null,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        leading: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            CircleAvatar(
+                              radius: 17,
+                              backgroundColor: _parseHexColor(m.colorHex)
+                                  .withValues(alpha: 0.45),
+                              child: (m.customPhotoUrl != null &&
+                                      m.customPhotoUrl!.isNotEmpty)
+                                  ? ClipOval(
+                                      child: buildUserImage(
+                                        m.customPhotoUrl!,
+                                        width: 32,
+                                        height: 32,
+                                        fit: BoxFit.cover,
+                                      ),
+                                    )
+                                  : HaruChipIconViewer(
+                                      iconKey: m.icon,
+                                      size: 22,
+                                      circular: true,
+                                    ),
+                            ),
+                            Positioned(
+                              right: -1,
+                              bottom: -1,
+                              child: Container(
+                                width: 10,
+                                height: 10,
+                                decoration: BoxDecoration(
+                                  color: _parseHexColor(m.colorHex),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white,
+                                    width: 1.5,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        title: Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                displayName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.protoHeading,
+                                ),
+                              ),
+                            ),
+                            if (isSelf) ...[
+                              const SizedBox(width: 4),
+                              _buildRoleBadge(
+                                '나',
+                                AppColors.cleanCanvasBg,
+                                const Color(0xFF6B7280),
+                              ),
+                            ],
+                            if (m.isHost) ...[
+                              const SizedBox(width: 4),
+                              _buildRoleBadge(
+                                '방장',
+                                AppColors.chipYellowBg,
+                                AppColors.chipYellowText,
+                              ),
+                            ] else if (m.isCoHost) ...[
+                              const SizedBox(width: 4),
+                              _buildRoleBadge(
+                                '부방장',
+                                const Color(0xFFE8F5E9),
+                                const Color(0xFF2E6B3E),
+                              ),
+                            ],
+                          ],
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (isSelf)
+                              const Icon(
+                                Icons.palette_outlined,
+                                size: 16,
+                                color: Color(0xFF9CA3AF),
+                              )
+                            else if (!isFriend && !isBlocked) ...[
+                              if (hasSent)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.cleanCanvasBg,
+                                    borderRadius: BorderRadius.circular(7),
+                                  ),
+                                  child: const Text(
+                                    '요청중...',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF9CA3AF),
+                                    ),
                                   ),
                                 )
-                              : HaruChipIconViewer(
-                                  iconKey: m.icon,
-                                  size: 22,
-                                  circular: true,
+                              else
+                                InkWell(
+                                  key: Key('drawer_add_friend_${m.uid}'),
+                                  onTap: () async {
+                                    final messenger =
+                                        ScaffoldMessenger.of(context);
+                                    final targetUser = BattleTagUser(
+                                      uid: m.uid,
+                                      nickname: m.name,
+                                      tag: generateBattleTag(),
+                                      avatarIcon: m.icon,
+                                    );
+                                    final res = await ref
+                                        .read(friendSystemProvider.notifier)
+                                        .sendFriendRequest(targetUser);
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          res.ok
+                                              ? '${m.name}님에게 친구 요청을 보냈습니다.'
+                                              : (res.error ??
+                                                  '친구 요청을 보내지 못했어요.'),
+                                        ),
+                                        behavior: SnackBarBehavior.floating,
+                                      ),
+                                    );
+                                  },
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 3.5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.chipYellowBg,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: const Text(
+                                      '+ 친구',
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.chipYellowText,
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                        ),
-                        Positioned(
-                          right: -1,
-                          bottom: -1,
-                          child: Container(
-                            width: 10,
-                            height: 10,
-                            decoration: BoxDecoration(
-                              color: _parseHexColor(m.colorHex),
-                              shape: BoxShape.circle,
-                              border: Border.all(
+                            ],
+                            if (liveMe.isHost && !isSelf)
+                              PopupMenuButton<String>(
+                                icon: const Icon(
+                                  Icons.more_vert_rounded,
+                                  size: 18,
+                                  color: Color(0xFF6B7280),
+                                ),
                                 color: Colors.white,
-                                width: 1.5,
+                                onSelected: (action) {
+                                  final notifier = ref
+                                      .read(scheduleRoomsProvider.notifier);
+                                  if (action == 'cohost') {
+                                    notifier.toggleCoHost(liveRoom.id, m.uid);
+                                  } else if (action == 'delegate') {
+                                    notifier.delegateHost(liveRoom.id, m.uid);
+                                  } else if (action == 'kick') {
+                                    notifier.kickMember(liveRoom.id, m.uid);
+                                  }
+                                },
+                                itemBuilder: (_) => [
+                                  PopupMenuItem<String>(
+                                    value: 'cohost',
+                                    child: Text(
+                                      m.isCoHost ? '부방장 해제' : '부방장 지정',
+                                      style: const TextStyle(fontSize: 13),
+                                    ),
+                                  ),
+                                  const PopupMenuItem<String>(
+                                    value: 'delegate',
+                                    child: Text(
+                                      '방장 위임',
+                                      style: TextStyle(fontSize: 13),
+                                    ),
+                                  ),
+                                  const PopupMenuItem<String>(
+                                    value: 'kick',
+                                    child: Text(
+                                      '내보내기',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: Color(0xFFE11D48),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                          ],
+                        ),
+                      );
+                    }(),
+                  if (liveRoom.pendingInvites.isNotEmpty) ...[
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(6, 10, 6, 4),
+                      child: Text(
+                        '초대 요청중',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF9CA3AF),
+                        ),
+                      ),
+                    ),
+                    for (final pending in liveRoom.pendingInvites)
+                      Container(
+                        key: Key('drawer_pending_invite_${pending.uid}'),
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF3F4F6),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Row(
+                          children: [
+                            Opacity(
+                              opacity: 0.5,
+                              child: HaruChipIconViewer(
+                                iconKey: pending.avatarIcon,
+                                size: 22,
+                                circular: true,
                               ),
                             ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    title: Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            displayName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.protoHeading,
-                            ),
-                          ),
-                        ),
-                        if (isSelf) ...[
-                          const SizedBox(width: 4),
-                          _buildRoleBadge(
-                            '나',
-                            AppColors.cleanCanvasBg,
-                            const Color(0xFF6B7280),
-                          ),
-                        ],
-                        if (m.isHost) ...[
-                          const SizedBox(width: 4),
-                          _buildRoleBadge('방장', AppColors.chipYellowBg,
-                              AppColors.chipYellowText),
-                        ] else if (m.isCoHost) ...[
-                          const SizedBox(width: 4),
-                          _buildRoleBadge('부방장', const Color(0xFFE8F5E9),
-                              const Color(0xFF2E6B3E)),
-                        ],
-                      ],
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (isSelf)
-                          const Icon(
-                            Icons.palette_outlined,
-                            size: 16,
-                            color: Color(0xFF9CA3AF),
-                          )
-                        else if (!isFriend && !isBlocked) ...[
-                          if (hasSent)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.cleanCanvasBg,
-                                borderRadius: BorderRadius.circular(7),
-                              ),
-                              child: const Text(
-                                '요청됨',
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w700,
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '${pending.nickname} 요청중...',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
                                   color: Color(0xFF9CA3AF),
                                 ),
                               ),
-                            )
-                          else
-                            InkWell(
-                              key: Key('drawer_add_friend_${m.uid}'),
-                              onTap: () async {
-                                final messenger = ScaffoldMessenger.of(context);
-                                final targetUser = BattleTagUser(
-                                  uid: m.uid,
-                                  nickname: m.name,
-                                  tag: generateBattleTag(),
-                                  avatarIcon: m.icon,
-                                );
-                                final res = await ref
-                                    .read(friendSystemProvider.notifier)
-                                    .sendFriendRequest(targetUser);
-                                messenger.showSnackBar(
+                            ),
+                            TextButton(
+                              key: Key(
+                                'drawer_cancel_invite_${pending.uid}',
+                              ),
+                              onPressed: () {
+                                ref
+                                    .read(scheduleRoomsProvider.notifier)
+                                    .cancelRoomInvitation(
+                                      liveRoom.id,
+                                      pending.uid,
+                                    );
+                                ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
                                     content: Text(
-                                      res.ok
-                                          ? '${m.name}님에게 친구 요청을 보냈습니다.'
-                                          : (res.error ?? '친구 요청을 보내지 못했어요.'),
+                                      '${pending.nickname}님에게 보낸 모임 요청을 취소했습니다.',
                                     ),
                                     behavior: SnackBarBehavior.floating,
                                   ),
                                 );
                               },
-                              borderRadius: BorderRadius.circular(8),
-                              child: Container(
+                              style: TextButton.styleFrom(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 3.5,
+                                  horizontal: 8,
+                                  vertical: 4,
                                 ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.chipYellowBg,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: const Text(
-                                  '+ 친구',
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppColors.chipYellowText,
-                                  ),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              child: const Text(
+                                '취소',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF6B7280),
                                 ),
                               ),
                             ),
-                        ],
-                        if (liveMe.isHost && !isSelf)
-                          PopupMenuButton<String>(
-                            icon: const Icon(
-                              Icons.more_vert_rounded,
-                              size: 18,
-                              color: Color(0xFF6B7280),
-                            ),
-                            color: Colors.white,
-                            onSelected: (action) {
-                              final notifier =
-                                  ref.read(scheduleRoomsProvider.notifier);
-                              if (action == 'cohost') {
-                                notifier.toggleCoHost(liveRoom.id, m.uid);
-                              } else if (action == 'delegate') {
-                                notifier.delegateHost(liveRoom.id, m.uid);
-                              } else if (action == 'kick') {
-                                notifier.kickMember(liveRoom.id, m.uid);
-                              }
-                            },
-                            itemBuilder: (_) => [
-                              PopupMenuItem<String>(
-                                value: 'cohost',
-                                child: Text(
-                                  m.isCoHost ? '부방장 해제' : '부방장 지정',
-                                  style: const TextStyle(fontSize: 13),
-                                ),
-                              ),
-                              const PopupMenuItem<String>(
-                                value: 'delegate',
-                                child: Text(
-                                  '방장 위임',
-                                  style: TextStyle(fontSize: 13),
-                                ),
-                              ),
-                              const PopupMenuItem<String>(
-                                value: 'kick',
-                                child: Text(
-                                  '내보내기',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: Color(0xFFE11D48),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                      ],
-                    ),
-                  );
-                },
+                          ],
+                        ),
+                      ),
+                  ],
+                ],
               ),
             ),
 

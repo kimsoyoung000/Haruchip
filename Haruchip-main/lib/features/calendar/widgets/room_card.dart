@@ -13,10 +13,12 @@ class RoomCard extends StatelessWidget {
     super.key,
     required this.room,
     required this.onTap,
+    this.onCancelPendingInvite,
   });
 
   final ScheduleRoom room;
   final VoidCallback onTap;
+  final ValueChanged<String>? onCancelPendingInvite;
 
   Color _hexToColor(String hex) {
     final clean = hex.replaceAll('#', '');
@@ -137,6 +139,71 @@ class RoomCard extends StatelessWidget {
                             color: Color(0xFF1E293B),
                           ),
                         ),
+                      ],
+                    ),
+                  ),
+                for (final pending in room.pendingInvites)
+                  Container(
+                    key: Key('room_card_pending_invite_${room.id}_${pending.uid}'),
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF3F4F6),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: const Color(0xFFD1D5DB),
+                        width: 0.8,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Opacity(
+                          opacity: 0.5,
+                          child: HaruChipIconViewer(
+                            iconKey: pending.avatarIcon,
+                            size: 13,
+                            circular: true,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          '${pending.nickname} 요청중...',
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF9CA3AF),
+                          ),
+                        ),
+                        if (onCancelPendingInvite != null) ...[
+                          const SizedBox(width: 4),
+                          GestureDetector(
+                            key: Key(
+                              'room_card_cancel_invite_${room.id}_${pending.uid}',
+                            ),
+                            onTap: () => onCancelPendingInvite!(pending.uid),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(5),
+                                border: Border.all(
+                                  color: const Color(0xFFD1D5DB),
+                                ),
+                              ),
+                              child: const Text(
+                                '취소',
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF6B7280),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),

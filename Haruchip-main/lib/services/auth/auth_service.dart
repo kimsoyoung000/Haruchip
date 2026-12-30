@@ -114,22 +114,38 @@ class AuthService {
 
   Future<AuthResult> signInWithGoogle({SignupConsent? consent}) async {
     final idToken = await GoogleAuthService.instance.obtainIdToken();
-    return _social('google', {'idToken': idToken, ...?consent?.toJson()});
+    return _social('google', {
+      'idToken': idToken,
+      'nickname': generateRandomNickname(),
+      ...?consent?.toJson(),
+    });
   }
 
   Future<AuthResult> signInWithKakao({SignupConsent? consent}) async {
     final accessToken = await KakaoAuthService.instance.obtainAccessToken();
-    return _social('kakao', {'accessToken': accessToken, ...?consent?.toJson()});
+    return _social('kakao', {
+      'accessToken': accessToken,
+      'nickname': generateRandomNickname(),
+      ...?consent?.toJson(),
+    });
   }
 
   Future<AuthResult> signInWithNaver({SignupConsent? consent}) async {
     final accessToken = await NaverAuthService.instance.obtainAccessToken();
-    return _social('naver', {'accessToken': accessToken, ...?consent?.toJson()});
+    return _social('naver', {
+      'accessToken': accessToken,
+      'nickname': generateRandomNickname(),
+      ...?consent?.toJson(),
+    });
   }
 
   Future<AuthResult> signInWithApple({SignupConsent? consent}) async {
     final credential = await AppleAuthService.instance.obtainCredential();
-    return _social('apple', {...credential, ...?consent?.toJson()});
+    return _social('apple', {
+      ...credential,
+      'nickname': generateRandomNickname(),
+      ...?consent?.toJson(),
+    });
   }
 
   /// 이메일 로그인/가입 (서버 API 는 준비돼 있음 — 로그인 화면에는 소셜 3종만 노출)

@@ -728,7 +728,8 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
                   builder: (context, ref, _) {
                     final friendState = ref.watch(friendSystemProvider);
                     final friendCount = friendState.friends.length;
-                    final pendingCount = friendState.incomingRequests.length;
+                    final pendingCount = friendState.incomingRequests.length +
+                        friendState.incomingCategoryRequests.length;
                     return InkWell(
                       key: const Key('settings_friends_summary_tile'),
                       onTap: () => showFriendManagementModal(context),

@@ -166,6 +166,12 @@ class _DelayedRoomRemote implements RoomRemote {
   }) async {}
 
   @override
+  Future<void> cancelInvite({
+    required String roomId,
+    required String targetUid,
+  }) async {}
+
+  @override
   Future<void> leaveRoom({required String roomId}) async {}
 
   @override

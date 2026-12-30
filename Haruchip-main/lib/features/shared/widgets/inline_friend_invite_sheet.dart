@@ -25,6 +25,7 @@ Future<List<BattleTagUser>?> showInlineFriendInviteSheet(
   required String title,
   String? subtitle,
   bool allowMultiSelect = false,
+  bool friendsOnly = false,
   Set<String> excludedUids = const {},
   List<BattleTagUser> initialSelected = const [],
   String singleActionLabel = '연결',
@@ -38,6 +39,7 @@ Future<List<BattleTagUser>?> showInlineFriendInviteSheet(
       title: title,
       subtitle: subtitle,
       allowMultiSelect: allowMultiSelect,
+      friendsOnly: friendsOnly,
       excludedUids: excludedUids,
       initialSelected: initialSelected,
       singleActionLabel: singleActionLabel,
@@ -52,6 +54,7 @@ class InlineFriendInviteSheet extends ConsumerStatefulWidget {
     required this.title,
     this.subtitle,
     this.allowMultiSelect = false,
+    this.friendsOnly = false,
     this.excludedUids = const {},
     this.initialSelected = const [],
     this.singleActionLabel = '연결',
@@ -61,6 +64,9 @@ class InlineFriendInviteSheet extends ConsumerStatefulWidget {
   final String title;
   final String? subtitle;
   final bool allowMultiSelect;
+
+  /// true 면 이미 친구로 수락되어 친구 목록에 떠 있는 사람만 선택 가능 (카테고리 연동 전제 조건)
+  final bool friendsOnly;
   final Set<String> excludedUids;
   final List<BattleTagUser> initialSelected;
   final String singleActionLabel;
@@ -109,6 +115,7 @@ class _InlineFriendInviteSheetState
     setState(() => _query = trimmed);
 
     _debounce?.cancel();
+    if (widget.friendsOnly) return;
     final compact = trimmed.replaceAll(' ', '');
     if (compact.length < 2) {
       _searchSeq++;
@@ -359,10 +366,14 @@ class _InlineFriendInviteSheetState
                     onChanged: _onQueryChanged,
                     onSubmitted: (v) {
                       _debounce?.cancel();
-                      _runRemoteSearch(v.trim());
+                      if (!widget.friendsOnly) {
+                        _runRemoteSearch(v.trim());
+                      }
                     },
                     decoration: InputDecoration(
-                      hintText: '닉네임 또는 닉네임#태그로 검색 · 바로 추가',
+                      hintText: widget.friendsOnly
+                          ? '내 친구 목록에서 이름 또는 #태그 검색'
+                          : '닉네임 또는 닉네임#태그로 검색 · 바로 추가',
                       hintStyle: const TextStyle(
                         fontSize: 13,
                         color: AppColors.protoRadioUnselected,
@@ -465,9 +476,13 @@ class _InlineFriendInviteSheetState
                               borderRadius: BorderRadius.circular(14),
                             ),
                             child: Text(
-                              _query.isEmpty
-                                  ? '아직 등록된 친구가 없어요.\n위 검색창에 닉네임#태그를 입력해 바로 친구 추가 후 초대해 보세요.'
-                                  : '일치하는 내 친구가 없어요.\n아래 전체 유저 검색 결과에서 바로 친구 추가 후 초대할 수 있어요.',
+                              widget.friendsOnly
+                                  ? (_query.isEmpty
+                                      ? '연동 요청할 수 있는 친구가 없어요.\n먼저 설정 → 친구에서 친구 요청을 수락해 친구가 되어주세요.'
+                                      : '일치하는 내 친구가 없어요.\n친구 목록에 있는 사람에게만 연동 요청을 보낼 수 있어요.')
+                                  : (_query.isEmpty
+                                      ? '아직 등록된 친구가 없어요.\n위 검색창에 닉네임#태그를 입력해 바로 친구 추가 후 초대해 보세요.'
+                                      : '일치하는 내 친구가 없어요.\n아래 전체 유저 검색 결과에서 바로 친구 추가 후 초대할 수 있어요.'),
                               textAlign: TextAlign.center,
                               style: const TextStyle(
                                 fontSize: 12.5,
@@ -480,8 +495,8 @@ class _InlineFriendInviteSheetState
                           for (final friend in filteredFriends)
                             _buildExistingFriendRow(friendState, friend),
 
-                        // 2) 전체 유저 검색 결과 섹션 (2글자 이상 입력 시 표시)
-                        if (compactQueryLen >= 2) ...[
+                        // 2) 전체 유저 검색 결과 섹션 (friendsOnly 가 아닐 때만 2글자 이상 입력 시 표시)
+                        if (!widget.friendsOnly && compactQueryLen >= 2) ...[
                           const Padding(
                             padding: EdgeInsets.symmetric(vertical: 12),
                             child: Divider(

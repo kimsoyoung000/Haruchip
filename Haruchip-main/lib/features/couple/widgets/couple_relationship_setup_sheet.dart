@@ -202,21 +202,36 @@ Future<bool> showCoupleRelationshipSetupSheet(
                                       ),
                                     ),
                                   );
+                                  final pendingReq = cRef.watch(
+                                    friendSystemProvider.select(
+                                      (s) => s.pendingOutgoingCategoryRequest(
+                                        categoryId: categoryId,
+                                        categoryKey: 'couple',
+                                        allowLegacyKeyFallback: allowLegacy,
+                                      ),
+                                    ),
+                                  );
                                   return Container(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 12,
                                       vertical: 10,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: AppColors.cleanCanvasBg,
+                                      color: link == null && pendingReq != null
+                                          ? const Color(0xFFF3F4F6)
+                                          : AppColors.cleanCanvasBg,
                                       borderRadius: BorderRadius.circular(12),
                                     ),
                                     child: Row(
                                       children: [
-                                        const Icon(
-                                          Icons.person_add_alt_1_rounded,
+                                        Icon(
+                                          link == null && pendingReq != null
+                                              ? Icons.hourglass_top_rounded
+                                              : Icons.person_add_alt_1_rounded,
                                           size: 18,
-                                          color: AppColors.protoHeading,
+                                          color: link == null && pendingReq != null
+                                              ? const Color(0xFF9CA3AF)
+                                              : AppColors.protoHeading,
                                         ),
                                         const SizedBox(width: 8),
                                         Expanded(
@@ -224,29 +239,74 @@ Future<bool> showCoupleRelationshipSetupSheet(
                                             crossAxisAlignment:
                                                 CrossAxisAlignment.start,
                                             children: [
-                                              const Text(
+                                              Text(
                                                 '함께하는 연인 연결',
                                                 style: TextStyle(
                                                   fontSize: 12.5,
                                                   fontWeight: FontWeight.w800,
-                                                  color: AppColors.protoHeading,
+                                                  color: link == null &&
+                                                          pendingReq != null
+                                                      ? const Color(0xFF6B7280)
+                                                      : AppColors.protoHeading,
                                                 ),
                                               ),
                                               Text(
                                                 link != null
                                                     ? '${link.partner.fullHandle} 연결됨'
-                                                    : '내 친구 선택 또는 닉네임#태그로 바로 초대',
+                                                    : (pendingReq != null
+                                                        ? pendingReq
+                                                            .outgoingPendingLabel
+                                                        : '내 친구 목록에서 연동 요청하기'),
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                   fontSize: 11,
-                                                  color: AppColors.protoSubtitle,
+                                                  color: link == null &&
+                                                          pendingReq != null
+                                                      ? const Color(0xFF9CA3AF)
+                                                      : AppColors.protoSubtitle,
                                                 ),
                                               ),
                                             ],
                                           ),
                                         ),
                                         const SizedBox(width: 8),
+                                        if (link == null && pendingReq != null)
+                                          TextButton(
+                                            key: Key(
+                                              'couple_setup_cancel_pending_${pendingReq.id}',
+                                            ),
+                                            onPressed: () async {
+                                              await cRef
+                                                  .read(
+                                                    friendSystemProvider
+                                                        .notifier,
+                                                  )
+                                                  .cancelCategoryShareRequest(
+                                                    pendingReq.id,
+                                                  );
+                                            },
+                                            style: TextButton.styleFrom(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 8,
+                                                vertical: 4,
+                                              ),
+                                              minimumSize: Size.zero,
+                                              tapTargetSize:
+                                                  MaterialTapTargetSize
+                                                      .shrinkWrap,
+                                            ),
+                                            child: const Text(
+                                              '취소',
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w700,
+                                                color: Color(0xFF6B7280),
+                                              ),
+                                            ),
+                                          )
+                                        else
                                         ElevatedButton(
                                           key: const Key(
                                             'couple_setup_invite_partner_btn',
@@ -255,54 +315,36 @@ Future<bool> showCoupleRelationshipSetupSheet(
                                             final picked =
                                                 await showInlineFriendInviteSheet(
                                               consumerCtx,
-                                              title: '커플 파트너 초대',
+                                              title: '커플 연동 요청',
                                               subtitle:
-                                                  '내 친구에서 선택하거나 닉네임#태그로 검색해 바로 추가·초대하세요.',
+                                                  '먼저 친구로 수락된 내 친구 목록에서만 연동 요청을 보낼 수 있어요.',
                                               allowMultiSelect: false,
-                                              singleActionLabel: '연결',
+                                              friendsOnly: true,
+                                              singleActionLabel: '요청',
                                             );
                                             if (picked == null ||
                                                 picked.isEmpty) {
                                               return;
                                             }
                                             final partner = picked.first;
-                                            await cRef
+                                            final res = await cRef
                                                 .read(friendSystemProvider
                                                     .notifier)
-                                                .connectCategoryPartner(
+                                                .sendCategoryShareRequest(
                                                   categoryKey: 'couple',
                                                   categoryId: categoryId,
-                                                  partner: partner,
+                                                  categoryName: '커플',
+                                                  target: partner,
                                                 );
-                                            if (hasCatId) {
-                                              cRef
-                                                  .read(
-                                                    coupleByCategoryProvider(
-                                                      categoryId,
-                                                    ).notifier,
-                                                  )
-                                                  .updatePartner(
-                                                    partnerName:
-                                                        partner.nickname,
-                                                    partnerIcon:
-                                                        partner.avatarIcon,
-                                                  );
-                                            } else {
-                                              cRef
-                                                  .read(coupleProvider.notifier)
-                                                  .updatePartner(
-                                                    partnerName:
-                                                        partner.nickname,
-                                                    partnerIcon:
-                                                        partner.avatarIcon,
-                                                  );
-                                            }
                                             if (consumerCtx.mounted) {
                                               ScaffoldMessenger.of(consumerCtx)
                                                   .showSnackBar(
                                                 SnackBar(
                                                   content: Text(
-                                                    '${partner.nickname}님과 커플 동기화가 연결되었습니다.',
+                                                    res.ok
+                                                        ? '${partner.nickname}님에게 커플 연동 요청을 보냈어요. 수락하면 연동됩니다.'
+                                                        : (res.error ??
+                                                            '연동 요청을 보내지 못했어요.'),
                                                   ),
                                                   behavior:
                                                       SnackBarBehavior.floating,
@@ -329,7 +371,7 @@ Future<bool> showCoupleRelationshipSetupSheet(
                                             ),
                                           ),
                                           child: Text(
-                                            link != null ? '변경' : '친구 초대',
+                                            link != null ? '변경' : '연동 요청',
                                             style: const TextStyle(
                                               fontSize: 12,
                                               fontWeight: FontWeight.w800,

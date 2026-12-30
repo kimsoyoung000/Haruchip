@@ -5,6 +5,7 @@ import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
+import '../../../models/user/app_user.dart';
 import '../../../services/api/haruchip_api.dart';
 import '../../../services/auth/auth_service.dart';
 import '../../../services/auth/apple_auth_service.dart';
@@ -15,7 +16,6 @@ import '../../home/screens/main_shell_screen.dart';
 import '../providers/legal_consent_provider.dart';
 import 'app_permission_screen.dart';
 import 'legal_consent_screen.dart';
-import 'nickname_setup_screen.dart';
 
 /// 소셜 로그인 종류. Apple은 iOS에서 제공한다.
 enum SocialProvider { kakao, naver, google, apple }
@@ -67,14 +67,42 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (_) {}
     if (container != null) {
       await container.read(legalConsentProvider.notifier).syncConsentToServer();
-      // 구글·카카오·네이버·Apple 모두, 닉네임을 정하기 전에는 다음으로 넘어가지 않는다
-      if (mounted && AuthService.instance.currentUser?.nicknameConfirmed == false) {
-        await Navigator.of(context).push<void>(
-          MaterialPageRoute(builder: (_) => const NicknameSetupScreen()),
-        );
-        if (!mounted ||
-            AuthService.instance.currentUser?.nicknameConfirmed != true) {
-          return;
+      // 소셜 최초 로그인 시 별도 닉네임 입력 화면으로 강제 이동하지 않고,
+      // 자동 배정된 랜덤 닉네임(+4자리 tag)을 조용히 확정해 둔다 (추후 설정에서 자유롭게 변경 가능).
+      final currentUser = AuthService.instance.currentUser;
+      final api = AuthService.instance.api;
+      if (currentUser != null && !currentUser.nicknameConfirmed) {
+        final rawNick = currentUser.nickname.trim();
+        final assignedNick = (rawNick.isEmpty ||
+                rawNick == '하루칩 여행자' ||
+                rawNick.contains(' '))
+            ? generateRandomNickname()
+            : rawNick;
+        if (api != null) {
+          try {
+            final patched = await api.patch<Map<String, dynamic>>(
+              '/api/users/me',
+              data: {'nickname': assignedNick},
+            );
+            if (patched != null) {
+              AuthService.instance.updateCurrentUser(AppUser.fromJson(patched));
+            }
+          } catch (_) {
+            // 서버 반영 실패 시에도 로그인 흐름은 끊지 않고 로컬 닉네임으로 진행한다
+            AuthService.instance.updateCurrentUser(
+              currentUser.copyWith(
+                nickname: assignedNick,
+                nicknameConfirmed: true,
+              ),
+            );
+          }
+        } else {
+          AuthService.instance.updateCurrentUser(
+            currentUser.copyWith(
+              nickname: assignedNick,
+              nicknameConfirmed: true,
+            ),
+          );
         }
       }
       await container.read(userSessionProvider.notifier).waitUntilReady();

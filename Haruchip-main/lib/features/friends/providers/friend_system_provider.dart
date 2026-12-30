@@ -13,6 +13,8 @@ import '../../../services/storage/user_session.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../onboarding/providers/legal_consent_provider.dart';
+import '../../travel/models/trip_item.dart';
+import '../../travel/providers/travel_provider.dart';
 import '../models/battle_tag_user.dart';
 
 const String _kFriendSystemStoreKey = 'haruchip.friends.system.v1';
@@ -137,9 +139,16 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
           );
         }
         for (final entry in restored.partnerLinks.entries) {
-          Future.microtask(
-            () => _attachPartnerSyncStream(entry.key, entry.value.roomId),
-          );
+          if (entry.key.startsWith('travel_trip:')) {
+            final tripId = entry.key.substring('travel_trip:'.length);
+            Future.microtask(
+              () => _attachTripSyncStream(entry.key, entry.value.roomId, tripId),
+            );
+          } else {
+            Future.microtask(
+              () => _attachPartnerSyncStream(entry.key, entry.value.roomId),
+            );
+          }
         }
         Future.microtask(refreshFromServer);
         return restored;
@@ -463,6 +472,601 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
         .where((r) => !_isServerUserId(r.targetUser.id) && !serverIds.contains(r.targetUser.id))
         .toList();
     state = state.copyWith(relationships: [...localOnly, ...serverRels]);
+    await _refreshCategoryShareRequestsFromServer();
+  }
+
+  /// 서버의 카테고리 연동 요청 목록 동기화 (V9 미배포 서버 404/405 시 로컬 상태 안전 유지)
+  Future<void> _refreshCategoryShareRequestsFromServer() async {
+    final api = _api;
+    if (api == null || ref.read(currentUserProvider) == null) return;
+    try {
+      final rawList = await api.get<List<dynamic>>('/api/category-share-requests');
+      if (rawList == null) return;
+      final serverReqs = <CategoryShareRequest>[];
+      for (final raw in rawList) {
+        if (raw is! Map) continue;
+        try {
+          serverReqs.add(
+            CategoryShareRequest.fromJson(Map<String, dynamic>.from(raw)),
+          );
+        } catch (_) {}
+      }
+      final serverIds = serverReqs.map((r) => r.id).toSet();
+      final localOnly = state.categoryShareRequests
+          .where((r) => !serverIds.contains(r.id) && r.id.startsWith('csr_local_'))
+          .toList();
+      state = state.copyWith(
+        categoryShareRequests: [...localOnly, ...serverReqs],
+      );
+    } on ApiException catch (e) {
+      if (e.status == 404 || e.status == 405) return;
+    } catch (_) {}
+  }
+
+  /// 커플 · 여행 · 군대 · 결혼준비 카테고리 연동 요청 전송
+  ///
+  /// - 전제 조건: 먼저 친구로 수락되어 친구 목록에 떠 있는 사람에게만 요청 가능
+  /// - 커플/군대/결혼준비: 카테고리 전체 연동(`scope: category`)
+  /// - 여행: 특정 여행 일정 1건(`trip`)만 연동(`scope: trip`)
+  Future<({bool ok, String? error, CategoryShareRequest? request})>
+      sendCategoryShareRequest({
+    required String categoryKey,
+    String? categoryId,
+    String? categoryName,
+    required AppUser target,
+    TripItem? trip,
+    Map<String, dynamic>? categorySnapshot,
+  }) async {
+    if (target.id == state.myProfile.id) {
+      return (ok: false, error: '자기 자신에게는 요청할 수 없어요.', request: null);
+    }
+    if (!state.isFriend(target.id)) {
+      return (
+        ok: false,
+        error: '먼저 친구 목록에 등록된 친구에게만 연동 요청을 보낼 수 있어요.',
+        request: null,
+      );
+    }
+    if (state.isBlocked(target.id)) {
+      return (ok: false, error: '차단한 사용자에게는 요청할 수 없어요.', request: null);
+    }
+
+    final isTrip = categoryKey == 'travel';
+    if (isTrip && trip == null) {
+      return (ok: false, error: '연동할 여행 일정을 선택해 주세요.', request: null);
+    }
+
+    // 중복 대기 요청 방지
+    final alreadyPending = state.outgoingCategoryRequests.any((r) {
+      if (isTrip) {
+        return r.isTripScope &&
+            r.targetTripId == trip!.id &&
+            r.toUser.id == target.id;
+      }
+      final sameTargetCat = (categoryId != null && categoryId.isNotEmpty)
+          ? (r.categoryId == categoryId ||
+              (r.categoryId == null && r.categoryKey == categoryKey))
+          : r.categoryKey == categoryKey;
+      return !r.isTripScope && sameTargetCat && r.toUser.id == target.id;
+    });
+    if (alreadyPending) {
+      return (ok: false, error: '이미 연동 요청을 보냈어요.', request: null);
+    }
+
+    final uids = [state.myProfile.id, target.id]..sort();
+    final roomId = isTrip
+        ? 'travel_trip_${trip!.id}_${uids.join('_')}'
+        : '${(categoryId != null && categoryId.isNotEmpty) ? categoryId : categoryKey}_${uids.join('_')}';
+
+    final now = DateTime.now();
+    var req = CategoryShareRequest(
+      id: 'csr_local_${now.microsecondsSinceEpoch}',
+      categoryKey: categoryKey,
+      categoryId: categoryId,
+      categoryName: categoryName ?? categoryShareLabelForKey(categoryKey),
+      scope: isTrip ? CategoryShareScope.trip : CategoryShareScope.category,
+      targetTripId: trip?.id,
+      targetTripTitle: trip?.destination,
+      tripSnapshot: trip?.toJson(),
+      categorySnapshot: categorySnapshot,
+      roomId: roomId,
+      fromUser: state.myProfile,
+      toUser: target,
+      direction: 'outgoing',
+      status: CategoryShareRequestStatus.pending,
+      version: 0,
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    final prevReqs = state.categoryShareRequests;
+    state = state.copyWith(categoryShareRequests: [req, ...prevReqs]);
+
+    final api = _api;
+    if (api != null &&
+        ref.read(currentUserProvider) != null &&
+        _isServerUserId(target.id)) {
+      try {
+        final res = await api.post<Map<String, dynamic>>(
+          '/api/category-share-requests',
+          data: {
+            'recipientUserId': target.id,
+            'categoryKey': categoryKey,
+            'shareScope': req.scope.toJson(),
+            if (categoryId != null) 'sourceCategoryId': categoryId,
+            'sourceCategoryName': req.categoryName,
+            if (trip != null) 'targetTripId': trip.id,
+            if (trip != null) 'targetTripTitle': trip.destination,
+            'sharedRoomCode': roomId,
+            if (trip != null)
+              'snapshotPayload': trip.toJson()
+            else if (categorySnapshot != null)
+              'snapshotPayload': categorySnapshot,
+          },
+        );
+        if (res != null) {
+          final localId = req.id;
+          final serverReq = CategoryShareRequest.fromJson(res).copyWith(
+            direction: 'outgoing',
+            fromUser: state.myProfile,
+            toUser: target,
+          );
+          req = serverReq;
+          state = state.copyWith(
+            categoryShareRequests: [
+              serverReq,
+              ...state.categoryShareRequests.where(
+                (r) => r.id != localId && r.id != serverReq.id,
+              ),
+            ],
+          );
+        }
+      } on ApiException catch (e) {
+        if (e.status != 404 && e.status != 405) {
+          state = state.copyWith(categoryShareRequests: prevReqs);
+          return (
+            ok: false,
+            error: e.message.trim().isNotEmpty
+                ? e.message.trim()
+                : '연동 요청을 보내지 못했어요.',
+            request: null,
+          );
+        }
+      } catch (_) {
+        // 오프라인/미연결 상태에서는 로컬 대기 상태 유지
+      }
+    }
+
+    return (ok: true, error: null, request: req);
+  }
+
+  /// 보낸 카테고리 연동 요청 취소 (`CANCELED`)
+  Future<({bool ok, String? error})> cancelCategoryShareRequest(
+    String requestId,
+  ) async {
+    final idx = state.categoryShareRequests.indexWhere(
+      (r) => r.id == requestId && r.isOutgoing && r.isPending,
+    );
+    if (idx < 0) {
+      return (ok: false, error: '취소할 연동 요청을 찾을 수 없어요.');
+    }
+    final prevReqs = state.categoryShareRequests;
+    state = state.copyWith(
+      categoryShareRequests:
+          prevReqs.where((r) => r.id != requestId).toList(),
+    );
+
+    final api = _api;
+    if (api != null &&
+        ref.read(currentUserProvider) != null &&
+        !requestId.startsWith('csr_local_')) {
+      try {
+        await api.delete<void>(
+          '/api/category-share-requests/${Uri.encodeComponent(requestId)}',
+        );
+      } on ApiException catch (e) {
+        if (e.status != 404 && e.status != 405) {
+          state = state.copyWith(categoryShareRequests: prevReqs);
+          return (
+            ok: false,
+            error: e.message.trim().isNotEmpty
+                ? e.message.trim()
+                : '연동 요청을 취소하지 못했어요.',
+          );
+        }
+      } catch (_) {}
+    }
+
+    return (ok: true, error: null);
+  }
+
+  /// 상대방에게서 받은 카테고리 연동 요청 추가 (서버 폴링/테스트 공용)
+  void receiveCategoryShareRequest(CategoryShareRequest request) {
+    if (state.isBlocked(request.fromUser.id)) return;
+    final incoming = request.copyWith(
+      direction: 'incoming',
+      status: CategoryShareRequestStatus.pending,
+    );
+    final exists = state.categoryShareRequests.any(
+      (r) => r.id == incoming.id && r.isPending,
+    );
+    if (exists) return;
+    state = state.copyWith(
+      categoryShareRequests: [incoming, ...state.categoryShareRequests],
+    );
+  }
+
+  /// 받은 카테고리 연동 요청 수락 (`ACCEPTED`)
+  ///
+  /// - 커플 / 군대 / 결혼준비: 해당 카테고리 전체 읽기/쓰기 공유 연동 (없으면 자동 생성)
+  /// - 여행: 여행 카테고리 전체가 아니라 **요청한 특정 여행 일정 1개만** 연동
+  ///   - B에게 여행 카테고리가 없으면 여행 카테고리 자동 생성 후 해당 여행 1개 추가·연동
+  ///   - B에게 이미 여행 카테고리가 있으면 기존 여행 목록 안에 해당 여행 1개만 추가·연동
+  Future<({bool ok, String? error})> acceptCategoryShareRequest(
+    String requestId,
+  ) async {
+    final idx = state.categoryShareRequests.indexWhere(
+      (r) => r.id == requestId && r.isIncoming && r.isPending,
+    );
+    if (idx < 0) {
+      return (ok: false, error: '처리할 카테고리 요청을 찾을 수 없어요.');
+    }
+    final req = state.categoryShareRequests[idx];
+    final prevReqs = state.categoryShareRequests;
+
+    // 서버에 수락 반영 (V9 미배포 404/405 시 로컬 수락 처리 진행)
+    final api = _api;
+    if (api != null &&
+        ref.read(currentUserProvider) != null &&
+        !requestId.startsWith('csr_local_')) {
+      try {
+        await api.post<void>(
+          '/api/category-share-requests/${Uri.encodeComponent(requestId)}/accept',
+        );
+      } on ApiException catch (e) {
+        if (e.status != 404 && e.status != 405) {
+          return (
+            ok: false,
+            error: e.message.trim().isNotEmpty
+                ? e.message.trim()
+                : '카테고리 요청을 수락하지 못했어요.',
+          );
+        }
+      } catch (_) {}
+    }
+
+    // 수락된 요청 상태 업데이트
+    final updatedReqs = [
+      for (final r in prevReqs)
+        if (r.id == requestId)
+          r.copyWith(
+            status: CategoryShareRequestStatus.accepted,
+            updatedAt: DateTime.now(),
+          )
+        else
+          r,
+    ];
+    state = state.copyWith(categoryShareRequests: updatedReqs);
+
+    if (req.isTripScope) {
+      await _applyAcceptedTravelTripShare(req);
+    } else {
+      await _applyAcceptedCategoryShare(req);
+    }
+
+    return (ok: true, error: null);
+  }
+
+  /// 받은 카테고리 연동 요청 거절 (`REJECTED`)
+  Future<({bool ok, String? error})> rejectCategoryShareRequest(
+    String requestId,
+  ) async {
+    final idx = state.categoryShareRequests.indexWhere(
+      (r) => r.id == requestId && r.isIncoming && r.isPending,
+    );
+    if (idx < 0) {
+      return (ok: false, error: '거절할 카테고리 요청을 찾을 수 없어요.');
+    }
+    final prevReqs = state.categoryShareRequests;
+    state = state.copyWith(
+      categoryShareRequests:
+          prevReqs.where((r) => r.id != requestId).toList(),
+    );
+
+    final api = _api;
+    if (api != null &&
+        ref.read(currentUserProvider) != null &&
+        !requestId.startsWith('csr_local_')) {
+      try {
+        await api.post<void>(
+          '/api/category-share-requests/${Uri.encodeComponent(requestId)}/reject',
+        );
+      } on ApiException catch (e) {
+        if (e.status != 404 && e.status != 405) {
+          state = state.copyWith(categoryShareRequests: prevReqs);
+          return (
+            ok: false,
+            error: e.message.trim().isNotEmpty
+                ? e.message.trim()
+                : '카테고리 요청을 거절하지 못했어요.',
+          );
+        }
+      } catch (_) {}
+    }
+
+    return (ok: true, error: null);
+  }
+
+  /// 커플 · 군대 · 결혼준비 카테고리 전체 연동 적용
+  Future<void> _applyAcceptedCategoryShare(CategoryShareRequest req) async {
+    final categories = ref.read(categoryListProvider);
+    final existing = categories
+        .where((c) => !c.isDeleted && c.categoryKey == req.categoryKey)
+        .firstOrNull;
+
+    String? targetCategoryId = existing?.id;
+    if (existing == null) {
+      final (name, emoji, colorHex) = switch (req.categoryKey) {
+        'couple' => ('커플', 'simple_heart', '#FF8DA1'),
+        'military' => ('군대 (곰신)', 'simple_medal', '#A3E635'),
+        'wedding' => ('결혼 준비', 'simple_ring', '#FDA4AF'),
+        _ => (req.categoryName.isNotEmpty ? req.categoryName : '공유 카테고리', 'simple_star', '#FFE699'),
+      };
+      final created = ref.read(categoryListProvider.notifier).addCategory(
+            categoryKey: req.categoryKey,
+            name: name,
+            emoji: emoji,
+            colorHex: colorHex,
+          );
+      targetCategoryId = created.id;
+    }
+
+    await connectCategoryPartner(
+      categoryKey: req.categoryKey,
+      categoryId: targetCategoryId,
+      partner: req.fromUser,
+      explicitRoomId: req.roomId.isNotEmpty ? req.roomId : null,
+    );
+
+    if (req.categorySnapshot != null && targetCategoryId != null) {
+      final freshCats = ref.read(categoryListProvider);
+      final target =
+          freshCats.where((c) => c.id == targetCategoryId).firstOrNull;
+      if (target != null) {
+        final merged = Map<String, dynamic>.from(target.metadata ?? const {})
+          ..addAll(req.categorySnapshot!);
+        ref
+            .read(categoryListProvider.notifier)
+            .updateCategory(target.copyWith(metadata: merged));
+      }
+    }
+  }
+
+  /// 여행 특정 일정 1건 연동 적용:
+  /// - B에게 여행 카테고리가 없으면 자동 생성 후 해당 여행 1개 추가·연동
+  /// - B에게 이미 여행 카테고리가 있으면 기존 여행 목록 안에 해당 여행 1개만 추가·연동
+  Future<void> _applyAcceptedTravelTripShare(CategoryShareRequest req) async {
+    final categories = ref.read(categoryListProvider);
+    var travelCat = categories
+        .where((c) => !c.isDeleted && c.categoryKey == 'travel')
+        .firstOrNull;
+
+    travelCat ??= ref.read(categoryListProvider.notifier).addCategory(
+          categoryKey: 'travel',
+          name: '여행',
+          emoji: 'simple_airplane',
+          colorHex: '#A9DEF9',
+        );
+
+    final tripId = req.targetTripId ??
+        'shared-trip-${DateTime.now().millisecondsSinceEpoch}';
+    final TripItem incomingTrip;
+    if (req.tripSnapshot != null) {
+      final parsed = TripItem.fromJson(req.tripSnapshot!);
+      final companionIds = <String>{
+        ...parsed.companionUserIds.where((id) => id != state.myProfile.id),
+        req.fromUser.id,
+      }.toList();
+      final companionNames = <String>{
+        ...parsed.companionNames
+            .where((n) => n.trim().isNotEmpty && n != state.myProfile.nickname),
+        req.fromUser.nickname,
+      }.toList();
+      incomingTrip = parsed.copyWith(
+        id: tripId,
+        categoryId: travelCat.id,
+        linkedRoomId: req.roomId.isNotEmpty ? req.roomId : parsed.linkedRoomId,
+        companionUserIds: companionIds,
+        companionNames: companionNames,
+        isSharedOwner: false,
+        detachedFromShared: false,
+      );
+    } else {
+      final now = DateTime.now();
+      incomingTrip = TripItem(
+        id: tripId,
+        destination: req.targetTripTitle ?? '공유 여행',
+        startDate: now,
+        endDate: now.add(const Duration(days: 2)),
+        themeColorHex: '#0369A1',
+        categoryId: travelCat.id,
+        linkedRoomId: req.roomId,
+        companionUserIds: [req.fromUser.id],
+        companionNames: [req.fromUser.nickname],
+        isSharedOwner: false,
+        detachedFromShared: false,
+      );
+    }
+
+    final existingTrips = ref.read(travelTripListProvider);
+    final tripNotifier = ref.read(travelTripListProvider.notifier);
+    if (existingTrips.any((t) => t.id == incomingTrip.id)) {
+      tripNotifier.updateTrip(incomingTrip);
+    } else {
+      tripNotifier.addTrip(incomingTrip);
+    }
+
+    final roomId = req.roomId.isNotEmpty
+        ? req.roomId
+        : 'travel_trip_${incomingTrip.id}_${([state.myProfile.id, req.fromUser.id]..sort()).join('_')}';
+    final linkKey = 'travel_trip:${incomingTrip.id}';
+    final link = CategoryPartnerLink(
+      categoryKey: linkKey,
+      partner: req.fromUser,
+      roomId: roomId,
+      connectedAt: DateTime.now(),
+    );
+    state = state.copyWith(
+      partnerLinks: Map<String, CategoryPartnerLink>.from(state.partnerLinks)
+        ..[linkKey] = link,
+    );
+
+    if (_isServerUserId(req.fromUser.id)) {
+      await _server((api) => api.post<Map<String, dynamic>>(
+            '/api/shared-rooms/${Uri.encodeComponent(roomId)}/join',
+            data: {'type': 'CATEGORY_PARTNER', 'partnerUserId': req.fromUser.id},
+          ));
+    }
+    _attachTripSyncStream(linkKey, roomId, incomingTrip.id);
+  }
+
+  /// 공유된 여행 1건 변경 사항을 낙관적 락(`expectedVersion`)으로 서버에 푸시
+  Future<void> pushSharedTripUpdate(TripItem trip) async {
+    if (trip.detachedFromShared) return;
+    final linkKey = 'travel_trip:${trip.id}';
+    final roomId = state.partnerLinks[linkKey]?.roomId ?? trip.linkedRoomId;
+    if (roomId == null || roomId.isEmpty) return;
+
+    final payload = <String, dynamic>{
+      'sharedTrip': trip.toJson(),
+      'updatedBy': state.myProfile.id,
+      'updatedAt': DateTime.now().toIso8601String(),
+    };
+    await _putSharedRoomPayloadWithOptimisticLock(
+      linkKey: linkKey,
+      roomId: roomId,
+      payload: payload,
+    );
+  }
+
+  /// 여행 1건 삭제 시 공유방에서 내 멤버십만 탈퇴 (상대방 여행 데이터는 절대 지우지 않음)
+  void detachSharedTripLocally(String tripId) {
+    final linkKey = 'travel_trip:$tripId';
+    _partnerSubs.remove(linkKey)?.cancel();
+    _partnerVersions.remove(linkKey);
+    final roomId = state.partnerLinks[linkKey]?.roomId;
+    if (roomId != null && roomId.isNotEmpty) {
+      _server((api) => api.delete<void>(
+            '/api/shared-rooms/${Uri.encodeComponent(roomId)}/members/me',
+          ));
+    }
+    if (state.partnerLinks.containsKey(linkKey)) {
+      final nextLinks = Map<String, CategoryPartnerLink>.from(state.partnerLinks)
+        ..remove(linkKey);
+      state = state.copyWith(partnerLinks: nextLinks);
+    }
+    // 해당 여행에 대해 내가 보냈던 미수락 요청도 정리
+    final hasTripReqs = state.categoryShareRequests
+        .any((r) => r.isTripScope && r.targetTripId == tripId);
+    if (hasTripReqs) {
+      state = state.copyWith(
+        categoryShareRequests: state.categoryShareRequests
+            .where((r) => !(r.isTripScope && r.targetTripId == tripId))
+            .toList(),
+      );
+    }
+  }
+
+  /// 여행 단건 공유방 주기적 동기화 (`detachedFromShared == true` 이면 절대 덮어쓰지 않음)
+  void _attachTripSyncStream(String linkKey, String roomId, String tripId) {
+    _partnerSubs[linkKey]?.cancel();
+    if (_api == null) return;
+    Future<void> poll() async {
+      final data = await _server((api) => api.get<Map<String, dynamic>>(
+            '/api/shared-rooms/${Uri.encodeComponent(roomId)}',
+          ));
+      if (data == null) return;
+      final version = data['version'];
+      if (version is int && _partnerVersions[linkKey] == version) return;
+      if (version is int) _partnerVersions[linkKey] = version;
+      final payload = data['payload'];
+      final remoteTripRaw = payload is Map ? payload['sharedTrip'] : null;
+      if (remoteTripRaw is Map) {
+        try {
+          final currentTrips = ref.read(travelTripListProvider);
+          final local =
+              currentTrips.where((t) => t.id == tripId).firstOrNull;
+          if (local == null || local.detachedFromShared) return;
+          final remoteTrip = TripItem.fromJson(
+            Map<String, dynamic>.from(remoteTripRaw),
+          ).copyWith(
+            id: local.id,
+            categoryId: local.categoryId,
+            linkedRoomId: local.linkedRoomId,
+            detachedFromShared: false,
+          );
+          ref.read(travelTripListProvider.notifier).updateTrip(remoteTrip);
+        } catch (_) {}
+      }
+    }
+
+    poll();
+    _partnerSubs[linkKey] = Timer.periodic(kPartnerPollInterval, (_) => poll());
+  }
+
+  /// version + updated_at 기반 낙관적 락 쓰기 (409 충돌 시 최신 버전 새로고침 병합 후 1회 재시도)
+  Future<Map<String, dynamic>?> _putSharedRoomPayloadWithOptimisticLock({
+    required String linkKey,
+    required String roomId,
+    required Map<String, dynamic> payload,
+  }) async {
+    final api = _api;
+    if (api == null || ref.read(currentUserProvider) == null) return null;
+    final path = '/api/shared-rooms/${Uri.encodeComponent(roomId)}/payload';
+    try {
+      final expectedVersion = _partnerVersions[linkKey];
+      final res = await api.put<Map<String, dynamic>>(
+        path,
+        data: {
+          'payload': payload,
+          'merge': true,
+          if (expectedVersion != null) 'expectedVersion': expectedVersion,
+        },
+      );
+      final v = res?['version'];
+      if (v is int) _partnerVersions[linkKey] = v;
+      return res;
+    } on ApiException catch (e) {
+      if (e.status != 409) return null;
+      // 동시 수정 충돌(409) -> 서버 최신 버전 조회 후 마지막 저장 우선 병합 재시도
+      try {
+        final latest = await api.get<Map<String, dynamic>>(
+          '/api/shared-rooms/${Uri.encodeComponent(roomId)}',
+        );
+        final latestVersion = latest?['version'];
+        if (latestVersion is int) _partnerVersions[linkKey] = latestVersion;
+        final latestPayload = latest?['payload'];
+        final mergedPayload = <String, dynamic>{
+          if (latestPayload is Map) ...Map<String, dynamic>.from(latestPayload),
+          ...payload,
+        };
+        final retried = await api.put<Map<String, dynamic>>(
+          path,
+          data: {
+            'payload': mergedPayload,
+            'merge': true,
+            if (latestVersion is int) 'expectedVersion': latestVersion,
+          },
+        );
+        final v = retried?['version'];
+        if (v is int) _partnerVersions[linkKey] = v;
+        return retried;
+      } catch (_) {
+        return null;
+      }
+    } catch (_) {
+      return null;
+    }
   }
 
   /// 받은 친구 요청 추가 (`FriendStatus.incoming`)
@@ -693,9 +1297,13 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
         .toList();
     final nextLinks = Map<String, CategoryPartnerLink>.from(state.partnerLinks)
       ..removeWhere((_, link) => link.partner.id == uid);
+    final nextShareReqs = state.categoryShareRequests
+        .where((r) => r.fromUser.id != uid && r.toUser.id != uid)
+        .toList();
     state = state.copyWith(
       relationships: nextRelationships,
       partnerLinks: nextLinks,
+      categoryShareRequests: nextShareReqs,
     );
   }
 
@@ -708,6 +1316,9 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
         .toList();
     final nextLinks = Map<String, CategoryPartnerLink>.from(state.partnerLinks)
       ..removeWhere((_, link) => link.partner.id == user.id);
+    final nextShareReqs = state.categoryShareRequests
+        .where((r) => r.fromUser.id != user.id && r.toUser.id != user.id)
+        .toList();
     state = state.copyWith(
       relationships: [
         ...remaining,
@@ -719,6 +1330,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
         ),
       ],
       partnerLinks: nextLinks,
+      categoryShareRequests: nextShareReqs,
     );
   }
 
@@ -737,11 +1349,14 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     required String categoryKey,
     String? categoryId,
     required AppUser partner,
+    String? explicitRoomId,
   }) async {
     final linkKey =
         (categoryId != null && categoryId.isNotEmpty) ? categoryId : categoryKey;
     final uids = [state.myProfile.id, partner.id]..sort();
-    final roomId = '${linkKey}_${uids.join('_')}';
+    final roomId = (explicitRoomId != null && explicitRoomId.isNotEmpty)
+        ? explicitRoomId
+        : '${linkKey}_${uids.join('_')}';
     final link = CategoryPartnerLink(
       categoryKey: linkKey,
       partner: partner,
@@ -854,7 +1469,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     } catch (_) {}
   }
 
-  /// 양측 공동 작업자(Co-Editor) 변경 사항을 서버 공유방으로 즉시 푸시
+  /// 양측 공동 작업자(Co-Editor) 변경 사항을 서버 공유방으로 낙관적 락(`expectedVersion`) 푸시
   Future<void> pushSharedCategoryUpdate({
     required String categoryKey,
     String? categoryId,
@@ -865,19 +1480,15 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     final link = state.partnerLinks[linkKey] ??
         (categoryId == null ? state.partnerFor(categoryKey) : null);
     if (link == null) return;
-    final res = await _server((api) => api.put<Map<String, dynamic>>(
-          '/api/shared-rooms/${Uri.encodeComponent(link.roomId)}/payload',
-          data: {
-            'payload': {
-              'sharedMetadata': sharedMetadata,
-              'updatedBy': state.myProfile.id,
-              'updatedAt': DateTime.now().toIso8601String(),
-            },
-            'merge': true,
-          },
-        ));
-    final v = res?['version'];
-    if (v is int) _partnerVersions[linkKey] = v;
+    await _putSharedRoomPayloadWithOptimisticLock(
+      linkKey: linkKey,
+      roomId: link.roomId,
+      payload: {
+        'sharedMetadata': sharedMetadata,
+        'updatedBy': state.myProfile.id,
+        'updatedAt': DateTime.now().toIso8601String(),
+      },
+    );
   }
 
   /// 고유 `categoryId` 우선으로 연결된 파트너 정보를 조회한다 (레거시 키 폴백 포함).
@@ -1027,23 +1638,19 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
           .updateCategory(liveCat.copyWith(metadata: meta));
     }
 
-    // 3) 서버 연결 시 공유방 페이로드 즉시 푸시 (오프라인/실패 시 예외 무시)
-    final res = await _server((api) => api.put<Map<String, dynamic>>(
-          '/api/shared-rooms/${Uri.encodeComponent(roomId)}/payload',
-          data: {
-            'payload': {
-              'sharedMetadata': {
-                'lastSharedCalendarEvent': entry,
-              },
-              'updatedBy': state.myProfile.id,
-              'updatedAt': entry['updatedAt'],
-            },
-            'merge': true,
-          },
-        ));
+    // 3) 서버 연결 시 공유방 페이로드 낙관적 락 푸시 (오프라인/실패 시 예외 무시)
+    final res = await _putSharedRoomPayloadWithOptimisticLock(
+      linkKey: categoryId,
+      roomId: roomId,
+      payload: {
+        'sharedMetadata': {
+          'lastSharedCalendarEvent': entry,
+        },
+        'updatedBy': state.myProfile.id,
+        'updatedAt': entry['updatedAt'],
+      },
+    );
     if (res != null) {
-      final v = res['version'];
-      if (v is int) _partnerVersions[categoryId] = v;
       entry['syncedToServer'] = true;
       store.writeString(LocalStoreKeys.partnerSharedQueue, jsonEncode(queue));
     }

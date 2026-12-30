@@ -104,8 +104,10 @@ abstract class RoomRemote {
 
   Future<void> revokeInviteCode({required String roomId});
 
-  /// 친구 목록 다중 초대 / 모임 나가기 / 모임 영구 삭제
+  /// 친구 목록 다중 초대 / 보낸 초대 취소 / 모임 나가기 / 모임 영구 삭제
   Future<void> inviteFriends({required String roomId, required List<String> friendUids});
+
+  Future<void> cancelInvite({required String roomId, required String targetUid}) async {}
 
   Future<void> leaveRoom({required String roomId});
 
@@ -320,6 +322,22 @@ class ApiRoomRemote implements RoomRemote {
   }
 
   @override
+  Future<void> cancelInvite({
+    required String roomId,
+    required String targetUid,
+  }) async {
+    try {
+      await _api.delete<void>(
+        '/api/rooms/$roomId/invites/${Uri.encodeComponent(targetUid)}',
+      );
+      _changed();
+    } on ApiException catch (e) {
+      if (e.status == 404 || e.status == 405) return;
+      rethrow;
+    }
+  }
+
+  @override
   Future<void> leaveRoom({required String roomId}) async {
     await _api.delete<void>('/api/rooms/$roomId/members/me');
     _changed();
@@ -404,6 +422,10 @@ class ApiRoomRemote implements RoomRemote {
       meetingComments: ((j['meetingComments'] as List?) ?? const [])
           .whereType<Map>()
           .map((c) => NoticeComment.fromJson(Map<String, dynamic>.from(c)))
+          .toList(),
+      pendingInvites: ((j['pendingInvites'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((p) => SentRoomInvite.fromJson(Map<String, dynamic>.from(p)))
           .toList(),
     );
   }

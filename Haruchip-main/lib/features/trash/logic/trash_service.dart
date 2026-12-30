@@ -147,6 +147,9 @@ class TrashService {
 
     _ref.read(trashBinProvider.notifier).moveToTrash(trashItem);
     _ref.read(travelTripListProvider.notifier).deleteTrip(trip.id);
+    if (isDetached) {
+      _ref.read(friendSystemProvider.notifier).detachSharedTripLocally(trip.id);
+    }
 
     // 모임 공유 일정 함께 삭제 선택 시 별도 휴지통 레코드로 이동
     if (deleteRoomMirrors &&

@@ -317,6 +317,9 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
     final durationLabel = nights > 0 ? '$nights박 ${trip.durationInDays}일' : '당일';
     final displayCompanions =
         _resolveDisplayCompanionNames(trip, availableFriends);
+    final pendingTripRequests = ref.watch(
+      friendSystemProvider.select((s) => s.pendingOutgoingTripRequests(trip.id)),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -432,6 +435,79 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
                                 Icons.close_rounded,
                                 size: 13,
                                 color: _kSkyText,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  for (final pending in pendingTripRequests)
+                    Container(
+                      key: Key('trip_pending_share_${trip.id}_${pending.id}'),
+                      padding: const EdgeInsets.fromLTRB(9, 4, 6, 4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF3F4F6),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: const Color(0xFFD1D5DB)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.hourglass_top_rounded,
+                            size: 12,
+                            color: Color(0xFF9CA3AF),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            pending.outgoingPendingLabel,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF9CA3AF),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          InkWell(
+                            key: Key(
+                              'trip_cancel_pending_${trip.id}_${pending.id}',
+                            ),
+                            onTap: () async {
+                              final res = await ref
+                                  .read(friendSystemProvider.notifier)
+                                  .cancelCategoryShareRequest(pending.id);
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    res.ok
+                                        ? '${pending.toUser.nickname}님에게 보낸 여행 연동 요청을 취소했습니다.'
+                                        : (res.error ?? '요청을 취소하지 못했어요.'),
+                                  ),
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                            },
+                            borderRadius: BorderRadius.circular(999),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: const Color(0xFFD1D5DB),
+                                ),
+                              ),
+                              child: const Text(
+                                '취소',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF6B7280),
+                                ),
                               ),
                             ),
                           ),
@@ -668,9 +744,6 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
         categoryKey: 'travel',
       )),
     );
-    final companionLabel = trip.companionNames.isNotEmpty
-        ? trip.companionNames.join(', ')
-        : '${trip.companionUserIds.length}명';
     final targets = <SmartDeleteTarget>[
       const SmartDeleteTarget(
         scope: DeleteTargetScope.personalCalendar,
@@ -680,8 +753,8 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
       ),
       const SmartDeleteTarget(
         scope: DeleteTargetScope.linkedCategory,
-        title: '연결된 카테고리 (여행)',
-        subtitle: '내 여행 목록·짐 싸기·가계부 (휴지통 30일 보관)',
+        title: '내 여행 목록에서만 삭제',
+        subtitle: '상대방 데이터는 유지되며 내 휴지통에 30일 보관돼요',
         initialSelected: true,
       ),
       if (trip.linkedRoomId != null && trip.linkedRoomId!.isNotEmpty)
@@ -689,13 +762,6 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
           scope: DeleteTargetScope.roomShared,
           title: '모임 공유 일정',
           subtitle: '연결된 모임방에 올라간 여행 공유 일정',
-          initialSelected: false,
-        ),
-      if (trip.companionUserIds.isNotEmpty)
-        SmartDeleteTarget(
-          scope: DeleteTargetScope.sharedPartnerOrCompanions,
-          title: '동행인($companionLabel)에게서도 함께 삭제',
-          subtitle: '해제하면 내 목록에서만 삭제되고 동행인 보관함은 유지돼요',
           initialSelected: false,
         ),
     ];
@@ -712,7 +778,7 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
       ref.read(trashServiceProvider).trashTravelTrip(
             trip: trip,
             ownerUserId: myUid,
-            deleteForCompanions: selection.deleteForSharedOthers,
+            deleteForCompanions: false,
             deleteRoomMirrors: selection.deleteRoomShared,
           );
     }
@@ -1783,72 +1849,61 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
         );
   }
 
-  /// 커플·군대·웨딩·모임과 동일한 공통 인라인 친구 검색·추가 시트(다중 선택 모드) 호출
+  /// 여행 1건 연동 요청 시트 호출 (친구로 수락된 내 친구 목록에서만 선택 → 수락 전 `OOO님 요청중...` 표시)
   Future<void> _openInlineCompanionInviteSheet(
     BuildContext context,
     TripItem trip,
     List<_CompanionCandidate> availableFriends,
   ) async {
     final friendState = ref.read(friendSystemProvider);
-    final knownUsersByUid = <String, BattleTagUser>{
-      for (final u in kDiscoverableSampleUsers) u.uid: u,
-      for (final f in friendState.friends) f.uid: f,
+    final pendingUids = friendState
+        .pendingOutgoingTripRequests(trip.id)
+        .map((r) => r.toUser.id)
+        .toSet();
+    final excluded = <String>{
+      ...trip.companionUserIds,
+      ...pendingUids,
     };
-
-    // 현재 여행에 이미 등록된 동행 친구를 시트 초기 선택 상태로 매핑
-    final initialSelected = <BattleTagUser>[];
-    final activeInitialNicknames = <String>{};
-    for (int i = 0; i < trip.companionUserIds.length; i++) {
-      final uid = trip.companionUserIds[i];
-      final existing = knownUsersByUid[uid];
-      if (existing != null) {
-        initialSelected.add(existing);
-        activeInitialNicknames.add(existing.nickname.trim());
-      } else {
-        final fallbackName =
-            i < trip.companionNames.length ? trip.companionNames[i] : '동행 친구';
-        initialSelected.add(
-          BattleTagUser(
-            uid: uid,
-            nickname: fallbackName,
-            tag: '0000',
-          ),
-        );
-        activeInitialNicknames.add(fallbackName.trim());
-      }
-    }
-
-    // 친구 목록에서 이미 삭제된 뒤 텍스트만 영구 보존 중인 동행자 이름 분리 보존
-    final knownNicknames = {
-      ...availableFriends.map((f) => f.nickname.trim()),
-      ...activeInitialNicknames,
-    };
-    final preservedOrphans = trip.companionNames
-        .where((name) => !knownNicknames.contains(name.trim()))
-        .toList();
 
     final selectedUsers = await showInlineFriendInviteSheet(
       context,
-      title: '${trip.destination} 동행 친구 초대',
-      subtitle: '내 친구를 선택하거나 닉네임#태그로 검색해 바로 친구 추가 후 동행 초대할 수 있어요.',
+      title: '${trip.destination} 여행 연동 요청',
+      subtitle: '이 여행 일정 1개만 친구와 연동됩니다. 내 친구 목록에서 선택해 주세요.',
       allowMultiSelect: true,
-      initialSelected: initialSelected,
-      multiSubmitLabelPrefix: '동행 친구 저장',
+      friendsOnly: true,
+      excludedUids: excluded,
+      multiSubmitLabelPrefix: '여행 연동 요청 보내기',
     );
-    if (!mounted || selectedUsers == null) return;
+    if (!mounted || selectedUsers == null || selectedUsers.isEmpty) return;
 
-    final nextIds = selectedUsers.map((u) => u.uid).toList();
-    final nextNames = <String>{
-      for (final u in selectedUsers)
-        if (u.nickname.trim().isNotEmpty) u.nickname.trim(),
-      ...preservedOrphans,
-    }.toList();
-
-    ref.read(travelTripListProvider.notifier).setCompanions(
-          trip.id,
-          nextIds,
-          companionNames: nextNames,
-        );
+    final notifier = ref.read(friendSystemProvider.notifier);
+    var sentCount = 0;
+    String? lastError;
+    for (final user in selectedUsers) {
+      final res = await notifier.sendCategoryShareRequest(
+        categoryKey: 'travel',
+        categoryId: widget.categoryId ?? trip.categoryId,
+        categoryName: '여행',
+        target: user,
+        trip: trip,
+      );
+      if (res.ok) {
+        sentCount++;
+      } else {
+        lastError = res.error;
+      }
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(this.context).showSnackBar(
+      SnackBar(
+        content: Text(
+          sentCount > 0
+              ? '친구 $sentCount명에게 [${trip.destination}] 여행 연동 요청을 보냈어요.'
+              : (lastError ?? '여행 연동 요청을 보내지 못했어요.'),
+        ),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 }
 
@@ -1910,9 +1965,6 @@ class _TravelArchiveModalSheet extends ConsumerWidget {
     TripItem trip,
     CategoryThemeTokens tokens,
   ) async {
-    final companionLabel = trip.companionNames.isNotEmpty
-        ? trip.companionNames.join(', ')
-        : '${trip.companionUserIds.length}명';
     final targets = <SmartDeleteTarget>[
       const SmartDeleteTarget(
         scope: DeleteTargetScope.personalCalendar,
@@ -1921,21 +1973,14 @@ class _TravelArchiveModalSheet extends ConsumerWidget {
       ),
       const SmartDeleteTarget(
         scope: DeleteTargetScope.linkedCategory,
-        title: '지난 여행 보관함 (내 목록)',
-        subtitle: '내 휴지통으로 이동하며 30일 이내 개별 복구 가능',
+        title: '지난 여행 보관함 (내 목록에서만 삭제)',
+        subtitle: '상대방 기록은 유지되며 내 휴지통에 30일 보관돼요',
         initialSelected: true,
       ),
       if (trip.linkedRoomId != null && trip.linkedRoomId!.isNotEmpty)
         const SmartDeleteTarget(
           scope: DeleteTargetScope.roomShared,
           title: '모임 공유 일정',
-          initialSelected: false,
-        ),
-      if (trip.companionUserIds.isNotEmpty)
-        SmartDeleteTarget(
-          scope: DeleteTargetScope.sharedPartnerOrCompanions,
-          title: '동행인($companionLabel) 보관함에서도 함께 삭제',
-          subtitle: '해제하면 내 보관함에서만 삭제되고 친구 보관함은 그대로 유지돼요',
           initialSelected: false,
         ),
     ];
@@ -1952,7 +1997,7 @@ class _TravelArchiveModalSheet extends ConsumerWidget {
       ref.read(trashServiceProvider).trashTravelTrip(
             trip: trip,
             ownerUserId: myUid,
-            deleteForCompanions: selection.deleteForSharedOthers,
+            deleteForCompanions: false,
             deleteRoomMirrors: selection.deleteRoomShared,
           );
     }
