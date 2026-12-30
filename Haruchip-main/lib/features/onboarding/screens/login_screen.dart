@@ -13,6 +13,7 @@ import '../../../services/auth/social_auth_errors.dart';
 import '../../../services/storage/user_session.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../home/screens/main_shell_screen.dart';
+import '../models/legal_consent.dart';
 import '../providers/legal_consent_provider.dart';
 import 'app_permission_screen.dart';
 import 'legal_consent_screen.dart';
@@ -67,6 +68,21 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (_) {}
     if (container != null) {
       await container.read(legalConsentProvider.notifier).syncConsentToServer();
+      // 정보통신망법 제50조: 마케팅 수신 동의 결과(일자)를 가입이 끝난 뒤 한 번 알린다.
+      final consent = container.read(legalConsentProvider);
+      if (result.isNewUser && consent.marketingAgreed && mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(LegalConsentState.formatMarketingConsentToast(
+                consent.marketingAgreedAt ?? DateTime.now(),
+              )),
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 3),
+            ),
+          );
+      }
       // 소셜 최초 로그인 시 별도 닉네임 입력 화면으로 강제 이동하지 않고,
       // 자동 배정된 랜덤 닉네임(+4자리 tag)을 조용히 확정해 둔다 (추후 설정에서 자유롭게 변경 가능).
       final currentUser = AuthService.instance.currentUser;

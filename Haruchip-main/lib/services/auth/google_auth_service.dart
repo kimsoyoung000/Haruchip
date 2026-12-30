@@ -48,7 +48,13 @@ class GoogleAuthService {
       return idToken;
     } on GoogleSignInException catch (e) {
       if (e.code == GoogleSignInExceptionCode.canceled) throw const AuthCancelledException();
-      throw AuthUnavailableException('구글 로그인 설정 또는 인증을 확인해주세요 (${e.code.name}).');
+      // 원인 파악용: 구글이 준 짧은 사유(예: [28444] Developer console is not set up correctly)를 함께 보여준다.
+      // 토큰·계정 정보는 들어 있지 않다.
+      final detail = (e.description ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
+      final shortDetail = detail.length > 120 ? '${detail.substring(0, 120)}…' : detail;
+      throw AuthUnavailableException(
+        '구글 로그인 설정 또는 인증을 확인해주세요 (${e.code.name}${shortDetail.isEmpty ? '' : ': $shortDetail'}).',
+      );
     }
   }
 

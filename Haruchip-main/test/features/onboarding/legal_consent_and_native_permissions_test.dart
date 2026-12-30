@@ -124,12 +124,14 @@ void main() {
           isNotNull,
         );
 
-        // [선택 1] 마케팅 동의 체크 -> 법적 일시 토스트 노출
+        // [선택 1] 마케팅 동의 체크 -> 아직 가입 전이라 '완료' 안내를 띄우지 않는다
+        // (안내가 [동의하고 시작하기] 버튼을 가리던 문제도 함께 막음)
         await tester.tap(find.byKey(const Key('legal_consent_marketing')));
         await tester.pumpAndSettle();
         final expectedToast =
             LegalConsentState.formatMarketingConsentToast(DateTime.now());
-        expect(find.text(expectedToast), findsOneWidget);
+        expect(find.text(expectedToast), findsNothing);
+        expect(container.read(legalConsentProvider).marketingAgreed, isTrue);
 
         // 서버 동의 기록 검증 — 동의 시각은 서버가 남기고, 클라이언트는 동의 항목만 보낸다
         final marketingAt = await tester.runAsync(() => container

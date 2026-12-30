@@ -125,7 +125,8 @@ class LegalConsentScreen extends ConsumerWidget {
     final marketingTs = await notifier.commitConsentToDatabase();
     if (!context.mounted) return;
 
-    if (marketingTs != null) {
+    // 로그인 흐름(onNext)에서는 아직 계정이 없다 → 가입 성공 후 로그인 화면이 안내한다.
+    if (marketingTs != null && onNext == null) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -197,25 +198,9 @@ class LegalConsentScreen extends ConsumerWidget {
                     // 전체 동의하기 카드
                     InkWell(
                       key: const Key('legal_consent_agree_all'),
-                      onTap: () {
-                        final willAgreeMarketing = !consent.allAgreed;
-                        notifier.toggleAll();
-                        if (willAgreeMarketing) {
-                          ScaffoldMessenger.of(context)
-                            ..hideCurrentSnackBar()
-                            ..showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  LegalConsentState.formatMarketingConsentToast(
-                                    DateTime.now(),
-                                  ),
-                                ),
-                                behavior: SnackBarBehavior.floating,
-                                duration: const Duration(seconds: 2),
-                              ),
-                            );
-                        }
-                      },
+                      // 체크만으로는 동의가 끝난 게 아니라 안내를 띄우지 않는다.
+                      // 마케팅 동의 완료 안내는 가입이 실제로 끝난 뒤 로그인 화면에서 한 번만 보여 준다.
+                      onTap: notifier.toggleAll,
                       borderRadius: BorderRadius.circular(16),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
@@ -325,25 +310,7 @@ class LegalConsentScreen extends ConsumerWidget {
                             title: '혜택 및 마케팅 정보 수신 동의',
                             subtitle: '알림 / 문자 / 카카오톡 (동의 시 일시 기록)',
                             checked: consent.marketingAgreed,
-                            onToggle: () {
-                              final agreedAt = notifier.toggleMarketing();
-                              if (agreedAt != null) {
-                                ScaffoldMessenger.of(context)
-                                  ..hideCurrentSnackBar()
-                                  ..showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        LegalConsentState
-                                            .formatMarketingConsentToast(
-                                          agreedAt,
-                                        ),
-                                      ),
-                                      behavior: SnackBarBehavior.floating,
-                                      duration: const Duration(seconds: 2),
-                                    ),
-                                  );
-                              }
-                            },
+                            onToggle: notifier.toggleMarketing,
                             onViewDetail: () => _showLegalDocumentModal(
                               context,
                               title: HaruLegalDocuments.marketingConsentTitle,
