@@ -1,10 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../services/storage/local_store.dart';
-import '../data/notification_mock_data.dart';
 import '../models/notification_item.dart';
 
-/// 알림 센터 목록 Notifier (`localStoreProvider` JSON 영속화 + 손상 시 기본값 폴백)
+/// 알림 센터 목록 Notifier (`localStoreProvider` JSON 영속화 + 손상 시 빈 목록)
 class NotificationListNotifier extends Notifier<List<NotificationItem>> {
   @override
   List<NotificationItem> build() {
@@ -22,7 +21,7 @@ class NotificationListNotifier extends Notifier<List<NotificationItem>> {
       LocalStoreKeys.notifications,
       NotificationItem.fromJson,
     );
-    return saved ?? List<NotificationItem>.from(mockNotifications);
+    return saved ?? const [];
   }
 
   void addNotification(NotificationItem item) {

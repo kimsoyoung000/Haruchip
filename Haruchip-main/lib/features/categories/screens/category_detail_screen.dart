@@ -1089,14 +1089,6 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
       }
     }
 
-    // 캘린더/상세 어디서도 등록된 일정이 전혀 없는 최초 미초기화 상태에서만 목업 표시
-    if (raw == null &&
-        meta?['isolatedInstance'] != true &&
-        meta?['isInitialized'] != true &&
-        planItems.isEmpty) {
-      return kDefaultMockAppointments;
-    }
-
     final metaById = {for (final a in metaList) a.id: a};
     final merged = <AppointmentItem>[];
     final seenIds = <String>{};

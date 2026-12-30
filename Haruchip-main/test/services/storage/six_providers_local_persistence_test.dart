@@ -5,7 +5,6 @@ import 'package:haruchip/features/couple/models/y2k_diary_models.dart';
 import 'package:haruchip/features/couple/providers/y2k_diary_provider.dart';
 import 'package:haruchip/features/group/models/group_category_item.dart';
 import 'package:haruchip/features/group/providers/group_category_provider.dart';
-import 'package:haruchip/features/home/data/notification_mock_data.dart';
 import 'package:haruchip/features/home/models/notification_item.dart';
 import 'package:haruchip/features/home/providers/notification_provider.dart';
 import 'package:haruchip/features/onboarding/providers/calendar_integration_provider.dart';
@@ -229,7 +228,7 @@ void main() {
       addTearDown(c3.dispose);
       expect(c3.read(notificationListProvider), isEmpty);
 
-      // 손상 JSON 시 기본 목업 알림으로 안전 폴백
+      // 손상 JSON 시 빈 목록으로 안전 폴백
       final brokenStore = InMemoryLocalStore({
         LocalStoreKeys.notifications: '<<<not json>>>',
       });
@@ -237,7 +236,7 @@ void main() {
         overrides: [localStoreProvider.overrideWithValue(brokenStore)],
       );
       addTearDown(c4.dispose);
-      expect(c4.read(notificationListProvider).length, mockNotifications.length);
+      expect(c4.read(notificationListProvider), isEmpty);
     });
   });
 }

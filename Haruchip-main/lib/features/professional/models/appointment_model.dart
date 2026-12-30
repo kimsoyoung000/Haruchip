@@ -185,38 +185,3 @@ class AppointmentItem {
     );
   }
 }
-
-/// 기본 일정 / 약속 목업 데이터
-final List<AppointmentItem> kDefaultMockAppointments = [
-  AppointmentItem(
-    id: 'apt-1',
-    title: '디자인 시스템 싱크 미팅',
-    date: DateTime.now(),
-    time: const TimeOfDay(hour: 14, minute: 30),
-    location: '강남 위워크 3층 회의실',
-    withPeople: ['김팀장', '이지은', '박민수'],
-    subTasks: const [
-      SubTaskItem(id: 'st-1', title: '피그마 컴포넌트 정리본 공유', isDone: true),
-      SubTaskItem(id: 'st-2', title: '노션 회의록 템플릿 준비', isDone: false),
-    ],
-  ),
-  AppointmentItem(
-    id: 'apt-2',
-    title: '대학 동창 저녁 약속 🍽️',
-    date: DateTime.now().add(const Duration(days: 3)),
-    time: const TimeOfDay(hour: 18, minute: 30),
-    location: '성수동 파스타바',
-    withPeople: ['지민', '준호', '서연'],
-    subTasks: const [
-      SubTaskItem(id: 'st-3', title: '식당 예약 확인 및 공유', isDone: true),
-    ],
-  ),
-  AppointmentItem(
-    id: 'apt-3',
-    title: '정기 치과 스케일링 검진',
-    date: DateTime.now().add(const Duration(days: 12)),
-    time: const TimeOfDay(hour: 11, minute: 0),
-    location: '역삼 바른이치과의원',
-    withPeople: const [],
-  ),
-];
