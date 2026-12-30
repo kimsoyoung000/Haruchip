@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../../core/sample_data.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../services/storage/local_store.dart';
@@ -14,6 +15,15 @@ DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 /// CLAUDE.md §7-1: 날짜 입력은 이전 날짜 이후로만 선택 가능(역전 방지).
 /// [addBreakup]/[addReunite]는 이 규칙을 지키지 못하면 상태를 바꾸지 않고
 /// false를 반환한다 — UI 쪽에서 이 반환값으로 에러 토스트 등을 띄우면 된다.
+/// 저장된 값이 없을 때의 시작값. 새 커플 카테고리와 같은 중립값(오늘 시작·"상대방")이다.
+CoupleRelationship _initialRelationship() => showSampleData
+    ? mockCoupleRelationship
+    : CoupleRelationship(
+        startDate: _dateOnly(DateTime.now()),
+        partnerName: '상대방',
+        partnerIcon: '💕',
+      );
+
 class CoupleNotifier extends Notifier<CoupleRelationship> {
   /// 저장된 관계가 있으면 복원(첫 실행이면 기존 목업), 바뀔 때마다 저장.
   @override
@@ -23,11 +33,11 @@ class CoupleNotifier extends Notifier<CoupleRelationship> {
       store.writeString(LocalStoreKeys.couple, jsonEncode(next.toJson()));
     });
     final raw = store.readString(LocalStoreKeys.couple);
-    if (raw == null) return mockCoupleRelationship;
+    if (raw == null) return _initialRelationship();
     try {
       return CoupleRelationship.fromJson(Map<String, dynamic>.from(jsonDecode(raw) as Map));
     } catch (_) {
-      return mockCoupleRelationship;
+      return _initialRelationship();
     }
   }
 

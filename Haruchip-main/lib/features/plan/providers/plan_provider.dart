@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart' show Color;
+import '../../../core/sample_data.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../design_system/colors.dart';
@@ -29,7 +30,7 @@ class PlanListNotifier extends Notifier<List<PlanItem>> {
       writeJsonList(store, LocalStoreKeys.plans, next, (p) => p.toJson());
     });
     final saved = readJsonList(store, LocalStoreKeys.plans, PlanItem.fromJson);
-    return _sortedByDate(saved ?? mockPlanItems);
+    return _sortedByDate(saved ?? (showSampleData ? mockPlanItems : const <PlanItem>[]));
   }
 
   void addItem(PlanItem item) {

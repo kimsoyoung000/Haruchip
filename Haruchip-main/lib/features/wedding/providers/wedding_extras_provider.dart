@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../../core/sample_data.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../services/storage/local_store.dart';
@@ -9,7 +10,9 @@ import '../models/wedding_extras_models.dart';
 
 const String _kWeddingExtrasStoreKey = 'haruchip.wedding.extras.v1';
 
-WeddingExtrasState _buildDefaultLegacyWeddingExtras() => WeddingExtrasState(
+WeddingExtrasState _buildDefaultLegacyWeddingExtras() => !showSampleData
+    ? _buildEmptyWeddingExtras()
+    : WeddingExtrasState(
       guaranteedGuests: 250,
       extraConfirmedGuests: 220,
       meetings: [

@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../../core/sample_data.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -218,7 +219,10 @@ class _ScheduleRoomDetailScreenState
     final hasRoom = rooms.any((r) => r.id == widget.roomId);
     final room = rooms.firstWhere(
       (r) => r.id == widget.roomId,
-      orElse: () => mockScheduleRooms.first,
+      // 예시 방은 테스트에서만. 앱에서는 없는 방을 다른 방으로 대신 보여주지 않는다.
+      orElse: () => showSampleData
+          ? mockScheduleRooms.first
+          : ScheduleRoom.fromJson({'id': widget.roomId}),
     );
 
     if (isRoomsLoading && !hasRoom) {
@@ -247,6 +251,14 @@ class _ScheduleRoomDetailScreenState
           ),
         ),
         body: const SafeArea(child: RoomDetailSkeleton()),
+      );
+    }
+
+    if (!hasRoom && !showSampleData) {
+      return Scaffold(
+        backgroundColor: AppColors.cleanCanvasBg,
+        appBar: AppBar(backgroundColor: Colors.white, elevation: 0),
+        body: const Center(child: Text('모임을 찾을 수 없어요')),
       );
     }
 

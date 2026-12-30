@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/sample_data.dart';
 import '../../../services/storage/local_store.dart';
 import '../models/trash_item.dart';
 
@@ -44,7 +45,7 @@ final List<TrashItem> kDefaultMockTrashItems = [
 ];
 
 class TrashBinNotifier extends StateNotifier<List<TrashItem>> {
-  TrashBinNotifier([List<TrashItem>? initial]) : super(initial ?? kDefaultMockTrashItems) {
+  TrashBinNotifier([List<TrashItem>? initial]) : super(initial ?? (showSampleData ? kDefaultMockTrashItems : const [])) {
     purgeExpired();
   }
 

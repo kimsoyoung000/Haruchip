@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../../core/sample_data.dart';
 import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:math';
@@ -104,7 +105,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         LocalStoreKeys.localScheduleRooms,
         ScheduleRoom.fromJson,
       );
-      final baseRooms = persistedRooms ?? mockScheduleRooms;
+      final baseRooms = persistedRooms ?? (showSampleData ? mockScheduleRooms : const <ScheduleRoom>[]);
       return [
         for (final room in baseRooms) _mergePersistedExtras(store, room),
       ];

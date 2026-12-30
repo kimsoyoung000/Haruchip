@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../../core/sample_data.dart';
 import 'dart:convert';
 import 'dart:math';
 
@@ -71,6 +72,16 @@ String generateMilitaryInviteCode() {
 /// 곰신 공유방 새로고침 주기 (Firestore 실시간 리스너 대체)
 const Duration kMilitaryPollInterval = Duration(seconds: 10);
 
+/// 저장된 값이 없을 때의 시작값. 새 군대 카테고리와 같은 중립값(오늘 입대·18개월)이다.
+MilitaryService _initialService() {
+  if (showSampleData) return mockMilitaryService;
+  final now = DateTime.now();
+  return MilitaryService(
+    enlistDate: DateTime(now.year, now.month, now.day),
+    dischargeDate: DateTime(now.year + 1, now.month + 6, now.day),
+  );
+}
+
 /// 군대(곰신) 복무 정보 상태 — 로컬 영속화 + 출타/캘린더 연동 + 곰신 공유방 서버 양방향 동기화
 /// (2026-12-01 Firestore military_shared_rooms → 하루칩 백엔드 /api/shared-rooms 로 이전)
 class MilitaryServiceNotifier extends Notifier<MilitaryService> {
@@ -106,14 +117,14 @@ class MilitaryServiceNotifier extends Notifier<MilitaryService> {
     });
 
     final raw = store.readString(_kMilitaryStoreKey);
-    MilitaryService initial = mockMilitaryService;
+    MilitaryService initial = _initialService();
     if (raw != null && raw.isNotEmpty) {
       try {
         initial = MilitaryService.fromJson(
           Map<String, dynamic>.from(jsonDecode(raw) as Map),
         );
       } catch (_) {
-        initial = mockMilitaryService;
+        initial = _initialService();
       }
     }
 

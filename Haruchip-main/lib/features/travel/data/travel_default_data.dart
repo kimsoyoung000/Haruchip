@@ -1,4 +1,5 @@
 import '../models/inter_trip_plan.dart';
+import '../../../core/sample_data.dart';
 import '../models/trip_item.dart';
 
 /// 기본 가방 싸기(체크리스트) 심플 템플릿 항목들
@@ -12,6 +13,7 @@ final List<PackingCheckItem> kDefaultPackingTemplates = [
 
 /// 초기 복수 여행 샘플 데이터 (예정 여행 + 지난 여행 보관함 포함)
 List<TripItem> getInitialMockTrips() {
+  if (!showSampleData) return <TripItem>[];
   final now = DateTime.now();
 
   return [
@@ -190,5 +192,6 @@ List<TripItem> getInitialMockTrips() {
 
 /// 초기 여행 사이사이 계획(레거시 호환 유지)
 List<InterTripPlan> getInitialMockInterPlans() {
+  if (!showSampleData) return <InterTripPlan>[];
   return const [];
 }

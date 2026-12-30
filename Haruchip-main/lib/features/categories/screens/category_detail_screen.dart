@@ -1,4 +1,5 @@
 import '../../../services/api/protected_image.dart';
+import '../../../core/sample_data.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -806,7 +807,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
         meta?['isolatedInstance'] != true &&
         meta?['isInitialized'] != true &&
         planItems.isEmpty) {
-      return kDefaultMockBirthdayFriends;
+      return showSampleData ? kDefaultMockBirthdayFriends : const [];
     }
 
     // metadata['friends']가 단일 원본이며, 캘린더/레거시 경로로 planListProvider에만
@@ -959,7 +960,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
         meta?['isolatedInstance'] != true &&
         meta?['isInitialized'] != true &&
         planItems.isEmpty) {
-      return kDefaultMockGoals;
+      return showSampleData ? kDefaultMockGoals : const [];
     }
 
     final metaById = {for (final g in metaList) g.id: g};
@@ -1220,7 +1221,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
       return result;
     }
     if (meta?['isolatedInstance'] == true) return const [];
-    return kDefaultMockRoutines;
+    return showSampleData ? kDefaultMockRoutines : const [];
   }
 
   void _saveRoutines(List<RoutineItem> routines) {

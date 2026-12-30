@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../../core/sample_data.dart';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -84,7 +85,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
   bool get _online => _api != null && ref.read(currentUserProvider) != null;
 
   /// 기기 샘플 사용자는 로그인하지 않았을 때만 검색에 섞는다
-  List<AppUser> get _samples => _online ? const [] : kDiscoverableSampleUsers;
+  List<AppUser> get _samples => _online || !showSampleData ? const [] : kDiscoverableSampleUsers;
 
   /// 서버 호출 (실패해도 앱 흐름은 계속 — 로컬 상태 유지)
   Future<T?> _server<T>(Future<T?> Function(HaruchipApi api) call) async {

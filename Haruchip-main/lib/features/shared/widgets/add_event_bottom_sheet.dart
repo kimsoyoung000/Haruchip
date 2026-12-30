@@ -982,7 +982,10 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
           : c.key == _selectedCategoryKey,
       orElse: () => categories.firstWhere(
         (c) => c.key == _selectedCategoryKey,
-        orElse: () => categories.first,
+        // '내 일정' 카테고리를 만들지 않아도 저장은 'plan'으로 되므로, 화면도 같게 보여준다
+        orElse: () => _selectedCategoryKey == 'plan'
+            ? (key: 'plan', name: '내 일정', emoji: '📝', color: const Color(0xFF60A5FA), id: 'plan')
+            : categories.first,
       ),
     );
 

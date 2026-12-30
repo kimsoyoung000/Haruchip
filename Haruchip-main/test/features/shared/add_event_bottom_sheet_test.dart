@@ -56,6 +56,31 @@ void main() {
       expect(find.text('미리알림 (사전 알림)'), findsOneWidget);
     });
 
+    testWidgets('shows 내 일정 (what gets saved) when only other categories exist', (tester) async {
+      tester.view.physicalSize = const Size(400, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      container
+          .read(categoryListProvider.notifier)
+          .addCategory(categoryKey: 'couple', name: '커플', emoji: '❤️', colorHex: '#C97D85');
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            home: Scaffold(body: AddEventBottomSheet(categoryKey: 'plan')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('내 일정 일정 추가'), findsOneWidget);
+      expect(find.text('커플 일정 추가'), findsNothing);
+    });
+
     testWidgets('renders clean title textfield with placeholder and accepts input', (tester) async {
       tester.view.physicalSize = const Size(400, 900);
       tester.view.devicePixelRatio = 1.0;
