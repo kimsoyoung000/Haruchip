@@ -274,7 +274,8 @@ void main() {
 
         final manifest = File('android/app/src/main/AndroidManifest.xml')
             .readAsStringSync();
-        expect(manifest, contains('android.permission.READ_MEDIA_IMAGES'));
+        // 사진은 시스템 사진 선택기를 써서 전체 사진 접근 권한을 넣지 않는다 (Play 사진 권한 정책)
+        expect(manifest, isNot(contains('android.permission.READ_MEDIA_IMAGES')));
         expect(manifest, contains('android.permission.POST_NOTIFICATIONS'));
         expect(manifest, contains('android.permission.READ_CALENDAR'));
         expect(manifest, contains('android.permission.WRITE_CALENDAR'));

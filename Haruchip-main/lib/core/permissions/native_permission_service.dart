@@ -65,10 +65,15 @@ class PermissionHandlerAdapter implements NativePermissionAdapter {
     }
   }
 
+  /// Android 는 사진을 시스템 사진 선택기(image_picker)로 고르므로 권한이 필요 없다.
+  /// 사진 전체 접근 권한(READ_MEDIA_IMAGES)은 Play 정책상 갤러리 앱 등에만 허용돼 매니페스트에서 뺐다.
+  bool _noPermissionNeeded(String key) =>
+      key == 'photos' && defaultTargetPlatform == TargetPlatform.android;
+
   @override
   Future<NativePermissionOutcome> request(String permissionKey) async {
     // Web 환경에서는 브라우저 권한 정책을 따르며 네이티브 플러그인 크래시를 방지한다.
-    if (kIsWeb) {
+    if (kIsWeb || _noPermissionNeeded(permissionKey)) {
       return NativePermissionOutcome.granted;
     }
 
@@ -78,17 +83,7 @@ class PermissionHandlerAdapter implements NativePermissionAdapter {
     }
 
     try {
-      var status = await permission.request();
-
-      // Android 12 이하 구버전 호환: photos가 거부/미지원일 때 storage로 폴백 검증
-      if (permissionKey == 'photos' &&
-          defaultTargetPlatform == TargetPlatform.android &&
-          status.isDenied) {
-        final storageStatus = await Permission.storage.request();
-        if (storageStatus.isGranted) {
-          status = storageStatus;
-        }
-      }
+      final status = await permission.request();
       return _mapStatus(status);
     } catch (e) {
       debugPrint('Native permission request failed ($permissionKey): $e');
@@ -98,7 +93,9 @@ class PermissionHandlerAdapter implements NativePermissionAdapter {
 
   @override
   Future<NativePermissionOutcome> check(String permissionKey) async {
-    if (kIsWeb) return NativePermissionOutcome.granted;
+    if (kIsWeb || _noPermissionNeeded(permissionKey)) {
+      return NativePermissionOutcome.granted;
+    }
     final permission = _resolvePermission(permissionKey);
     if (permission == null) return NativePermissionOutcome.granted;
     try {
