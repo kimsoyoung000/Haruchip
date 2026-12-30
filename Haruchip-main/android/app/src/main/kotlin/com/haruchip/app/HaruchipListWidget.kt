@@ -67,8 +67,29 @@ class HaruchipListWidget : HomeWidgetProvider() {
         appWidgetIds: IntArray,
         widgetData: SharedPreferences,
     ) {
-        for (id in appWidgetIds) {
+        val validIds = HaruchipWidgetSupport.filterOwnedWidgetIds(
+            context,
+            appWidgetManager,
+            HaruchipListWidget::class.java,
+            appWidgetIds,
+        )
+        for (id in validIds) {
             renderWidget(context, appWidgetManager, id, widgetData)
+        }
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        try {
+            val prefs = HomeWidgetPlugin.getData(context)
+            val editor = prefs.edit()
+            for (id in appWidgetIds) {
+                editor.remove(HaruchipWidgetKeys.widgetStylePrefKey(id))
+                editor.remove(HaruchipWidgetKeys.styleConfigKeyForInstance(id))
+                editor.remove(HaruchipWidgetKeys.pinnedPayloadKeyForInstance(id))
+            }
+            editor.apply()
+        } catch (_: Throwable) {
         }
     }
 
@@ -108,7 +129,16 @@ class HaruchipListWidget : HomeWidgetProvider() {
             val payloadObj = HaruchipWidgetSupport.parseJsonObjectSafe(
                 widgetData.getString(HaruchipWidgetKeys.UPCOMING_LIST_PAYLOAD, null),
             )
-            val style = HaruchipWidgetSupport.loadStyle(widgetData)
+            val perWidgetStyle = widgetData.getString(
+                HaruchipWidgetKeys.widgetStylePrefKey(appWidgetId),
+                null,
+            )
+            val style = HaruchipWidgetSupport.loadStyleForWidget(
+                widgetData = widgetData,
+                appWidgetId = appWidgetId,
+                sizeKey = HaruchipWidgetKeys.SIZE_4X1,
+                perWidgetStyleOverride = perWidgetStyle,
+            )
             val entries = parseUpcomingItems(
                 payloadObj,
                 widgetData.getString(HaruchipWidgetKeys.LIST, null),

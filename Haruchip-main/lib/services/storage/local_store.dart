@@ -100,6 +100,7 @@ abstract final class LocalStoreKeys {
 
   static const roomExtrasPrefix = 'haruchip.room.extras.v1';
   static const localScheduleRooms = 'haruchip.scheduleRooms.local.v1';
+  static const planRoomMirrorIds = 'haruchip.room.planMirrorIds.v1';
   static const partnerSharedQueue = 'haruchip.partner.sharedSyncQueue.v1';
 
   static String travelTripsForCategory(String bucket) =>

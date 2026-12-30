@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../services/calendar/external_calendar_push_service.dart';
+import '../../calendar/providers/schedule_room_provider.dart';
 import '../../couple/widgets/couple_relationship_setup_sheet.dart';
 import '../../plan/providers/plan_provider.dart';
 import '../models/category.dart';
@@ -43,6 +45,23 @@ Future<bool> collectContentAndAddCategory(
     }));
     if (entry.mirrors.isNotEmpty) {
       ref.read(planListProvider.notifier).addItems(entry.mirrors);
+      final authorUid = ref.read(currentUserProfileProvider).uid;
+      final roomNotifier = ref.read(scheduleRoomsProvider.notifier);
+      for (final mirror in entry.mirrors) {
+        if (mirror.roomLinks.isNotEmpty) {
+          roomNotifier.syncPlanMirrorsForEdit(
+            item: mirror,
+            authorUid: authorUid,
+            previousRoomIds: const {},
+          );
+        }
+        if (mirror.calendarSync.google || mirror.calendarSync.naver) {
+          ExternalCalendarPushService.instance.pushPlanItem(
+            item: mirror,
+            categoryColorHex: draft.colorHex,
+          );
+        }
+      }
     }
     return true;
   }

@@ -475,6 +475,55 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     await _refreshCategoryShareRequestsFromServer();
   }
 
+  /// 자동 연결 처리를 마친 수락 완료(`ACCEPTED`) 발신 요청 ID 캐시 (수동 해제 후 재연결 방지)
+  final Set<String> _handledAcceptedOutgoingShareReqIds = <String>{};
+
+  /// 서버에서 받은 상대방 공유 메타데이터 병합 시 허용하는 도메인 키 화이트리스트.
+  /// 제어용 키(`partnerUid`, `partnerRoomId`, `coEditors`, `isolatedInstance`, `linkedRoomId`,
+  /// `roomLinks`, `isInitialized`) 덮어쓰기를 차단한다.
+  static const Set<String> _kAllowedSharedMetadataKeys = {
+    // 공통 / 표시
+    'coupleStartDate',
+    'partnerName',
+    'myName',
+    'anniversaryTitle',
+    'coupleNote',
+    'anniversaries',
+    'sharedCalendarEvents',
+    // 군대
+    'soldierName',
+    'enlistDate',
+    'dischargeDate',
+    'branch',
+    'militaryBranch',
+    'nextLeaveDate',
+    'leaves',
+    'militaryNote',
+    // 결혼 준비
+    'weddingDate',
+    'venueName',
+    'groomName',
+    'brideName',
+    'weddingBudget',
+    'weddingNote',
+    // 여행 / 공통 메모
+    'tripNote',
+    'memo',
+  };
+
+  /// 상대방 공유 페이로드(`categorySnapshot` / `sharedMetadata`)를 화이트리스트 기준으로 정화한다.
+  static Map<String, dynamic> sanitizeSharedCategoryMetadata(
+    Map<dynamic, dynamic> raw,
+  ) {
+    final clean = <String, dynamic>{};
+    for (final entry in raw.entries) {
+      final key = entry.key.toString();
+      if (!_kAllowedSharedMetadataKeys.contains(key)) continue;
+      clean[key] = entry.value;
+    }
+    return clean;
+  }
+
   /// 서버의 카테고리 연동 요청 목록 동기화 (V9 미배포 서버 404/405 시 로컬 상태 안전 유지)
   Future<void> _refreshCategoryShareRequestsFromServer() async {
     final api = _api;
@@ -498,9 +547,100 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
       state = state.copyWith(
         categoryShareRequests: [...localOnly, ...serverReqs],
       );
+
+      // 요청자(A) 측 자동 연결: 내가 보낸(outgoing) 요청이 상대(B)에게 수락(accepted)됐는데
+      // 아직 partnerLinks에 연결되지 않았으면 자동으로 카테고리/여행 공유방 합류 및 폴링을 시작한다.
+      for (final req in serverReqs) {
+        if (!req.isOutgoing ||
+            req.status != CategoryShareRequestStatus.accepted) {
+          continue;
+        }
+        if (_handledAcceptedOutgoingShareReqIds.contains(req.id)) continue;
+        final partner = req.toUser;
+        if (partner.id.isEmpty ||
+            state.isBlocked(partner.id) ||
+            !state.isFriend(partner.id)) {
+          continue;
+        }
+        _handledAcceptedOutgoingShareReqIds.add(req.id);
+        await _autoConnectAcceptedOutgoingShare(req);
+      }
     } on ApiException catch (e) {
       if (e.status == 404 || e.status == 405) return;
     } catch (_) {}
+  }
+
+  /// 내가 보낸 카테고리/여행 연동 요청이 수락(`ACCEPTED`)되었을 때 요청자(A) 측 파트너 링크·공유방 동기화를 자동 시작한다.
+  Future<void> _autoConnectAcceptedOutgoingShare(
+    CategoryShareRequest req,
+  ) async {
+    final partner = req.toUser;
+    if (req.isTripScope || req.categoryKey == 'travel') {
+      final tripId = req.targetTripId?.trim();
+      if (tripId == null || tripId.isEmpty) return;
+      final linkKey = 'travel_trip:$tripId';
+      if (state.partnerLinks.containsKey(linkKey)) return;
+
+      final roomId = req.roomId.isNotEmpty
+          ? req.roomId
+          : 'travel_trip_${tripId}_${([state.myProfile.id, partner.id]..sort()).join('_')}';
+
+      try {
+        final trips = ref.read(travelTripListProvider);
+        final existing = trips.where((t) => t.id == tripId).firstOrNull;
+        if (existing != null) {
+          final nextIds = <String>{
+            ...existing.companionUserIds,
+            partner.id,
+          }.toList();
+          final nextNames = <String>{
+            ...existing.companionNames.where((n) => n.trim().isNotEmpty),
+            if (partner.nickname.trim().isNotEmpty) partner.nickname.trim(),
+          }.toList();
+          ref.read(travelTripListProvider.notifier).updateTrip(
+                existing.copyWith(
+                  linkedRoomId: roomId,
+                  companionUserIds: nextIds,
+                  companionNames: nextNames,
+                  detachedFromShared: false,
+                ),
+              );
+        }
+      } catch (_) {}
+
+      final link = CategoryPartnerLink(
+        categoryKey: linkKey,
+        partner: partner,
+        roomId: roomId,
+        connectedAt: DateTime.now(),
+      );
+      state = state.copyWith(
+        partnerLinks: Map<String, CategoryPartnerLink>.from(state.partnerLinks)
+          ..[linkKey] = link,
+      );
+      if (_isServerUserId(partner.id)) {
+        await _server((api) => api.post<Map<String, dynamic>>(
+              '/api/shared-rooms/${Uri.encodeComponent(roomId)}/join',
+              data: {'type': 'CATEGORY_PARTNER', 'partnerUserId': partner.id},
+            ));
+      }
+      _attachTripSyncStream(linkKey, roomId, tripId);
+      return;
+    }
+
+    final linkKey = (req.categoryId != null && req.categoryId!.isNotEmpty)
+        ? req.categoryId!
+        : req.categoryKey;
+    final alreadyLinked = state.partnerLinks.containsKey(linkKey) ||
+        state.partnerLinks[req.categoryKey]?.partner.id == partner.id;
+    if (alreadyLinked) return;
+
+    await connectCategoryPartner(
+      categoryKey: req.categoryKey,
+      categoryId: req.categoryId,
+      partner: partner,
+      explicitRoomId: req.roomId.isNotEmpty ? req.roomId : null,
+    );
   }
 
   /// 커플 · 여행 · 군대 · 결혼준비 카테고리 연동 요청 전송
@@ -833,11 +973,15 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
       final target =
           freshCats.where((c) => c.id == targetCategoryId).firstOrNull;
       if (target != null) {
-        final merged = Map<String, dynamic>.from(target.metadata ?? const {})
-          ..addAll(req.categorySnapshot!);
-        ref
-            .read(categoryListProvider.notifier)
-            .updateCategory(target.copyWith(metadata: merged));
+        final safeSnapshot =
+            sanitizeSharedCategoryMetadata(req.categorySnapshot!);
+        if (safeSnapshot.isNotEmpty) {
+          final merged = Map<String, dynamic>.from(target.metadata ?? const {})
+            ..addAll(safeSnapshot);
+          ref
+              .read(categoryListProvider.notifier)
+              .updateCategory(target.copyWith(metadata: merged));
+        }
       }
     }
   }
@@ -1240,12 +1384,15 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     return (ok: true, error: null);
   }
 
-  /// 특정 파트너(`uid`)와 연결된 모든 공유방 폴링 타이머·카테고리 메타·서버 멤버십을 일괄 정리한다.
+  /// 특정 파트너(`uid`)와 연결된 모든 공유방 폴링 타이머·카테고리 메타·여행 동행·서버 멤버십을 일괄 정리한다.
   void _cleanupPartnerLinksForUser(String uid) {
     final matchedLinks = state.partnerLinks.entries
         .where((entry) => entry.value.partner.id == uid)
         .toList();
-    if (matchedLinks.isEmpty) return;
+    final removedRoomIds = <String>{
+      for (final e in matchedLinks)
+        if (e.value.roomId.isNotEmpty) e.value.roomId,
+    };
 
     List<dynamic> categories = const [];
     try {
@@ -1261,21 +1408,23 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
       _partnerVersions.remove(linkKey);
 
       // 2) 카테고리 잔류 메타데이터(`partnerUid`, `partnerRoomId`, `coEditors`) 정리
-      String resolvedCategoryKey = linkKey;
-      String? resolvedCategoryId;
-      for (final cat in categories) {
-        if (cat.id == linkKey) {
-          resolvedCategoryKey = cat.categoryKey as String;
-          resolvedCategoryId = linkKey;
-          break;
+      if (!linkKey.startsWith('travel_trip:')) {
+        String resolvedCategoryKey = linkKey;
+        String? resolvedCategoryId;
+        for (final cat in categories) {
+          if (cat.id == linkKey) {
+            resolvedCategoryKey = cat.categoryKey as String;
+            resolvedCategoryId = linkKey;
+            break;
+          }
         }
+        _updateCategoryPartnerMetadata(
+          categoryKey: resolvedCategoryKey,
+          categoryId: resolvedCategoryId,
+          partnerUid: null,
+          partnerRoomId: null,
+        );
       }
-      _updateCategoryPartnerMetadata(
-        categoryKey: resolvedCategoryKey,
-        categoryId: resolvedCategoryId,
-        partnerUid: null,
-        partnerRoomId: null,
-      );
 
       // 3) 서버 공유방 탈퇴 호출 (오프라인/실패 시 예외 삼키고 로컬 정리 유지)
       if (link.roomId.isNotEmpty) {
@@ -1286,6 +1435,97 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
         );
       }
     }
+
+    // 4) state.partnerLinks에 없더라도 모든 Category.metadata의 잔류 partnerUid/coEditors 전수 정리
+    try {
+      final liveCategories = ref.read(categoryListProvider);
+      final catNotifier = ref.read(categoryListProvider.notifier);
+      for (final cat in liveCategories) {
+        final meta = cat.metadata;
+        if (meta == null) continue;
+        final hasPartner = meta['partnerUid']?.toString() == uid;
+        final hasRoom = meta['partnerRoomId'] != null &&
+            removedRoomIds.contains(meta['partnerRoomId'].toString());
+        final rawEditors = meta['coEditors'];
+        final hasEditor = rawEditors is List &&
+            rawEditors.any((e) => e.toString() == uid);
+        if (!hasPartner && !hasRoom && !hasEditor) continue;
+
+        final nextMeta = Map<String, dynamic>.from(meta);
+        if (hasPartner || hasRoom) {
+          nextMeta.remove('partnerUid');
+          nextMeta.remove('partnerRoomId');
+        }
+        if (hasEditor) {
+          final filtered = rawEditors
+              .where((e) => e.toString() != uid)
+              .toList();
+          if (filtered.isEmpty) {
+            nextMeta.remove('coEditors');
+          } else {
+            nextMeta['coEditors'] = filtered;
+          }
+        }
+        catNotifier.updateCategory(cat.copyWith(metadata: nextMeta));
+      }
+    } catch (_) {}
+
+    // 5) 여행 공유(`travelTripListProvider`)의 companionUserIds / linkedRoomId 전수 정리
+    try {
+      final trips = ref.read(travelTripListProvider);
+      final tripNotifier = ref.read(travelTripListProvider.notifier);
+      final matchedNick = state.relationships
+          .where((r) => r.targetUser.id == uid)
+          .map((r) => r.targetUser.nickname)
+          .firstOrNull;
+      for (final trip in trips) {
+        final hasCompanion = trip.companionUserIds.contains(uid);
+        final hasSharedRoom = trip.linkedRoomId != null &&
+            (removedRoomIds.contains(trip.linkedRoomId) ||
+                trip.linkedRoomId!.contains(uid));
+        if (!hasCompanion && !hasSharedRoom) continue;
+
+        final tripLinkKey = 'travel_trip:${trip.id}';
+        _partnerSubs.remove(tripLinkKey)?.cancel();
+        _partnerVersions.remove(tripLinkKey);
+
+        final roomIdToLeave = trip.linkedRoomId;
+        if (roomIdToLeave != null &&
+            roomIdToLeave.isNotEmpty &&
+            !removedRoomIds.contains(roomIdToLeave)) {
+          _server(
+            (api) => api.delete<void>(
+              '/api/shared-rooms/${Uri.encodeComponent(roomIdToLeave)}/members/me',
+            ),
+          );
+        }
+
+        final nextCompanionIds =
+            trip.companionUserIds.where((id) => id != uid).toList();
+        final nextCompanionNames = <String>[];
+        for (var i = 0; i < trip.companionNames.length; i++) {
+          final correspondsToRemovedUid = i < trip.companionUserIds.length &&
+              trip.companionUserIds[i] == uid;
+          if (correspondsToRemovedUid) continue;
+          if (matchedNick != null &&
+              matchedNick.isNotEmpty &&
+              trip.companionNames[i] == matchedNick &&
+              nextCompanionIds.length < trip.companionNames.length) {
+            continue;
+          }
+          nextCompanionNames.add(trip.companionNames[i]);
+        }
+
+        tripNotifier.updateTrip(
+          trip.copyWith(
+            companionUserIds: nextCompanionIds,
+            companionNames: nextCompanionNames,
+            clearLinkedRoomId: true,
+            detachedFromShared: true,
+          ),
+        );
+      }
+    } catch (_) {}
   }
 
   /// 친구 삭제 (연결된 카테고리 파트너 링크·폴링 타이머·메타·공유방 멤버십도 함께 해제)
@@ -1695,6 +1935,8 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
       final payload = data['payload'];
       final remoteMeta = payload is Map ? payload['sharedMetadata'] : null;
       if (remoteMeta is Map) {
+        final safeRemoteMeta = sanitizeSharedCategoryMetadata(remoteMeta);
+        if (safeRemoteMeta.isEmpty) return;
         try {
           final categories = ref.read(categoryListProvider);
           final targetId = (categoryId != null && categoryId.isNotEmpty)
@@ -1705,7 +1947,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
                 targetId != null ? cat.id == targetId : cat.categoryKey == linkKey;
             if (matches) {
               final merged = Map<String, dynamic>.from(cat.metadata ?? {})
-                ..addAll(Map<String, dynamic>.from(remoteMeta));
+                ..addAll(safeRemoteMeta);
               ref
                   .read(categoryListProvider.notifier)
                   .updateCategory(cat.copyWith(metadata: merged));

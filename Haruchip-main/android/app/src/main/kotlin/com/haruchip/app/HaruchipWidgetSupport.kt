@@ -16,7 +16,9 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.view.View
+import android.view.WindowInsets
 import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetLaunchIntent
 import es.antonborri.home_widget.HomeWidgetPlugin
@@ -24,6 +26,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.Calendar
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /** Flutter `HomeWidgetKeys` 와 같은 저장 키 (lib/core/services/home_widget_sync_service.dart) */
@@ -55,7 +58,46 @@ object HaruchipWidgetKeys {
 
     // 딥링크 경로 상수
     const val EXTRA_HARUCHIP_ROUTE = "haruchip_route"
+    const val EXTRA_WIDGET_ID = "haruchip_widget_id"
+    const val EXTRA_WIDGET_SIZE_KEY = "haruchip_widget_size_key"
     const val ROUTE_WIDGET_STUDIO = "widget_studio"
+
+    // 위젯 크기 규격 키 (Flutter WidgetSizeKeys 와 일치)
+    const val SIZE_1X1 = "1x1"
+    const val SIZE_2X1 = "2x1"
+    const val SIZE_2X2 = "2x2"
+    const val SIZE_4X1 = "4x1"
+    const val SIZE_4X2 = "4x2"
+
+    fun normalizeSizeKey(raw: String?): String = when (raw?.trim()?.lowercase()) {
+        SIZE_1X1 -> SIZE_1X1
+        SIZE_2X1 -> SIZE_2X1
+        SIZE_2X2 -> SIZE_2X2
+        SIZE_4X1 -> SIZE_4X1
+        SIZE_4X2 -> SIZE_4X2
+        else -> SIZE_2X2
+    }
+
+    fun sizeDisplayLabel(sizeKey: String): String = when (normalizeSizeKey(sizeKey)) {
+        SIZE_1X1 -> "1×1"
+        SIZE_2X1 -> "2×1"
+        SIZE_2X2 -> "2×2"
+        SIZE_4X1 -> "4×1"
+        SIZE_4X2 -> "4×2"
+        else -> "2×2"
+    }
+
+    fun styleConfigKeyForSize(sizeKey: String): String =
+        "widget_style_config_${normalizeSizeKey(sizeKey)}"
+
+    fun pinnedPayloadKeyForSize(sizeKey: String): String =
+        "pinned_dday_payload_${normalizeSizeKey(sizeKey)}"
+
+    fun styleConfigKeyForInstance(appWidgetId: Int): String =
+        "widget_instance_style_$appWidgetId"
+
+    fun pinnedPayloadKeyForInstance(appWidgetId: Int): String =
+        "widget_instance_pinned_$appWidgetId"
 
     fun widgetPinnedItemPrefKey(appWidgetId: Int): String =
         "haruchip_widget_item_id_$appWidgetId"
@@ -202,18 +244,56 @@ object HaruchipWidgetSupport {
         }
     }
 
-    fun isDarkColorHex(hex: String?): Boolean {
+    fun isDarkColorInt(colorInt: Int): Boolean {
         return try {
-            val c = parseColorSafe(hex, Color.WHITE)
-            val r = Color.red(c) / 255.0
-            val g = Color.green(c) / 255.0
-            val b = Color.blue(c) / 255.0
+            val r = Color.red(colorInt) / 255.0
+            val g = Color.green(colorInt) / 255.0
+            val b = Color.blue(colorInt) / 255.0
             val lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
             val contrastWithWhite = (1.0 + 0.05) / (lum + 0.05)
             val contrastWithDark = (lum + 0.05) / (0.0176 + 0.05)
             contrastWithWhite >= contrastWithDark
         } catch (_: Throwable) {
             false
+        }
+    }
+
+    fun isDarkColorHex(hex: String?): Boolean {
+        return try {
+            isDarkColorInt(parseColorSafe(hex, Color.WHITE))
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /** 전달된 appWidgetId가 실제로 이 앱이 소유한 유효 위젯인지 검증한다. */
+    fun isOwnedWidgetId(context: Context, appWidgetId: Int): Boolean {
+        if (appWidgetId <= 0 || appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+            return false
+        }
+        return try {
+            val info = AppWidgetManager.getInstance(context).getAppWidgetInfo(appWidgetId)
+            info?.provider?.packageName == context.packageName
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /** 브로드캐스트로 전달된 ID 배열 중 이 프로바이더가 실제로 소유한 ID만 필터링한다. */
+    fun filterOwnedWidgetIds(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        providerClass: Class<*>,
+        appWidgetIds: IntArray,
+    ): IntArray {
+        return try {
+            val owned = appWidgetManager
+                .getAppWidgetIds(ComponentName(context, providerClass))
+                .toSet()
+            if (owned.isEmpty()) return IntArray(0)
+            appWidgetIds.filter { it in owned }.toIntArray()
+        } catch (_: Throwable) {
+            IntArray(0)
         }
     }
 
@@ -235,6 +315,105 @@ object HaruchipWidgetSupport {
         else -> R.drawable.haruchip_widget_bg
     }
 
+    /** 홈 화면 위젯의 실제 배치 크기(1x1 / 2x1 / 2x2 / 4x1 / 4x2)를 판별한다. */
+    fun resolveWidgetSizeKey(
+        appWidgetManager: AppWidgetManager?,
+        appWidgetId: Int,
+        providerClassName: String? = null,
+        fallbackSizeKey: String = HaruchipWidgetKeys.SIZE_2X2,
+    ): String {
+        val cls = providerClassName ?: try {
+            appWidgetManager?.getAppWidgetInfo(appWidgetId)?.provider?.className
+        } catch (_: Throwable) {
+            null
+        }
+        when (cls) {
+            HaruchipListWidget::class.java.name -> return HaruchipWidgetKeys.SIZE_4X1
+            HaruchipTodayWidget::class.java.name -> return HaruchipWidgetKeys.SIZE_2X2
+            HaruchipTodayMiniCalWidget::class.java.name,
+            HaruchipWeekWidget::class.java.name,
+            HaruchipMonthWidget::class.java.name,
+            -> return HaruchipWidgetKeys.SIZE_4X2
+        }
+        val options = try {
+            if (appWidgetManager != null && appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                appWidgetManager.getAppWidgetOptions(appWidgetId)
+            } else {
+                Bundle.EMPTY
+            }
+        } catch (_: Throwable) {
+            Bundle.EMPTY
+        }
+        val minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+        val minH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+        if (minW <= 0 || minH <= 0) {
+            return HaruchipWidgetKeys.normalizeSizeKey(fallbackSizeKey)
+        }
+        val cols = ((minW + 30) / 70).coerceAtLeast(1)
+        val rows = ((minH + 30) / 70).coerceAtLeast(1)
+        return when {
+            cols >= 3 && rows >= 2 -> HaruchipWidgetKeys.SIZE_4X2
+            cols >= 3 -> HaruchipWidgetKeys.SIZE_4X1
+            cols <= 1 && rows <= 1 -> HaruchipWidgetKeys.SIZE_1X1
+            rows >= 2 -> HaruchipWidgetKeys.SIZE_2X2
+            else -> HaruchipWidgetKeys.SIZE_2X1
+        }
+    }
+
+    /**
+     * 위젯 인스턴스(`appWidgetId`) → 크기별(`sizeKey`) → 전역 폴백 순으로 고정 D-Day 페이로드를 로드한다.
+     */
+    fun loadPinnedPayloadForWidget(
+        widgetData: SharedPreferences,
+        appWidgetId: Int,
+        sizeKey: String,
+    ): JSONObject? {
+        if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            val instanceObj = parseJsonObjectSafe(
+                widgetData.getString(HaruchipWidgetKeys.pinnedPayloadKeyForInstance(appWidgetId), null),
+            )
+            if (instanceObj != null) return instanceObj
+        }
+        val sizeObj = parseJsonObjectSafe(
+            widgetData.getString(HaruchipWidgetKeys.pinnedPayloadKeyForSize(sizeKey), null),
+        )
+        if (sizeObj != null) return sizeObj
+        return parseJsonObjectSafe(
+            widgetData.getString(HaruchipWidgetKeys.PINNED_DDAY_PAYLOAD, null),
+        )
+    }
+
+    /**
+     * 위젯 인스턴스(`appWidgetId`) → 크기별(`sizeKey`) → 전역 폴백 순으로 스타일을 로드하고,
+     * 네이티브 설정 창에서 고른 개별 배경(`화이트`/`투명`)이 있을 경우 투명도·텍스트 대비까지 정확히 보정한다.
+     */
+    fun loadStyleForWidget(
+        widgetData: SharedPreferences,
+        appWidgetId: Int,
+        sizeKey: String,
+        perWidgetStyleOverride: String? = null,
+    ): HaruchipWidgetStyle {
+        val instanceObj = if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            parseJsonObjectSafe(
+                widgetData.getString(HaruchipWidgetKeys.styleConfigKeyForInstance(appWidgetId), null),
+            )
+        } else {
+            null
+        }
+        val sizeObj = parseJsonObjectSafe(
+            widgetData.getString(HaruchipWidgetKeys.styleConfigKeyForSize(sizeKey), null),
+        )
+        val styleObj = instanceObj ?: sizeObj ?: parseJsonObjectSafe(
+            widgetData.getString(HaruchipWidgetKeys.WIDGET_STYLE_CONFIG, null),
+        )
+        val themeObj = parseJsonObjectSafe(
+            widgetData.getString(HaruchipWidgetKeys.WIDGET_THEME_CONFIG, null),
+        )
+        val fallbackPhoto = widgetData.getString(HaruchipWidgetKeys.PHOTO_PATH, null)
+        val base = parseStyleObject(styleObj, themeObj, fallbackPhoto)
+        return applyNativeStyleOverride(base, perWidgetStyleOverride)
+    }
+
     fun loadStyle(
         widgetData: SharedPreferences,
         perWidgetStyleOverride: String? = null,
@@ -246,8 +425,55 @@ object HaruchipWidgetSupport {
             widgetData.getString(HaruchipWidgetKeys.WIDGET_THEME_CONFIG, null),
         )
         val fallbackPhoto = widgetData.getString(HaruchipWidgetKeys.PHOTO_PATH, null)
+        val base = parseStyleObject(styleObj, themeObj, fallbackPhoto)
+        return applyNativeStyleOverride(base, perWidgetStyleOverride)
+    }
 
-        val base = try {
+    private fun applyNativeStyleOverride(
+        base: HaruchipWidgetStyle,
+        perWidgetStyleOverride: String?,
+    ): HaruchipWidgetStyle {
+        val overridePreset = perWidgetStyleOverride?.trim()?.lowercase()?.ifBlank { null }
+            ?: return base
+        return when (overridePreset) {
+            HaruchipWidgetKeys.STYLE_WHITE -> base.copy(
+                themePreset = HaruchipWidgetKeys.STYLE_WHITE,
+                // 앱 기본 스타일이 투명(opacity=0.0)이었더라도 '화이트' 선택 시 불투명 순백 카드로 강제 복원
+                opacity = 1.0f,
+                textColorMode = if (base.textColorMode == "white") "auto" else base.textColorMode,
+                backgroundImagePath = null,
+                categoryBackgroundPhotoPath = null,
+            )
+            HaruchipWidgetKeys.STYLE_GLASS -> base.copy(
+                themePreset = HaruchipWidgetKeys.STYLE_GLASS,
+                opacity = if (base.themePreset == HaruchipWidgetKeys.STYLE_GLASS && base.opacity <= 0.85f) {
+                    base.opacity
+                } else {
+                    0.30f
+                },
+                backgroundImagePath = null,
+                categoryBackgroundPhotoPath = null,
+            )
+            HaruchipWidgetKeys.STYLE_BLACK -> base.copy(
+                themePreset = HaruchipWidgetKeys.STYLE_BLACK,
+                opacity = 1.0f,
+                textColorMode = if (base.textColorMode == "black") "auto" else base.textColorMode,
+                backgroundImagePath = null,
+                categoryBackgroundPhotoPath = null,
+            )
+            else -> base.copy(
+                themePreset = overridePreset,
+                opacity = if (base.opacity <= 0.05f) 1.0f else base.opacity,
+            )
+        }
+    }
+
+    private fun parseStyleObject(
+        styleObj: JSONObject?,
+        themeObj: JSONObject?,
+        fallbackPhoto: String?,
+    ): HaruchipWidgetStyle {
+        return try {
             if (styleObj != null) {
                 HaruchipWidgetStyle(
                     themePreset = styleObj.optString("themePreset", HaruchipWidgetKeys.STYLE_WHITE)
@@ -312,12 +538,6 @@ object HaruchipWidgetSupport {
             }
         } catch (_: Throwable) {
             HaruchipWidgetStyle()
-        }
-
-        return if (!perWidgetStyleOverride.isNullOrBlank()) {
-            base.copy(themePreset = perWidgetStyleOverride.trim().lowercase())
-        } else {
-            base
         }
     }
 
@@ -486,7 +706,7 @@ object HaruchipWidgetSupport {
         val y = now.get(Calendar.YEAR)
         val m = now.get(Calendar.MONTH) + 1
         val d = now.get(Calendar.DAY_OF_MONTH)
-        return String.format("%04d-%02d-%02d", y, m, d)
+        return String.format(Locale.US, "%04d-%02d-%02d", y, m, d)
     }
 
     fun todayWeekdayKo(now: Calendar = Calendar.getInstance()): String {
@@ -789,7 +1009,7 @@ object HaruchipWidgetSupport {
 
             val eventDays = HashSet<Int>()
             for (d in 1..daysInMonth) {
-                val iso = String.format("%04d-%02d-%02d", year, month, d)
+                val iso = String.format(Locale.US, "%04d-%02d-%02d", year, month, d)
                 if (events.any { it.occursOnIso(iso) }) eventDays.add(d)
             }
 
@@ -838,7 +1058,7 @@ object HaruchipWidgetSupport {
                     if (isToday) {
                         circlePaint.color = textColor
                         canvas.drawCircle(cx, cy - 6f, 16f, circlePaint)
-                        dayPaint.color = if (style.isDarkEffectiveBackground) 0xFF181A20.toInt() else 0xFFFFFFFF.toInt()
+                        dayPaint.color = if (isDarkColorInt(textColor)) 0xFFFFFFFF.toInt() else 0xFF181A20.toInt()
                         dayPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                     } else {
                         if (hasEvent) {
@@ -923,7 +1143,7 @@ object HaruchipWidgetSupport {
                 if (isToday) {
                     chipPaint.color = textColor
                     canvas.drawCircle(cx, 58f, 20f, chipPaint)
-                    dayPaint.color = if (style.isBlack || style.isPhoto) 0xFF181A20.toInt() else 0xFFFFFFFF.toInt()
+                    dayPaint.color = if (isDarkColorInt(textColor)) 0xFFFFFFFF.toInt() else 0xFF181A20.toInt()
                     dayPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 } else {
                     dayPaint.color = textColor
@@ -1018,7 +1238,7 @@ object HaruchipWidgetSupport {
                     if (isToday) {
                         chipPaint.color = textColor
                         canvas.drawCircle(cx, cellTop + 16f, 15f, chipPaint)
-                        dayPaint.color = if (style.isDarkEffectiveBackground) 0xFF181A20.toInt() else 0xFFFFFFFF.toInt()
+                        dayPaint.color = if (isDarkColorInt(textColor)) 0xFFFFFFFF.toInt() else 0xFF181A20.toInt()
                         dayPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                     } else {
                         dayPaint.color = when (c) {
@@ -1030,7 +1250,7 @@ object HaruchipWidgetSupport {
                     }
                     canvas.drawText(dayNum.toString(), cx, cellTop + 23f, dayPaint)
 
-                    val iso = String.format("%04d-%02d-%02d", year, month, dayNum)
+                    val iso = String.format(Locale.US, "%04d-%02d-%02d", year, month, dayNum)
                     val dayEvents = events.filter { it.occursOnIso(iso) }.take(2)
                     var chipY = cellTop + 34f
                     for (ev in dayEvents) {
@@ -1062,25 +1282,9 @@ object HaruchipWidgetSupport {
     }
 
     private fun decodeRoundedPhoto(path: String?, maxPx: Int, cornerRadius: Float): Bitmap? {
-        val raw = decodeSampled(path, maxPx) ?: return null
-        return try {
-            val out = Bitmap.createBitmap(raw.width, raw.height, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(out)
-            val clip = Path().apply {
-                addRoundRect(
-                    RectF(0f, 0f, raw.width.toFloat(), raw.height.toFloat()),
-                    cornerRadius,
-                    cornerRadius,
-                    Path.Direction.CW,
-                )
-            }
-            canvas.clipPath(clip)
-            canvas.drawBitmap(raw, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG))
-            if (out != raw) raw.recycle()
-            out
-        } catch (_: Throwable) {
-            raw
-        }
+        // 불투명 사진은 RGB_565로 디코딩하고 360~420px 이하로 확실히 축소해 RemoteViews 메모리 초과(OOM)를 방지한다.
+        val safeMax = maxPx.coerceIn(120, 420)
+        return decodeSampled(path, safeMax, Bitmap.Config.RGB_565)
     }
 
     private fun parseDate(iso: String?): Calendar? {
@@ -1108,8 +1312,12 @@ object HaruchipWidgetSupport {
         set(Calendar.MILLISECOND, 0)
     }
 
-    /** 위젯 아이콘/사진 비트맵 안전 로딩 (파일 누락·손상·OOM 등 모든 예외 시 null 폴백). */
-    fun decodeSampled(path: String?, maxPx: Int): Bitmap? {
+    /** 위젯 아이콘/사진 비트맵 안전 로딩 (파일 누락·손상·OOM 방지, maxPx 이하 확실한 다운스케일). */
+    fun decodeSampled(
+        path: String?,
+        maxPx: Int,
+        preferredConfig: Bitmap.Config = Bitmap.Config.ARGB_8888,
+    ): Bitmap? {
         if (path.isNullOrBlank()) return null
         return try {
             val file = File(path)
@@ -1122,8 +1330,22 @@ object HaruchipWidgetSupport {
             while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= safeMax) {
                 sample *= 2
             }
-            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-            BitmapFactory.decodeFile(file.path, opts)
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = preferredConfig
+            }
+            val decoded = BitmapFactory.decodeFile(file.path, opts) ?: return null
+            val largest = maxOf(decoded.width, decoded.height)
+            if (largest > safeMax) {
+                val scale = safeMax.toFloat() / largest.toFloat()
+                val dstW = (decoded.width * scale).toInt().coerceAtLeast(1)
+                val dstH = (decoded.height * scale).toInt().coerceAtLeast(1)
+                val scaled = Bitmap.createScaledBitmap(decoded, dstW, dstH, true)
+                if (scaled != decoded) decoded.recycle()
+                scaled
+            } else {
+                decoded
+            }
         } catch (_: Throwable) {
             null
         }
@@ -1144,10 +1366,74 @@ object HaruchipWidgetSupport {
         return "$presetName · 투명도 $opacityPct%"
     }
 
+    /** Android 15/16 Edge-to-Edge 환경에서도 하단 버튼이 내비게이션 바에 가려지지 않도록 시스템 바 인셋 패딩을 적용한다. */
+    fun applySystemBarInsetsPadding(
+        view: View,
+        baseLeftDp: Int = 20,
+        baseTopDp: Int = 20,
+        baseRightDp: Int = 20,
+        baseBottomDp: Int = 20,
+    ) {
+        val density = view.resources.displayMetrics.density
+        val baseL = (baseLeftDp * density).toInt()
+        val baseT = (baseTopDp * density).toInt()
+        val baseR = (baseRightDp * density).toInt()
+        val baseB = (baseBottomDp * density).toInt()
+        view.setOnApplyWindowInsetsListener { v, insets ->
+            val leftInset: Int
+            val topInset: Int
+            val rightInset: Int
+            val bottomInset: Int
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val sys = insets.getInsets(WindowInsets.Type.systemBars())
+                leftInset = sys.left
+                topInset = sys.top
+                rightInset = sys.right
+                bottomInset = sys.bottom
+            } else {
+                @Suppress("DEPRECATION")
+                leftInset = insets.systemWindowInsetLeft
+                @Suppress("DEPRECATION")
+                topInset = insets.systemWindowInsetTop
+                @Suppress("DEPRECATION")
+                rightInset = insets.systemWindowInsetRight
+                @Suppress("DEPRECATION")
+                bottomInset = insets.systemWindowInsetBottom
+            }
+            v.setPadding(
+                baseL + leftInset,
+                baseT + topInset,
+                baseR + rightInset,
+                baseB + bottomInset,
+            )
+            insets
+        }
+        view.requestApplyInsets()
+    }
+
     /** `앱에서 더 꾸미기` 버튼 탭 시 앱 내 모바일 위젯 시뮬레이터로 직접 이동하는 Intent 생성 */
-    fun createWidgetStudioIntent(context: Context): Intent {
-        return Intent(Intent.ACTION_VIEW, Uri.parse("haruchip://widget-studio"), context, MainActivity::class.java).apply {
+    fun createWidgetStudioIntent(
+        context: Context,
+        appWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID,
+        sizeKey: String? = null,
+    ): Intent {
+        val uriBuilder = Uri.Builder()
+            .scheme("haruchip")
+            .authority("widget-studio")
+        if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID && appWidgetId > 0) {
+            uriBuilder.appendQueryParameter("appWidgetId", appWidgetId.toString())
+        }
+        if (!sizeKey.isNullOrBlank()) {
+            uriBuilder.appendQueryParameter("sizeKey", HaruchipWidgetKeys.normalizeSizeKey(sizeKey))
+        }
+        return Intent(Intent.ACTION_VIEW, uriBuilder.build(), context, MainActivity::class.java).apply {
             putExtra(HaruchipWidgetKeys.EXTRA_HARUCHIP_ROUTE, HaruchipWidgetKeys.ROUTE_WIDGET_STUDIO)
+            if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID && appWidgetId > 0) {
+                putExtra(HaruchipWidgetKeys.EXTRA_WIDGET_ID, appWidgetId)
+            }
+            if (!sizeKey.isNullOrBlank()) {
+                putExtra(HaruchipWidgetKeys.EXTRA_WIDGET_SIZE_KEY, HaruchipWidgetKeys.normalizeSizeKey(sizeKey))
+            }
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
     }

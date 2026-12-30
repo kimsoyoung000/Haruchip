@@ -273,6 +273,9 @@ class HomeWidgetSettingsNotifier extends Notifier<HomeWidgetSettings> {
   /// 초안(Draft) 위젯 설정 전체를 단일 원자 저장으로 반영 (`위젯에 적용` 버튼 전용).
   Future<void> applySettings(HomeWidgetSettings next) => _save(next);
 
+  /// 로그아웃/탈퇴 시 기기 내 위젯 설정을 완전 초기화한다.
+  Future<void> resetAll() => _save(const HomeWidgetSettings());
+
   /// 영구 삭제된 카테고리(또는 소속 일정)를 위젯이 가리키고 있다면 기본 모드(`allDday` / `null`)로 안전 초기화한다.
   Future<void> clearCategoryReferenceIfMatches(
     String categoryId, {
@@ -288,7 +291,66 @@ class HomeWidgetSettingsNotifier extends Notifier<HomeWidgetSettings> {
         ((state.planId != null && purgedPlanIds.contains(state.planId)) ||
             (state.themeConfig.pinnedItemId != null &&
                 purgedPlanIds.contains(state.themeConfig.pinnedItemId)));
-    if (!matchesStyle && !matchesTheme && !matchesPlan) return;
+
+    WidgetSlotConfig? cleanSlot(WidgetSlotConfig slot) {
+      final s = slot.styleConfig;
+      final hitCat = categoryId.isNotEmpty && s.selectedCategoryId == categoryId;
+      final hitPlan = purgedPlanIds.isNotEmpty &&
+          slot.planId != null &&
+          purgedPlanIds.contains(slot.planId);
+      if (!hitCat && !hitPlan) return null;
+      final nextPreset = hitCat &&
+              (s.themePreset == WidgetThemePresetKeys.categoryColor ||
+                  s.themePreset == WidgetThemePresetKeys.categoryPhoto)
+          ? WidgetThemePresetKeys.white
+          : s.themePreset;
+      final nextMode =
+          hitCat && s.displayMode == WidgetDisplayModes.category
+              ? WidgetDisplayModes.allDday
+              : s.displayMode;
+      final nextSlotStyle = hitCat
+          ? s.copyWith(
+              clearSelectedCategoryId: true,
+              clearCategoryBackgroundColorHex: true,
+              clearCategoryBorderColorHex: true,
+              clearCategoryAccentTextColorHex: true,
+              clearCategoryBackgroundPhotoPath: true,
+              displayMode: nextMode,
+              themePreset: nextPreset,
+              opacity: nextPreset == WidgetThemePresetKeys.white
+                  ? 1.0
+                  : s.opacity,
+            )
+          : s;
+      return slot.copyWith(
+        clearPlan: true,
+        styleConfig: nextSlotStyle,
+      );
+    }
+
+    var slotsChanged = false;
+    final nextSizeConfigs = <String, WidgetSlotConfig>{};
+    for (final e in state.sizeConfigs.entries) {
+      final cleaned = cleanSlot(e.value);
+      if (cleaned != null) {
+        slotsChanged = true;
+        nextSizeConfigs[e.key] = cleaned;
+      } else {
+        nextSizeConfigs[e.key] = e.value;
+      }
+    }
+    final nextInstanceConfigs = <String, WidgetSlotConfig>{};
+    for (final e in state.instanceConfigs.entries) {
+      final cleaned = cleanSlot(e.value);
+      if (cleaned != null) {
+        slotsChanged = true;
+        nextInstanceConfigs[e.key] = cleaned;
+      } else {
+        nextInstanceConfigs[e.key] = e.value;
+      }
+    }
+
+    if (!matchesStyle && !matchesTheme && !matchesPlan && !slotsChanged) return;
 
     final matchesCategory = matchesStyle || matchesTheme;
     final resetPreset = matchesCategory &&
@@ -318,19 +380,27 @@ class HomeWidgetSettingsNotifier extends Notifier<HomeWidgetSettings> {
     final nextTheme = nextStyle
         .toThemeConfig(
           widgetType: state.themeConfig.widgetType,
-          pinnedItemId: null,
+          pinnedItemId: matchesPlan || matchesCategory
+              ? null
+              : state.themeConfig.pinnedItemId,
           pinnedCategoryId:
               matchesCategory ? null : state.themeConfig.pinnedCategoryId,
         )
         .copyWith(
-          clearPinnedItemId: true,
+          clearPinnedItemId: matchesPlan || matchesCategory,
           clearPinnedCategoryId: matchesCategory,
         );
     await _save(
       state.copyWith(
-        clearPlan: true,
+        clearPlan: matchesPlan || matchesCategory,
         styleConfig: nextStyle,
         themeConfig: nextTheme,
+        sizeConfigs: slotsChanged
+            ? Map<String, WidgetSlotConfig>.unmodifiable(nextSizeConfigs)
+            : state.sizeConfigs,
+        instanceConfigs: slotsChanged
+            ? Map<String, WidgetSlotConfig>.unmodifiable(nextInstanceConfigs)
+            : state.instanceConfigs,
       ),
     );
   }
@@ -464,11 +534,20 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
 
   final items = <WidgetDdayItem>[];
   final seenIds = <String>{};
+  final seenContentKeys = <String>{};
+
+  String normalizeDdayTitle(String raw) =>
+      raw.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
 
   void addIfNew(WidgetDdayItem item) {
-    if (seenIds.add(item.id)) {
-      items.add(item);
+    final contentKey =
+        '${item.categoryId}|${normalizeDdayTitle(item.title)}|${item.targetDateIso}|${item.isCountUp}';
+    if (seenIds.contains(item.id) || seenContentKeys.contains(contentKey)) {
+      return;
     }
+    seenIds.add(item.id);
+    seenContentKeys.add(contentKey);
+    items.add(item);
   }
 
   // 1. 일반/카테고리 PlanItem 목록 (categoryInstanceId 우선 매칭으로 동일 타입 복수 카테고리 분리)
@@ -948,6 +1027,8 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
             goal.deadline!.day,
           );
           if (d.isBefore(today)) continue;
+          // 캘린더 미러 PlanItem(id == goal.id)로 이미 집계된 경우 중복 제외
+          if (seenIds.contains(goal.id)) continue;
           addIfNew(
             WidgetDdayItem(
               id: 'goal:${cat.id}:${goal.id}',
@@ -985,14 +1066,20 @@ final allActiveWidgetDdaysProvider = Provider<List<WidgetDdayItem>>((ref) {
           final friend = BirthdayProfile.fromJson(
             Map<String, dynamic>.from(raw as Map),
           );
+          // 캘린더 미러 PlanItem(id == friend.id)로 이미 집계된 경우 중복 제외
+          if (seenIds.contains(friend.id)) continue;
           final nextBday = friend.nextBirthdayDate(today);
+          final trimmedName = friend.name.trim();
+          final displayTitle = trimmedName.endsWith('생일')
+              ? trimmedName
+              : '$trimmedName 생일';
           addIfNew(
             WidgetDdayItem(
               id: 'birthday:${cat.id}:${friend.id}',
               categoryId: cat.id,
               categoryKey: 'birthday',
               categoryName: catName,
-              title: '${friend.name} 생일',
+              title: displayTitle,
               targetDateIso: formatIsoDate(nextBday),
               ddayText: computeWidgetDdayText(
                 targetDate: nextBday,

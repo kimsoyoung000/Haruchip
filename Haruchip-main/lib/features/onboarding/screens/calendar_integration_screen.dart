@@ -1,75 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/permissions/native_permission_service.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
-import '../../calendar/services/calendar_oauth_sync_service.dart';
 import '../../calendar/services/external_calendar_connector.dart';
 import '../data/calendar_integration_options.dart';
-import '../providers/app_permissions_provider.dart';
 import '../providers/calendar_integration_provider.dart';
 import '../widgets/calendar_integration_card.dart';
 
-/// "캘린더 연동 설정" 화면 (기기 로컬 캘린더 권한 vs 구글/네이버 OAuth 2.0 아키텍처 분리)
-///
-/// 1) [기기 로컬 캘린더 동기화]: OS 캘린더 권한(`Permission.calendarFullAccess`)만으로
-///    iCloud / Android 기본 캘린더 앱에 하루칩 일정을 직접 기록한다.
-/// 2) [클라우드 계정 연동 (OAuth 2.0)]: 단순 기기 권한만으로는 구글/네이버 클라우드와
-///    연동되지 않으므로, 토글 ON 시 각 서비스의 OAuth 2.0 로그인 브라우저를 띄워
-///    Access Token을 획득한 뒤 REST API를 호출하는 구조로 명확히 분리한다.
+/// "캘린더 연동 설정" 화면 (구글·네이버 클라우드 OAuth 2.0 연동)
 class CalendarIntegrationScreen extends ConsumerWidget {
   const CalendarIntegrationScreen({super.key});
 
-  Future<void> _handleDeviceLocalCalendarToggle(
-    BuildContext context,
-    WidgetRef ref,
-  ) async {
-    final permNotifier = ref.read(appPermissionsProvider.notifier);
-    final calNotifier = ref.read(calendarIntegrationProvider.notifier);
-    final selected = ref.read(calendarIntegrationProvider);
-
-    if (selected.contains('device_local')) {
-      calNotifier.toggle('device_local');
-      return;
-    }
-
-    final syncService = ref.read(calendarOAuthSyncServiceProvider);
-    final outcome = await syncService.requestDeviceLocalCalendarSync();
-    if (!context.mounted) return;
-
-    if (outcome.isUsable) {
-      permNotifier.setPermission('calendar', true);
-      calNotifier.toggle('device_local');
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text('기기 기본 캘린더(iCloud/Android) 로컬 동기화가 활성화되었습니다.'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-    } else if (outcome == NativePermissionOutcome.permanentlyDenied) {
-      await showPermanentlyDeniedSettingsDialog(
-        context,
-        permissionTitle: '캘린더',
-        onOpenSettings: permNotifier.openDeviceAppSettings,
-      );
-    } else {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text('기기 캘린더 접근 권한이 허용되어야 로컬 동기화를 사용할 수 있습니다.'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-    }
-  }
-
-  /// (2026-12-09 §30) 예전엔 임시 클라이언트 ID로 브라우저를 열고 "열리기만 하면" 연동됨으로 표시했다.
-  /// 이제 구글은 실제 권한 동의를 받았을 때만 켜고, 네이버는 "준비 중"으로 안내한다.
+  /// 구글은 실제 권한 동의를 받았을 때만 켜고, 네이버는 로그인 토큰 확인 후 연동한다.
   Future<void> _handleCloudOAuthToggle(
     BuildContext context,
     WidgetRef ref,
@@ -80,7 +24,6 @@ class CalendarIntegrationScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selectedKeys = ref.watch(calendarIntegrationProvider);
-    final isDeviceLocalOn = selectedKeys.contains('device_local');
 
     return Scaffold(
       backgroundColor: AppColors.protoBackground,
@@ -110,8 +53,7 @@ class CalendarIntegrationScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      '기기 기본 캘린더는 OS 권한으로 바로 동기화되며, '
-                      '구글·네이버 클라우드 캘린더는 각 계정 OAuth 2.0 로그인 후 연동됩니다.',
+                      '구글·네이버 클라우드 캘린더는 각 계정 인증 후 하루칩 일정이 단방향으로 전송됩니다.',
                       style: AppTypography.bodyMuted.copyWith(
                         color: AppColors.protoSubtitle,
                       ),
@@ -120,90 +62,7 @@ class CalendarIntegrationScreen extends ConsumerWidget {
                     const _AlwaysOnNotice(),
                     const SizedBox(height: 18),
 
-                    // 섹션 1: 기기 로컬 캘린더 동기화 (OS 캘린더 권한 기반)
-                    const Text(
-                      '기기 로컬 캘린더 동기화 (OS 권한)',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.protoHeading,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    InkWell(
-                      key: const Key('calendar_device_local_toggle'),
-                      onTap: () =>
-                          _handleDeviceLocalCalendarToggle(context, ref),
-                      borderRadius: BorderRadius.circular(16),
-                      child: Container(
-                        padding: AppLayoutTokens.cardInternalPadding,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: isDeviceLocalOn
-                                ? AppColors.chipGoldOutline
-                                : const Color(0xFFE5E7EB),
-                            width: isDeviceLocalOn ? 1.6 : 1,
-                          ),
-                          boxShadow: AppLayoutTokens.luxuryCardShadow,
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: isDeviceLocalOn
-                                    ? AppColors.chipYellowBg
-                                    : const Color(0xFFF3F4F6),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Icon(
-                                Icons.phone_iphone_rounded,
-                                size: 20,
-                                color: isDeviceLocalOn
-                                    ? AppColors.chipYellowText
-                                    : const Color(0xFF6B7280),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            const Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '스마트폰 기본 캘린더 (iCloud / Android)',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.protoHeading,
-                                    ),
-                                  ),
-                                  SizedBox(height: 2),
-                                  Text(
-                                    '기기 캘린더 접근 권한만으로 일정을 바로 기록해요',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: AppColors.protoSubtitle,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Switch.adaptive(
-                              value: isDeviceLocalOn,
-                              activeTrackColor: AppColors.chipGoldOutline,
-                              onChanged: (_) =>
-                                  _handleDeviceLocalCalendarToggle(context, ref),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 18),
-
-                    // 섹션 2: 클라우드 계정 연동 (외부 캘린더 로그인)
+                    // 클라우드 계정 연동 (외부 캘린더 로그인)
                     const Text(
                       '클라우드 캘린더 연동',
                       style: TextStyle(

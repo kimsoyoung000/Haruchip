@@ -49,16 +49,37 @@ class HaruchipDdayConfigureActivity : Activity() {
             AppWidgetManager.INVALID_APPWIDGET_ID,
         ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
 
-        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+        if (!HaruchipWidgetSupport.isOwnedWidgetId(this, appWidgetId)) {
             finish()
             return
         }
 
         try {
             setContentView(R.layout.haruchip_widget_configure)
+            // Android 15/16 Edge-to-Edge 환경에서 하단 저장 버튼이 네비게이션 바에 가려지지 않게 인셋 패딩 적용
+            findViewById<View>(R.id.configure_root)?.let { rootView ->
+                HaruchipWidgetSupport.applySystemBarInsetsPadding(
+                    view = rootView,
+                    baseLeftDp = 20,
+                    baseTopDp = 20,
+                    baseRightDp = 20,
+                    baseBottomDp = 20,
+                )
+            }
 
             val prefs = HomeWidgetPlugin.getData(this)
-            val appStyle = HaruchipWidgetSupport.loadStyle(prefs)
+            val appWidgetManager = AppWidgetManager.getInstance(this)
+            val widgetSizeKey = HaruchipWidgetSupport.resolveWidgetSizeKey(
+                appWidgetManager = appWidgetManager,
+                appWidgetId = appWidgetId,
+                fallbackSizeKey = HaruchipWidgetKeys.SIZE_2X1,
+            )
+            val appStyle = HaruchipWidgetSupport.loadStyleForWidget(
+                widgetData = prefs,
+                appWidgetId = appWidgetId,
+                sizeKey = widgetSizeKey,
+                perWidgetStyleOverride = null,
+            )
             val existingItemId = prefs.getString(
                 HaruchipWidgetKeys.widgetPinnedItemPrefKey(appWidgetId),
                 null,
@@ -128,7 +149,8 @@ class HaruchipDdayConfigureActivity : Activity() {
             }
             closeBtn.setOnClickListener { finish() }
 
-            styleSummaryTv.text = "현재 앱 설정: ${HaruchipWidgetSupport.describeStyle(appStyle)}"
+            val sizeLabel = HaruchipWidgetKeys.sizeDisplayLabel(widgetSizeKey)
+            styleSummaryTv.text = "현재 앱 설정 ($sizeLabel): ${HaruchipWidgetSupport.describeStyle(appStyle)}"
 
             fun updateSelectedDdayLabel() {
                 val chosen = rows.firstOrNull { it.itemId == selectedItemId } ?: rows.first()
@@ -261,10 +283,27 @@ class HaruchipDdayConfigureActivity : Activity() {
                 (listView.adapter as? BaseAdapter)?.notifyDataSetChanged()
             }
 
-            // 앱 내 모바일 위젯 시뮬레이터로 딥링크 이동
+            // 앱 내 모바일 위젯 시뮬레이터로 딥링크 이동 (신규 위젯 프리뷰 고착 방지를 위해 먼저 1회 갱신)
             openStudioBtn.setOnClickListener {
                 try {
-                    startActivity(HaruchipWidgetSupport.createWidgetStudioIntent(this))
+                    val info = appWidgetManager.getAppWidgetInfo(appWidgetId)
+                    if (info?.provider?.className == HaruchipLockSummaryWidget::class.java.name) {
+                        HaruchipLockSummaryWidget.updateSingleWidget(this, appWidgetManager, appWidgetId, prefs)
+                    } else {
+                        HaruchipDdayWidget.updateSingleWidget(this, appWidgetManager, appWidgetId, prefs)
+                    }
+                    val resultValue = Intent().apply {
+                        putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                    }
+                    setResult(RESULT_OK, resultValue)
+                    startActivity(
+                        HaruchipWidgetSupport.createWidgetStudioIntent(
+                            context = this,
+                            appWidgetId = appWidgetId,
+                            sizeKey = widgetSizeKey,
+                        ),
+                    )
+                    finish()
                 } catch (_: Throwable) {
                 }
             }

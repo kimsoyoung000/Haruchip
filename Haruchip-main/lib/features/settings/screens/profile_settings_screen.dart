@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/icons/haruchip_icon_picker.dart';
 import '../../../core/icons/haruchip_icon_registry.dart';
@@ -11,6 +12,7 @@ import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
+import '../../../services/api/api_config.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../calendar/providers/calendar_display_settings_provider.dart';
 import '../../calendar/providers/schedule_room_provider.dart';
@@ -23,6 +25,7 @@ import '../../friends/widgets/friend_management_card.dart';
 import '../../home/providers/main_tab_provider.dart';
 import '../../home/screens/trash_bin_screen.dart';
 import '../../home/widgets/dashboard_category_filter_sheet.dart';
+import '../../onboarding/models/legal_consent.dart';
 import '../../onboarding/providers/calendar_integration_provider.dart';
 import '../../onboarding/providers/dashboard_view_mode_provider.dart';
 import '../../onboarding/screens/app_permission_screen.dart';
@@ -234,17 +237,23 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
                       avatarIcon: myBattleProfile.avatarIcon,
                     );
                 if (!result.ok || result.profile == null) {
-                  setDialogState(() => nickError = result.error);
+                  if (dialogCtx.mounted) {
+                    setDialogState(() => nickError = result.error);
+                  }
                   return;
                 }
 
                 final saved = result.profile!;
-                ref.read(scheduleRoomsProvider.notifier).syncGlobalProfileToRooms(
-                      uid: saved.uid,
-                      name: saved.nickname,
-                      icon: saved.avatarIcon,
-                      photoUrl: saved.photoUrl,
-                    );
+                if (mounted) {
+                  ref
+                      .read(scheduleRoomsProvider.notifier)
+                      .syncGlobalProfileToRooms(
+                        uid: saved.uid,
+                        name: saved.nickname,
+                        icon: saved.avatarIcon,
+                        photoUrl: saved.photoUrl,
+                      );
+                }
 
                 if (dialogCtx.mounted) {
                   Navigator.pop(dialogCtx);
@@ -279,7 +288,10 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
           ],
         ),
       ),
-    );
+    ).whenComplete(() {
+      nameController.dispose();
+      tagController.dispose();
+    });
   }
 
   /// 외부 캘린더 수동 동기화 — (2026-12-02 §26) 실제 연동 전까지 가짜 "동기화 완료" 대신 사실대로 안내
@@ -294,12 +306,58 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
     );
   }
 
+  Future<void> _openPolicyWebPage(String path, String fallbackTitle) async {
+    final uri = resolvePublicSiteUri(path);
+    if (uri == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('$fallbackTitle 웹 페이지 주소가 아직 설정되지 않았어요.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    try {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('$fallbackTitle 페이지를 열지 못했어요.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('$fallbackTitle 페이지를 열지 못했어요.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
   /// 약관 / 개인정보 / 연동 계정 안내 모달
-  void _showPolicyInfoSheet(String title, String body) {
+  void _showPolicyInfoSheet(
+    String title,
+    String body, {
+    String? webPath,
+    String? webButtonLabel,
+  }) {
+    final webUri = webPath != null ? resolvePublicSiteUri(webPath) : null;
     showAppModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(ctx).height * 0.78,
+        ),
         padding: const EdgeInsets.fromLTRB(22, 12, 22, 24),
         decoration: const BoxDecoration(
           color: Colors.white,
@@ -331,15 +389,44 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
                 ),
               ),
               const SizedBox(height: 10),
-              Text(
-                body,
-                style: const TextStyle(
-                  fontSize: 13.5,
-                  color: Color(0xFF4B5563),
-                  height: 1.55,
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Text(
+                    body,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      color: Color(0xFF4B5563),
+                      height: 1.55,
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(height: 18),
+              if (webPath != null && webUri != null) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _openPolicyWebPage(webPath, title);
+                    },
+                    icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                    label: Text(
+                      webButtonLabel ?? '웹에서 전문 보기',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.protoHeading,
+                      side: const BorderSide(color: Color(0xFFE5E7EB)),
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
@@ -1312,18 +1399,33 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
                       title: '서비스 이용약관',
                       subtitle: '하루칩 서비스 이용 규정 안내',
                       onTap: () => _showPolicyInfoSheet(
-                        '서비스 이용약관',
-                        '하루칩(HaruChip)은 사용자의 D-Day, 일정 및 모임 조율 데이터를 안전하게 보관하며, 동의 없이 제3자에게 제공하지 않습니다.',
+                        HaruLegalDocuments.serviceTermsTitle,
+                        HaruLegalDocuments.serviceTermsBody,
                       ),
                     ),
                     _buildDivider(),
                     _buildSettingsTile(
                       icon: Icons.privacy_tip_outlined,
                       title: '개인정보 처리방침',
-                      subtitle: '개인정보 수집·보관 및 파기 정책',
+                      subtitle: '개인정보 수집·보관·국외 이전 및 파기 정책',
                       onTap: () => _showPolicyInfoSheet(
                         '개인정보 처리방침',
-                        '수집 항목: 이메일, 닉네임, 사용자가 직접 등록한 일정 및 카테고리 데이터.\n회원 탈퇴 시 모든 개인 데이터는 관련 법령에 따라 지체 없이 파기됩니다.',
+                        HaruLegalDocuments.privacyPolicyBody,
+                        webPath: '/privacy',
+                        webButtonLabel: '웹에서 개인정보처리방침 전문 보기',
+                      ),
+                    ),
+                    _buildDivider(),
+                    _buildSettingsTile(
+                      icon: Icons.policy_outlined,
+                      title: '계정 삭제 안내',
+                      subtitle: '웹 계정 삭제 절차 및 데이터 파기 안내',
+                      onTap: () => _showPolicyInfoSheet(
+                        '계정 삭제 안내',
+                        '앱 내 [프로필 & 설정] → [회원 탈퇴]에서 언제든지 계정과 모든 데이터를 즉시 삭제할 수 있어요.\n\n'
+                        '앱에 접속할 수 없는 경우 개인정보 보호책임자(haruchip.official@gmail.com) 또는 아래 웹 안내 페이지를 통해 삭제를 요청할 수 있습니다.',
+                        webPath: '/account-deletion',
+                        webButtonLabel: '웹에서 계정 삭제 안내 보기',
                       ),
                     ),
                     _buildDivider(),
@@ -1348,12 +1450,12 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
               ),
 
               const SizedBox(height: 24),
-              // 최하단 앱 버전 & 미니멀 카피라이트
+              // 최하단 앱 버전 & 미니멀 카피라이트 (pubspec.yaml version과 일치)
               const Center(
                 child: Column(
                   children: [
                     Text(
-                      'HaruChip v2.5.0',
+                      'HaruChip v1.0.0',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,

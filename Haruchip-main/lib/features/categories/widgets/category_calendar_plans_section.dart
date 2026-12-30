@@ -6,6 +6,7 @@ import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
+import '../../calendar/providers/schedule_room_provider.dart';
 import '../../plan/models/plan_item.dart';
 import '../../plan/providers/plan_provider.dart';
 import '../../shared/widgets/add_event_bottom_sheet.dart';
@@ -154,7 +155,7 @@ class CategoryCalendarPlansSection extends ConsumerWidget {
           const SizedBox(height: 8),
           for (int i = 0; i < visibleItems.length; i++) ...[
             if (i > 0) const SizedBox(height: 6),
-            _buildPlanRow(context, visibleItems[i], tokens),
+            _buildPlanRow(context, ref, visibleItems[i], tokens),
           ],
         ],
       ),
@@ -163,9 +164,22 @@ class CategoryCalendarPlansSection extends ConsumerWidget {
 
   Widget _buildPlanRow(
     BuildContext context,
+    WidgetRef ref,
     PlanItem item,
     CategoryThemeTokens tokens,
   ) {
+    final rooms = ref.watch(scheduleRoomsProvider);
+    final linkedRoomNames = [
+      for (final rid in item.roomLinks)
+        if (rooms.any((r) => r.id == rid))
+          rooms.firstWhere((r) => r.id == rid).name,
+    ];
+    final linkedRoomLabel = linkedRoomNames.isEmpty
+        ? null
+        : (linkedRoomNames.length == 1
+            ? linkedRoomNames.first
+            : '${linkedRoomNames.first} 외 ${linkedRoomNames.length - 1}');
+
     return InkWell(
       key: Key('calendar_linked_plan_item_${item.id}'),
       onTap: () => showAddEventBottomSheet(
@@ -203,7 +217,9 @@ class CategoryCalendarPlansSection extends ConsumerWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    _formatDateAndTime(item),
+                    linkedRoomLabel != null
+                        ? '${_formatDateAndTime(item)} · 모임($linkedRoomLabel)'
+                        : _formatDateAndTime(item),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(

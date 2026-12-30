@@ -218,8 +218,11 @@ class ApiRoomRemote implements RoomRemote {
 
   @override
   Future<void> addEvent({required String roomId, required RoomSharedEvent event}) async {
+    final safeId = event.id.length <= 64
+        ? event.id
+        : 'ev-${event.id.hashCode.toUnsigned(32).toRadixString(36)}-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
     await _api.post<void>('/api/rooms/$roomId/events', data: {
-      'id': event.id,
+      'id': safeId,
       'title': event.title,
       'date': event.date.toIso8601String(),
       if (event.endDate != null) 'endDate': event.endDate!.toIso8601String(),

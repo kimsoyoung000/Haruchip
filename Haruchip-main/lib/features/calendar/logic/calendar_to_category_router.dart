@@ -516,6 +516,10 @@ class RoutineCalendarHandler extends CalendarCategoryHandler {
       endTime: endTime,
       colorHex: liveCat.colorHex,
       isArchived: false,
+      showInCalendar: true,
+      syncGoogle: draft.calendarSync.google,
+      syncNaver: draft.calendarSync.naver,
+      roomLinks: draft.roomLinks,
     );
 
     routines.add(routine);
@@ -575,6 +579,9 @@ class BirthdayCalendarHandler extends CalendarCategoryHandler {
       isLunar: false,
       avatarType: BirthdayAvatarType.emoji,
       emoji: '🎂',
+      syncGoogle: draft.calendarSync.google,
+      syncNaver: draft.calendarSync.naver,
+      roomLinks: draft.roomLinks,
     );
 
     friends.add(profile);
@@ -1124,6 +1131,9 @@ class ExamCalendarHandler extends CalendarCategoryHandler {
       isTemporary: isTemp,
       sortOrder: exams.length,
       createdAt: DateTime.now(),
+      syncGoogle: draft.calendarSync.google,
+      syncNaver: draft.calendarSync.naver,
+      roomLinks: draft.roomLinks,
     );
 
     final nextExams = [...exams, newExam];
@@ -1830,6 +1840,9 @@ class GoalCalendarHandler extends CalendarCategoryHandler {
       deadline: goalType == GoalType.bucket ? null : startDay,
       status: GoalStatus.inProgress,
       showInCalendar: true,
+      syncGoogle: draft.calendarSync.google,
+      syncNaver: draft.calendarSync.naver,
+      roomLinks: draft.roomLinks,
     );
 
     goals.add(goal);

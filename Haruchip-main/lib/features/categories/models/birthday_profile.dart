@@ -95,6 +95,9 @@ class BirthdayProfile {
     this.emoji = '🎂',
     this.avatarConfig,
     this.memo,
+    this.syncGoogle = false,
+    this.syncNaver = false,
+    this.roomLinks = const [],
   });
 
   final String id;
@@ -107,6 +110,9 @@ class BirthdayProfile {
   final String? emoji; // 이모티콘
   final CustomAvatarConfig? avatarConfig; // 2D 커스텀 아바타
   final String? memo;
+  final bool syncGoogle;
+  final bool syncNaver;
+  final List<String> roomLinks;
 
   /// 다가오는 다음 생일 날짜 (당일 지나면 D-365 자동 롤링)
   DateTime nextBirthdayDate([DateTime? relativeTo]) {
@@ -189,6 +195,9 @@ class BirthdayProfile {
     String? emoji,
     CustomAvatarConfig? avatarConfig,
     String? memo,
+    bool? syncGoogle,
+    bool? syncNaver,
+    List<String>? roomLinks,
   }) {
     return BirthdayProfile(
       id: id ?? this.id,
@@ -201,6 +210,9 @@ class BirthdayProfile {
       emoji: emoji ?? this.emoji,
       avatarConfig: avatarConfig ?? this.avatarConfig,
       memo: memo ?? this.memo,
+      syncGoogle: syncGoogle ?? this.syncGoogle,
+      syncNaver: syncNaver ?? this.syncNaver,
+      roomLinks: roomLinks ?? this.roomLinks,
     );
   }
 
@@ -215,9 +227,16 @@ class BirthdayProfile {
         'emoji': emoji,
         'avatarConfig': avatarConfig?.toJson(),
         'memo': memo,
+        'syncGoogle': syncGoogle,
+        'syncNaver': syncNaver,
+        'roomLinks': roomLinks,
       };
 
   factory BirthdayProfile.fromJson(Map<String, dynamic> json) {
+    final roomLinksRaw = json['roomLinks'] as List<dynamic>?;
+    final roomLinks = roomLinksRaw != null
+        ? roomLinksRaw.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
+        : const <String>[];
     return BirthdayProfile(
       id: json['id'] as String? ?? 'bday-${DateTime.now().microsecondsSinceEpoch}',
       name: json['name'] as String? ?? '친구',
@@ -233,6 +252,9 @@ class BirthdayProfile {
           ? CustomAvatarConfig.fromJson(Map<String, dynamic>.from(json['avatarConfig'] as Map))
           : null,
       memo: json['memo'] as String?,
+      syncGoogle: json['syncGoogle'] as bool? ?? false,
+      syncNaver: json['syncNaver'] as bool? ?? false,
+      roomLinks: roomLinks,
     );
   }
 }

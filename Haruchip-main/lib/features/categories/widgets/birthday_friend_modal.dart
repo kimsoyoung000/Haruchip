@@ -1,5 +1,6 @@
 import '../../../services/api/protected_image.dart';
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -8,6 +9,7 @@ import '../../../core/utils/safe_image_widget.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
+import '../../shared/widgets/event_sync_options_section.dart';
 import '../models/birthday_profile.dart';
 import 'custom_avatar_builder_widget.dart';
 import '../../../shared/widgets/app_modal_bottom_sheet.dart';
@@ -53,6 +55,10 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
   late DateTime _selectedDate;
   late bool _hasYear;
   late bool _isLunar;
+  bool _syncGoogle = false;
+  bool _syncNaver = false;
+  bool _syncRoom = false;
+  final List<String> _selectedRoomIds = [];
 
   late BirthdayAvatarType _avatarType;
   String? _photoUrl;
@@ -78,6 +84,10 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
     _selectedDate = friend?.birthDate ?? DateTime(2000, 5, 20);
     _hasYear = friend?.hasYear ?? true;
     _isLunar = friend?.isLunar ?? false;
+    _syncGoogle = friend?.syncGoogle ?? false;
+    _syncNaver = friend?.syncNaver ?? false;
+    _selectedRoomIds.addAll(friend?.roomLinks ?? const []);
+    _syncRoom = _selectedRoomIds.isNotEmpty;
 
     _avatarType = friend?.avatarType ?? BirthdayAvatarType.customAvatar;
     _photoUrl = friend?.photoUrl;
@@ -125,6 +135,7 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
       );
       if (xFile != null) {
         final bytes = await xFile.readAsBytes();
+        if (!mounted) return;
         final base64String = 'data:image/jpeg;base64,${base64Encode(bytes)}';
         setState(() {
           _photoUrl = base64String;
@@ -132,7 +143,9 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
         });
       }
     } catch (e) {
-      debugPrint('Image pick error: $e');
+      if (kDebugMode) {
+        debugPrint('Image pick error: $e');
+      }
     }
   }
 
@@ -169,6 +182,9 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
       emoji: _selectedEmoji,
       avatarConfig: _avatarConfig,
       memo: _memoController.text.trim().isNotEmpty ? _memoController.text.trim() : null,
+      syncGoogle: _syncGoogle,
+      syncNaver: _syncNaver,
+      roomLinks: _syncRoom ? List<String>.from(_selectedRoomIds) : const [],
     );
 
     Navigator.of(context).pop(friend);
@@ -459,7 +475,28 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
 
                     const SizedBox(height: 20),
 
-                    // 4. 간단 메모 (선택)
+                    // 4. 캘린더 & 모임 연동 설정
+                    EventSyncOptionsSection(
+                      syncGoogle: _syncGoogle,
+                      onSyncGoogleChanged: (v) => setState(() => _syncGoogle = v),
+                      syncNaver: _syncNaver,
+                      onSyncNaverChanged: (v) => setState(() => _syncNaver = v),
+                      syncRoom: _syncRoom,
+                      onSyncRoomChanged: (v) => setState(() => _syncRoom = v),
+                      selectedRoomIds: _selectedRoomIds,
+                      onToggleRoomId: (id) {
+                        setState(() {
+                          if (_selectedRoomIds.contains(id)) {
+                            _selectedRoomIds.remove(id);
+                          } else {
+                            _selectedRoomIds.add(id);
+                          }
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 16),
+
+                    // 5. 간단 메모 (선택)
                     Text(
                       '메모 (선택)',
                       style: AppTypography.caption.copyWith(

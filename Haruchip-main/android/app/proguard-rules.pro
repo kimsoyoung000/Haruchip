@@ -55,7 +55,7 @@
 # Naver Login SDK (flutter_naver_login)
 -keep class com.navercorp.nid.** { *; }
 -keep class com.nhn.android.** { *; }
--keep class com.yoonjaepark.flutter_naver_login.** { *; }
+-keep class com.example.flutter_naver_login.** { *; }
 -dontwarn com.navercorp.nid.**
 -dontwarn com.nhn.android.**
 

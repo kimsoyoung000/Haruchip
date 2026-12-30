@@ -17,6 +17,60 @@ final Map<String, MemoryImage> _memoryImageCache = <String, MemoryImage>{};
 /// 파일 존재 여부 단기 캐시 (build() 내 반복적인 동기 FUSE stat 호출 차단)
 final Map<String, bool> _fileExistsCache = <String, bool>{};
 
+/// 앱 샌드박스 허용 경로 판별 (상위 디렉터리 탈출·외부 임의 파일 읽기 차단)
+bool _isAllowedLocalImageFile(File file) {
+  final rawPath = file.path.trim();
+  if (rawPath.isEmpty || rawPath.contains('\u0000')) return false;
+  final normalizedSegments = rawPath.replaceAll('\\', '/').split('/');
+  if (normalizedSegments.contains('..')) return false;
+
+  try {
+    if (!_cachedFileExists(file)) return false;
+    final resolved = file.resolveSymbolicLinksSync().replaceAll('\\', '/');
+    final lowerResolved = resolved.toLowerCase();
+
+    final tempPath = Directory.systemTemp
+        .resolveSymbolicLinksSync()
+        .replaceAll('\\', '/');
+    if (resolved == tempPath || resolved.startsWith('$tempPath/')) {
+      return true;
+    }
+
+    if (Platform.isAndroid || Platform.isIOS) {
+      final sandboxRoot = Directory.systemTemp.parent
+          .resolveSymbolicLinksSync()
+          .replaceAll('\\', '/');
+      if (resolved == sandboxRoot || resolved.startsWith('$sandboxRoot/')) {
+        return true;
+      }
+      if (Platform.isAndroid &&
+          lowerResolved.contains('/android/data/com.haruchip.app/')) {
+        return true;
+      }
+      return false;
+    }
+
+    // Desktop 개발/테스트 환경에서도 시스템 temp 및 현재 작업 디렉터리 하위만 허용
+    final cwdPath = Directory.current
+        .resolveSymbolicLinksSync()
+        .replaceAll('\\', '/');
+    return resolved == cwdPath || resolved.startsWith('$cwdPath/');
+  } catch (_) {
+    return false;
+  }
+}
+
+/// 네트워크 이미지 URL 허용 여부 (릴리스 빌드에서 평문 http:// 차단)
+bool _isAllowedNetworkImageUrl(String trimmed) {
+  if (trimmed.startsWith('https://') || trimmed.startsWith('blob:')) {
+    return true;
+  }
+  if (trimmed.startsWith('http://')) {
+    return !kReleaseMode;
+  }
+  return false;
+}
+
 bool _cachedFileExists(File file) {
   final path = file.path;
   final cached = _fileExistsCache[path];
@@ -156,9 +210,7 @@ Widget buildUserImage(
       );
     }
 
-    if (trimmed.startsWith('http://') ||
-        trimmed.startsWith('https://') ||
-        trimmed.startsWith('blob:')) {
+    if (_isAllowedNetworkImageUrl(trimmed)) {
       return Image(
         image: protectedNetworkImage(trimmed),
         fit: fit,
@@ -180,7 +232,7 @@ Widget buildUserImage(
 
     if (!kIsWeb) {
       final file = File(trimmed);
-      if (_cachedFileExists(file)) {
+      if (_isAllowedLocalImageFile(file)) {
         return Image.file(
           file,
           fit: fit,
@@ -194,7 +246,7 @@ Widget buildUserImage(
   }
 
   if (!kIsWeb && imageData is File) {
-    if (_cachedFileExists(imageData)) {
+    if (_isAllowedLocalImageFile(imageData)) {
       return Image.file(
         imageData,
         fit: fit,
@@ -226,9 +278,7 @@ ImageProvider<Object>? resolveSafeImageProvider(dynamic imageData) {
       return cachedMemoryImageForDataUri(trimmed);
     }
 
-    if (trimmed.startsWith('http://') ||
-        trimmed.startsWith('https://') ||
-        trimmed.startsWith('blob:')) {
+    if (_isAllowedNetworkImageUrl(trimmed)) {
       return protectedNetworkImage(trimmed);
     }
 
@@ -238,7 +288,7 @@ ImageProvider<Object>? resolveSafeImageProvider(dynamic imageData) {
 
     if (!kIsWeb) {
       final file = File(trimmed);
-      if (_cachedFileExists(file)) {
+      if (_isAllowedLocalImageFile(file)) {
         return FileImage(file);
       }
     }
@@ -246,7 +296,7 @@ ImageProvider<Object>? resolveSafeImageProvider(dynamic imageData) {
   }
 
   if (!kIsWeb && imageData is File) {
-    if (_cachedFileExists(imageData)) {
+    if (_isAllowedLocalImageFile(imageData)) {
       return FileImage(imageData);
     }
   }

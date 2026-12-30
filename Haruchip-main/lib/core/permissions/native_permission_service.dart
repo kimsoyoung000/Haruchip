@@ -58,8 +58,6 @@ class PermissionHandlerAdapter implements NativePermissionAdapter {
         return Permission.photos;
       case 'camera':
         return Permission.camera;
-      case 'calendar':
-        return Permission.calendarFullAccess;
       default:
         return null;
     }
@@ -86,7 +84,9 @@ class PermissionHandlerAdapter implements NativePermissionAdapter {
       final status = await permission.request();
       return _mapStatus(status);
     } catch (e) {
-      debugPrint('Native permission request failed ($permissionKey): $e');
+      if (kDebugMode) {
+        debugPrint('Native permission request failed ($permissionKey): $e');
+      }
       return NativePermissionOutcome.denied;
     }
   }

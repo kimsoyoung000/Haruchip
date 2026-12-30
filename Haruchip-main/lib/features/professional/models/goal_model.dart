@@ -109,6 +109,9 @@ class GoalItem {
     this.showInCalendar = false,
     this.memo,
     this.isArchived = false,
+    this.syncGoogle = false,
+    this.syncNaver = false,
+    this.roomLinks = const [],
   });
 
   final String id;
@@ -124,6 +127,9 @@ class GoalItem {
   final bool showInCalendar;
   final String? memo;
   final bool isArchived;
+  final bool syncGoogle;
+  final bool syncNaver;
+  final List<String> roomLinks;
 
   /// D-Day 계산 및 라벨
   String get dDayLabel {
@@ -156,6 +162,9 @@ class GoalItem {
     bool? showInCalendar,
     String? memo,
     bool? isArchived,
+    bool? syncGoogle,
+    bool? syncNaver,
+    List<String>? roomLinks,
   }) {
     return GoalItem(
       id: id ?? this.id,
@@ -172,6 +181,9 @@ class GoalItem {
       showInCalendar: showInCalendar ?? this.showInCalendar,
       memo: memo ?? this.memo,
       isArchived: isArchived ?? this.isArchived,
+      syncGoogle: syncGoogle ?? this.syncGoogle,
+      syncNaver: syncNaver ?? this.syncNaver,
+      roomLinks: roomLinks ?? this.roomLinks,
     );
   }
 
@@ -189,9 +201,16 @@ class GoalItem {
         'showInCalendar': showInCalendar,
         'memo': memo,
         'isArchived': isArchived,
+        'syncGoogle': syncGoogle,
+        'syncNaver': syncNaver,
+        'roomLinks': roomLinks,
       };
 
   factory GoalItem.fromJson(Map<String, dynamic> json) {
+    final roomLinksRaw = json['roomLinks'] as List<dynamic>?;
+    final roomLinks = roomLinksRaw != null
+        ? roomLinksRaw.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
+        : const <String>[];
     return GoalItem(
       id: json['id'] as String? ?? 'goal-${DateTime.now().microsecondsSinceEpoch}',
       title: json['title'] as String? ?? '',
@@ -206,6 +225,9 @@ class GoalItem {
       showInCalendar: json['showInCalendar'] as bool? ?? false,
       memo: json['memo'] as String?,
       isArchived: json['isArchived'] as bool? ?? false,
+      syncGoogle: json['syncGoogle'] as bool? ?? false,
+      syncNaver: json['syncNaver'] as bool? ?? false,
+      roomLinks: roomLinks,
     );
   }
 }

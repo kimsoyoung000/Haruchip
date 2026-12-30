@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/sample_data.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
+import '../../categories/providers/category_provider.dart';
+import '../../plan/providers/plan_provider.dart';
 import '../../trash/models/trash_item.dart';
 import '../../trash/providers/trash_provider.dart';
 import '../../../shared/widgets/app_modal_bottom_sheet.dart';
@@ -79,13 +82,13 @@ class StorageManagerScreen extends ConsumerStatefulWidget {
 }
 
 class _StorageManagerScreenState extends ConsumerState<StorageManagerScreen> {
-  // 모의 캐시 데이터 크기 (MB)
-  double _cacheSizeMb = 1.6;
+  // 캐시 데이터 크기 (MB)
+  double _cacheSizeMb = showSampleData ? 1.6 : 0.0;
 
-  // 카테고리별 기본 데이터 목록 (동적 증감)
+  // 카테고리별 데이터 목록
   late List<CategoryStorageItem> _categoryStorageList;
 
-  // 임의 초과 시뮬레이션 플래그
+  // 임의 초과 시뮬레이션 플래그 (샘플/테스트 전용)
   bool _isNearCapacity = false;
 
   @override
@@ -95,6 +98,40 @@ class _StorageManagerScreenState extends ConsumerState<StorageManagerScreen> {
   }
 
   void _initStorageData() {
+    if (!showSampleData) {
+      final categories =
+          ref.read(categoryListProvider).where((c) => !c.isDeleted).toList();
+      final plans = ref.read(planListProvider);
+      _categoryStorageList = [
+        for (final cat in categories)
+          () {
+            final count = plans
+                .where(
+                  (p) =>
+                      p.categoryInstanceId == cat.id ||
+                      (p.categoryInstanceId == null &&
+                          p.categoryKey == cat.categoryKey),
+                )
+                .length;
+            final hasBgPhoto = cat.background.imageUrl != null &&
+                cat.background.imageUrl!.trim().isNotEmpty;
+            final photoCount = hasBgPhoto ? 1 : 0;
+            final estMb = double.parse(
+              ((count * 0.02) + (photoCount * 0.35)).toStringAsFixed(2),
+            );
+            return CategoryStorageItem(
+              categoryKey: cat.id,
+              name: cat.name,
+              icon: cat.icon.isNotEmpty ? cat.icon : '📁',
+              color: const Color(0xFF64748B),
+              baseSizeMb: estMb,
+              itemCount: count,
+              photoCount: photoCount,
+            );
+          }(),
+      ];
+      return;
+    }
     _categoryStorageList = [
       const CategoryStorageItem(
         categoryKey: 'wedding',
@@ -232,19 +269,20 @@ class _StorageManagerScreenState extends ConsumerState<StorageManagerScreen> {
           ),
         ),
         actions: [
-          IconButton(
-            tooltip: '용량 부족 시뮬레이션',
-            icon: Icon(
-              _isNearCapacity ? Icons.warning_amber_rounded : Icons.info_outline_rounded,
-              color: _isNearCapacity ? const Color(0xFFDC2626) : const Color(0xFF64748B),
-              size: 20,
+          if (showSampleData)
+            IconButton(
+              tooltip: '용량 부족 시뮬레이션',
+              icon: Icon(
+                _isNearCapacity ? Icons.warning_amber_rounded : Icons.info_outline_rounded,
+                color: _isNearCapacity ? const Color(0xFFDC2626) : const Color(0xFF64748B),
+                size: 20,
+              ),
+              onPressed: () {
+                setState(() {
+                  _isNearCapacity = !_isNearCapacity;
+                });
+              },
             ),
-            onPressed: () {
-              setState(() {
-                _isNearCapacity = !_isNearCapacity;
-              });
-            },
-          ),
         ],
       ),
       body: SingleChildScrollView(

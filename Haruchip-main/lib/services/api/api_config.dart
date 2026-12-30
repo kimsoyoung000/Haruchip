@@ -7,6 +7,26 @@ import 'package:flutter/foundation.dart';
 /// - Android 에뮬레이터: 10.0.2.2 가 PC 의 localhost
 /// - iOS 시뮬레이터 / macOS / 웹: localhost
 const String _kDefinedBaseUrl = String.fromEnvironment('HARUCHIP_API_BASE_URL');
+const String _kDefinedSiteBaseUrl =
+    String.fromEnvironment('HARUCHIP_SITE_BASE_URL');
+
+/// 개인정보처리방침·계정 삭제 안내 등 정적 정책 페이지 URL을 빌드 환경 변수 기준으로 조합한다.
+/// (공개 저장소 보호를 위해 도메인을 코드에 하드코딩하지 않는다.)
+Uri? resolvePublicSiteUri(String path) {
+  final rawBase = _kDefinedSiteBaseUrl.trim().isNotEmpty
+      ? _kDefinedSiteBaseUrl.trim()
+      : _kDefinedBaseUrl.trim();
+  if (rawBase.isEmpty) return null;
+  final base = rawBase.endsWith('/')
+      ? rawBase.substring(0, rawBase.length - 1)
+      : rawBase;
+  final normalizedPath = path.startsWith('/') ? path : '/$path';
+  final uri = Uri.tryParse('$base$normalizedPath');
+  if (uri == null || !(uri.isScheme('https') || uri.isScheme('http'))) {
+    return null;
+  }
+  return uri;
+}
 
 String resolveApiBaseUrl({bool release = kReleaseMode}) {
   final defined = _kDefinedBaseUrl.endsWith('/')

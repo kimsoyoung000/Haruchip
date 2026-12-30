@@ -32,7 +32,13 @@ class HaruchipTodayWidget : HomeWidgetProvider() {
         appWidgetIds: IntArray,
         widgetData: SharedPreferences,
     ) {
-        for (id in appWidgetIds) {
+        val validIds = HaruchipWidgetSupport.filterOwnedWidgetIds(
+            context,
+            appWidgetManager,
+            HaruchipTodayWidget::class.java,
+            appWidgetIds,
+        )
+        for (id in validIds) {
             updateSingleWidget(context, appWidgetManager, id, widgetData)
         }
     }
@@ -50,7 +56,16 @@ class HaruchipTodayWidget : HomeWidgetProvider() {
             widgetData: SharedPreferences,
         ) {
             try {
-                val style = HaruchipWidgetSupport.loadStyle(widgetData)
+                val perWidgetStyle = widgetData.getString(
+                    HaruchipWidgetKeys.widgetStylePrefKey(appWidgetId),
+                    null,
+                )
+                val style = HaruchipWidgetSupport.loadStyleForWidget(
+                    widgetData = widgetData,
+                    appWidgetId = appWidgetId,
+                    sizeKey = HaruchipWidgetKeys.SIZE_2X2,
+                    perWidgetStyleOverride = perWidgetStyle,
+                )
                 val now = Calendar.getInstance()
                 val todayIso = HaruchipWidgetSupport.todayIso(now)
                 val events = HaruchipWidgetSupport.loadCalendarEvents(
@@ -137,7 +152,13 @@ class HaruchipTodayMiniCalWidget : HomeWidgetProvider() {
         appWidgetIds: IntArray,
         widgetData: SharedPreferences,
     ) {
-        for (id in appWidgetIds) {
+        val validIds = HaruchipWidgetSupport.filterOwnedWidgetIds(
+            context,
+            appWidgetManager,
+            HaruchipTodayMiniCalWidget::class.java,
+            appWidgetIds,
+        )
+        for (id in validIds) {
             updateSingleWidget(context, appWidgetManager, id, widgetData)
         }
     }
@@ -155,7 +176,16 @@ class HaruchipTodayMiniCalWidget : HomeWidgetProvider() {
             widgetData: SharedPreferences,
         ) {
             try {
-                val style = HaruchipWidgetSupport.loadStyle(widgetData)
+                val perWidgetStyle = widgetData.getString(
+                    HaruchipWidgetKeys.widgetStylePrefKey(appWidgetId),
+                    null,
+                )
+                val style = HaruchipWidgetSupport.loadStyleForWidget(
+                    widgetData = widgetData,
+                    appWidgetId = appWidgetId,
+                    sizeKey = HaruchipWidgetKeys.SIZE_4X2,
+                    perWidgetStyleOverride = perWidgetStyle,
+                )
                 val now = Calendar.getInstance()
                 val todayIso = HaruchipWidgetSupport.todayIso(now)
                 val allEvents = HaruchipWidgetSupport.loadCalendarEvents(
@@ -249,7 +279,13 @@ class HaruchipWeekWidget : HomeWidgetProvider() {
         appWidgetIds: IntArray,
         widgetData: SharedPreferences,
     ) {
-        for (id in appWidgetIds) {
+        val validIds = HaruchipWidgetSupport.filterOwnedWidgetIds(
+            context,
+            appWidgetManager,
+            HaruchipWeekWidget::class.java,
+            appWidgetIds,
+        )
+        for (id in validIds) {
             updateSingleWidget(context, appWidgetManager, id, widgetData)
         }
     }
@@ -267,7 +303,16 @@ class HaruchipWeekWidget : HomeWidgetProvider() {
             widgetData: SharedPreferences,
         ) {
             try {
-                val style = HaruchipWidgetSupport.loadStyle(widgetData)
+                val perWidgetStyle = widgetData.getString(
+                    HaruchipWidgetKeys.widgetStylePrefKey(appWidgetId),
+                    null,
+                )
+                val style = HaruchipWidgetSupport.loadStyleForWidget(
+                    widgetData = widgetData,
+                    appWidgetId = appWidgetId,
+                    sizeKey = HaruchipWidgetKeys.SIZE_4X2,
+                    perWidgetStyleOverride = perWidgetStyle,
+                )
                 val now = Calendar.getInstance()
                 val events = HaruchipWidgetSupport.loadCalendarEvents(
                     widgetData = widgetData,
@@ -332,7 +377,13 @@ class HaruchipMonthWidget : HomeWidgetProvider() {
         appWidgetIds: IntArray,
         widgetData: SharedPreferences,
     ) {
-        for (id in appWidgetIds) {
+        val validIds = HaruchipWidgetSupport.filterOwnedWidgetIds(
+            context,
+            appWidgetManager,
+            HaruchipMonthWidget::class.java,
+            appWidgetIds,
+        )
+        for (id in validIds) {
             updateSingleWidget(context, appWidgetManager, id, widgetData)
         }
     }
@@ -350,7 +401,16 @@ class HaruchipMonthWidget : HomeWidgetProvider() {
             widgetData: SharedPreferences,
         ) {
             try {
-                val style = HaruchipWidgetSupport.loadStyle(widgetData)
+                val perWidgetStyle = widgetData.getString(
+                    HaruchipWidgetKeys.widgetStylePrefKey(appWidgetId),
+                    null,
+                )
+                val style = HaruchipWidgetSupport.loadStyleForWidget(
+                    widgetData = widgetData,
+                    appWidgetId = appWidgetId,
+                    sizeKey = HaruchipWidgetKeys.SIZE_4X2,
+                    perWidgetStyleOverride = perWidgetStyle,
+                )
                 val now = Calendar.getInstance()
                 val events = HaruchipWidgetSupport.loadCalendarEvents(
                     widgetData = widgetData,
@@ -418,8 +478,28 @@ class HaruchipLockSummaryWidget : HomeWidgetProvider() {
         appWidgetIds: IntArray,
         widgetData: SharedPreferences,
     ) {
-        for (id in appWidgetIds) {
+        val validIds = HaruchipWidgetSupport.filterOwnedWidgetIds(
+            context,
+            appWidgetManager,
+            HaruchipLockSummaryWidget::class.java,
+            appWidgetIds,
+        )
+        for (id in validIds) {
             updateSingleWidget(context, appWidgetManager, id, widgetData)
+        }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle,
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        try {
+            val prefs = HomeWidgetPlugin.getData(context)
+            updateSingleWidget(context, appWidgetManager, appWidgetId, prefs)
+        } catch (_: Throwable) {
         }
     }
 
@@ -431,6 +511,8 @@ class HaruchipLockSummaryWidget : HomeWidgetProvider() {
             for (id in appWidgetIds) {
                 editor.remove(HaruchipWidgetKeys.widgetPinnedItemPrefKey(id))
                 editor.remove(HaruchipWidgetKeys.widgetStylePrefKey(id))
+                editor.remove(HaruchipWidgetKeys.styleConfigKeyForInstance(id))
+                editor.remove(HaruchipWidgetKeys.pinnedPayloadKeyForInstance(id))
             }
             editor.apply()
         } catch (_: Throwable) {
@@ -445,13 +527,26 @@ class HaruchipLockSummaryWidget : HomeWidgetProvider() {
             widgetData: SharedPreferences,
         ) {
             try {
+                val sizeKey = HaruchipWidgetSupport.resolveWidgetSizeKey(
+                    appWidgetManager = appWidgetManager,
+                    appWidgetId = appWidgetId,
+                    providerClassName = HaruchipLockSummaryWidget::class.java.name,
+                    fallbackSizeKey = HaruchipWidgetKeys.SIZE_2X1,
+                )
                 val perWidgetStyle = widgetData.getString(
                     HaruchipWidgetKeys.widgetStylePrefKey(appWidgetId),
                     null,
                 )
-                val baseStyle = HaruchipWidgetSupport.loadStyle(widgetData, perWidgetStyle)
-                val pinnedObj = HaruchipWidgetSupport.parseJsonObjectSafe(
-                    widgetData.getString(HaruchipWidgetKeys.PINNED_DDAY_PAYLOAD, null),
+                val baseStyle = HaruchipWidgetSupport.loadStyleForWidget(
+                    widgetData = widgetData,
+                    appWidgetId = appWidgetId,
+                    sizeKey = sizeKey,
+                    perWidgetStyleOverride = perWidgetStyle,
+                )
+                val pinnedObj = HaruchipWidgetSupport.loadPinnedPayloadForWidget(
+                    widgetData = widgetData,
+                    appWidgetId = appWidgetId,
+                    sizeKey = sizeKey,
                 )
                 val allItems = HaruchipWidgetSupport.parseAllDdays(
                     widgetData.getString(HaruchipWidgetKeys.ALL_DDAYS_PAYLOAD, null),
@@ -468,8 +563,12 @@ class HaruchipLockSummaryWidget : HomeWidgetProvider() {
                 val pinnedItem = HaruchipWidgetSupport.parseItem(pinnedObj?.optJSONObject("item"))
                 val item = perWidgetItem ?: pinnedItem
 
-                // 잠금화면 위젯에서 별도 배경을 고르지 않은 기본 상태(화이트 100%)라면 깔끔한 반투명 글래스 적응형으로 표현
-                val effectiveBase = if (perWidgetStyle == null &&
+                // 앱·네이티브 어디에서도 스타일을 저장한 적이 없는 최초 기본 상태일 때만 반투명 글래스 기본값을 사용
+                val hasExplicitStyle = perWidgetStyle != null ||
+                    widgetData.contains(HaruchipWidgetKeys.styleConfigKeyForInstance(appWidgetId)) ||
+                    widgetData.contains(HaruchipWidgetKeys.styleConfigKeyForSize(sizeKey)) ||
+                    widgetData.contains(HaruchipWidgetKeys.WIDGET_STYLE_CONFIG)
+                val effectiveBase = if (!hasExplicitStyle &&
                     baseStyle.themePreset == HaruchipWidgetKeys.STYLE_WHITE &&
                     baseStyle.opacity >= 0.99f
                 ) {
@@ -573,22 +672,42 @@ class HaruchipCalendarConfigureActivity : Activity() {
             AppWidgetManager.EXTRA_APPWIDGET_ID,
             AppWidgetManager.INVALID_APPWIDGET_ID,
         ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
-        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+        if (!HaruchipWidgetSupport.isOwnedWidgetId(this, appWidgetId)) {
             finish()
             return
         }
 
         try {
             val prefs = HomeWidgetPlugin.getData(this)
-            val appStyle = HaruchipWidgetSupport.loadStyle(prefs)
+            val appWidgetManager = AppWidgetManager.getInstance(this)
+            val widgetSizeKey = HaruchipWidgetSupport.resolveWidgetSizeKey(
+                appWidgetManager = appWidgetManager,
+                appWidgetId = appWidgetId,
+                fallbackSizeKey = HaruchipWidgetKeys.SIZE_4X2,
+            )
+            val appStyle = HaruchipWidgetSupport.loadStyleForWidget(
+                widgetData = prefs,
+                appWidgetId = appWidgetId,
+                sizeKey = widgetSizeKey,
+                perWidgetStyleOverride = null,
+            )
             val prefKey = HaruchipWidgetKeys.widgetMyEventsOnlyPrefKey(appWidgetId)
+            val stylePrefKey = HaruchipWidgetKeys.widgetStylePrefKey(appWidgetId)
             val initialMyOnly = prefs.getBoolean(prefKey, appStyle.myEventsOnly)
+            var selectedStyleOverride = prefs.getString(stylePrefKey, null)?.ifBlank { null }
 
             val root = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
+                fitsSystemWindows = true
                 setBackgroundColor(0xFFF7F8FA.toInt())
-                setPadding(48, 72, 48, 48)
             }
+            HaruchipWidgetSupport.applySystemBarInsetsPadding(
+                view = root,
+                baseLeftDp = 20,
+                baseTopDp = 24,
+                baseRightDp = 20,
+                baseBottomDp = 24,
+            )
 
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -607,10 +726,10 @@ class HaruchipCalendarConfigureActivity : Activity() {
                 setTextColor(0xFF191F28.toInt())
             }
             val descTv = TextView(this).apply {
-                text = "공유 모임·커플 일정을 제외하고 내 개인 일정만 표시할지 선택할 수 있어요."
+                text = "공유 모임·커플 일정을 제외하고 내 개인 일정만 표시할지, 배경 스타일을 이 위젯에만 따로 적용할지 고를 수 있어요."
                 textSize = 13f
                 setTextColor(0xFF6B7684.toInt())
-                setPadding(0, 12, 0, 28)
+                setPadding(0, 12, 0, 20)
             }
             val checkBox = CheckBox(this).apply {
                 text = "내 일정만 보기"
@@ -619,10 +738,113 @@ class HaruchipCalendarConfigureActivity : Activity() {
                 isChecked = initialMyOnly
                 setPadding(12, 16, 12, 16)
             }
+
+            val styleLabel = TextView(this).apply {
+                text = "배경 스타일 (현재 앱 설정: ${HaruchipWidgetSupport.describeStyle(appStyle)})"
+                textSize = 12.5f
+                setTextColor(0xFF4E5968.toInt())
+                setPadding(0, 16, 0, 12)
+            }
+            val styleRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            fun makeStyleBtn(label: String): TextView = TextView(this).apply {
+                text = label
+                textSize = 12.5f
+                gravity = Gravity.CENTER
+                setPadding(12, 22, 12, 22)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = 10
+                }
+            }
+            val appBtn = makeStyleBtn("앱 설정 유지")
+            val whiteBtn = makeStyleBtn("화이트")
+            val glassBtn = makeStyleBtn("투명").apply {
+                (layoutParams as LinearLayout.LayoutParams).marginEnd = 0
+            }
+            fun refreshStylePills() {
+                fun paint(v: TextView, selected: Boolean, bg: Int) {
+                    v.background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 22f
+                        setColor(bg)
+                        setStroke(
+                            if (selected) 5 else 2,
+                            if (selected) 0xFF1E293B.toInt() else 0xFFE5E8EB.toInt(),
+                        )
+                    }
+                    v.setTextColor(if (selected) 0xFF191F28.toInt() else 0xFF6B7684.toInt())
+                }
+                paint(appBtn, selectedStyleOverride == null, 0xFFFFF8E1.toInt())
+                paint(whiteBtn, selectedStyleOverride == HaruchipWidgetKeys.STYLE_WHITE, Color.WHITE)
+                paint(glassBtn, selectedStyleOverride == HaruchipWidgetKeys.STYLE_GLASS, 0x80FFFFFF.toInt())
+            }
+            appBtn.setOnClickListener {
+                selectedStyleOverride = null
+                refreshStylePills()
+            }
+            whiteBtn.setOnClickListener {
+                selectedStyleOverride = HaruchipWidgetKeys.STYLE_WHITE
+                refreshStylePills()
+            }
+            glassBtn.setOnClickListener {
+                selectedStyleOverride = HaruchipWidgetKeys.STYLE_GLASS
+                refreshStylePills()
+            }
+            refreshStylePills()
+            styleRow.addView(appBtn)
+            styleRow.addView(whiteBtn)
+            styleRow.addView(glassBtn)
+
+            val studioBtn = Button(this).apply {
+                text = "앱에서 더 꾸미기"
+                setTextColor(0xFF3A2E1A.toInt())
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = 28 }
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 24f
+                    setColor(0xFFFFE699.toInt())
+                    setStroke(2, 0xFFE8C468.toInt())
+                }
+                setOnClickListener {
+                    try {
+                        val info = appWidgetManager.getAppWidgetInfo(appWidgetId)
+                        when (info?.provider?.className) {
+                            HaruchipTodayWidget::class.java.name ->
+                                HaruchipTodayWidget.updateSingleWidget(this@HaruchipCalendarConfigureActivity, appWidgetManager, appWidgetId, prefs)
+                            HaruchipTodayMiniCalWidget::class.java.name ->
+                                HaruchipTodayMiniCalWidget.updateSingleWidget(this@HaruchipCalendarConfigureActivity, appWidgetManager, appWidgetId, prefs)
+                            HaruchipWeekWidget::class.java.name ->
+                                HaruchipWeekWidget.updateSingleWidget(this@HaruchipCalendarConfigureActivity, appWidgetManager, appWidgetId, prefs)
+                            HaruchipMonthWidget::class.java.name ->
+                                HaruchipMonthWidget.updateSingleWidget(this@HaruchipCalendarConfigureActivity, appWidgetManager, appWidgetId, prefs)
+                        }
+                        setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId))
+                        startActivity(
+                            HaruchipWidgetSupport.createWidgetStudioIntent(
+                                context = this@HaruchipCalendarConfigureActivity,
+                                appWidgetId = appWidgetId,
+                                sizeKey = widgetSizeKey,
+                            ),
+                        )
+                        finish()
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
+
             val saveBtn = Button(this).apply {
                 text = "저장하고 위젯 적용"
                 setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = 16 }
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = 24f
@@ -630,7 +852,13 @@ class HaruchipCalendarConfigureActivity : Activity() {
                 }
                 setOnClickListener {
                     try {
-                        prefs.edit().putBoolean(prefKey, checkBox.isChecked).commit()
+                        val editor = prefs.edit().putBoolean(prefKey, checkBox.isChecked)
+                        if (selectedStyleOverride == null) {
+                            editor.remove(stylePrefKey)
+                        } else {
+                            editor.putString(stylePrefKey, selectedStyleOverride)
+                        }
+                        editor.commit()
                         val mgr = AppWidgetManager.getInstance(this@HaruchipCalendarConfigureActivity)
                         val info = mgr.getAppWidgetInfo(appWidgetId)
                         when (info?.provider?.className) {
@@ -653,6 +881,9 @@ class HaruchipCalendarConfigureActivity : Activity() {
             card.addView(titleTv)
             card.addView(descTv)
             card.addView(checkBox)
+            card.addView(styleLabel)
+            card.addView(styleRow)
+            card.addView(studioBtn)
             card.addView(saveBtn)
             root.addView(card)
             setContentView(root)
@@ -668,6 +899,9 @@ private fun cleanupCalendarWidgetPrefs(context: Context, appWidgetIds: IntArray)
         val editor = prefs.edit()
         for (id in appWidgetIds) {
             editor.remove(HaruchipWidgetKeys.widgetMyEventsOnlyPrefKey(id))
+            editor.remove(HaruchipWidgetKeys.widgetStylePrefKey(id))
+            editor.remove(HaruchipWidgetKeys.styleConfigKeyForInstance(id))
+            editor.remove(HaruchipWidgetKeys.pinnedPayloadKeyForInstance(id))
         }
         editor.apply()
     } catch (_: Throwable) {

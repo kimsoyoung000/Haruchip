@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/sample_data.dart';
+
 import '../../../core/theme/category_theme_repository.dart';
 import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
@@ -119,6 +121,7 @@ class _AddTripModalState extends ConsumerState<AddTripModal> {
           )
           .toList();
     }
+    if (!showSampleData) return const [];
     return kDiscoverableSampleUsers
         .map(
           (u) => _SelectableCompanion(
@@ -140,6 +143,7 @@ class _AddTripModalState extends ConsumerState<AddTripModal> {
       title: '여행 기간 설정',
     );
 
+    if (!mounted) return;
     if (picked != null) {
       setState(() {
         _startDate = picked.start;
@@ -153,7 +157,8 @@ class _AddTripModalState extends ConsumerState<AddTripModal> {
   ) async {
     final friendState = ref.read(friendSystemProvider);
     final knownByUid = <String, BattleTagUser>{
-      for (final u in kDiscoverableSampleUsers) u.uid: u,
+      if (showSampleData)
+        for (final u in kDiscoverableSampleUsers) u.uid: u,
       for (final f in friendState.friends) f.uid: f,
     };
 

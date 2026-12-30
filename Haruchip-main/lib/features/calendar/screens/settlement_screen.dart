@@ -596,7 +596,12 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
           );
         },
       ),
-    );
+    ).whenComplete(() {
+      titleController.dispose();
+      amountController.dispose();
+      exceptionNameController.dispose();
+      exceptionAmountController.dispose();
+    });
   }
 
   @override

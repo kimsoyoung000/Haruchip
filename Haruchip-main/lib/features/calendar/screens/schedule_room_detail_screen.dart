@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/icons/haruchip_icon_viewer.dart';
 import '../../../design_system/app_spacing.dart';
+import '../../../design_system/app_touch_target.dart';
 import '../../../design_system/app_typography.dart';
 import '../../../design_system/colors.dart';
 import '../../../shared/widgets/app_skeleton.dart';
@@ -179,24 +180,25 @@ class _ScheduleRoomDetailScreenState
         ));
       }
 
-      // 공유 캘린더 일정 — 마찬가지로 고정 id로 교체 (roomId와 linkedCategoryId 분리 보관).
+      // 공유 캘린더 일정 — 동일 eventId 재등록 시 DELETE/POST 레이스를 막기 위해 순차 교체
       final eventId = 'room-ev-${room.id}-meeting';
       final rooms = ref.read(scheduleRoomsProvider.notifier);
-      rooms.removeRoomEvent(room.id, eventId);
-      rooms.addRoomEvent(
-        room.id,
-        RoomSharedEvent(
-          id: eventId,
-          roomId: room.id,
-          title: '[모임 확정] ${room.name}',
-          authorUid: room.members.firstWhere((m) => m.isHost, orElse: () => room.members.first).uid,
-          date: date,
-          isAllDay: true,
-          participantUids: room.members.map((m) => m.uid).toList(),
-          isSharedGroupEvent: true,
-          linkedCategoryId: linkedCat?.id,
-          linkedCategoryKey: linkedCat?.categoryKey,
-          linkedEntityId: planId,
+      unawaited(
+        rooms.replaceRoomEventSequentially(
+          room.id,
+          RoomSharedEvent(
+            id: eventId,
+            roomId: room.id,
+            title: '[모임 확정] ${room.name}',
+            authorUid: room.members.firstWhere((m) => m.isHost, orElse: () => room.members.first).uid,
+            date: date,
+            isAllDay: true,
+            participantUids: room.members.map((m) => m.uid).toList(),
+            isSharedGroupEvent: true,
+            linkedCategoryId: linkedCat?.id,
+            linkedCategoryKey: linkedCat?.categoryKey,
+            linkedEntityId: planId,
+          ),
         ),
       );
     }
@@ -211,7 +213,10 @@ class _ScheduleRoomDetailScreenState
     // 모임방 서버 동기화 실패(권한·네트워크)를 사용자에게 알린다.
     ref.listen<String?>(roomSyncErrorProvider, (_, msg) {
       if (msg == null) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      messenger?.hideCurrentSnackBar();
+      messenger?.showSnackBar(SnackBar(content: Text(msg)));
       ref.read(roomSyncErrorProvider.notifier).state = null;
     });
     final rooms = ref.watch(scheduleRoomsProvider);
@@ -263,12 +268,18 @@ class _ScheduleRoomDetailScreenState
     }
 
     final myProfile = ref.watch(currentUserProfileProvider);
-    final myMember = room.members.firstWhere(
-      (m) => m.uid == myProfile.uid || m.name == myProfile.name,
-      orElse: () => room.members.isNotEmpty
-          ? room.members.first
-          : RoomMember(uid: myProfile.uid, name: myProfile.name, icon: myProfile.icon),
-    );
+    final isOfflineLegacy = ref.watch(roomRemoteProvider) == null;
+    final myMember = room.members
+            .where((m) => m.uid == myProfile.uid)
+            .firstOrNull ??
+        (isOfflineLegacy
+            ? room.members.where((m) => m.name == myProfile.name).firstOrNull
+            : null) ??
+        RoomMember(
+          uid: myProfile.uid,
+          name: myProfile.name,
+          icon: myProfile.icon,
+        );
 
     final pinnedNotices = room.notices.where((n) => n.isPinned).toList();
 
@@ -446,38 +457,148 @@ class _ScheduleRoomDetailScreenState
     }).toList();
   }
 
-  /// 메인 캘린더에서 이 방에 공유(roomLinks)했거나, 이 방에 연결된 카테고리(`category_id`)로
+  /// 메인 캘린더/디데이에서 이 방에 공유(roomLinks)했거나, 이 방에 연결된 카테고리(`category_id`)로
   /// 등록한 내 일정. 모임 확정 시 자동으로 만들어지는 개인 사본('plan-room-')이나
   /// 이미 room.events에 등록된 동일 일정은 중복 제외한다.
-  List<RoomSharedEvent> _linkedMyEvents(ScheduleRoom room, String myUid) {
+  List<RoomSharedEvent> _linkedMyEvents(
+    ScheduleRoom room,
+    RoomMember myMember,
+    CurrentUserProfile myProfile,
+  ) {
     final existingIds = room.events.map((e) => e.id).toSet();
+    final existingLinkedEntityIds = room.events
+        .map((e) => e.linkedEntityId)
+        .whereType<String>()
+        .where((id) => id.isNotEmpty)
+        .toSet();
+    final roomNotifier = ref.read(scheduleRoomsProvider.notifier);
     final linkedCategoryIds =
         _linkedCategoriesForRoom(room).map((c) => c.id).toSet();
+    bool alreadyInRoomEvents(PlanItem p) {
+      if (existingIds.contains('room-plan-${p.id}')) return true;
+      if (existingLinkedEntityIds.contains(p.id)) return true;
+      final mappedId = roomNotifier.mirrorEventIdFor(p.id, room.id);
+      if (mappedId != null && existingIds.contains(mappedId)) return true;
+      return room.events.any(
+        (e) =>
+            (e.authorUid == myMember.uid || e.authorUid == myProfile.uid) &&
+            e.title == p.title &&
+            e.date.year == p.date.year &&
+            e.date.month == p.date.month &&
+            e.date.day == p.date.day,
+      );
+    }
+
     return [
       for (final p in ref.watch(planListProvider))
         if ((p.roomLinks.contains(room.id) ||
                 (p.categoryInstanceId != null &&
                     linkedCategoryIds.contains(p.categoryInstanceId))) &&
             !p.id.startsWith('plan-room-') &&
-            !existingIds.contains('room-plan-${p.id}'))
+            !alreadyInRoomEvents(p))
           RoomSharedEvent(
             id: 'mycal-${p.id}',
             roomId: room.id,
             title: p.title,
-            authorUid: myUid,
+            authorUid: myMember.uid,
             date: p.date,
             endDate: p.endDate,
             isAllDay: p.isAllDay || p.deadlineTime == null,
-            time: p.deadlineTime == null
+            time: (p.isAllDay || p.deadlineTime == null)
                 ? null
                 : '${p.deadlineTime!.hour.toString().padLeft(2, '0')}:${p.deadlineTime!.minute.toString().padLeft(2, '0')}',
+            participantUids: [myMember.uid],
+            isSharedGroupEvent: false,
+            linkedCategoryId: p.categoryInstanceId,
+            linkedCategoryKey: p.categoryKey,
+            linkedEntityId: p.id,
           ),
     ];
   }
 
-  /// 모임 공유 캘린더 풀스크린 뷰 (상단 '참여 멤버' 카드 영구 삭제 + 칩 캘린더 100% 동일 엔진)
+  /// 모임 일정의 작성자 멤버를 안전하게 찾는다.
+  /// 디데이/일반 캘린더에서 연동된 내 일정은 디데이 카테고리 색이 아니라
+  /// 이 모임에서 내가 설정한 모임 색상(`myMember.colorHex`)이 항상 적용되도록 보장한다.
+  RoomMember _resolveEventAuthor(
+    ScheduleRoom room,
+    RoomSharedEvent ev,
+    RoomMember myMember,
+    CurrentUserProfile myProfile,
+  ) {
+    final exact = room.members.where((m) => m.uid == ev.authorUid).firstOrNull;
+    if (exact != null) return exact;
+    if (ev.authorUid == myProfile.uid ||
+        ev.authorUid == myMember.uid ||
+        ev.id.startsWith('mycal-')) {
+      return myMember;
+    }
+    return const RoomMember(
+      uid: '',
+      name: '멤버',
+      icon: '👤',
+      colorHex: '#FFE699',
+    );
+  }
+
+  String _weekdayKo(DateTime d) {
+    const days = ['월', '화', '수', '목', '금', '토', '일'];
+    return days[d.weekday - 1];
+  }
+
+  void _openAddRoomEventSheet(ScheduleRoom room, DateTime date) {
+    final linkedCats = _linkedCategoriesForRoom(room);
+    final linkedCat = linkedCats.isNotEmpty ? linkedCats.first : null;
+    showAddEventBottomSheet(
+      context,
+      categoryKey: linkedCat?.categoryKey ?? 'plan',
+      categoryInstanceId: linkedCat?.id,
+      initialRoomId: room.id,
+      initialDate: date,
+    );
+  }
+
+  void _openRoomEventDetail(
+    ScheduleRoom room,
+    RoomSharedEvent ev, {
+    required RoomMember myMember,
+    required bool fromMyCalendar,
+  }) {
+    final linkedPlanId = ev.linkedEntityId ??
+        (ev.id.startsWith('mycal-')
+            ? ev.id.substring('mycal-'.length)
+            : (ev.id.startsWith('room-plan-')
+                ? ev.id.substring('room-plan-'.length)
+                : null));
+    if (linkedPlanId != null && linkedPlanId.isNotEmpty) {
+      final matched = ref
+          .read(planListProvider)
+          .where((p) => p.id == linkedPlanId)
+          .firstOrNull;
+      if (matched != null) {
+        showAddEventBottomSheet(
+          context,
+          categoryKey: matched.categoryKey,
+          categoryInstanceId: matched.categoryInstanceId,
+          initialDate: matched.date,
+          existingItem: matched,
+        );
+        return;
+      }
+    }
+    handleRoomCalendarEventLongPress(
+      context,
+      ref,
+      room: room,
+      event: ev,
+      myMember: myMember,
+      fromMyCalendar: fromMyCalendar,
+    );
+  }
+
+  /// 모임 공유 캘린더 — 일반 하루칩 캘린더(CalendarScreen)와 100% 동일한 디자인·가독성·여백·폰트
   Widget _buildSharedCalendarTab(ScheduleRoom room, RoomMember myMember) {
-    final linked = _linkedMyEvents(room, myMember.uid);
+    final myProfile = ref.watch(currentUserProfileProvider);
+    final linked = _linkedMyEvents(room, myMember, myProfile);
     final linkedIds = {for (final e in linked) e.id};
     final allEvents = [...room.events, ...linked];
     final selectedEvents = allEvents.where((e) {
@@ -493,105 +614,262 @@ class _ScheduleRoomDetailScreenState
       return !d.isBefore(s) && !d.isAfter(end);
     }).toList();
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(5, 6, 5, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // 풀스크린 공유 캘린더 (상단 참여 멤버 카드 영구 제거 -> 연월 헤더가 곧바로 최상단 배치)
-          _buildSharedCalendarMonthGrid(
-            room,
-            allEvents,
-            myMember: myMember,
-            linkedIds: linkedIds,
-          ),
-          const SizedBox(height: 12),
+    final displaySettings = ref.watch(calendarDisplaySettingsProvider);
+    final mappedEvents = allEvents.map((ev) {
+      final author = _resolveEventAuthor(room, ev, myMember, myProfile);
+      return CalendarEvent(
+        id: ev.id,
+        title: ev.title,
+        date: DateTime(ev.date.year, ev.date.month, ev.date.day),
+        endDate: ev.endDate != null
+            ? DateTime(ev.endDate!.year, ev.endDate!.month, ev.endDate!.day)
+            : null,
+        time: ev.isAllDay ? null : ev.time,
+        source: 'group',
+        categoryKey: 'group_${room.id}',
+        // 디데이/일반 캘린더에서 모임으로 연동한 일정은 디데이 카테고리 색이 아니라
+        // 내가 설정한 모임 색상(author.colorHex)으로 표시, 2인 이상 공통 모임 일정은 모임 대표색
+        colorHex: ev.isEffectiveSharedGroupEvent
+            ? room.sharedEventColorHex
+            : author.colorHex,
+        fillLabelBackground: true,
+      );
+    }).toList();
 
-          // 선택 날짜 공유 일정 헤더 + 일정 등록 버튼
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 7),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    List<CalendarEvent> eventsOnDate(DateTime date) {
+      final d = DateTime(date.year, date.month, date.day);
+      return mappedEvents.where((e) {
+        final s = DateTime(e.date.year, e.date.month, e.date.day);
+        final end = e.endDate != null
+            ? DateTime(e.endDate!.year, e.endDate!.month, e.endDate!.day)
+            : s;
+        return !d.isBefore(s) && !d.isAfter(end);
+      }).toList();
+    }
+
+    return ColoredBox(
+      color: Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.xs,
+          AppSpacing.lg,
+          AppSpacing.xs,
+        ),
+        child: Column(
+          key: const Key('room_fullscreen_calendar_container'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // 1. 일반 하루칩 캘린더와 동일한 최상단 연·월 헤더 (큰 월 숫자 + 연도 + ▾ + < >)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Expanded(
-                  child: Text(
-                    '${_selectedCalendarDate.month}월 ${_selectedCalendarDate.day}일 공유 일정',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.protoHeading,
-                    ),
+                AppTouchTarget(
+                  key: const Key('room_calendar_year_month_button'),
+                  alignment: Alignment.centerLeft,
+                  tooltip: '연·월 선택',
+                  onTap: _showYearMonthWheelPicker,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(
+                        '${_focusedMonth.month}',
+                        style: const TextStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.w500,
+                          color: Color(0xFF111827),
+                          height: 1.0,
+                          letterSpacing: -0.5,
+                        ),
+                      ),
+                      const SizedBox(width: 3),
+                      Text(
+                        '${_focusedMonth.year}',
+                        style: AppTypography.label.copyWith(
+                          fontSize: 11,
+                          color: const Color(0xFF9CA3AF),
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      const Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 16,
+                        color: Color(0xFF6B7280),
+                      ),
+                    ],
                   ),
                 ),
-                ElevatedButton.icon(
-                  key: const Key('room_calendar_add_event_btn'),
-                  onPressed: () {
-                    final linkedCats = _linkedCategoriesForRoom(room);
-                    final linkedCat =
-                        linkedCats.isNotEmpty ? linkedCats.first : null;
-                    showAddEventBottomSheet(
-                      context,
-                      categoryKey: linkedCat?.categoryKey ?? 'plan',
-                      categoryInstanceId: linkedCat?.id,
-                      initialRoomId: room.id,
-                      initialDate: _selectedCalendarDate,
-                    );
-                  },
-                  icon: const Icon(Icons.add_rounded, size: 15),
-                  label: const Text(
-                    '일정 등록',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                const Spacer(),
+                IconButton(
+                  onPressed: _previousMonth,
+                  icon: const Icon(
+                    Icons.chevron_left_rounded,
+                    size: 22,
+                    color: Color(0xFF111827),
                   ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.chipYellowBg,
-                    foregroundColor: AppColors.chipYellowText,
-                    elevation: 0,
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 36,
+                    minHeight: 36,
                   ),
+                  tooltip: '이전 달',
+                ),
+                IconButton(
+                  onPressed: _nextMonth,
+                  icon: const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 22,
+                    color: Color(0xFF111827),
+                  ),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 36,
+                    minHeight: 36,
+                  ),
+                  tooltip: '다음 달',
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.xs),
 
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 5),
-            child: selectedEvents.isEmpty
-                ? Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(vertical: 20),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: const Center(
-                      child: Text(
-                        '이 날짜에는 등록된 일정이 없습니다.',
-                        style: TextStyle(fontSize: 12.5, color: Color(0xFF94A3B8)),
+            // 2. 일반 하루칩 캘린더와 동일한 적응형 MonthGrid + 하단 선택일 상세 섹션
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final bool ultraCompact = constraints.maxHeight < 250;
+                  final double reservedBottomH = ultraCompact ? 42.0 : 96.0;
+                  final double calendarHeight =
+                      (constraints.maxHeight - reservedBottomH)
+                          .clamp(190.0, 520.0);
+
+                  return ScrollConfiguration(
+                    behavior: ScrollConfiguration.of(context)
+                        .copyWith(scrollbars: false),
+                    child: SingleChildScrollView(
+                      physics: const BouncingScrollPhysics(),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SizedBox(
+                            height: calendarHeight,
+                            child: MonthGrid(
+                              focusedMonth: _focusedMonth,
+                              selectedDate: _selectedCalendarDate,
+                              hasEventOnDate: (d) => eventsOnDate(d).isNotEmpty,
+                              getEventsOnDate: eventsOnDate,
+                              allEvents: mappedEvents,
+                              onDateSelected: (d) =>
+                                  setState(() => _selectedCalendarDate = d),
+                              onDateDoubleTap: (d) =>
+                                  _openAddRoomEventSheet(room, d),
+                              onEventLongPress: (calEv) {
+                                final matched = allEvents
+                                    .where((e) => e.id == calEv.id)
+                                    .firstOrNull;
+                                if (matched == null) return;
+                                handleRoomCalendarEventLongPress(
+                                  context,
+                                  ref,
+                                  room: room,
+                                  event: matched,
+                                  myMember: myMember,
+                                  fromMyCalendar: linkedIds.contains(matched.id),
+                                );
+                              },
+                              onPreviousMonth: _previousMonth,
+                              onNextMonth: _nextMonth,
+                              displaySettings: displaySettings,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+
+                          // 하단 선택일 날짜 헤더 (일반 캘린더와 동일한 폰트·간격)
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${_selectedCalendarDate.year}년 ${_selectedCalendarDate.month}월 ${_selectedCalendarDate.day}일 (${_weekdayKo(_selectedCalendarDate)})',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTypography.cardTitle.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: const Color(0xFF111827),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+
+                          if (!ultraCompact) ...[
+                            const SizedBox(height: AppSpacing.xs + 2),
+                            for (final ev in selectedEvents)
+                              _buildEventTile(
+                                room,
+                                ev,
+                                myMember: myMember,
+                                myProfile: myProfile,
+                                fromMyCalendar: linkedIds.contains(ev.id),
+                              ),
+                            const SizedBox(height: AppSpacing.xs),
+                            // '+ 새로운 일정' 미니멀 풀와이드 버튼 (일반 캘린더와 100% 동일)
+                            InkWell(
+                              key: const Key('room_calendar_add_event_btn'),
+                              onTap: () => _openAddRoomEventSheet(
+                                room,
+                                _selectedCalendarDate,
+                              ),
+                              borderRadius: BorderRadius.circular(10),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: AppSpacing.minTouchTarget,
+                                ),
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: AppSpacing.md,
+                                      vertical: 10,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFF3F4F6),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.add_rounded,
+                                          size: 16,
+                                          color: Color(0xFF374151),
+                                        ),
+                                        const SizedBox(width: AppSpacing.xs + 2),
+                                        Text(
+                                          '새로운 일정',
+                                          style: AppTypography.body.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                            color: const Color(0xFF374151),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (selectedEvents.isNotEmpty)
+                              const SizedBox(height: AppSpacing.md),
+                          ],
+                        ],
                       ),
                     ),
-                  )
-                : Column(
-                    children: [
-                      for (final ev in selectedEvents)
-                        _buildEventTile(
-                          room,
-                          ev,
-                          myMember: myMember,
-                          fromMyCalendar: linkedIds.contains(ev.id),
-                        ),
-                    ],
-                  ),
-          ),
-        ],
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -719,171 +997,57 @@ class _ScheduleRoomDetailScreenState
     }
   }
 
-  /// 칩 캘린더와 100% 동일한 MonthGrid 뷰 엔진 (연월 휠 피커 · 다일 연속 바 · #FFE699 선택 셀)
-  Widget _buildSharedCalendarMonthGrid(
-    ScheduleRoom room,
-    List<RoomSharedEvent> events, {
-    required RoomMember myMember,
-    required Set<String> linkedIds,
-  }) {
-    final displaySettings = ref.watch(calendarDisplaySettingsProvider);
-    final mappedEvents = events.map((ev) {
-      final author = room.members.firstWhere(
-        (m) => m.uid == ev.authorUid,
-        orElse: () => const RoomMember(
-          uid: '',
-          name: '멤버',
-          icon: '👤',
-          colorHex: '#FFE699',
-        ),
-      );
-      return CalendarEvent(
-        id: ev.id,
-        title: ev.title,
-        date: DateTime(ev.date.year, ev.date.month, ev.date.day),
-        endDate: ev.endDate != null
-            ? DateTime(ev.endDate!.year, ev.endDate!.month, ev.endDate!.day)
-            : null,
-        time: ev.isAllDay ? null : ev.time,
-        source: 'group',
-        categoryKey: 'group_${room.id}',
-        colorHex: ev.isEffectiveSharedGroupEvent
-            ? room.sharedEventColorHex
-            : author.colorHex,
-        fillLabelBackground: true,
-      );
-    }).toList();
-
-    List<CalendarEvent> eventsOnDate(DateTime date) {
-      final d = DateTime(date.year, date.month, date.day);
-      return mappedEvents.where((e) {
-        final s = DateTime(e.date.year, e.date.month, e.date.day);
-        final end = e.endDate != null
-            ? DateTime(e.endDate!.year, e.endDate!.month, e.endDate!.day)
-            : s;
-        return !d.isBefore(s) && !d.isAfter(end);
-      }).toList();
-    }
-
-    final gridHeight =
-        (MediaQuery.sizeOf(context).height * 0.52).clamp(380.0, 480.0);
-
-    return Container(
-      key: const Key('room_fullscreen_calendar_container'),
-      padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                IconButton(
-                  onPressed: _previousMonth,
-                  icon: const Icon(Icons.chevron_left_rounded, size: 22),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                ),
-                InkWell(
-                  key: const Key('room_calendar_year_month_button'),
-                  onTap: _showYearMonthWheelPicker,
-                  borderRadius: BorderRadius.circular(8),
-                  child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          '${_focusedMonth.year}년 ${_focusedMonth.month}월',
-                          style: const TextStyle(
-                            fontSize: 15.5,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.protoHeading,
-                          ),
-                        ),
-                        const SizedBox(width: 2),
-                        const Icon(
-                          Icons.keyboard_arrow_down_rounded,
-                          size: 18,
-                          color: Color(0xFF6B7280),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                IconButton(
-                  onPressed: _nextMonth,
-                  icon: const Icon(Icons.chevron_right_rounded, size: 22),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 4),
-          SizedBox(
-            height: gridHeight,
-            child: MonthGrid(
-              focusedMonth: _focusedMonth,
-              selectedDate: _selectedCalendarDate,
-              hasEventOnDate: (d) => eventsOnDate(d).isNotEmpty,
-              getEventsOnDate: eventsOnDate,
-              allEvents: mappedEvents,
-              onDateSelected: (d) => setState(() => _selectedCalendarDate = d),
-              onEventLongPress: (calEv) {
-                final matched =
-                    events.where((e) => e.id == calEv.id).firstOrNull;
-                if (matched == null) return;
-                handleRoomCalendarEventLongPress(
-                  context,
-                  ref,
-                  room: room,
-                  event: matched,
-                  myMember: myMember,
-                  fromMyCalendar: linkedIds.contains(matched.id),
-                );
-              },
-              onPreviousMonth: _previousMonth,
-              onNextMonth: _nextMonth,
-              displaySettings: displaySettings,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// [fromMyCalendar]: 메인 캘린더에서 "모임 방에 공유"로 연결된 내 일정 —
-  /// 원본은 메인 캘린더에 있으므로 여기서는 삭제 버튼 대신 표시만 한다.
+  /// 일반 하루칩 캘린더(_buildMinimalEventCard)와 동일한 미니멀 플랫 일정 카드.
+  /// - 디데이/일반 캘린더에서 연동된 내 일정은 내 모임 색상(`myMember.colorHex`)으로 표시.
+  /// - 탭 시 원본 개인 일정 편집(연동 표시 포함) 또는 모임 퀵 액션 열기.
   Widget _buildEventTile(
     ScheduleRoom room,
     RoomSharedEvent ev, {
     required RoomMember myMember,
+    required CurrentUserProfile myProfile,
     bool fromMyCalendar = false,
   }) {
-    final author = room.members.firstWhere(
-      (m) => m.uid == ev.authorUid,
-      orElse: () => const RoomMember(uid: '', name: '멤버', icon: '👤', colorHex: '#38BDF8'),
-    );
-
+    final author = _resolveEventAuthor(room, ev, myMember, myProfile);
     final isCommonGroup = ev.isEffectiveSharedGroupEvent;
     final badgeColorHex =
         isCommonGroup ? room.sharedEventColorHex : author.colorHex;
+    final accent = _hexToColor(badgeColorHex);
+    final bgColor = resolveCalendarLabelPastelBg(accent);
     final canModify = canModifyRoomEvent(ev, myMember);
 
+    final startOnly = DateTime(ev.date.year, ev.date.month, ev.date.day);
+    final endOnly = ev.endDate != null
+        ? DateTime(ev.endDate!.year, ev.endDate!.month, ev.endDate!.day)
+        : startOnly;
+    final isMultiDay = endOnly.isAfter(startOnly);
+
+    final metaParts = <String>[
+      if (isCommonGroup)
+        (ev.participantUids.length >= 2
+            ? '공통 모임 (${ev.participantUids.length}명)'
+            : '공통 모임')
+      else
+        author.name,
+      if (isMultiDay)
+        '${startOnly.month}.${startOnly.day} ~ ${endOnly.month}.${endOnly.day}',
+      if (ev.location != null && ev.location!.trim().isNotEmpty)
+        ev.location!.trim(),
+    ];
+
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 5),
       child: Material(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        color: bgColor,
+        borderRadius: BorderRadius.circular(10),
         child: InkWell(
           key: Key('room_event_tile_${ev.id}'),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => _openRoomEventDetail(
+            room,
+            ev,
+            myMember: myMember,
+            fromMyCalendar: fromMyCalendar,
+          ),
           onLongPress: () => handleRoomCalendarEventLongPress(
             context,
             ref,
@@ -892,122 +1056,110 @@ class _ScheduleRoomDetailScreenState
             myMember: myMember,
             fromMyCalendar: fromMyCalendar,
           ),
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.02),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(
               children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: _hexToColor(badgeColorHex).withValues(alpha: 0.35),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (isCommonGroup) ...[
-                            const Icon(
-                              Icons.groups_rounded,
-                              size: 12,
-                              color: Color(0xFF1E293B),
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              ev.participantUids.length >= 2
-                                  ? '공통 모임 (${ev.participantUids.length}명)'
-                                  : '공통 모임',
-                              style: const TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF1E293B),
-                              ),
-                            ),
-                          ] else ...[
-                            HaruChipIconViewer(
-                              iconKey: author.icon,
-                              size: 12,
-                              circular: true,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              author.name,
-                              style: const TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF1E293B),
-                              ),
-                            ),
-                          ],
-                        ],
+                if (!ev.isAllDay && ev.time != null && ev.time!.isNotEmpty) ...[
+                  SizedBox(
+                    width: 42,
+                    child: Text(
+                      ev.time!,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: kCalendarLabelDarkText,
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      ev.isAllDay ? '하루 종일' : (ev.time ?? ''),
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF64748B)),
-                    ),
-                    const Spacer(),
-                    if (fromMyCalendar)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF1F5F9),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: const Text(
-                          '내 캘린더',
-                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF64748B)),
-                        ),
-                      )
-                    else if (canModify)
-                      IconButton(
-                        key: Key('room_event_delete_btn_${ev.id}'),
-                        icon: const Icon(Icons.delete_outline_rounded, size: 16, color: Colors.grey),
-                        onPressed: () => confirmAndDeleteRoomEvent(
-                          context,
-                          ref,
-                          room: room,
-                          event: ev,
-                        ),
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(),
-                      ),
-                  ],
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Container(
+                  width: 3,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: accent,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  ev.title,
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
-                ),
-                if (ev.location != null) ...[
-                  const SizedBox(height: 4),
-                  Row(
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.place_outlined, size: 14, color: Color(0xFF64748B)),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(ev.location!, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                      Text(
+                        ev.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: kCalendarLabelDarkText,
+                        ),
                       ),
+                      if (metaParts.isNotEmpty)
+                        Text(
+                          metaParts.join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: Color(0xFF6B7280),
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
                     ],
                   ),
-                ],
-                if (ev.memo != null) ...[
-                  const SizedBox(height: 4),
-                  Text(ev.memo!, style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8))),
+                ),
+                if (fromMyCalendar) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.78),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: const Text(
+                      '내 캘린더',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF64748B),
+                      ),
+                    ),
+                  ),
+                ] else if (canModify) ...[
+                  const SizedBox(width: 4),
+                  IconButton(
+                    key: Key('room_event_delete_btn_${ev.id}'),
+                    icon: const Icon(
+                      Icons.delete_outline_rounded,
+                      size: 16,
+                      color: Color(0xFF6B7280),
+                    ),
+                    onPressed: () => confirmAndDeleteRoomEvent(
+                      context,
+                      ref,
+                      room: room,
+                      event: ev,
+                    ),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 28,
+                      minHeight: 28,
+                    ),
+                  ),
+                ] else ...[
+                  const SizedBox(width: 4),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 16,
+                    color: Color(0xFF9CA3AF),
+                  ),
                 ],
               ],
             ),

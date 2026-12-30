@@ -74,6 +74,10 @@ class _AddAppointmentModalState extends State<_AddAppointmentModal> {
     _isAllDay = item?.isAllDay ?? false;
     _withPeople = List.from(item?.withPeople ?? []);
     _subTasks = List.from(item?.subTasks ?? []);
+    _syncGoogle = item?.syncGoogle ?? false;
+    _syncNaver = item?.syncNaver ?? false;
+    _selectedRoomIds.addAll(item?.roomLinks ?? const []);
+    _syncRoom = _selectedRoomIds.isNotEmpty;
   }
 
   @override
@@ -167,6 +171,9 @@ class _AddAppointmentModalState extends State<_AddAppointmentModal> {
       subTasks: _subTasks,
       memo: _memoController.text.trim().isNotEmpty ? _memoController.text.trim() : null,
       isArchived: widget.existingAppointment?.isArchived ?? false,
+      syncGoogle: _syncGoogle,
+      syncNaver: _syncNaver,
+      roomLinks: _syncRoom ? List<String>.from(_selectedRoomIds) : const [],
     );
 
     Navigator.of(context).pop(item);

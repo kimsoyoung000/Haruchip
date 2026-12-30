@@ -53,6 +53,7 @@ class MonthGrid extends StatelessWidget {
     this.getEventsOnDate,
     this.allEvents,
     required this.onDateSelected,
+    this.onDateDoubleTap,
     this.onEventLongPress,
     required this.onPreviousMonth,
     required this.onNextMonth,
@@ -66,6 +67,7 @@ class MonthGrid extends StatelessWidget {
   final List<CalendarEvent> Function(DateTime date)? getEventsOnDate;
   final List<CalendarEvent>? allEvents;
   final ValueChanged<DateTime> onDateSelected;
+  final ValueChanged<DateTime>? onDateDoubleTap;
   final ValueChanged<CalendarEvent>? onEventLongPress;
   final VoidCallback onPreviousMonth;
   final VoidCallback onNextMonth;
@@ -393,11 +395,15 @@ class MonthGrid extends StatelessWidget {
                         },
                         onDoubleTap: () {
                           onDateSelected(date);
-                          showAddEventBottomSheet(
-                            context,
-                            categoryKey: 'plan',
-                            initialDate: date,
-                          );
+                          if (onDateDoubleTap != null) {
+                            onDateDoubleTap!(date);
+                          } else {
+                            showAddEventBottomSheet(
+                              context,
+                              categoryKey: 'plan',
+                              initialDate: date,
+                            );
+                          }
                         },
                         borderRadius: BorderRadius.circular(10),
                         child: Container(

@@ -563,6 +563,7 @@ class TripItem {
     String? ownerUserId,
     bool? isSharedOwner,
     String? linkedRoomId,
+    bool clearLinkedRoomId = false,
     bool? detachedFromShared,
   }) {
     return TripItem(
@@ -581,7 +582,8 @@ class TripItem {
       expenses: expenses ?? this.expenses,
       ownerUserId: ownerUserId ?? this.ownerUserId,
       isSharedOwner: isSharedOwner ?? this.isSharedOwner,
-      linkedRoomId: linkedRoomId ?? this.linkedRoomId,
+      linkedRoomId:
+          clearLinkedRoomId ? null : (linkedRoomId ?? this.linkedRoomId),
       detachedFromShared: detachedFromShared ?? this.detachedFromShared,
     );
   }

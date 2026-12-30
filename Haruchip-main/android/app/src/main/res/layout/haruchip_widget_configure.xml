@@ -1,14 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 하루칩 디데이 위젯 설정 화면 (더데이비포 스타일 간결 선택 + 앱 시뮬레이터 스타일 100% 연동) -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/configure_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#F7F8FA"
+    android:fitsSystemWindows="true"
     android:orientation="vertical"
     android:paddingStart="20dp"
-    android:paddingTop="40dp"
+    android:paddingTop="20dp"
     android:paddingEnd="20dp"
-    android:paddingBottom="24dp">
+    android:paddingBottom="20dp">
 
     <!-- 상단 앱 브랜드 헤더 -->
     <LinearLayout

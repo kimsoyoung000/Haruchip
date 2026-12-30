@@ -530,6 +530,8 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
             item: item,
             authorUid: ref.read(currentUserProfileProvider).uid,
             previousRoomIds: previousRoomIds,
+            previousTitle: widget.existingItem!.title,
+            previousDate: widget.existingItem!.date,
           );
       _syncEditedPlanReverseToSource(
         item: item,
@@ -669,35 +671,70 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
         for (final created in saved.createdPlanItems) {
           LocalPushNotificationService.instance.schedulePlanReminder(created);
         }
-        if (saved.createdPlanItems.isNotEmpty) {
-          ExternalCalendarPushService.instance.pushPlanItem(
-            item: saved.createdPlanItems.first,
-            googleCalendarId: _selectedGoogleCalendarId,
-            naverCalendarId: _selectedNaverCalendarId,
-            categoryColorHex: selectedCatColorHex,
-          );
-        }
+      }
+
+      // 외부 캘린더(구글 / 네이버) 단방향 Push:
+      // 개인 카테고리 연동 여부나 도메인 저장 방식(여행/취미/루틴/결혼/모임 전용)과 무관하게
+      // 사용자가 구글 또는 네이버 연동을 켰다면 반드시 Push 실행
+      if (_syncGoogle || _syncNaver) {
+        final pushItem = (routeResult != null &&
+                routeResult.createdPlanItems.isNotEmpty)
+            ? routeResult.createdPlanItems.first
+            : PlanItem(
+                id: routeResult?.primaryId ??
+                    'ext-${DateTime.now().microsecondsSinceEpoch}',
+                title: title,
+                date: _startDate,
+                endDate: _hasEndDate ? _endDate : null,
+                categoryKey: resolvedCategory.categoryKey,
+                categoryInstanceId: resolvedCategory.id,
+                displayMode: _displayMode,
+                repeatConfig: config,
+                reminder: _reminder,
+                calendarSync: CalendarSyncFlags(
+                  google: _syncGoogle,
+                  naver: _syncNaver,
+                  haruchip: !isRoomMode || _linkPersonalCategoryInRoom,
+                ),
+                deadlineTime: _isAllDay ? null : _startTime,
+                endDeadlineTime:
+                    (_isAllDay || !_hasEndDate) ? null : _endTime,
+                isAllDay: _isAllDay || _startTime == null,
+                roomLinks: targetRoomIds,
+              );
+        ExternalCalendarPushService.instance.pushPlanItem(
+          item: pushItem,
+          googleCalendarId: _selectedGoogleCalendarId,
+          naverCalendarId: _selectedNaverCalendarId,
+          categoryColorHex: selectedCatColorHex,
+        );
       }
 
       // 현재 모임방 + 선택된 타 모임방 공유 캘린더에 동시 연동 등록
       // (roomId와 개인 category_id는 RoomSharedEvent에 서로 분리 보관)
       if (targetRoomIds.isNotEmpty) {
-        final effectiveParticipants = <String>{
-          myProfileForRouting.uid,
-          ..._selectedParticipantUids,
-        }.toList();
-        final isSharedGroup = effectiveParticipants.length >= 2;
-        final baseId = routeResult?.primaryId ??
-            DateTime.now().microsecondsSinceEpoch.toString();
+        final effectiveParticipants = isRoomMode
+            ? <String>{
+                myProfileForRouting.uid,
+                ..._selectedParticipantUids,
+              }.toList()
+            : <String>[myProfileForRouting.uid];
+        final isSharedGroup = isRoomMode && effectiveParticipants.length >= 2;
+        final createdPlans = routeResult?.createdPlanItems ?? const <PlanItem>[];
+        final primaryPlanId = createdPlans.isNotEmpty
+            ? createdPlans.first.id
+            : (routeResult?.primaryId ??
+                DateTime.now().microsecondsSinceEpoch.toString());
+        final effectiveAllDay = _isAllDay || _startTime == null;
         final sharedEvent = RoomSharedEvent(
-          id: 'room-plan-$baseId',
+          id: 'room-plan-$primaryPlanId',
           roomId: targetRoomIds.first,
           title: title,
           authorUid: myProfileForRouting.uid,
           date: _startDate,
           endDate: _hasEndDate ? _endDate : null,
-          isAllDay: _isAllDay || _startTime == null,
-          time: _startTime == null
+          isAllDay: effectiveAllDay,
+          time: effectiveAllDay
               ? null
               : '${_startTime!.hour.toString().padLeft(2, '0')}:${_startTime!.minute.toString().padLeft(2, '0')}',
           participantUids: effectiveParticipants,
@@ -706,7 +743,7 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
           linkedCategoryKey: routeResult != null
               ? resolvedCategory.categoryKey
               : null,
-          linkedEntityId: routeResult?.primaryId,
+          linkedEntityId: primaryPlanId,
           isSharedOwner: true,
           detachedFromShared: false,
         );
@@ -766,6 +803,9 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
               cleanDate.month,
               cleanDate.day,
             ).toIso8601String();
+            map['syncGoogle'] = item.calendarSync.google;
+            map['syncNaver'] = item.calendarSync.naver;
+            map['roomLinks'] = item.roomLinks;
             friends[i] = map;
             metaChanged = true;
           }
@@ -798,7 +838,7 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                 final s = stages[j];
                 if (s is Map && s['id']?.toString() == subTargetId) {
                   final sm = Map<String, dynamic>.from(s);
-                  sm['date'] = cleanDate.toIso8601String();
+                  sm['startDate'] = cleanDate.toIso8601String();
                   stages[j] = sm;
                   touched = true;
                 }
@@ -811,7 +851,7 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                 final s = subjects[j];
                 if (s is Map && s['id']?.toString() == subTargetId) {
                   final sm = Map<String, dynamic>.from(s);
-                  sm['date'] = cleanDate.toIso8601String();
+                  sm['examDate'] = cleanDate.toIso8601String();
                   subjects[j] = sm;
                   touched = true;
                 }
@@ -840,6 +880,9 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
             final map = Map<String, dynamic>.from(raw);
             map['title'] = item.title;
             map['deadline'] = cleanDate.toIso8601String();
+            map['syncGoogle'] = item.calendarSync.google;
+            map['syncNaver'] = item.calendarSync.naver;
+            map['roomLinks'] = item.roomLinks;
             goals[i] = map;
             goalChanged = true;
           }
@@ -860,7 +903,18 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
             final map = Map<String, dynamic>.from(raw);
             map['title'] = item.title;
             map['date'] = cleanDate.toIso8601String();
-            if (formattedTime != null) map['time'] = formattedTime;
+            map['isAllDay'] = item.isAllDay;
+            if (item.isAllDay || item.deadlineTime == null) {
+              map['time'] = null;
+            } else {
+              map['time'] = {
+                'hour': item.deadlineTime!.hour,
+                'minute': item.deadlineTime!.minute,
+              };
+            }
+            map['syncGoogle'] = item.calendarSync.google;
+            map['syncNaver'] = item.calendarSync.naver;
+            map['roomLinks'] = item.roomLinks;
             appts[i] = map;
             apptChanged = true;
           }
@@ -1082,6 +1136,10 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                 mediaQuery.viewInsets.bottom + AppSpacing.xl,
               ),
               children: [
+                // 0-0. 모임 연동 상태 안내 배너 (연동된 일정 클릭 시 어느 모임인지 즉시 표시)
+                if (isEdit && _selectedRoomIds.isNotEmpty)
+                  _buildLinkedRoomsBanner(),
+
                 // 0-1. Pet Target Selector (반려동물 카테고리 선택 시 노출)
                 _buildPetTargetSection(),
 
@@ -1255,10 +1313,62 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                             'appointments': TrashEntityType.appointment,
                             'goals': TrashEntityType.goal,
                             'friends': TrashEntityType.birthday,
+                            'exams': TrashEntityType.exam,
                           };
+                          final examSubId =
+                              deletedItem.id.startsWith('exam-plan-')
+                                  ? deletedItem.id
+                                      .substring('exam-plan-'.length)
+                                  : null;
                           for (final entry in keyToType.entries) {
                             final list = meta[entry.key];
                             if (list is List) {
+                              if (entry.key == 'exams' && examSubId != null) {
+                                final updatedExams = <dynamic>[];
+                                for (final e in list) {
+                                  if (e is! Map) {
+                                    updatedExams.add(e);
+                                    continue;
+                                  }
+                                  final em = Map<String, dynamic>.from(e);
+                                  var examTouched = false;
+                                  if (em['stages'] is List) {
+                                    final stages =
+                                        List<dynamic>.from(em['stages'] as List);
+                                    final beforeLen = stages.length;
+                                    stages.removeWhere(
+                                      (s) =>
+                                          s is Map &&
+                                          s['id']?.toString() == examSubId,
+                                    );
+                                    if (stages.length != beforeLen) {
+                                      em['stages'] = stages;
+                                      examTouched = true;
+                                    }
+                                  }
+                                  if (em['subjects'] is List) {
+                                    final subjects = List<dynamic>.from(
+                                      em['subjects'] as List,
+                                    );
+                                    final beforeLen = subjects.length;
+                                    subjects.removeWhere(
+                                      (s) =>
+                                          s is Map &&
+                                          s['id']?.toString() == examSubId,
+                                    );
+                                    if (subjects.length != beforeLen) {
+                                      em['subjects'] = subjects;
+                                      examTouched = true;
+                                    }
+                                  }
+                                  if (examTouched) metaChanged = true;
+                                  updatedExams.add(em);
+                                }
+                                if (metaChanged) {
+                                  meta['exams'] = updatedExams;
+                                }
+                                continue;
+                              }
                               Map<String, dynamic>? removedEntry;
                               final filtered = <dynamic>[];
                               for (final e in list) {
@@ -1293,20 +1403,29 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                           }
                         }
 
-                        // 모임 공유 일정 함께 삭제 선택 시 별도 휴지통 이동
+                        // 모임 공유 일정 함께 삭제 선택 시: 해시 매핑 ID(온라인) + 레거시 ID 모두 일원화 삭제
                         if (delRoom && deletedItem.roomLinks.isNotEmpty) {
-                          final mirrorId = 'room-plan-${deletedItem.id}';
+                          final roomNotifier =
+                              ref.read(scheduleRoomsProvider.notifier);
                           final rooms = ref.read(scheduleRoomsProvider);
+                          final legacyMirrorId = 'room-plan-${deletedItem.id}';
+                          final trashedRoomIds = <String>{};
                           for (final roomId in deletedItem.roomLinks) {
                             final room =
                                 rooms.where((r) => r.id == roomId).firstOrNull;
                             if (room == null) continue;
+                            final mappedId = roomNotifier.mirrorEventIdFor(
+                              deletedItem.id,
+                              roomId,
+                            );
                             final roomMirrors = room.events.where(
                               (e) =>
-                                  e.id == mirrorId ||
+                                  e.id == mappedId ||
+                                  e.id == legacyMirrorId ||
                                   e.linkedEntityId == deletedItem.id,
                             );
                             for (final ev in roomMirrors.toList()) {
+                              trashedRoomIds.add(roomId);
                               trashService.trashRoomEventSeparately(
                                 roomId: roomId,
                                 event: ev,
@@ -1314,6 +1433,19 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                                 detachedFromShared: !delOthers,
                               );
                             }
+                          }
+                          // 미러 이벤트가 아직 남아 있는 모임방도 원격·로컬에서 확실히 제거
+                          final remainingRoomIds = deletedItem.roomLinks
+                              .where((id) => !trashedRoomIds.contains(id))
+                              .toSet();
+                          if (remainingRoomIds.isNotEmpty) {
+                            roomNotifier.removePlanMirrorsFromRooms(
+                              planId: deletedItem.id,
+                              roomIds: remainingRoomIds,
+                              authorUid: myUid,
+                              title: deletedItem.title,
+                              date: deletedItem.date,
+                            );
                           }
                         }
 
@@ -1367,6 +1499,54 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildLinkedRoomsBanner() {
+    final rooms = ref.watch(scheduleRoomsProvider);
+    final linkedNames = <String>[];
+    for (final rid in _selectedRoomIds) {
+      final matched = rooms.where((r) => r.id == rid).firstOrNull;
+      if (matched != null) {
+        linkedNames.add(matched.name);
+      }
+    }
+    if (linkedNames.isEmpty) return const SizedBox.shrink();
+
+    final summary = linkedNames.join(', ');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Container(
+        key: const Key('add_event_linked_rooms_banner'),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFF8E1),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFFFFE082)),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.groups_rounded,
+              size: 17,
+              color: Color(0xFF78350F),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '모임에 연동되어 있음 · $summary',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF78350F),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1927,40 +2107,54 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                                 color: _kLabel,
                               ),
                             ),
-                            const Spacer(),
+                            const SizedBox(width: 8),
                             if (_linkPersonalCategoryInRoom) ...[
-                              Container(
-                                width: 10,
-                                height: 10,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: currentCategory.color,
+                              Expanded(
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  children: [
+                                    Container(
+                                      width: 10,
+                                      height: 10,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: currentCategory.color,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: Text(
+                                        currentCategory.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w600,
+                                          color: _kLabel,
+                                        ),
+                                      ),
+                                    ),
+                                    const Icon(
+                                      Icons.keyboard_arrow_down,
+                                      size: 18,
+                                      color: Color(0xFF9CA3AF),
+                                    ),
+                                  ],
                                 ),
-                              ),
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: Text(
-                                  currentCategory.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                    color: _kLabel,
-                                  ),
-                                ),
-                              ),
-                              const Icon(
-                                Icons.keyboard_arrow_down,
-                                size: 18,
-                                color: Color(0xFF9CA3AF),
                               ),
                             ] else
-                              const Text(
-                                '모임만 등록',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: _kSubLabel,
+                              const Expanded(
+                                child: Align(
+                                  alignment: Alignment.centerRight,
+                                  child: Text(
+                                    '모임만 등록',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: _kSubLabel,
+                                    ),
+                                  ),
                                 ),
                               ),
                           ],
@@ -2977,12 +3171,26 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    '구글 캘린더 연동 (단방향 Push)',
-                    style: TextStyle(fontSize: 15, color: _kLabel),
+                    '구글 캘린더 연동',
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: _kLabel,
+                    ),
                   ),
                 ),
               ],
+            ),
+            subtitle: const Padding(
+              padding: EdgeInsets.only(left: 26, top: 2),
+              child: Text(
+                '등록 시 구글 캘린더에도 함께 추가',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11.5, color: _kSubLabel),
+              ),
             ),
             value: _syncGoogle,
             activeTrackColor: _kBlue,
@@ -3024,9 +3232,13 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                     children: [
                       const Icon(Icons.palette_outlined, size: 13, color: Color(0xFF4285F4)),
                       const SizedBox(width: 4),
-                      Text(
-                        '카테고리 테마 색상 연동 (Google Color ID: $googleColorId 자동 매칭)',
-                        style: const TextStyle(fontSize: 11, color: Color(0xFF4285F4), fontWeight: FontWeight.w600),
+                      Expanded(
+                        child: Text(
+                          '카테고리 테마 색상 연동 (Google Color ID: $googleColorId)',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 11, color: Color(0xFF4285F4), fontWeight: FontWeight.w600),
+                        ),
                       ),
                     ],
                   ),
@@ -3042,12 +3254,26 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    '네이버 캘린더 연동 (단방향 Push)',
-                    style: TextStyle(fontSize: 15, color: _kLabel),
+                    '네이버 캘린더 연동',
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: _kLabel,
+                    ),
                   ),
                 ),
               ],
+            ),
+            subtitle: const Padding(
+              padding: EdgeInsets.only(left: 26, top: 2),
+              child: Text(
+                '등록 시 네이버 캘린더에도 함께 추가',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11.5, color: _kSubLabel),
+              ),
             ),
             value: _syncNaver,
             activeTrackColor: _kBlue,
@@ -3127,16 +3353,20 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                           color: _kLabel,
                         ),
                         const SizedBox(width: 6),
-                        const Text(
-                          '함께하는 멤버 선택',
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.bold,
-                            color: _kLabel,
+                        const Expanded(
+                          child: Text(
+                            '함께하는 멤버 선택',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.bold,
+                              color: _kLabel,
+                            ),
                           ),
                         ),
-                        const Spacer(),
-                        if (_selectedParticipantUids.length >= 2)
+                        if (_selectedParticipantUids.length >= 2) ...[
+                          const SizedBox(width: 8),
                           Container(
                             key: const Key('add_event_common_group_badge'),
                             padding: const EdgeInsets.symmetric(
@@ -3149,6 +3379,8 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                             ),
                             child: Text(
                               '공통 모임 (${_selectedParticipantUids.length}명)',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w800,
@@ -3156,6 +3388,7 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                               ),
                             ),
                           ),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 8),
@@ -3237,32 +3470,46 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
               children: [
                 const Icon(Icons.group_outlined, size: 18, color: _kLabel),
                 const SizedBox(width: 6),
-                Text(
-                  isGroupRoomMode ? '다른 모임방 동시 연동' : '모임 방 연동',
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: _kLabel,
+                Flexible(
+                  flex: 3,
+                  fit: FlexFit.tight,
+                  child: Text(
+                    isGroupRoomMode ? '다른 모임방 동시 연동' : '모임 방 연동',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      color: _kLabel,
+                    ),
                   ),
                 ),
                 if (currentRoom != null) ...[
-                  const Spacer(),
-                  Container(
-                    key: const Key('add_event_current_room_fixed_badge'),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFF4CC),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      '${currentRoom.name} (현재 모임 고정)',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF3A2E1A),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    flex: 2,
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: Container(
+                        key: const Key('add_event_current_room_fixed_badge'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFF4CC),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          '${currentRoom.name} (현재 모임 고정)',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF3A2E1A),
+                          ),
+                        ),
                       ),
                     ),
                   ),

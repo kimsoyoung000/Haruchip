@@ -299,6 +299,9 @@ class ExamProfile {
     this.isTemporary = false,
     this.sortOrder = 0,
     this.createdAt,
+    this.syncGoogle = false,
+    this.syncNaver = false,
+    this.roomLinks = const [],
   });
 
   final String id;
@@ -314,6 +317,9 @@ class ExamProfile {
   final bool isTemporary; // 캘린더에서 '임시로 넣기'로 생성된 시험 여부 ([임시] 배지)
   final int sortOrder;
   final DateTime? createdAt;
+  final bool syncGoogle;
+  final bool syncNaver;
+  final List<String> roomLinks;
 
   /// 괄호 중첩/회차/기관명을 정리한 핵심 시험명 (예: '토플', '정보처리기사')
   String get cleanTitle => ExamTitleFormatter.cleanExamName(title);
@@ -335,6 +341,9 @@ class ExamProfile {
     bool? isTemporary,
     int? sortOrder,
     DateTime? createdAt,
+    bool? syncGoogle,
+    bool? syncNaver,
+    List<String>? roomLinks,
   }) {
     return ExamProfile(
       id: id ?? this.id,
@@ -350,6 +359,9 @@ class ExamProfile {
       isTemporary: isTemporary ?? this.isTemporary,
       sortOrder: sortOrder ?? this.sortOrder,
       createdAt: createdAt ?? this.createdAt,
+      syncGoogle: syncGoogle ?? this.syncGoogle,
+      syncNaver: syncNaver ?? this.syncNaver,
+      roomLinks: roomLinks ?? this.roomLinks,
     );
   }
 
@@ -367,9 +379,16 @@ class ExamProfile {
         if (isTemporary) 'isTemporary': true,
         'sortOrder': sortOrder,
         if (createdAt != null) 'createdAt': createdAt!.toIso8601String(),
+        'syncGoogle': syncGoogle,
+        'syncNaver': syncNaver,
+        'roomLinks': roomLinks,
       };
 
   factory ExamProfile.fromJson(Map<String, dynamic> json) {
+    final roomLinksRaw = json['roomLinks'] as List<dynamic>?;
+    final roomLinks = roomLinksRaw != null
+        ? roomLinksRaw.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
+        : const <String>[];
     return ExamProfile(
       id: json['id'] as String? ?? DateTime.now().microsecondsSinceEpoch.toString(),
       title: json['title'] as String? ?? '시험',
@@ -395,6 +414,9 @@ class ExamProfile {
       createdAt: json['createdAt'] != null
           ? DateTime.parse(json['createdAt'] as String)
           : null,
+      syncGoogle: json['syncGoogle'] as bool? ?? false,
+      syncNaver: json['syncNaver'] as bool? ?? false,
+      roomLinks: roomLinks,
     );
   }
 }

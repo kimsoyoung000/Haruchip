@@ -85,6 +85,11 @@ class _AddRoutineModalState extends State<_AddRoutineModal> {
     _startTime = item?.startTime ?? const TimeOfDay(hour: 18, minute: 0);
     _endTime = item?.endTime ?? const TimeOfDay(hour: 19, minute: 0);
     _colorHex = item?.colorHex ?? _colorPresets[4];
+    _showInCalendar = item?.showInCalendar ?? true;
+    _syncGoogle = item?.syncGoogle ?? false;
+    _syncNaver = item?.syncNaver ?? false;
+    _selectedRoomIds.addAll(item?.roomLinks ?? const []);
+    _syncRoom = _selectedRoomIds.isNotEmpty;
   }
 
   @override
@@ -151,6 +156,10 @@ class _AddRoutineModalState extends State<_AddRoutineModal> {
       location: _locationController.text.trim().isNotEmpty ? _locationController.text.trim() : null,
       memo: _memoController.text.trim().isNotEmpty ? _memoController.text.trim() : null,
       isArchived: widget.existingRoutine?.isArchived ?? false,
+      showInCalendar: _showInCalendar,
+      syncGoogle: _syncGoogle,
+      syncNaver: _syncNaver,
+      roomLinks: _syncRoom ? List<String>.from(_selectedRoomIds) : const [],
     );
 
     Navigator.of(context).pop(item);

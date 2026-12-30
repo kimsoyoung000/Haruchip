@@ -8,12 +8,21 @@ import 'home_widget_settings_screen.dart';
 /// 사용자가 실제 등록한 카테고리(`category_id`)·D-Day·일정·테마 색상·배경 사진을
 /// [HomeWidgetSettingsScreen]의 실데이터 폰 배경 프레임 위에서 실시간 미리보기 및 적용할 수 있다.
 class WidgetSimulatorScreen extends StatelessWidget {
-  const WidgetSimulatorScreen({super.key});
+  const WidgetSimulatorScreen({
+    super.key,
+    this.initialSizeKey,
+    this.targetAppWidgetId,
+  });
+
+  final String? initialSizeKey;
+  final int? targetAppWidgetId;
 
   @override
   Widget build(BuildContext context) {
-    return const HomeWidgetSettingsScreen(
+    return HomeWidgetSettingsScreen(
       screenTitle: '모바일 위젯 시뮬레이터',
+      initialSizeKey: initialSizeKey,
+      targetAppWidgetId: targetAppWidgetId,
     );
   }
 }

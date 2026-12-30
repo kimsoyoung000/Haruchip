@@ -50,6 +50,9 @@ class AppointmentItem {
     this.subTasks = const [], // 하위 체크리스트
     this.memo,
     this.isArchived = false,
+    this.syncGoogle = false,
+    this.syncNaver = false,
+    this.roomLinks = const [],
   });
 
   final String id;
@@ -62,6 +65,9 @@ class AppointmentItem {
   final List<SubTaskItem> subTasks;
   final String? memo;
   final bool isArchived;
+  final bool syncGoogle;
+  final bool syncNaver;
+  final List<String> roomLinks;
 
   /// 당일 도래 시 시간 단위 실시간 카운트다운 인터랙션
   String get realtimeCountdownLabel {
@@ -123,6 +129,9 @@ class AppointmentItem {
     List<SubTaskItem>? subTasks,
     String? memo,
     bool? isArchived,
+    bool? syncGoogle,
+    bool? syncNaver,
+    List<String>? roomLinks,
   }) {
     return AppointmentItem(
       id: id ?? this.id,
@@ -135,6 +144,9 @@ class AppointmentItem {
       subTasks: subTasks ?? this.subTasks,
       memo: memo ?? this.memo,
       isArchived: isArchived ?? this.isArchived,
+      syncGoogle: syncGoogle ?? this.syncGoogle,
+      syncNaver: syncNaver ?? this.syncNaver,
+      roomLinks: roomLinks ?? this.roomLinks,
     );
   }
 
@@ -149,16 +161,30 @@ class AppointmentItem {
         'subTasks': subTasks.map((s) => s.toJson()).toList(),
         'memo': memo,
         'isArchived': isArchived,
+        'syncGoogle': syncGoogle,
+        'syncNaver': syncNaver,
+        'roomLinks': roomLinks,
       };
 
   factory AppointmentItem.fromJson(Map<String, dynamic> json) {
     TimeOfDay? parsedTime;
     if (json['time'] != null) {
-      final tMap = json['time'] as Map<String, dynamic>;
-      parsedTime = TimeOfDay(
-        hour: tMap['hour'] as int? ?? 0,
-        minute: tMap['minute'] as int? ?? 0,
-      );
+      final rawTime = json['time'];
+      if (rawTime is Map) {
+        parsedTime = TimeOfDay(
+          hour: (rawTime['hour'] as num?)?.toInt() ?? 0,
+          minute: (rawTime['minute'] as num?)?.toInt() ?? 0,
+        );
+      } else if (rawTime is String && rawTime.contains(':')) {
+        final parts = rawTime.split(':');
+        if (parts.length == 2) {
+          final h = int.tryParse(parts[0]);
+          final m = int.tryParse(parts[1]);
+          if (h != null && m != null) {
+            parsedTime = TimeOfDay(hour: h, minute: m);
+          }
+        }
+      }
     }
 
     final subTasksRaw = json['subTasks'] as List<dynamic>?;
@@ -171,6 +197,11 @@ class AppointmentItem {
         ? withPeopleRaw.map((e) => e.toString()).toList()
         : <String>[];
 
+    final roomLinksRaw = json['roomLinks'] as List<dynamic>?;
+    final roomLinks = roomLinksRaw != null
+        ? roomLinksRaw.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
+        : const <String>[];
+
     return AppointmentItem(
       id: json['id'] as String? ?? 'apt-${DateTime.now().microsecondsSinceEpoch}',
       title: json['title'] as String? ?? '',
@@ -182,6 +213,9 @@ class AppointmentItem {
       subTasks: subTasks,
       memo: json['memo'] as String?,
       isArchived: json['isArchived'] as bool? ?? false,
+      syncGoogle: json['syncGoogle'] as bool? ?? false,
+      syncNaver: json['syncNaver'] as bool? ?? false,
+      roomLinks: roomLinks,
     );
   }
 }

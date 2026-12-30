@@ -127,7 +127,12 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         if (!disposed) {
           ref.read(_roomsLoadedUidProvider.notifier).state = user.uid;
         }
-        _reportError(e);
+        // 앱 시작·위젯 진입·백그라운드 복귀 직후 자동 폴링 실패는 일시적 네트워크 지연일 수 있으므로
+        // 사용자에게 반복 스낵바를 띄우지 않고 조용히 기록한 뒤 다음 주기에 자동 재시도한다.
+        developer.log(
+          'background room poll skipped: $e',
+          name: 'Haruchip.RoomStore',
+        );
       },
     );
     ref.onDispose(sub.cancel);
@@ -318,6 +323,9 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
     return (remote == null || user == null) ? null : (remote: remote, user: user);
   }
 
+  DateTime? _lastReportedErrorAt;
+  String? _lastReportedErrorMsg;
+
   void _reportError(Object e) {
     if (e is! ApiException) {
       developer.log('room sync failed: $e', name: 'Haruchip.RoomStore');
@@ -325,6 +333,14 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
     final msg = e is ApiException
         ? (e.status == 403 || e.status == 404 ? '권한이 없어 저장하지 못했어요: ${e.message}' : e.message)
         : '서버와 동기화하지 못했어요. 잠시 후 다시 시도해 주세요.';
+    final now = DateTime.now();
+    if (_lastReportedErrorMsg == msg &&
+        _lastReportedErrorAt != null &&
+        now.difference(_lastReportedErrorAt!) < const Duration(seconds: 8)) {
+      return;
+    }
+    _lastReportedErrorMsg = msg;
+    _lastReportedErrorAt = now;
     ref.read(roomSyncErrorProvider.notifier).state = msg;
   }
 
@@ -646,17 +662,55 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
     }
   }
 
-  /// 삭제/탈퇴한 `roomId`를 가리키는 카테고리 `metadata['linkedRoomId']` 참조를 안전 정리한다.
+  /// 삭제/탈퇴한 `roomId`를 가리키는 카테고리 `metadata['linkedRoomId']` 및
+  /// 항목별(`goals`/`appointments`/`friends`/`exams`/`routines`) `roomLinks` 잔여 참조를 안전 정리한다.
   void _clearCategoryLinkedRoomId(String roomId) {
     try {
       final categories = ref.read(categoryListProvider);
       final catNotifier = ref.read(categoryListProvider.notifier);
+      const entryListKeys = [
+        'goals',
+        'appointments',
+        'friends',
+        'exams',
+        'routines',
+      ];
       for (final cat in categories) {
         final meta = cat.metadata;
         if (meta == null) continue;
-        if (meta['linkedRoomId']?.toString() == roomId) {
-          final nextMeta = Map<String, dynamic>.from(meta)
-            ..remove('linkedRoomId');
+        var changed = false;
+        final nextMeta = Map<String, dynamic>.from(meta);
+        if (nextMeta['linkedRoomId']?.toString() == roomId) {
+          nextMeta.remove('linkedRoomId');
+          changed = true;
+        }
+        for (final key in entryListKeys) {
+          final rawList = nextMeta[key];
+          if (rawList is! List) continue;
+          var listChanged = false;
+          final nextList = <dynamic>[];
+          for (final entry in rawList) {
+            if (entry is Map && entry['roomLinks'] is List) {
+              final links = (entry['roomLinks'] as List)
+                  .map((e) => e.toString())
+                  .toList();
+              if (links.contains(roomId)) {
+                final cleaned = links.where((id) => id != roomId).toList();
+                final nextEntry = Map<String, dynamic>.from(entry)
+                  ..['roomLinks'] = cleaned;
+                nextList.add(nextEntry);
+                listChanged = true;
+                continue;
+              }
+            }
+            nextList.add(entry);
+          }
+          if (listChanged) {
+            nextMeta[key] = nextList;
+            changed = true;
+          }
+        }
+        if (changed) {
           catNotifier.updateCategory(cat.copyWith(metadata: nextMeta));
         }
       }
@@ -901,94 +955,392 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
   }
 
   /// 4. 모임 공유 캘린더 일정 추가 / 다중 모임방 동시 Batch 연동 / 삭제
+  static int _eventIdSeq = 0;
+
+  /// 백엔드 `EventRequest.id` 제한(@Size(max = 64)) 및 전역 PK 유일성을 보장하는 ID 생성기.
+  /// 오프라인/테스트 모드에서는 기존 `baseId`가 64자 이하이면 호환을 위해 그대로 유지한다.
+  String _resolveRoomEventId({
+    required String roomId,
+    required String baseId,
+    required bool forRemote,
+    bool forceUnique = false,
+  }) {
+    if (!forRemote && !forceUnique && baseId.isNotEmpty && baseId.length <= 64) {
+      return baseId;
+    }
+    _eventIdSeq = (_eventIdSeq + 1) % 100000;
+    final roomHash = roomId.hashCode.toUnsigned(32).toRadixString(36);
+    final baseHash = baseId.hashCode.toUnsigned(32).toRadixString(36);
+    final ts = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+    final candidate = 'rp_${roomHash}_${baseHash}_${ts}_$_eventIdSeq';
+    return candidate.length <= 64 ? candidate : candidate.substring(0, 64);
+  }
+
+  /// 로컬 `planId -> {roomId: actualRoomEventId}` 매핑 읽기
+  Map<String, Map<String, String>> _readMirrorIdMap() {
+    try {
+      final raw = ref.read(localStoreProvider).readString(LocalStoreKeys.planRoomMirrorIds);
+      if (raw == null || raw.trim().isEmpty) return {};
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return {};
+      final result = <String, Map<String, String>>{};
+      for (final entry in decoded.entries) {
+        if (entry.value is Map) {
+          final inner = <String, String>{};
+          for (final sub in (entry.value as Map).entries) {
+            if (sub.value != null && sub.value.toString().isNotEmpty) {
+              inner[sub.key.toString()] = sub.value.toString();
+            }
+          }
+          if (inner.isNotEmpty) result[entry.key.toString()] = inner;
+        }
+      }
+      return result;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  void _writeMirrorIdMap(Map<String, Map<String, String>> map) {
+    try {
+      ref.read(localStoreProvider).writeString(
+            LocalStoreKeys.planRoomMirrorIds,
+            jsonEncode(map),
+          );
+    } catch (e) {
+      developer.log(
+        'failed to persist plan room mirror ids: $e',
+        name: 'Haruchip.RoomStore',
+      );
+    }
+  }
+
+  void _recordMirrorEventId(String planId, String roomId, String eventId) {
+    if (planId.isEmpty || roomId.isEmpty || eventId.isEmpty) return;
+    final map = _readMirrorIdMap();
+    final inner = map.putIfAbsent(planId, () => <String, String>{});
+    inner[roomId] = eventId;
+    _writeMirrorIdMap(map);
+  }
+
+  void _forgetMirrorByEventId(String roomId, String eventId) {
+    if (roomId.isEmpty || eventId.isEmpty) return;
+    final map = _readMirrorIdMap();
+    bool touched = false;
+    final emptyKeys = <String>[];
+    for (final entry in map.entries) {
+      if (entry.value[roomId] == eventId) {
+        entry.value.remove(roomId);
+        touched = true;
+        if (entry.value.isEmpty) emptyKeys.add(entry.key);
+      }
+    }
+    for (final k in emptyKeys) {
+      map.remove(k);
+    }
+    if (touched) _writeMirrorIdMap(map);
+  }
+
+  /// 특정 `planId`가 주어진 `roomId`에 미러링된 실제 `RoomSharedEvent.id`를 조회한다.
+  String? mirrorEventIdFor(String planId, String roomId) {
+    return _readMirrorIdMap()[planId]?[roomId];
+  }
+
+  bool _sameDateOnly(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  bool _matchesPlanMirrorEvent(
+    RoomSharedEvent ev, {
+    required String planId,
+    String? mappedEventId,
+    String? authorUid,
+    String? fallbackTitle,
+    DateTime? fallbackDate,
+  }) {
+    if (mappedEventId != null && ev.id == mappedEventId) return true;
+    if (ev.id == 'room-plan-$planId') return true;
+    if (ev.linkedEntityId != null && ev.linkedEntityId == planId) return true;
+    if (fallbackTitle != null &&
+        fallbackDate != null &&
+        ev.title == fallbackTitle &&
+        _sameDateOnly(ev.date, fallbackDate) &&
+        (authorUid == null || authorUid.isEmpty || ev.authorUid == authorUid)) {
+      return true;
+    }
+    return false;
+  }
+
+  bool _sameEventContent(
+    RoomSharedEvent existing, {
+    required String title,
+    required DateTime date,
+    required DateTime? endDate,
+    required String? time,
+    required bool isAllDay,
+  }) {
+    if (existing.title != title) return false;
+    if (!_sameDateOnly(existing.date, date)) return false;
+    if ((existing.endDate == null) != (endDate == null)) return false;
+    if (existing.endDate != null &&
+        endDate != null &&
+        !_sameDateOnly(existing.endDate!, endDate)) {
+      return false;
+    }
+    if (existing.isAllDay != isAllDay) return false;
+    if (!isAllDay && (existing.time ?? '') != (time ?? '')) return false;
+    return true;
+  }
+
   void addRoomEvent(String roomId, RoomSharedEvent event) {
+    final s = _sync;
+    final safeEvent = s != null && event.id.length > 64
+        ? event.copyWith(
+            id: _resolveRoomEventId(
+              roomId: roomId,
+              baseId: event.id,
+              forRemote: true,
+              forceUnique: true,
+            ),
+          )
+        : event;
     state = [
       for (final room in state)
         if (room.id == roomId)
           room.copyWith(
-            events: [event, ...room.events.where((e) => e.id != event.id)],
+            events: [safeEvent, ...room.events.where((e) => e.id != safeEvent.id)],
           )
         else
           room,
     ];
+    if (safeEvent.linkedEntityId != null && safeEvent.linkedEntityId!.isNotEmpty) {
+      _recordMirrorEventId(safeEvent.linkedEntityId!, roomId, safeEvent.id);
+    }
     _persistLocalRoomsIfOffline();
-    final s = _sync;
-    if (s != null) _push(() => s.remote.addEvent(roomId: roomId, event: event));
+    if (s != null) _push(() => s.remote.addEvent(roomId: roomId, event: safeEvent));
   }
 
-  /// 캘린더 수정 모드에서 `PlanItem`의 제목·날짜·시간·`roomLinks`가 바뀌었을 때
-  /// 연결된 모든 모임방의 `room-plan-${item.id}` 미러를 추가/갱신/제거한다.
+  /// 캘린더/디데이 수정 모드에서 `PlanItem`의 제목·날짜·시간·`roomLinks`가 바뀌었을 때
+  /// 연결된 모든 모임방의 미러를 추가/갱신/즉시 제거한다.
+  ///
+  /// - 해제된 모임방(`previousRoomIds - nextRoomIds`)에서는 로컬과 서버 모두 즉시 제거.
+  /// - 유지된 모임방에서 내용이 바뀐 경우, 원격 모드에서는 기존 ID를 삭제 후
+  ///   64자 이하 새 고유 ID로 재등록하여 서버 PK 충돌·중복 복제를 방지한다.
   void syncPlanMirrorsForEdit({
     required PlanItem item,
     required String authorUid,
     required Set<String> previousRoomIds,
+    String? previousTitle,
+    DateTime? previousDate,
   }) {
-    final mirrorId = 'room-plan-${item.id}';
+    final s = _sync;
     final nextRoomIds = item.roomLinks.where((id) => id.isNotEmpty).toSet();
     final removedRoomIds = previousRoomIds.difference(nextRoomIds);
-    final timeStr = item.isAllDay || item.deadlineTime == null
+    final effectiveAllDay = item.isAllDay || item.deadlineTime == null;
+    final timeStr = effectiveAllDay
         ? null
         : '${item.deadlineTime!.hour.toString().padLeft(2, '0')}:${item.deadlineTime!.minute.toString().padLeft(2, '0')}';
 
+    final mirrorMap = _readMirrorIdMap();
+    final itemMirrors = Map<String, String>.from(mirrorMap[item.id] ?? const {});
+
+    final remoteDeletes = <(String roomId, String eventId)>[];
+    final remoteAdds = <(String roomId, RoomSharedEvent event)>[];
     bool changed = false;
+
     state = [
       for (final room in state)
         if (removedRoomIds.contains(room.id))
           () {
-            final filtered =
-                room.events.where((e) => e.id != mirrorId).toList();
-            if (filtered.length != room.events.length) changed = true;
-            return room.copyWith(events: filtered);
+            final mappedId = itemMirrors[room.id];
+            final toRemove = room.events
+                .where(
+                  (e) => _matchesPlanMirrorEvent(
+                    e,
+                    planId: item.id,
+                    mappedEventId: mappedId,
+                    authorUid: authorUid,
+                    fallbackTitle: previousTitle ?? item.title,
+                    fallbackDate: previousDate ?? item.date,
+                  ),
+                )
+                .toList();
+            final removeIds = toRemove.map((e) => e.id).toSet();
+            if (mappedId != null && removeIds.isEmpty) {
+              remoteDeletes.add((room.id, mappedId));
+            }
+            for (final ev in toRemove) {
+              remoteDeletes.add((room.id, ev.id));
+            }
+            itemMirrors.remove(room.id);
+            if (removeIds.isNotEmpty) {
+              changed = true;
+              return room.copyWith(
+                events: room.events.where((e) => !removeIds.contains(e.id)).toList(),
+              );
+            }
+            return room;
           }()
         else if (nextRoomIds.contains(room.id))
           () {
+            final mappedId = itemMirrors[room.id];
+            final matchedList = room.events
+                .where(
+                  (e) => _matchesPlanMirrorEvent(
+                    e,
+                    planId: item.id,
+                    mappedEventId: mappedId,
+                    authorUid: authorUid,
+                    fallbackTitle: previousTitle ?? item.title,
+                    fallbackDate: previousDate ?? item.date,
+                  ),
+                )
+                .toList();
+            final existing = matchedList.isNotEmpty ? matchedList.first : null;
+
+            if (existing != null &&
+                _sameEventContent(
+                  existing,
+                  title: item.title,
+                  date: item.date,
+                  endDate: item.endDate,
+                  time: timeStr,
+                  isAllDay: effectiveAllDay,
+                )) {
+              itemMirrors[room.id] = existing.id;
+              return room;
+            }
+
             changed = true;
-            final existing =
-                room.events.where((e) => e.id == mirrorId).firstOrNull;
-            final updatedMirror = (existing ??
-                    RoomSharedEvent(
-                      id: mirrorId,
-                      roomId: room.id,
-                      title: item.title,
-                      authorUid: authorUid,
-                      date: item.date,
-                    ))
-                .copyWith(
+            // 기존 미러가 있고 원격 모드라면 구 ID를 먼저 삭제 후 새 ID로 재등록
+            if (existing != null && s != null) {
+              for (final dup in matchedList) {
+                remoteDeletes.add((room.id, dup.id));
+              }
+            }
+            final matchedIds = matchedList.map((e) => e.id).toSet();
+            final newEventId = _resolveRoomEventId(
+              roomId: room.id,
+              baseId: 'room-plan-${item.id}',
+              forRemote: s != null,
+              forceUnique: s != null,
+            );
+            final updatedMirror = RoomSharedEvent(
+              id: newEventId,
               roomId: room.id,
               title: item.title,
+              authorUid: existing?.authorUid.isNotEmpty == true
+                  ? existing!.authorUid
+                  : authorUid,
               date: item.date,
               endDate: item.endDate,
               time: timeStr,
-              isAllDay: item.isAllDay,
+              isAllDay: effectiveAllDay,
+              location: existing?.location,
+              memo: existing?.memo,
+              participantUids: existing != null && existing.participantUids.isNotEmpty
+                  ? existing.participantUids
+                  : [authorUid],
+              isSharedGroupEvent: existing?.isSharedGroupEvent ?? false,
               linkedCategoryId: item.categoryInstanceId,
               linkedCategoryKey: item.categoryKey,
               linkedEntityId: item.id,
             );
+            itemMirrors[room.id] = newEventId;
+            remoteAdds.add((room.id, updatedMirror));
             return room.copyWith(
               events: [
                 updatedMirror,
-                ...room.events.where((e) => e.id != mirrorId),
+                ...room.events.where(
+                  (e) => !matchedIds.contains(e.id) && e.id != newEventId,
+                ),
               ],
             );
           }()
         else
           room,
     ];
-    if (changed) {
+
+    if (itemMirrors.isEmpty) {
+      mirrorMap.remove(item.id);
+    } else {
+      mirrorMap[item.id] = itemMirrors;
+    }
+    _writeMirrorIdMap(mirrorMap);
+
+    if (changed || remoteDeletes.isNotEmpty || remoteAdds.isNotEmpty) {
       _persistLocalRoomsIfOffline();
-      final s = _sync;
       if (s != null) {
-        for (final rid in removedRoomIds) {
-          _push(() => s.remote.removeEvent(roomId: rid, eventId: mirrorId));
+        for (final (rid, eid) in remoteDeletes) {
+          _push(() => s.remote.removeEvent(roomId: rid, eventId: eid));
         }
-        for (final rid in nextRoomIds) {
-          final targetRoom = state.where((r) => r.id == rid).firstOrNull;
-          final ev = targetRoom?.events
-              .where((e) => e.id == mirrorId)
-              .firstOrNull;
-          if (ev != null) {
-            _push(() => s.remote.addEvent(roomId: rid, event: ev));
-          }
+        for (final (rid, ev) in remoteAdds) {
+          _push(() => s.remote.addEvent(roomId: rid, event: ev));
+        }
+      }
+    }
+  }
+
+  /// 디데이/캘린더에서 항목이 삭제되거나 보관될 때 연결된 모든 모임방에서 해당 미러를 즉시 제거한다.
+  void removePlanMirrorsFromRooms({
+    required String planId,
+    Set<String> roomIds = const {},
+    String? authorUid,
+    String? title,
+    DateTime? date,
+  }) {
+    final mirrorMap = _readMirrorIdMap();
+    final itemMirrors = Map<String, String>.from(mirrorMap[planId] ?? const {});
+    final targetRooms = <String>{...roomIds, ...itemMirrors.keys};
+    if (targetRooms.isEmpty) return;
+
+    final s = _sync;
+    final remoteDeletes = <(String, String)>[];
+    bool changed = false;
+
+    state = [
+      for (final room in state)
+        if (targetRooms.contains(room.id))
+          () {
+            final mappedId = itemMirrors[room.id];
+            final toRemove = room.events
+                .where(
+                  (e) => _matchesPlanMirrorEvent(
+                    e,
+                    planId: planId,
+                    mappedEventId: mappedId,
+                    authorUid: authorUid,
+                    fallbackTitle: title,
+                    fallbackDate: date,
+                  ),
+                )
+                .toList();
+            final removeIds = toRemove.map((e) => e.id).toSet();
+            for (final ev in toRemove) {
+              remoteDeletes.add((room.id, ev.id));
+            }
+            if (removeIds.isEmpty && mappedId != null) {
+              remoteDeletes.add((room.id, mappedId));
+            }
+            if (removeIds.isNotEmpty) {
+              changed = true;
+              return room.copyWith(
+                events: room.events.where((e) => !removeIds.contains(e.id)).toList(),
+              );
+            }
+            return room;
+          }()
+        else
+          room,
+    ];
+
+    mirrorMap.remove(planId);
+    _writeMirrorIdMap(mirrorMap);
+
+    if (changed || remoteDeletes.isNotEmpty) {
+      _persistLocalRoomsIfOffline();
+      if (s != null) {
+        for (final (rid, eid) in remoteDeletes) {
+          _push(() => s.remote.removeEvent(roomId: rid, eventId: eid));
         }
       }
     }
@@ -999,9 +1351,18 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
     required String categoryId,
     Set<String> purgedPlanIds = const {},
   }) {
+    final mirrorMap = _readMirrorIdMap();
+    final mappedEventIds = <String>{};
+    for (final pid in purgedPlanIds) {
+      final inner = mirrorMap.remove(pid);
+      if (inner != null) mappedEventIds.addAll(inner.values);
+    }
+    _writeMirrorIdMap(mirrorMap);
+
     final mirrorIds = {
       for (final pid in purgedPlanIds) 'room-plan-$pid',
       for (final pid in purgedPlanIds) 'mycal-$pid',
+      ...mappedEventIds,
     };
     bool changed = false;
     final removedPairs = <(String, String)>[];
@@ -1035,7 +1396,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
     }
   }
 
-  /// 다중 모임방 동시 일정 연동 (로컬 상태 즉시 반영 + 방마다 서버에 등록)
+  /// 다중 모임방 동시 일정 연동 (로컬 상태 즉시 반영 + 방마다 64자 이하 고유 ID로 서버 등록)
   Future<void> addRoomEventToMultipleRooms({
     required List<String> roomIds,
     required RoomSharedEvent baseEvent,
@@ -1043,28 +1404,57 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
     final uniqueRoomIds = roomIds.where((id) => id.isNotEmpty).toSet();
     if (uniqueRoomIds.isEmpty) return;
 
+    final s = _sync;
+    final isRemote = s != null;
+    final perRoomEvents = <String, RoomSharedEvent>{};
+    for (final rid in uniqueRoomIds) {
+      final resolvedId = _resolveRoomEventId(
+        roomId: rid,
+        baseId: baseEvent.id,
+        forRemote: isRemote,
+        forceUnique: isRemote,
+      );
+      perRoomEvents[rid] = baseEvent.copyWith(
+        id: resolvedId,
+        roomId: rid,
+      );
+    }
+
+    final mirrorKey = (baseEvent.linkedEntityId != null &&
+            baseEvent.linkedEntityId!.isNotEmpty)
+        ? baseEvent.linkedEntityId!
+        : (baseEvent.id.startsWith('room-plan-')
+            ? baseEvent.id.substring('room-plan-'.length)
+            : '');
+
     // 1) 로컬 상태 즉시 반영 (중복 id 방지)
     state = [
       for (final room in state)
-        if (uniqueRoomIds.contains(room.id))
-          room.copyWith(
-            events: [
-              baseEvent.copyWith(roomId: room.id),
-              ...room.events.where((e) => e.id != baseEvent.id),
-            ],
-          )
+        if (perRoomEvents.containsKey(room.id))
+          () {
+            final ev = perRoomEvents[room.id]!;
+            return room.copyWith(
+              events: [
+                ev,
+                ...room.events.where((e) => e.id != ev.id && e.id != baseEvent.id),
+              ],
+            );
+          }()
         else
           room,
     ];
+    if (mirrorKey.isNotEmpty) {
+      for (final entry in perRoomEvents.entries) {
+        _recordMirrorEventId(mirrorKey, entry.key, entry.value.id);
+      }
+    }
     _persistLocalRoomsIfOffline();
 
-    // 2) 온라인 환경: 방마다 서버에 등록 (같은 id 가 이미 있으면 서버가 새 id 로 저장)
-    final s = _sync;
+    // 2) 온라인 환경: 방마다 고유 64자 이하 ID로 서버 등록 (PK 충돌·400 차단)
     if (s == null) return;
-    for (final rid in uniqueRoomIds) {
-      final ev = baseEvent.copyWith(roomId: rid);
+    for (final entry in perRoomEvents.entries) {
       try {
-        await s.remote.addEvent(roomId: rid, event: ev);
+        await s.remote.addEvent(roomId: entry.key, event: entry.value);
       } catch (e) {
         _reportError(e);
       }
@@ -1081,9 +1471,44 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         else
           room,
     ];
+    _forgetMirrorByEventId(roomId, eventId);
     _persistLocalRoomsIfOffline();
     final s = _sync;
     if (s != null) _push(() => s.remote.removeEvent(roomId: roomId, eventId: eventId));
+  }
+
+  /// 동일 `eventId`를 삭제 후 재등록할 때 원격 DELETE/POST 레이스 컨디션을 방지하기 위해
+  /// 서버 요청을 `await removeEvent` → `addEvent` 순차 실행으로 보장한다.
+  Future<void> replaceRoomEventSequentially(
+    String roomId,
+    RoomSharedEvent event,
+  ) async {
+    final normalized = event.copyWith(roomId: roomId);
+    state = [
+      for (final room in state)
+        if (room.id == roomId)
+          room.copyWith(
+            events: [
+              normalized,
+              ...room.events.where((e) => e.id != normalized.id),
+            ],
+          )
+        else
+          room,
+    ];
+    _persistLocalRoomsIfOffline();
+    final s = _sync;
+    if (s == null) return;
+    try {
+      try {
+        await s.remote.removeEvent(roomId: roomId, eventId: normalized.id);
+      } catch (_) {
+        // 기존 확정 일정이 서버에 없던 최초 등록 시 404 등은 무시하고 생성 진행
+      }
+      await s.remote.addEvent(roomId: roomId, event: normalized);
+    } catch (e) {
+      _reportError(e);
+    }
   }
 
   /// 모임 공유 캘린더 일정 일괄 추가 (다중 날짜 복사 등 — 중복 ID 방지)

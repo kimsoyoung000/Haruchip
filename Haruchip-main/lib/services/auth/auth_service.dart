@@ -47,17 +47,28 @@ class AuthService {
 
   HaruchipApi? _api;
   Future<void> Function(String uid)? _onAccountDeleted;
+  Future<void> Function(String? uid)? _onSignedOut;
   AppUser? _current;
   final StreamController<AppUser?> _changes = StreamController<AppUser?>.broadcast();
 
   /// main() 에서 API 클라이언트를 연결한다. 테스트에선 연결하지 않아 항상 비로그인.
-  void configure(HaruchipApi api, {Future<void> Function(String uid)? onAccountDeleted, void Function()? onSessionExpired}) {
+  void configure(
+    HaruchipApi api, {
+    Future<void> Function(String uid)? onAccountDeleted,
+    Future<void> Function(String? uid)? onSignedOut,
+    void Function()? onSessionExpired,
+  }) {
     _api = api;
     _onAccountDeleted = onAccountDeleted;
+    _onSignedOut = onSignedOut;
     api.onSessionExpired = () {
       final wasLoggedIn = isLoggedIn;
+      final prevUid = _current?.id;
       _set(null);
-      if (wasLoggedIn) onSessionExpired?.call();
+      if (wasLoggedIn) {
+        unawaited(_quietly(() async => _onSignedOut?.call(prevUid)));
+        onSessionExpired?.call();
+      }
     };
   }
 
@@ -90,9 +101,15 @@ class AuthService {
     }
     try {
       final me = await api.get<Map<String, dynamic>>('/api/users/me');
-      _set(AppUser.fromJson(me!));
+      if (me == null) {
+        _set(null);
+        return;
+      }
+      _set(AppUser.fromJson(me));
     } on ApiException catch (e) {
       if (e.status == 401 || e.status == 403) await api.tokens.clear();
+      _set(null);
+    } catch (_) {
       _set(null);
     }
   }
@@ -102,7 +119,8 @@ class AuthService {
     final api = _api;
     if (api == null || _current == null) return _current;
     final me = await api.get<Map<String, dynamic>>('/api/users/me');
-    final user = AppUser.fromJson(me!);
+    if (me == null) return _current;
+    final user = AppUser.fromJson(me);
     _set(user);
     return user;
   }
@@ -173,8 +191,17 @@ class AuthService {
   Future<AuthResult> _authCall(String path, Map<String, dynamic> body) async {
     final api = _requireApi();
     final res = await api.post<Map<String, dynamic>>(path, data: body, auth: false);
-    final user = AppUser.fromJson(Map<String, dynamic>.from(res!['user'] as Map));
-    await api.replaceSession(access: res['accessToken'] as String, refresh: res['refreshToken'] as String);
+    if (res == null ||
+        res['user'] is! Map ||
+        res['accessToken'] is! String ||
+        res['refreshToken'] is! String) {
+      throw ApiException(0, 'INVALID_RESPONSE', '로그인 응답 형식이 올바르지 않아요.');
+    }
+    final user = AppUser.fromJson(Map<String, dynamic>.from(res['user'] as Map));
+    await api.replaceSession(
+      access: res['accessToken'] as String,
+      refresh: res['refreshToken'] as String,
+    );
     _set(user);
     return AuthResult(user: user, isNewUser: res['isNewUser'] as bool? ?? false);
   }
@@ -182,11 +209,12 @@ class AuthService {
   /// 로그아웃 직전, 아직 로그인 상태일 때 할 일 (푸시 기기 등록 해제)
   Future<void> Function()? beforeSignOut;
 
-  /// 로그아웃 — 서버의 refresh 토큰 폐기 + 기기 토큰 삭제 + 소셜 SDK 세션 정리
+  /// 로그아웃 — 서버의 refresh 토큰 폐기 + 기기 토큰/로컬 캐시/위젯/알림 정리 + 소셜 SDK 세션 정리
   Future<void> signOut() async {
     final api = _api;
+    final uid = _current?.id;
     final provider = _current?.provider;
-    await beforeSignOut?.call();
+    await _quietly(() async => beforeSignOut?.call());
     if (api != null) {
       final refresh = await api.tokens.readRefresh();
       if (refresh != null) {
@@ -199,19 +227,22 @@ class AuthService {
       await api.clearSession();
     }
     _set(null);
+    await _quietly(() async => _onSignedOut?.call(uid));
     await _signOutProvider(provider);
   }
 
-  /// 회원 탈퇴 — 서버 삭제 성공 후에만 토큰/해당 계정 로컬 캐시를 제거한다.
+  /// 회원 탈퇴 — 푸시 등록 해제 + 서버 삭제 성공 후 토큰/로컬 캐시/위젯/알림 일괄 제거.
   Future<void> deleteAccount() async {
     final api = _requireApi();
     final uid = _current?.id;
     final provider = _current?.provider;
     if (uid == null) throw StateError('로그인이 필요합니다.');
+    await _quietly(() async => beforeSignOut?.call());
     await api.delete<void>('/api/v1/users/me');
     await api.clearSession();
     _set(null);
-    await _onAccountDeleted?.call(uid);
+    await _quietly(() async => _onSignedOut?.call(uid));
+    await _quietly(() async => _onAccountDeleted?.call(uid));
     await _signOutProvider(provider);
   }
 

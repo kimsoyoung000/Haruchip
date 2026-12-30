@@ -1,11 +1,13 @@
 package com.haruchip.app
 
+import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
+import es.antonborri.home_widget.HomeWidgetPlugin
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -14,7 +16,7 @@ import java.io.File
 // 네이버 로그인 SDK 요구사항: FlutterFragmentActivity 사용
 class MainActivity : FlutterFragmentActivity() {
     private var widgetNavChannel: MethodChannel? = null
-    private var pendingWidgetRoute: String? = null
+    private var pendingWidgetRoutePayload: Map<String, Any>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -24,32 +26,49 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val route = extractWidgetRoute(intent)
-        if (route != null) {
+        val payload = extractWidgetRoutePayload(intent)
+        if (payload != null) {
             if (widgetNavChannel != null) {
-                widgetNavChannel?.invokeMethod("openRoute", route)
+                widgetNavChannel?.invokeMethod("openRoute", payload)
             } else {
-                pendingWidgetRoute = route
+                pendingWidgetRoutePayload = payload
             }
         }
     }
 
     private fun captureWidgetRouteFromIntent(intent: Intent?) {
-        val route = extractWidgetRoute(intent)
-        if (route != null) {
-            pendingWidgetRoute = route
+        val payload = extractWidgetRoutePayload(intent)
+        if (payload != null) {
+            pendingWidgetRoutePayload = payload
         }
     }
 
-    private fun extractWidgetRoute(intent: Intent?): String? {
+    private fun extractWidgetRoutePayload(intent: Intent?): Map<String, Any>? {
         if (intent == null) return null
         val extraRoute = intent.getStringExtra(HaruchipWidgetKeys.EXTRA_HARUCHIP_ROUTE)
-        if (!extraRoute.isNullOrBlank()) return extraRoute
         val uri = intent.data
-        if (uri != null && uri.scheme == "haruchip" && uri.host == "widget-studio") {
-            return HaruchipWidgetKeys.ROUTE_WIDGET_STUDIO
+        val isStudioRoute = extraRoute == HaruchipWidgetKeys.ROUTE_WIDGET_STUDIO ||
+            (uri != null && uri.scheme == "haruchip" && uri.host == "widget-studio")
+        if (!isStudioRoute) return null
+
+        val map = mutableMapOf<String, Any>("route" to HaruchipWidgetKeys.ROUTE_WIDGET_STUDIO)
+        val extraWidgetId = intent.getIntExtra(
+            HaruchipWidgetKeys.EXTRA_WIDGET_ID,
+            AppWidgetManager.INVALID_APPWIDGET_ID,
+        )
+        val uriWidgetId = uri?.getQueryParameter("appWidgetId")?.toIntOrNull()
+            ?: AppWidgetManager.INVALID_APPWIDGET_ID
+        val widgetId = if (extraWidgetId > 0) extraWidgetId else uriWidgetId
+        if (HaruchipWidgetSupport.isOwnedWidgetId(this, widgetId)) {
+            map["appWidgetId"] = widgetId
         }
-        return null
+        val sizeKey = intent.getStringExtra(HaruchipWidgetKeys.EXTRA_WIDGET_SIZE_KEY)
+            ?.trim()?.ifBlank { null }
+            ?: uri?.getQueryParameter("sizeKey")?.trim()?.ifBlank { null }
+        if (sizeKey != null) {
+            map["sizeKey"] = HaruchipWidgetKeys.normalizeSizeKey(sizeKey)
+        }
+        return map
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -87,9 +106,26 @@ class MainActivity : FlutterFragmentActivity() {
             channel.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "consumePendingRoute" -> {
-                        val route = pendingWidgetRoute
-                        pendingWidgetRoute = null
-                        result.success(route)
+                        val payload = pendingWidgetRoutePayload
+                        pendingWidgetRoutePayload = null
+                        result.success(payload)
+                    }
+                    "clearWidgetStyleOverride" -> {
+                        try {
+                            val widgetId = call.argument<Int>("appWidgetId")
+                                ?: AppWidgetManager.INVALID_APPWIDGET_ID
+                            if (HaruchipWidgetSupport.isOwnedWidgetId(this, widgetId)) {
+                                val prefs = HomeWidgetPlugin.getData(this)
+                                prefs.edit()
+                                    .remove(HaruchipWidgetKeys.widgetStylePrefKey(widgetId))
+                                    .commit()
+                                result.success(true)
+                            } else {
+                                result.success(false)
+                            }
+                        } catch (_: Throwable) {
+                            result.success(false)
+                        }
                     }
                     "refreshAllWidgets" -> {
                         try {

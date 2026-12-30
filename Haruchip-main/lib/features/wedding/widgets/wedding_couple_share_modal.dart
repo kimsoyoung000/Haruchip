@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/sample_data.dart';
 import '../../../core/theme/category_theme_repository.dart';
 import '../../../design_system/colors.dart';
 import '../../friends/providers/friend_system_provider.dart';
@@ -334,94 +335,96 @@ class _WeddingCoupleShareModalState extends ConsumerState<WeddingCoupleShareModa
             ),
             const SizedBox(height: 20),
 
-            // Section 1: 내 초대 코드
-            const Text(
-              '내 초대 코드',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF475569)),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              decoration: BoxDecoration(
-                color: tokens.cardTintColor,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: tokens.borderColor),
+            if (showSampleData) ...[
+              // Section 1: 내 초대 코드 (테스트/샘플 환경 전용)
+              const Text(
+                '내 초대 코드',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF475569)),
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                decoration: BoxDecoration(
+                  color: tokens.cardTintColor,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: tokens.borderColor),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      _myInviteCode,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.2,
+                        color: tokens.accentTextColor,
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _copyMyCode,
+                      icon: const Icon(Icons.copy_rounded, size: 14),
+                      label: const Text('코드 복사', style: TextStyle(fontSize: 12.5)),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: tokens.accentTextColor,
+                        side: BorderSide(color: tokens.borderColor),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+
+              // Section 2: 상대방 초대 코드 입력 (테스트/샘플 환경 전용)
+              const Text(
+                '상대방 초대 코드 등록',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF475569)),
+              ),
+              const SizedBox(height: 8),
+              Row(
                 children: [
-                  Text(
-                    _myInviteCode,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.2,
-                      color: tokens.accentTextColor,
+                  Expanded(
+                    child: TextField(
+                      controller: _codeController,
+                      decoration: InputDecoration(
+                        hintText: '예: WED-1234-LOVE',
+                        hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
+                        filled: true,
+                        fillColor: const Color(0xFFF8FAFC),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(color: tokens.accentColor, width: 1.5),
+                        ),
+                      ),
                     ),
                   ),
-                  OutlinedButton.icon(
-                    onPressed: _copyMyCode,
-                    icon: const Icon(Icons.copy_rounded, size: 14),
-                    label: const Text('코드 복사', style: TextStyle(fontSize: 12.5)),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: tokens.accentTextColor,
-                      side: BorderSide(color: tokens.borderColor),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  const SizedBox(width: 10),
+                  ElevatedButton(
+                    onPressed: _connectPartner,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: tokens.accentColor,
+                      foregroundColor: tokens.onAccentColor,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     ),
+                    child: const Text('연결하기', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: 20),
-
-            // Section 2: 상대방 초대 코드 입력
-            const Text(
-              '상대방 초대 코드 등록',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF475569)),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _codeController,
-                    decoration: InputDecoration(
-                      hintText: '예: WED-1234-LOVE',
-                      hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
-                      filled: true,
-                      fillColor: const Color(0xFFF8FAFC),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(color: tokens.accentColor, width: 1.5),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                ElevatedButton(
-                  onPressed: _connectPartner,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: tokens.accentColor,
-                    foregroundColor: tokens.onAccentColor,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  ),
-                  child: const Text('연결하기', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                ),
-              ],
-            ),
-            const SizedBox(height: 24),
+              const SizedBox(height: 24),
+            ],
 
             // 하단 팁 카드
             Container(

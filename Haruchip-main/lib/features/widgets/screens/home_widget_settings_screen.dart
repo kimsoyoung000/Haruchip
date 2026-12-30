@@ -9,6 +9,7 @@ import '../../../core/icons/haruchip_icon_registry.dart';
 import '../../../core/icons/haruchip_icon_viewer.dart';
 import '../../../core/models/widget_config_model.dart';
 import '../../../core/services/home_widget_sync_service.dart';
+import '../../../core/services/widget_deep_link_coordinator.dart';
 import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/app_spacing.dart';
 import '../../../design_system/app_typography.dart';
@@ -16,6 +17,7 @@ import '../../../design_system/colors.dart';
 import '../../calendar/widgets/themed_color_palette_sheet.dart';
 import '../../categories/models/category.dart';
 import '../../categories/providers/category_provider.dart';
+import '../../plan/models/plan_item.dart';
 import '../../plan/providers/plan_provider.dart';
 import '../logic/home_widget_data.dart';
 import '../providers/home_widget_provider.dart';
@@ -35,6 +37,7 @@ class HomeWidgetSettingsScreen extends ConsumerStatefulWidget {
     this.syncService,
     this.screenTitle = '홈·잠금화면 위젯 꾸미기',
     this.initialSizeKey,
+    this.targetAppWidgetId,
   });
 
   /// 테스트용 사진 선택 대체 (기본: 기기 앨범)
@@ -48,6 +51,9 @@ class HomeWidgetSettingsScreen extends ConsumerStatefulWidget {
 
   /// 초기 미리보기 크기 오버라이드 (선택)
   final String? initialSizeKey;
+
+  /// Android 특정 위젯 인스턴스 설정 창에서 진입한 경우의 `appWidgetId`
+  final int? targetAppWidgetId;
 
   @override
   ConsumerState<HomeWidgetSettingsScreen> createState() =>
@@ -71,15 +77,29 @@ class _HomeWidgetSettingsScreenState
     final initialSize = widget.initialSizeKey != null
         ? WidgetSizeKeys.normalize(widget.initialSizeKey)
         : baseStyle.widgetSizeKey;
-    _draft = saved.copyWith(
-      styleConfig: baseStyle.copyWith(widgetSizeKey: initialSize),
+    final initialSlot = widget.targetAppWidgetId != null
+        ? saved.slotForInstance(widget.targetAppWidgetId!, initialSize)
+        : saved.slotForSize(initialSize);
+    _draft = initialSlot.toSettings(
+      widgetType: _widgetTypeForSize(
+        initialSize,
+        initialSlot.styleConfig.displayMode,
+      ),
     );
     _customTitleController =
-        TextEditingController(text: baseStyle.customTitle ?? '');
+        TextEditingController(text: _draft.effectiveStyle.customTitle ?? '');
+    WidgetDeepLinkCoordinator.instance.markWidgetStudioOpened(
+      this,
+      WidgetStudioLaunchRequest(
+        appWidgetId: widget.targetAppWidgetId,
+        sizeKey: widget.initialSizeKey,
+      ),
+    );
   }
 
   @override
   void dispose() {
+    WidgetDeepLinkCoordinator.instance.markWidgetStudioClosed(this);
     _customTitleController.dispose();
     super.dispose();
   }
@@ -429,18 +449,76 @@ class _HomeWidgetSettingsScreenState
     return x == null ? null : File(x.path);
   }
 
-  Future<void> _applyToHomeWidget(HomeWidgetSyncPayload previewPayload) async {
+  void _selectSizeKey(String sizeKey) {
+    final normalized = WidgetSizeKeys.normalize(sizeKey);
+    final saved = ref.read(homeWidgetSettingsProvider);
+    // 아직 편집을 시작하지 않은 상태라면 해당 크기에 저장된 독립 스타일을 불러온다.
+    if (!_isDirty &&
+        widget.targetAppWidgetId == null &&
+        saved.sizeConfigs.containsKey(normalized)) {
+      final slot = saved.slotForSize(normalized);
+      setState(() {
+        _draft = slot.toSettings(
+          widgetType: _widgetTypeForSize(
+            normalized,
+            slot.styleConfig.displayMode,
+          ),
+        );
+        _customTitleController.text = _draft.effectiveStyle.customTitle ?? '';
+      });
+      return;
+    }
+    _updateStyle((s) => s.copyWith(widgetSizeKey: normalized));
+  }
+
+  Future<void> _applyToHomeWidget({
+    required HomeWidgetSettings effectiveDraft,
+    required List<WidgetDdayItem> allDdays,
+    required List<PlanItem> plans,
+    required List<WidgetCalendarEventItem> calendarEvents,
+    required DateTime now,
+  }) async {
     if (_isApplying) return;
     setState(() => _isApplying = true);
     try {
-      await ref.read(homeWidgetSettingsProvider.notifier).applySettings(_draft);
+      final activeSizeKey = effectiveDraft.effectiveStyle.widgetSizeKey;
+      final currentSaved = ref.read(homeWidgetSettingsProvider);
+      // 선택한 크기(및 특정 appWidgetId)만 독립 저장하고 다른 크기 위젯 설정은 그대로 보존한다.
+      final nextSettings = currentSaved.applySlotForSize(
+        sizeKey: activeSizeKey,
+        editedDraft: effectiveDraft,
+        targetAppWidgetId: widget.targetAppWidgetId,
+      );
+      await ref
+          .read(homeWidgetSettingsProvider.notifier)
+          .applySettings(nextSettings);
+
       final service = widget.syncService ?? HomeWidgetSyncService.shared;
-      await service.syncAll(previewPayload, force: true);
+      if (widget.targetAppWidgetId != null) {
+        await service.clearNativeInstanceStyleOverride(
+          widget.targetAppWidgetId!,
+        );
+      }
+      final fullPayload = buildHomeWidgetSyncPayload(
+        allDdays: allDdays,
+        plans: plans,
+        settings: nextSettings,
+        calendarEvents: calendarEvents,
+        now: now,
+      );
+      await service.syncAll(fullPayload, force: true);
       if (!mounted) return;
-      setState(() => _isDirty = false);
+      setState(() {
+        _draft = effectiveDraft;
+        _isDirty = false;
+      });
+      final sizeLabel = WidgetSizeKeys.labelFor(activeSizeKey);
+      final msg = widget.targetAppWidgetId != null
+          ? '선택한 $sizeLabel 위젯에 설정을 적용했어요.'
+          : '$sizeLabel 위젯 설정을 적용했어요. 다른 크기 위젯은 기존 스타일이 유지돼요.';
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('홈·잠금화면 위젯 설정을 적용했어요.'),
+        SnackBar(
+          content: Text(msg),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -946,10 +1024,12 @@ class _HomeWidgetSettingsScreenState
             const SizedBox(height: AppSpacing.lg),
 
             // 2단계 — 위젯 크기 선택
-            const _StepHeader(
+            _StepHeader(
               stepNumber: '2',
               title: '위젯 크기 선택',
-              subtitle: '작은 잠금화면 위젯부터 4×2 캘린더 종합형까지 미리보기해요',
+              subtitle: widget.targetAppWidgetId != null
+                  ? '선택한 홈 위젯(${WidgetSizeKeys.labelFor(previewStyle.widgetSizeKey)}) 전용으로 독립 저장돼요'
+                  : '크기별로 스타일이 독립 저장돼요 (${WidgetSizeKeys.labelFor(previewStyle.widgetSizeKey)} 편집 중)',
             ),
             const SizedBox(height: AppSpacing.sm),
             _SectionCard(
@@ -963,9 +1043,7 @@ class _HomeWidgetSettingsScreenState
                         sizeKey: sizeKey,
                         selected: previewStyle.widgetSizeKey == sizeKey,
                         accentColor: ctaColor,
-                        onTap: () => _updateStyle(
-                          (s) => s.copyWith(widgetSizeKey: sizeKey),
-                        ),
+                        onTap: () => _selectSizeKey(sizeKey),
                       ),
                       if (sizeKey != WidgetSizeKeys.ordered.last)
                         const SizedBox(width: AppSpacing.sm),
@@ -1364,7 +1442,13 @@ class _HomeWidgetSettingsScreenState
               key: const Key('widget-apply-button'),
               onPressed: _isApplying
                   ? null
-                  : () => _applyToHomeWidget(previewPayload),
+                  : () => _applyToHomeWidget(
+                        effectiveDraft: effectiveDraft,
+                        allDdays: allDdays,
+                        plans: plans,
+                        calendarEvents: calendarEvents,
+                        now: now,
+                      ),
               icon: _isApplying
                   ? SizedBox(
                       width: 18,

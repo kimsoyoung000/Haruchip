@@ -6,7 +6,113 @@ import '../../../core/services/home_widget_sync_service.dart';
 import '../../plan/models/plan_item.dart';
 import '../../plan/providers/plan_provider.dart';
 
+/// 특정 위젯 크기(`2x1`, `2x2`, `4x1`, `4x2`, `1x1`) 또는 개별 위젯 인스턴스(`appWidgetId`)의
+/// 독립 설정 슬롯 (다른 크기/인스턴스의 스타일을 덮어쓰지 않고 개별 유지한다).
+class WidgetSlotConfig {
+  const WidgetSlotConfig({
+    this.planId,
+    this.iconKey,
+    this.photoKey,
+    required this.styleConfig,
+  });
+
+  final String? planId;
+  final String? iconKey;
+  final String? photoKey;
+  final WidgetStyleConfig styleConfig;
+
+  HomeWidgetSettings toSettings({
+    String widgetType = WidgetTypes.pinnedDday,
+  }) {
+    final theme = styleConfig.toThemeConfig(
+      widgetType: widgetType,
+      pinnedItemId: planId,
+      pinnedCategoryId: styleConfig.selectedCategoryId,
+    );
+    return HomeWidgetSettings(
+      planId: planId,
+      iconKey: iconKey,
+      photoKey: photoKey,
+      themeConfig: theme,
+      styleConfig: styleConfig,
+    );
+  }
+
+  WidgetSlotConfig copyWith({
+    String? planId,
+    String? iconKey,
+    String? photoKey,
+    WidgetStyleConfig? styleConfig,
+    bool clearPlan = false,
+    bool clearIcon = false,
+    bool clearPhoto = false,
+  }) =>
+      WidgetSlotConfig(
+        planId: clearPlan ? null : (planId ?? this.planId),
+        iconKey: clearIcon ? null : (iconKey ?? this.iconKey),
+        photoKey: clearPhoto ? null : (photoKey ?? this.photoKey),
+        styleConfig: styleConfig ?? this.styleConfig,
+      );
+
+  Map<String, dynamic> toJson() => {
+        if (planId != null) 'planId': planId,
+        if (iconKey != null) 'iconKey': iconKey,
+        if (photoKey != null) 'photoKey': photoKey,
+        'styleConfig': styleConfig.toJson(),
+      };
+
+  static WidgetSlotConfig? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final map = Map<String, dynamic>.from(raw);
+    String? s(Object? v) => v is String && v.trim().isNotEmpty ? v.trim() : null;
+    final styleRaw = map['styleConfig'];
+    final style = styleRaw is Map
+        ? WidgetStyleConfig.fromJson(Map<String, dynamic>.from(styleRaw))
+        : WidgetStyleConfig.defaultConfig;
+    return WidgetSlotConfig(
+      planId: s(map['planId']),
+      iconKey: s(map['iconKey']),
+      photoKey: s(map['photoKey']),
+      styleConfig: style,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is WidgetSlotConfig &&
+      other.planId == planId &&
+      other.iconKey == iconKey &&
+      other.photoKey == photoKey &&
+      other.styleConfig == styleConfig;
+
+  @override
+  int get hashCode => Object.hash(planId, iconKey, photoKey, styleConfig);
+}
+
+bool _slotMapsEqual(
+  Map<String, WidgetSlotConfig> a,
+  Map<String, WidgetSlotConfig> b,
+) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (final entry in a.entries) {
+    if (b[entry.key] != entry.value) return false;
+  }
+  return true;
+}
+
+int _slotMapHash(Map<String, WidgetSlotConfig> map) {
+  if (map.isEmpty) return 0;
+  final keys = map.keys.toList()..sort();
+  return Object.hashAll([
+    for (final k in keys) Object.hash(k, map[k]),
+  ]);
+}
+
 /// 홈 화면 위젯 꾸미기 설정 (이 기기에만 저장 — 사진 경로는 기기마다 다르므로 서버 동기화 안 함).
+///
+/// - [sizeConfigs]: 위젯 크기(`1x1`, `2x1`, `2x2`, `4x1`, `4x2`)별 독립 설정 맵
+/// - [instanceConfigs]: Android `appWidgetId`별 독립 설정 맵
 class HomeWidgetSettings {
   const HomeWidgetSettings({
     this.planId,
@@ -14,6 +120,8 @@ class HomeWidgetSettings {
     this.photoKey,
     this.themeConfig = WidgetThemeConfig.defaultConfig,
     this.styleConfig,
+    this.sizeConfigs = const {},
+    this.instanceConfigs = const {},
   });
 
   /// 위젯에 보여줄 D-Day 항목 ID (PlanItem ID 또는 `couple:together`, `military:discharge` 등).
@@ -29,8 +137,14 @@ class HomeWidgetSettings {
   /// 확장형 위젯 테마 설정 (하위 호환 + 네이티브 전달용)
   final WidgetThemeConfig themeConfig;
 
-  /// 통합 스타일·투명도·글자색·필터·커스텀 제목 설정
+  /// 통합 스타일·투명도·글자색·필터·커스텀 제목 설정 (마지막 편집/공통 기본값)
   final WidgetStyleConfig? styleConfig;
+
+  /// 위젯 크기 규격별(`1x1`, `2x1`, `2x2`, `4x1`, `4x2`) 독립 스타일·고정 항목 설정
+  final Map<String, WidgetSlotConfig> sizeConfigs;
+
+  /// 개별 위젯 인스턴스(`appWidgetId.toString()`)별 독립 스타일·고정 항목 설정
+  final Map<String, WidgetSlotConfig> instanceConfigs;
 
   WidgetStyleConfig get effectiveStyle {
     final base = styleConfig ?? WidgetStyleConfig.fromThemeConfig(themeConfig);
@@ -42,12 +156,99 @@ class HomeWidgetSettings {
     return base;
   }
 
+  /// 지정 크기 슬롯의 독립 설정을 반환한다 (아직 저장된 적 없으면 기존 공통 설정을 안전 복제).
+  WidgetSlotConfig slotForSize(String sizeKey) {
+    final normalized = WidgetSizeKeys.normalize(sizeKey);
+    final existing = sizeConfigs[normalized];
+    if (existing != null) {
+      return existing.copyWith(
+        styleConfig: existing.styleConfig.copyWith(widgetSizeKey: normalized),
+      );
+    }
+    return WidgetSlotConfig(
+      planId: planId,
+      iconKey: iconKey,
+      photoKey: photoKey,
+      styleConfig: effectiveStyle.copyWith(widgetSizeKey: normalized),
+    );
+  }
+
+  /// 특정 `appWidgetId` 인스턴스의 독립 설정을 반환한다 (없으면 해당 크기 슬롯으로 폴백).
+  WidgetSlotConfig slotForInstance(int appWidgetId, String fallbackSizeKey) {
+    final existing = instanceConfigs['$appWidgetId'];
+    if (existing != null) {
+      return existing;
+    }
+    return slotForSize(fallbackSizeKey);
+  }
+
+  /// 특정 위젯 크기(및 선택적 `appWidgetId`)만 독립 갱신한다.
+  ///
+  /// 이전에 단일 전역 설정만 있던 상태에서 처음 크기별 편집을 저장할 때도,
+  /// 다른 크기 위젯들은 수정 직전의 기존 스타일을 그대로 스냅샷 보존하므로
+  /// 2×2를 화이트로 바꿔도 4×1의 기존 투명/스타일이 덮어쓰이지 않는다.
+  HomeWidgetSettings applySlotForSize({
+    required String sizeKey,
+    required HomeWidgetSettings editedDraft,
+    int? targetAppWidgetId,
+  }) {
+    final normalizedSize = WidgetSizeKeys.normalize(sizeKey);
+    final editedStyle = editedDraft.effectiveStyle.copyWith(
+      widgetSizeKey: normalizedSize,
+    );
+    final editedSlot = WidgetSlotConfig(
+      planId: editedDraft.planId,
+      iconKey: editedDraft.iconKey,
+      photoKey: editedDraft.photoKey,
+      styleConfig: editedStyle,
+    );
+
+    // 특정 홈 위젯 인스턴스(`appWidgetId`) 전용 편집 시에는 해당 인스턴스 슬롯만 갱신해
+    // 같은 크기의 다른 위젯이나 전역 기본 설정을 덮어쓰지 않는다.
+    if (targetAppWidgetId != null && targetAppWidgetId > 0) {
+      final nextInstanceMap = Map<String, WidgetSlotConfig>.from(instanceConfigs)
+        ..['$targetAppWidgetId'] = editedSlot;
+      return copyWith(
+        instanceConfigs:
+            Map<String, WidgetSlotConfig>.unmodifiable(nextInstanceMap),
+      );
+    }
+
+    final prevBase = effectiveStyle;
+    final nextSizeMap = Map<String, WidgetSlotConfig>.from(sizeConfigs);
+    for (final key in WidgetSizeKeys.ordered) {
+      if (key == normalizedSize) continue;
+      nextSizeMap.putIfAbsent(
+        key,
+        () => WidgetSlotConfig(
+          planId: planId,
+          iconKey: iconKey,
+          photoKey: photoKey,
+          styleConfig: prevBase.copyWith(widgetSizeKey: key),
+        ),
+      );
+    }
+    nextSizeMap[normalizedSize] = editedSlot;
+
+    return HomeWidgetSettings(
+      planId: editedDraft.planId,
+      iconKey: editedDraft.iconKey,
+      photoKey: editedDraft.photoKey,
+      themeConfig: editedDraft.themeConfig,
+      styleConfig: editedStyle,
+      sizeConfigs: Map<String, WidgetSlotConfig>.unmodifiable(nextSizeMap),
+      instanceConfigs: instanceConfigs,
+    );
+  }
+
   HomeWidgetSettings copyWith({
     String? planId,
     String? iconKey,
     String? photoKey,
     WidgetThemeConfig? themeConfig,
     WidgetStyleConfig? styleConfig,
+    Map<String, WidgetSlotConfig>? sizeConfigs,
+    Map<String, WidgetSlotConfig>? instanceConfigs,
     bool clearPlan = false,
     bool clearIcon = false,
     bool clearPhoto = false,
@@ -58,6 +259,8 @@ class HomeWidgetSettings {
         photoKey: clearPhoto ? null : (photoKey ?? this.photoKey),
         themeConfig: themeConfig ?? this.themeConfig,
         styleConfig: styleConfig ?? this.styleConfig,
+        sizeConfigs: sizeConfigs ?? this.sizeConfigs,
+        instanceConfigs: instanceConfigs ?? this.instanceConfigs,
       );
 
   Map<String, dynamic> toJson() => {
@@ -68,6 +271,14 @@ class HomeWidgetSettings {
           'themeConfig': themeConfig.toJson(),
         if (styleConfig != null && styleConfig != WidgetStyleConfig.defaultConfig)
           'styleConfig': styleConfig!.toJson(),
+        if (sizeConfigs.isNotEmpty)
+          'sizeConfigs': {
+            for (final e in sizeConfigs.entries) e.key: e.value.toJson(),
+          },
+        if (instanceConfigs.isNotEmpty)
+          'instanceConfigs': {
+            for (final e in instanceConfigs.entries) e.key: e.value.toJson(),
+          },
       };
 
   static HomeWidgetSettings fromJsonString(String? raw) {
@@ -84,12 +295,43 @@ class HomeWidgetSettings {
       final style = styleRaw is Map
           ? WidgetStyleConfig.fromJson(Map<String, dynamic>.from(styleRaw))
           : null;
+      final sizeConfigs = <String, WidgetSlotConfig>{};
+      final rawSizes = m['sizeConfigs'];
+      if (rawSizes is Map) {
+        for (final entry in rawSizes.entries) {
+          final parsed = WidgetSlotConfig.fromJson(entry.value);
+          if (parsed != null) {
+            final normKey = WidgetSizeKeys.normalize(entry.key.toString());
+            sizeConfigs[normKey] = parsed.copyWith(
+              styleConfig: parsed.styleConfig.copyWith(widgetSizeKey: normKey),
+            );
+          }
+        }
+      }
+      final instanceConfigs = <String, WidgetSlotConfig>{};
+      final rawInstances = m['instanceConfigs'];
+      if (rawInstances is Map) {
+        for (final entry in rawInstances.entries) {
+          final key = entry.key.toString().trim();
+          if (key.isEmpty) continue;
+          final parsed = WidgetSlotConfig.fromJson(entry.value);
+          if (parsed != null) {
+            instanceConfigs[key] = parsed;
+          }
+        }
+      }
       return HomeWidgetSettings(
         planId: s(m['planId']),
         iconKey: s(m['iconKey']),
         photoKey: s(m['photoKey']),
         themeConfig: theme,
         styleConfig: style,
+        sizeConfigs: sizeConfigs.isEmpty
+            ? const {}
+            : Map<String, WidgetSlotConfig>.unmodifiable(sizeConfigs),
+        instanceConfigs: instanceConfigs.isEmpty
+            ? const {}
+            : Map<String, WidgetSlotConfig>.unmodifiable(instanceConfigs),
       );
     } catch (_) {
       return const HomeWidgetSettings();
@@ -103,11 +345,20 @@ class HomeWidgetSettings {
       other.iconKey == iconKey &&
       other.photoKey == photoKey &&
       other.themeConfig == themeConfig &&
-      other.styleConfig == styleConfig;
+      other.styleConfig == styleConfig &&
+      _slotMapsEqual(other.sizeConfigs, sizeConfigs) &&
+      _slotMapsEqual(other.instanceConfigs, instanceConfigs);
 
   @override
-  int get hashCode =>
-      Object.hash(planId, iconKey, photoKey, themeConfig, styleConfig);
+  int get hashCode => Object.hash(
+        planId,
+        iconKey,
+        photoKey,
+        themeConfig,
+        styleConfig,
+        _slotMapHash(sizeConfigs),
+        _slotMapHash(instanceConfigs),
+      );
 }
 
 /// 위젯 한 줄 (4x2 목록용, 기존 호환 모델)
@@ -536,6 +787,107 @@ HomeWidgetSyncPayload buildHomeWidgetSyncPayload({
     updatedAtIso: updatedIso,
   );
 
+  // 크기별·인스턴스별 독립 스타일/고정 항목 페이로드 생성
+  ({WidgetStyleConfig style, WidgetPinnedPayload pinned}) resolveSlotBundle(
+    WidgetSlotConfig slot,
+  ) {
+    final slotBaseStyle = slot.styleConfig;
+    final slotPreferredId = slot.planId;
+    WidgetDdayItem? slotItem;
+    if (slotPreferredId != null) {
+      for (final item in allDdays) {
+        if (item.id == slotPreferredId) {
+          slotItem = item;
+          break;
+        }
+      }
+    }
+    final slotTargetCat = slotBaseStyle.selectedCategoryId;
+    if (slotItem == null && slotTargetCat != null && slotTargetCat.isNotEmpty) {
+      final catMatches =
+          allDdays.where((e) => e.categoryId == slotTargetCat).toList();
+      if (catMatches.isNotEmpty) {
+        slotItem = catMatches.first;
+      } else {
+        for (final item in allDdays) {
+          if (item.categoryKey == slotTargetCat) {
+            slotItem = item;
+            break;
+          }
+        }
+      }
+    }
+    slotItem ??= upcomingItems.isNotEmpty
+        ? upcomingItems.first
+        : (allDdays.isNotEmpty ? allDdays.first : null);
+
+    final slotSafePhoto =
+        (slot.photoKey?.startsWith(HaruChipIconRegistry.filePrefix) ?? false)
+            ? slot.photoKey
+            : null;
+    final slotPreset = slotBaseStyle.themePreset == WidgetThemePresetKeys.photo &&
+            slotSafePhoto == null &&
+            slotBaseStyle.backgroundImagePath == null
+        ? WidgetThemePresetKeys.white
+        : slotBaseStyle.themePreset;
+
+    final slotCatBgHex =
+        slotItem?.categoryBgColorHex ?? slotBaseStyle.categoryBackgroundColorHex;
+    final slotCatBorderHex =
+        slotItem?.categoryBorderColorHex ?? slotBaseStyle.categoryBorderColorHex;
+    final slotCatAccentHex = slotItem?.categoryAccentTextColorHex ??
+        slotBaseStyle.categoryAccentTextColorHex;
+    final slotCatPhoto = slotItem?.categoryBgPhotoKey ??
+        slotBaseStyle.categoryBackgroundPhotoPath;
+
+    final slotStyle = slotBaseStyle.copyWith(
+      themePreset: slotPreset,
+      backgroundImagePath: slotSafePhoto ?? slotBaseStyle.backgroundImagePath,
+      clearBackgroundImagePath:
+          slotSafePhoto == null && slotBaseStyle.backgroundImagePath == null,
+      categoryBackgroundColorHex: slotCatBgHex,
+      clearCategoryBackgroundColorHex: slotCatBgHex == null,
+      categoryBorderColorHex: slotCatBorderHex,
+      clearCategoryBorderColorHex: slotCatBorderHex == null,
+      categoryAccentTextColorHex: slotCatAccentHex,
+      clearCategoryAccentTextColorHex: slotCatAccentHex == null,
+      categoryBackgroundPhotoPath: slotCatPhoto,
+      clearCategoryBackgroundPhotoPath: slotCatPhoto == null,
+    );
+    final slotTheme = slotStyle.toThemeConfig(
+      pinnedItemId: slotItem?.id,
+      pinnedCategoryId: slotStyle.selectedCategoryId ?? slotItem?.categoryId,
+    );
+    return (
+      style: slotStyle,
+      pinned: WidgetPinnedPayload(
+        item: slotItem,
+        theme: slotTheme,
+        customTitle: slotStyle.customTitle,
+        updatedAtIso: updatedIso,
+      ),
+    );
+  }
+
+  final perSizeStyles = <String, WidgetStyleConfig>{};
+  final perSizePinned = <String, WidgetPinnedPayload>{};
+  for (final entry in settings.sizeConfigs.entries) {
+    final normKey = WidgetSizeKeys.normalize(entry.key);
+    final bundle = resolveSlotBundle(entry.value);
+    perSizeStyles[normKey] = bundle.style;
+    perSizePinned[normKey] = bundle.pinned;
+  }
+
+  final perInstanceStyles = <String, WidgetStyleConfig>{};
+  final perInstancePinned = <String, WidgetPinnedPayload>{};
+  for (final entry in settings.instanceConfigs.entries) {
+    final key = entry.key.trim();
+    if (key.isEmpty) continue;
+    final bundle = resolveSlotBundle(entry.value);
+    perInstanceStyles[key] = bundle.style;
+    perInstancePinned[key] = bundle.pinned;
+  }
+
   return HomeWidgetSyncPayload(
     pinnedPayload: pinnedPayload,
     upcomingPayload: upcomingPayload,
@@ -544,6 +896,10 @@ HomeWidgetSyncPayload buildHomeWidgetSyncPayload({
     themeConfig: normalizedTheme,
     calendarPayload: calendarPayload,
     styleConfig: normalizedStyle,
+    perSizeStyles: perSizeStyles,
+    perSizePinnedPayloads: perSizePinned,
+    perInstanceStyles: perInstanceStyles,
+    perInstancePinnedPayloads: perInstancePinned,
   );
 }
 

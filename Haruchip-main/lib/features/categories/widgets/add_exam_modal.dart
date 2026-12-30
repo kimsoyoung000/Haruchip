@@ -6,6 +6,7 @@ import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
+import '../../shared/widgets/event_sync_options_section.dart';
 import '../models/category.dart';
 import '../models/exam_model.dart';
 import 'exam_official_db_modal.dart';
@@ -61,6 +62,10 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
   late TextEditingController _categoryNameController;
   late String _selectedColorHex;
   late bool _showInMainCalendar;
+  bool _syncGoogle = false;
+  bool _syncNaver = false;
+  bool _syncRoom = false;
+  final List<String> _selectedRoomIds = [];
 
   late List<ExamStageItem> _stages;
   late List<ExamSubjectItem> _subjects;
@@ -87,6 +92,10 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
     );
     _selectedColorHex = existing?.colorHex ?? '#6366F1';
     _showInMainCalendar = existing?.showInMainCalendar ?? true;
+    _syncGoogle = existing?.syncGoogle ?? false;
+    _syncNaver = existing?.syncNaver ?? false;
+    _selectedRoomIds.addAll(existing?.roomLinks ?? const []);
+    _syncRoom = _selectedRoomIds.isNotEmpty;
 
     if (existing != null) {
       _stages = List.from(existing.stages);
@@ -366,7 +375,7 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
                               InkWell(
                                 onTap: () async {
                                   final picked = await _pickDate(sDate);
-                                  if (picked != null) {
+                                  if (picked != null && ctx.mounted) {
                                     setModalState(() => sDate = picked);
                                   }
                                 },
@@ -413,7 +422,7 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
                                     final picked = await _pickDate(
                                       eDate ?? sDate.add(const Duration(days: 4)),
                                     );
-                                    if (picked != null) {
+                                    if (picked != null && ctx.mounted) {
                                       setModalState(() => eDate = picked);
                                     }
                                   },
@@ -592,7 +601,14 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
           },
         );
       },
-    );
+    ).whenComplete(() {
+      nameCtrl.dispose();
+      timeCtrl.dispose();
+      locCtrl.dispose();
+      seatCtrl.dispose();
+      regCtrl.dispose();
+      checklistCtrl.dispose();
+    });
   }
 
   // --- Subject Management (for School Exams) ---
@@ -679,7 +695,9 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
                           child: InkWell(
                             onTap: () async {
                               final picked = await _pickDate(eDate);
-                              if (picked != null) setModalState(() => eDate = picked);
+                              if (picked != null && ctx.mounted) {
+                                setModalState(() => eDate = picked);
+                              }
                             },
                             borderRadius: BorderRadius.circular(10),
                             child: Container(
@@ -791,7 +809,14 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
           },
         );
       },
-    );
+    ).whenComplete(() {
+      nameCtrl.dispose();
+      periodCtrl.dispose();
+      startCtrl.dispose();
+      endCtrl.dispose();
+      roomCtrl.dispose();
+      memoCtrl.dispose();
+    });
   }
 
   void _saveExam() {
@@ -819,6 +844,9 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
       isTemporary: false, // 수정 저장 시 정식 시험으로 전환
       sortOrder: widget.existingExam?.sortOrder ?? 0,
       createdAt: widget.existingExam?.createdAt ?? DateTime.now(),
+      syncGoogle: _syncGoogle,
+      syncNaver: _syncNaver,
+      roomLinks: _syncRoom ? List<String>.from(_selectedRoomIds) : const [],
     );
 
     Navigator.of(context).pop(profile);
@@ -1350,35 +1378,29 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
                     ),
                     const SizedBox(height: 10),
 
-                    // 5. 메인 캘린더 연동 토글 (슬림 1줄)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: AppColors.cleanWhiteBg,
-                        borderRadius: BorderRadius.circular(12),
-                        boxShadow: AppLayoutTokens.luxuryCardShadow,
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.calendar_month_outlined, size: 17, color: _examAccent),
-                          const SizedBox(width: 8),
-                          const Expanded(
-                            child: Text(
-                              '메인 캘린더에 시험 일정 표시',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.protoHeading,
-                              ),
-                            ),
-                          ),
-                          Switch.adaptive(
-                            value: _showInMainCalendar,
-                            activeTrackColor: _examAccent,
-                            onChanged: (val) => setState(() => _showInMainCalendar = val),
-                          ),
-                        ],
-                      ),
+                    // 5. 캘린더 & 모임 연동 설정
+                    EventSyncOptionsSection(
+                      showInCalendar: _showInMainCalendar,
+                      onShowInCalendarChanged: (val) =>
+                          setState(() => _showInMainCalendar = val),
+                      showInCalendarLabel: '메인 캘린더에 시험 일정 표시',
+                      showInCalendarSubLabel: '시험 단계 및 과목 일정을 하루칩 캘린더에 표시합니다',
+                      syncGoogle: _syncGoogle,
+                      onSyncGoogleChanged: (v) => setState(() => _syncGoogle = v),
+                      syncNaver: _syncNaver,
+                      onSyncNaverChanged: (v) => setState(() => _syncNaver = v),
+                      syncRoom: _syncRoom,
+                      onSyncRoomChanged: (v) => setState(() => _syncRoom = v),
+                      selectedRoomIds: _selectedRoomIds,
+                      onToggleRoomId: (id) {
+                        setState(() {
+                          if (_selectedRoomIds.contains(id)) {
+                            _selectedRoomIds.remove(id);
+                          } else {
+                            _selectedRoomIds.add(id);
+                          }
+                        });
+                      },
                     ),
                     const SizedBox(height: 12),
 

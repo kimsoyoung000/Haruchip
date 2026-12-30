@@ -13,6 +13,10 @@ class RoutineItem {
     this.location,
     this.memo,
     this.isArchived = false,
+    this.showInCalendar = true,
+    this.syncGoogle = false,
+    this.syncNaver = false,
+    this.roomLinks = const [],
   });
 
   final String id;
@@ -24,6 +28,10 @@ class RoutineItem {
   final String? location;
   final String? memo;
   final bool isArchived;
+  final bool showInCalendar;
+  final bool syncGoogle;
+  final bool syncNaver;
+  final List<String> roomLinks;
 
   /// 요일 문자열 변환 (예: "월, 수, 금" / "평일" / "주말" / "매일")
   String get formattedDays {
@@ -110,6 +118,10 @@ class RoutineItem {
     String? location,
     String? memo,
     bool? isArchived,
+    bool? showInCalendar,
+    bool? syncGoogle,
+    bool? syncNaver,
+    List<String>? roomLinks,
   }) {
     return RoutineItem(
       id: id ?? this.id,
@@ -121,6 +133,10 @@ class RoutineItem {
       location: location ?? this.location,
       memo: memo ?? this.memo,
       isArchived: isArchived ?? this.isArchived,
+      showInCalendar: showInCalendar ?? this.showInCalendar,
+      syncGoogle: syncGoogle ?? this.syncGoogle,
+      syncNaver: syncNaver ?? this.syncNaver,
+      roomLinks: roomLinks ?? this.roomLinks,
     );
   }
 
@@ -134,12 +150,20 @@ class RoutineItem {
         'location': location,
         'memo': memo,
         'isArchived': isArchived,
+        'showInCalendar': showInCalendar,
+        'syncGoogle': syncGoogle,
+        'syncNaver': syncNaver,
+        'roomLinks': roomLinks,
       };
 
   factory RoutineItem.fromJson(Map<String, dynamic> json) {
     final sMap = json['startTime'] as Map<String, dynamic>? ?? {'hour': 9, 'minute': 0};
     final eMap = json['endTime'] as Map<String, dynamic>? ?? {'hour': 10, 'minute': 0};
     final daysRaw = json['daysOfWeek'] as List<dynamic>? ?? [1, 3, 5];
+    final roomLinksRaw = json['roomLinks'] as List<dynamic>?;
+    final roomLinks = roomLinksRaw != null
+        ? roomLinksRaw.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
+        : const <String>[];
 
     return RoutineItem(
       id: json['id'] as String? ?? 'rtn-${DateTime.now().microsecondsSinceEpoch}',
@@ -151,6 +175,10 @@ class RoutineItem {
       location: json['location'] as String?,
       memo: json['memo'] as String?,
       isArchived: json['isArchived'] as bool? ?? false,
+      showInCalendar: json['showInCalendar'] as bool? ?? true,
+      syncGoogle: json['syncGoogle'] as bool? ?? false,
+      syncNaver: json['syncNaver'] as bool? ?? false,
+      roomLinks: roomLinks,
     );
   }
 }

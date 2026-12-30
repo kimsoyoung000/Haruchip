@@ -16,6 +16,7 @@ import '../logic/calendar_event_actions.dart';
 import '../models/calendar_event.dart';
 import '../providers/calendar_display_settings_provider.dart';
 import '../providers/calendar_provider.dart';
+import '../providers/schedule_room_provider.dart';
 import '../widgets/calendar_category_filter_sheet.dart';
 import '../widgets/calendar_search_sheet.dart';
 import '../widgets/google_calendar_toggle_chip.dart';
@@ -581,6 +582,20 @@ class CalendarScreen extends ConsumerWidget {
     );
   }
 
+  List<String> _linkedRoomNamesForEvent(WidgetRef ref, CalendarEvent ev) {
+    final lookupId = ev.planItemId ?? ev.id;
+    final planItems = ref.watch(planListProvider);
+    final matched = planItems.where((p) => p.id == lookupId).firstOrNull;
+    if (matched == null || matched.roomLinks.isEmpty) return const [];
+    final rooms = ref.watch(scheduleRoomsProvider);
+    final names = <String>[];
+    for (final rid in matched.roomLinks) {
+      final room = rooms.where((r) => r.id == rid).firstOrNull;
+      if (room != null) names.add(room.name);
+    }
+    return names;
+  }
+
   Widget _buildMinimalEventCard(
     BuildContext context,
     WidgetRef ref,
@@ -590,6 +605,12 @@ class CalendarScreen extends ConsumerWidget {
     final bgColor = ev.fillLabelBackground
         ? resolveCalendarLabelPastelBg(accent)
         : const Color(0xFFF9FAFB);
+    final linkedRoomNames = _linkedRoomNamesForEvent(ref, ev);
+    final linkedRoomLabel = linkedRoomNames.isEmpty
+        ? null
+        : (linkedRoomNames.length == 1
+            ? linkedRoomNames.first
+            : '${linkedRoomNames.first} 외 ${linkedRoomNames.length - 1}');
 
     String? dateRangeLabel;
     if (ev.isMultiDay) {
@@ -650,14 +671,41 @@ class CalendarScreen extends ConsumerWidget {
                           color: kCalendarLabelDarkText,
                         ),
                       ),
-                      if (dateRangeLabel != null)
-                        Text(
-                          dateRangeLabel,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: Color(0xFF6B7280),
-                            fontWeight: FontWeight.w500,
-                          ),
+                      if (dateRangeLabel != null || linkedRoomLabel != null)
+                        Row(
+                          children: [
+                            if (dateRangeLabel != null)
+                              Text(
+                                dateRangeLabel,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: Color(0xFF6B7280),
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            if (dateRangeLabel != null &&
+                                linkedRoomLabel != null)
+                              const Text(
+                                ' · ',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Color(0xFF9CA3AF),
+                                ),
+                              ),
+                            if (linkedRoomLabel != null)
+                              Flexible(
+                                child: Text(
+                                  '모임 연동: $linkedRoomLabel',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    color: Color(0xFF92400E),
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                     ],
                   ),

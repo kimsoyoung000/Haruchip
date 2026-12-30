@@ -69,7 +69,11 @@ class _AddGoalModalState extends State<_AddGoalModal> {
     _noDeadline = goal?.deadline == null && goal?.goalType == GoalType.bucket;
     _status = goal?.status ?? GoalStatus.inProgress;
     _highlighter = goal?.highlighter ?? HighlighterColor.yellow;
-    _showInCalendar = goal?.showInCalendar ?? false;
+    _showInCalendar = goal?.showInCalendar ?? true;
+    _syncGoogle = goal?.syncGoogle ?? false;
+    _syncNaver = goal?.syncNaver ?? false;
+    _selectedRoomIds.addAll(goal?.roomLinks ?? const []);
+    _syncRoom = _selectedRoomIds.isNotEmpty;
   }
 
   @override
@@ -120,6 +124,9 @@ class _AddGoalModalState extends State<_AddGoalModal> {
       highlighter: _highlighter,
       showInCalendar: _showInCalendar,
       memo: _memoController.text.trim().isNotEmpty ? _memoController.text.trim() : null,
+      syncGoogle: _syncGoogle,
+      syncNaver: _syncNaver,
+      roomLinks: _syncRoom ? List<String>.from(_selectedRoomIds) : const [],
     );
 
     Navigator.of(context).pop(item);

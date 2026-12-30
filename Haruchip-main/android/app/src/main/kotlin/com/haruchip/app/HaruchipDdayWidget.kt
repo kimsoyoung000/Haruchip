@@ -3,16 +3,18 @@ package com.haruchip.app
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetPlugin
 import es.antonborri.home_widget.HomeWidgetProvider
 
 /**
- * 위젯 ①: 고정 D-Day 위젯 (2x2 · 4x2 반응형).
+ * 위젯 ①: 고정 D-Day 위젯 (2x1 · 2x2 · 4x1 · 4x2 반응형).
  *
+ * - 위젯 크기(및 appWidgetId)별 독립 스타일·고정 D-Day 지원
  * - 커스텀 제목(이모지 지원, 예: 🐻♥🐰) 우선 표시
- * - 4종 테마 프리셋(화이트 / 블랙 / 투명 글래스+투명도 / 사진 배경+어둡기) 및 글자색 커스텀 반영
+ * - 화이트 / 블랙 / 투명 글래스+투명도 / 카테고리 테마 / 사용자 단색 / 사진 배경+오버레이 및 글자색 반영
  */
 class HaruchipDdayWidget : HomeWidgetProvider() {
 
@@ -22,8 +24,28 @@ class HaruchipDdayWidget : HomeWidgetProvider() {
         appWidgetIds: IntArray,
         widgetData: SharedPreferences,
     ) {
-        for (id in appWidgetIds) {
+        val validIds = HaruchipWidgetSupport.filterOwnedWidgetIds(
+            context,
+            appWidgetManager,
+            HaruchipDdayWidget::class.java,
+            appWidgetIds,
+        )
+        for (id in validIds) {
             updateSingleWidget(context, appWidgetManager, id, widgetData)
+        }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle,
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        try {
+            val prefs = HomeWidgetPlugin.getData(context)
+            updateSingleWidget(context, appWidgetManager, appWidgetId, prefs)
+        } catch (_: Throwable) {
         }
     }
 
@@ -35,6 +57,8 @@ class HaruchipDdayWidget : HomeWidgetProvider() {
             for (id in appWidgetIds) {
                 editor.remove(HaruchipWidgetKeys.widgetPinnedItemPrefKey(id))
                 editor.remove(HaruchipWidgetKeys.widgetStylePrefKey(id))
+                editor.remove(HaruchipWidgetKeys.styleConfigKeyForInstance(id))
+                editor.remove(HaruchipWidgetKeys.pinnedPayloadKeyForInstance(id))
             }
             editor.apply()
         } catch (_: Throwable) {
@@ -49,7 +73,7 @@ class HaruchipDdayWidget : HomeWidgetProvider() {
             widgetData: SharedPreferences,
         ) {
             try {
-                val views = buildRemoteViews(context, appWidgetId, widgetData)
+                val views = buildRemoteViews(context, appWidgetManager, appWidgetId, widgetData)
                 appWidgetManager.updateAppWidget(appWidgetId, views)
             } catch (_: Throwable) {
                 try {
@@ -62,17 +86,31 @@ class HaruchipDdayWidget : HomeWidgetProvider() {
 
         fun buildRemoteViews(
             context: Context,
+            appWidgetManager: AppWidgetManager?,
             appWidgetId: Int,
             widgetData: SharedPreferences,
         ): RemoteViews {
-            val pinnedObj = HaruchipWidgetSupport.parseJsonObjectSafe(
-                widgetData.getString(HaruchipWidgetKeys.PINNED_DDAY_PAYLOAD, null),
+            val sizeKey = HaruchipWidgetSupport.resolveWidgetSizeKey(
+                appWidgetManager = appWidgetManager,
+                appWidgetId = appWidgetId,
+                providerClassName = HaruchipDdayWidget::class.java.name,
+                fallbackSizeKey = HaruchipWidgetKeys.SIZE_2X1,
+            )
+            val pinnedObj = HaruchipWidgetSupport.loadPinnedPayloadForWidget(
+                widgetData = widgetData,
+                appWidgetId = appWidgetId,
+                sizeKey = sizeKey,
             )
             val perWidgetStyle = widgetData.getString(
                 HaruchipWidgetKeys.widgetStylePrefKey(appWidgetId),
                 null,
             )
-            val baseStyle = HaruchipWidgetSupport.loadStyle(widgetData, perWidgetStyle)
+            val baseStyle = HaruchipWidgetSupport.loadStyleForWidget(
+                widgetData = widgetData,
+                appWidgetId = appWidgetId,
+                sizeKey = sizeKey,
+                perWidgetStyleOverride = perWidgetStyle,
+            )
 
             val allItems = HaruchipWidgetSupport.parseAllDdays(
                 widgetData.getString(HaruchipWidgetKeys.ALL_DDAYS_PAYLOAD, null),

@@ -29,6 +29,16 @@ abstract final class HomeWidgetKeys {
   static const widgetStyleConfig = 'widget_style_config';
   static const calendarEventsPayload = 'calendar_events_payload';
 
+  // --- 위젯 크기별 / 개별 appWidgetId별 독립 설정 키 ---
+  static String styleConfigKeyForSize(String sizeKey) =>
+      'widget_style_config_${WidgetSizeKeys.normalize(sizeKey)}';
+  static String pinnedPayloadKeyForSize(String sizeKey) =>
+      'pinned_dday_payload_${WidgetSizeKeys.normalize(sizeKey)}';
+  static String styleConfigKeyForInstance(String appWidgetId) =>
+      'widget_instance_style_$appWidgetId';
+  static String pinnedPayloadKeyForInstance(String appWidgetId) =>
+      'widget_instance_pinned_$appWidgetId';
+
   // --- 기존 호환 단건 키 (하위 호환 + 이미지 렌더링 경로) ---
   static const title = 'haruchip_title';
   static const date = 'haruchip_date'; // yyyy-MM-dd — 자정 자동 재계산용
@@ -69,6 +79,10 @@ class HomeWidgetSyncPayload {
     required this.themeConfig,
     this.calendarPayload,
     this.styleConfig,
+    this.perSizeStyles = const {},
+    this.perSizePinnedPayloads = const {},
+    this.perInstanceStyles = const {},
+    this.perInstancePinnedPayloads = const {},
   });
 
   final WidgetPinnedPayload pinnedPayload;
@@ -78,6 +92,10 @@ class HomeWidgetSyncPayload {
   final WidgetThemeConfig themeConfig;
   final WidgetCalendarPayload? calendarPayload;
   final WidgetStyleConfig? styleConfig;
+  final Map<String, WidgetStyleConfig> perSizeStyles;
+  final Map<String, WidgetPinnedPayload> perSizePinnedPayloads;
+  final Map<String, WidgetStyleConfig> perInstanceStyles;
+  final Map<String, WidgetPinnedPayload> perInstancePinnedPayloads;
 
   WidgetStyleConfig get effectiveStyle =>
       styleConfig ?? WidgetStyleConfig.fromThemeConfig(themeConfig);
@@ -135,6 +153,32 @@ class HomeWidgetSyncPayload {
       'upcomingTheme': _compactConfigJson(upcomingPayload.theme.toJson()),
       'allDdays': allDdays.map(_compactItemJson).toList(),
       'style': _compactConfigJson(effectiveStyle.toJson()),
+      'perSizeStyles': {
+        for (final k in (perSizeStyles.keys.toList()..sort()))
+          k: _compactConfigJson(perSizeStyles[k]!.toJson()),
+      },
+      'perSizePinned': {
+        for (final k in (perSizePinnedPayloads.keys.toList()..sort()))
+          k: {
+            'item': perSizePinnedPayloads[k]!.item != null
+                ? _compactItemJson(perSizePinnedPayloads[k]!.item!)
+                : null,
+            'customTitle': perSizePinnedPayloads[k]!.customTitle,
+          },
+      },
+      'perInstanceStyles': {
+        for (final k in (perInstanceStyles.keys.toList()..sort()))
+          k: _compactConfigJson(perInstanceStyles[k]!.toJson()),
+      },
+      'perInstancePinned': {
+        for (final k in (perInstancePinnedPayloads.keys.toList()..sort()))
+          k: {
+            'item': perInstancePinnedPayloads[k]!.item != null
+                ? _compactItemJson(perInstancePinnedPayloads[k]!.item!)
+                : null,
+            'customTitle': perInstancePinnedPayloads[k]!.customTitle,
+          },
+      },
       'calendarToday': calendarPayload?.todayIso,
       'calendarMyOnly': calendarPayload?.myEventsOnly,
       'calendarEvents':
@@ -165,6 +209,11 @@ class PluginHomeWidgetBridge implements HomeWidgetBridge {
   static final Map<String, String?> _lastSavedValues = <String, String?>{};
   static final Map<String, String> _renderedSvgAssetByKey = <String, String>{};
   static final Map<String, String> _renderedSvgPathByKey = <String, String>{};
+
+  /// `force: true` 동기화 또는 로그아웃 초기화 시 메모리 캐시를 비워 네이티브 저장소 재기록을 보장한다.
+  static void clearCache() {
+    _lastSavedValues.clear();
+  }
 
   Future<void> _ensureAppGroupConfigured() async {
     if (_appGroupConfigured) return;
@@ -411,6 +460,9 @@ class HomeWidgetSyncService {
   }) async {
     final fp = payload.fingerprint;
     if (!force && fp == _lastSyncedFingerprint) return;
+    if (force && bridge is PluginHomeWidgetBridge) {
+      PluginHomeWidgetBridge.clearCache();
+    }
 
     try {
       final resolvedUserPhotoPath = await _resolveThemePhotoPath(
@@ -549,6 +601,97 @@ class HomeWidgetSyncService {
       await bridge.save(
         HomeWidgetKeys.widgetStyleConfig,
         resolvedStyle.toJsonString(),
+      );
+
+      // 1-b. 위젯 크기별 / 개별 appWidgetId별 독립 스타일·고정 페이로드 저장
+      Future<void> saveSlotEntries({
+        required Map<String, WidgetStyleConfig> stylesMap,
+        required Map<String, WidgetPinnedPayload> pinnedMap,
+        required String Function(String key) styleKeyOf,
+        required String Function(String key) pinnedKeyOf,
+      }) async {
+        for (final entry in stylesMap.entries) {
+          final slotStyle = entry.value;
+          final slotPinned = pinnedMap[entry.key];
+          final slotUserPhoto = await _resolveThemePhotoPath(
+            slotStyle.backgroundImagePath,
+          );
+          final slotCatPhoto = await _resolveThemePhotoPath(
+            slotStyle.categoryBackgroundPhotoPath ??
+                slotPinned?.item?.categoryBgPhotoKey,
+          );
+          final isSlotCatPhoto =
+              slotStyle.themePreset == WidgetThemePresetKeys.categoryPhoto;
+          final isSlotUserPhoto =
+              slotStyle.themePreset == WidgetThemePresetKeys.photo;
+          final hasSlotCatTint =
+              slotStyle.categoryBackgroundColorHex != null &&
+                  slotStyle.categoryBackgroundColorHex!.trim().isNotEmpty;
+          final slotPreset = isSlotUserPhoto && slotUserPhoto == null
+              ? (hasSlotCatTint
+                  ? WidgetThemePresetKeys.categoryColor
+                  : WidgetThemePresetKeys.white)
+              : (isSlotCatPhoto && slotCatPhoto == null
+                  ? (hasSlotCatTint
+                      ? WidgetThemePresetKeys.categoryColor
+                      : WidgetThemePresetKeys.white)
+                  : slotStyle.themePreset);
+          final slotActivePhoto = isSlotCatPhoto
+              ? slotCatPhoto
+              : (isSlotUserPhoto ? slotUserPhoto : null);
+          final resolvedSlotStyle = slotStyle.copyWith(
+            themePreset: slotPreset,
+            backgroundImagePath: slotUserPhoto,
+            clearBackgroundImagePath: slotUserPhoto == null,
+            categoryBackgroundPhotoPath: slotCatPhoto,
+            clearCategoryBackgroundPhotoPath: slotCatPhoto == null,
+          );
+          await bridge.save(
+            styleKeyOf(entry.key),
+            resolvedSlotStyle.toJsonString(),
+          );
+          if (slotPinned != null) {
+            final rawSlotCatPhoto = slotPinned.item?.categoryBgPhotoKey;
+            final resolvedSlotItem = slotPinned.item == null
+                ? null
+                : _sanitizeItemForNativeStorage(
+                    slotPinned.item!.copyWith(
+                      localPhotoPath:
+                          slotActivePhoto ?? slotPinned.item?.localPhotoPath,
+                    ),
+                    pinnedRawCategoryPhoto: rawSlotCatPhoto,
+                    resolvedCategoryPhotoPath: slotCatPhoto,
+                  );
+            final resolvedSlotPinned = WidgetPinnedPayload(
+              item: resolvedSlotItem,
+              theme: resolvedSlotStyle.toThemeConfig(
+                pinnedItemId: resolvedSlotItem?.id,
+                pinnedCategoryId: resolvedSlotStyle.selectedCategoryId ??
+                    resolvedSlotItem?.categoryId,
+              ),
+              customTitle:
+                  slotPinned.customTitle ?? resolvedSlotStyle.customTitle,
+              updatedAtIso: slotPinned.updatedAtIso,
+            );
+            await bridge.save(
+              pinnedKeyOf(entry.key),
+              resolvedSlotPinned.toJsonString(),
+            );
+          }
+        }
+      }
+
+      await saveSlotEntries(
+        stylesMap: payload.perSizeStyles,
+        pinnedMap: payload.perSizePinnedPayloads,
+        styleKeyOf: HomeWidgetKeys.styleConfigKeyForSize,
+        pinnedKeyOf: HomeWidgetKeys.pinnedPayloadKeyForSize,
+      );
+      await saveSlotEntries(
+        stylesMap: payload.perInstanceStyles,
+        pinnedMap: payload.perInstancePinnedPayloads,
+        styleKeyOf: HomeWidgetKeys.styleConfigKeyForInstance,
+        pinnedKeyOf: HomeWidgetKeys.pinnedPayloadKeyForInstance,
       );
       if (payload.calendarPayload != null) {
         final resolvedCalendar = WidgetCalendarPayload(
@@ -742,6 +885,61 @@ class HomeWidgetSyncService {
       return null;
     }
     return null;
+  }
+
+  /// Android 특정 위젯 인스턴스에 네이티브 설정 창에서 임시 지정했던 단순 배경 오버라이드(`화이트`/`투명`)를 해제한다.
+  /// (앱 시뮬레이터에서 해당 위젯을 직접 꾸미고 `[위젯에 적용]`을 누를 때 즉시 반영되도록 보장)
+  Future<void> clearNativeInstanceStyleOverride(int appWidgetId) async {
+    if (kIsWeb || !Platform.isAndroid || appWidgetId <= 0) return;
+    if (bridge is PluginHomeWidgetBridge) {
+      PluginHomeWidgetBridge.clearCache();
+    }
+    try {
+      await const MethodChannel('com.haruchip.app/widget_nav')
+          .invokeMethod<bool>('clearWidgetStyleOverride', {
+            'appWidgetId': appWidgetId,
+          })
+          .timeout(const Duration(seconds: 2));
+    } catch (_) {
+      // 테스트 환경이나 채널 미등록 시 무시
+    }
+  }
+
+  /// 로그아웃/회원 탈퇴 시 네이티브 홈·잠금화면 위젯 공유 저장소를 모두 비우고 즉시 갱신한다.
+  Future<void> clearAllNativeData() async {
+    _lastSyncedFingerprint = null;
+    _lastPushed = null;
+    if (bridge is PluginHomeWidgetBridge) {
+      PluginHomeWidgetBridge.clearCache();
+    }
+    if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return;
+    try {
+      const staticKeys = <String>[
+        HomeWidgetKeys.pinnedDdayPayload,
+        HomeWidgetKeys.upcomingListPayload,
+        HomeWidgetKeys.allDdaysPayload,
+        HomeWidgetKeys.widgetThemeConfig,
+        HomeWidgetKeys.widgetStyleConfig,
+        HomeWidgetKeys.calendarEventsPayload,
+        HomeWidgetKeys.title,
+        HomeWidgetKeys.date,
+        HomeWidgetKeys.iconPath,
+        HomeWidgetKeys.iconKey,
+        HomeWidgetKeys.iconEmoji,
+        HomeWidgetKeys.photoPath,
+        HomeWidgetKeys.list,
+      ];
+      for (final key in staticKeys) {
+        await bridge.save(key, null);
+      }
+      for (final sizeKey in WidgetSizeKeys.ordered) {
+        await bridge.save(HomeWidgetKeys.styleConfigKeyForSize(sizeKey), null);
+        await bridge.save(HomeWidgetKeys.pinnedPayloadKeyForSize(sizeKey), null);
+      }
+      await bridge.updateWidgets();
+    } catch (_) {
+      // 테스트·미지원 환경 무시
+    }
   }
 
   Future<String?> _filePath(String? key) async {

@@ -12,13 +12,14 @@ import 'package:home_widget/home_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/services/home_widget_sync_service.dart';
+import 'core/services/widget_deep_link_coordinator.dart';
 import 'core/theme/app_font_settings_provider.dart';
 import 'design_system/colors.dart';
 import 'features/calendar/data/room_remote.dart';
 import 'features/onboarding/screens/splash_screen.dart';
 import 'features/onboarding/screens/login_screen.dart';
 import 'features/widgets/providers/home_widget_provider.dart';
-import 'features/widgets/screens/widget_simulator_screen.dart';
+import 'services/notification/local_push_notification_service.dart';
 import 'services/notification/push_service.dart';
 import 'services/api/haruchip_api.dart';
 import 'services/api/token_store.dart';
@@ -107,22 +108,44 @@ void main() async {
       prefs != null ? SharedPrefsLocalStore(prefs) : InMemoryLocalStore();
 
   final api = HaruchipApi(tokens: SecureTokenStore());
-  AuthService.instance.configure(api, onSessionExpired: () {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (AuthService.instance.isLoggedIn) return;
-      _appNavigatorKey.currentState?.pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const LoginScreen()), (_) => false,
-      );
-    });
-    WidgetsBinding.instance.ensureVisualUpdate();
-  }, onAccountDeleted: (uid) async {
-    if (prefs == null) return;
-    // 다른 계정의 기기 캐시는 유지하고 탈퇴한 계정의 로컬 데이터만 제거한다.
-    final keys = prefs.getKeys().where((key) => key.startsWith('u.$uid.')).toList();
-    for (final key in keys) {
-      await prefs.remove(key);
+  ProviderContainer? appContainer;
+
+  Future<void> clearAccountLocalFootprint(String? uid) async {
+    WidgetDeepLinkCoordinator.instance.resetOnSignOut();
+    LocalPushNotificationService.instance.clearAll();
+    try {
+      await ExternalCalendarPushService.instance.resetForSignOut();
+    } catch (_) {}
+    try {
+      await appContainer?.read(homeWidgetSettingsProvider.notifier).resetAll();
+    } catch (_) {}
+    try {
+      await HomeWidgetSyncService.shared.clearAllNativeData();
+    } catch (_) {}
+    if (prefs != null && uid != null && uid.isNotEmpty) {
+      final keys =
+          prefs.getKeys().where((key) => key.startsWith('u.$uid.')).toList();
+      for (final key in keys) {
+        await prefs.remove(key);
+      }
     }
-  });
+  }
+
+  AuthService.instance.configure(
+    api,
+    onSessionExpired: () {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (AuthService.instance.isLoggedIn) return;
+        _appNavigatorKey.currentState?.pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => const LoginScreen()),
+          (_) => false,
+        );
+      });
+      WidgetsBinding.instance.ensureVisualUpdate();
+    },
+    onSignedOut: clearAccountLocalFootprint,
+    onAccountDeleted: clearAccountLocalFootprint,
+  );
   // 구글 캘린더 실제 전송 (soyung.md §30) — Android·iOS 에서만. 구글 이벤트 ID 매핑은 이 기기에만 저장.
   if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
     ExternalCalendarPushService.instance.configureGoogle(
@@ -161,6 +184,7 @@ void main() async {
       ),
     ],
   );
+  appContainer = container;
   // 로그인/로그아웃·앱 시작 시 복원된 세션 모두 같은 경로로 서버 데이터를 불러온다.
   container.read(userSessionProvider.notifier).start(
         AuthService.instance.authStateChanges
@@ -184,36 +208,37 @@ void main() async {
 const MethodChannel _kWidgetNavChannel =
     MethodChannel('com.haruchip.app/widget_nav');
 
-void _openWidgetSimulatorFromDeepLink() {
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    final nav = _appNavigatorKey.currentState;
-    if (nav == null) return;
-    nav.push(
-      MaterialPageRoute(builder: (_) => const WidgetSimulatorScreen()),
-    );
-  });
-}
-
 /// 위젯 설정 화면(`앱에서 더 꾸미기`) 또는 `haruchip://widget-studio` 딥링크 수신 시
-/// 모바일 위젯 시뮬레이터 화면으로 즉시 이동한다.
+/// [WidgetDeepLinkCoordinator]를 통해 모바일 위젯 시뮬레이터 화면으로 안전하게 이동한다.
+///
+/// 스플래시 전환과 경합해 프로필/메인 화면으로 튕기는 문제를 막기 위해
+/// 임의 지연(2.1초) 없이 스플래시 완료 시점과 동기화하고, 중복 인텐트를 1회로 병합한다.
 void _startWidgetStudioDeepLinkListener() {
+  WidgetDeepLinkCoordinator.instance.attachNavigator(_appNavigatorKey);
   if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return;
 
   bool isWidgetStudioUri(Uri? uri) =>
       uri != null && uri.scheme == 'haruchip' && uri.host == 'widget-studio';
 
+  bool isWidgetStudioPayload(Object? args) {
+    if (args == 'widget_studio') return true;
+    if (args is Map && args['route'] == 'widget_studio') return true;
+    return false;
+  }
+
   try {
     HomeWidget.widgetClicked.listen((uri) {
       if (isWidgetStudioUri(uri)) {
-        _openWidgetSimulatorFromDeepLink();
+        WidgetDeepLinkCoordinator.instance.requestOpenWidgetStudio(
+          WidgetStudioLaunchRequest.fromUri(uri!),
+        );
       }
     });
     unawaited(
       HomeWidget.initiallyLaunchedFromHomeWidget().then((uri) {
         if (isWidgetStudioUri(uri)) {
-          Future<void>.delayed(
-            const Duration(milliseconds: 2100),
-            _openWidgetSimulatorFromDeepLink,
+          WidgetDeepLinkCoordinator.instance.requestOpenWidgetStudio(
+            WidgetStudioLaunchRequest.fromUri(uri!),
           );
         }
       }).catchError((_) {}),
@@ -222,18 +247,19 @@ void _startWidgetStudioDeepLinkListener() {
 
   if (Platform.isAndroid) {
     _kWidgetNavChannel.setMethodCallHandler((call) async {
-      if (call.method == 'openRoute' && call.arguments == 'widget_studio') {
-        _openWidgetSimulatorFromDeepLink();
+      if (call.method == 'openRoute' && isWidgetStudioPayload(call.arguments)) {
+        WidgetDeepLinkCoordinator.instance.requestOpenWidgetStudio(
+          WidgetStudioLaunchRequest.fromChannelArgs(call.arguments),
+        );
       }
     });
     unawaited(
       _kWidgetNavChannel
-          .invokeMethod<String>('consumePendingRoute')
-          .then((route) {
-        if (route == 'widget_studio') {
-          Future<void>.delayed(
-            const Duration(milliseconds: 2100),
-            _openWidgetSimulatorFromDeepLink,
+          .invokeMethod<dynamic>('consumePendingRoute')
+          .then((payload) {
+        if (isWidgetStudioPayload(payload)) {
+          WidgetDeepLinkCoordinator.instance.requestOpenWidgetStudio(
+            WidgetStudioLaunchRequest.fromChannelArgs(payload),
           );
         }
       }).catchError((_) {}),

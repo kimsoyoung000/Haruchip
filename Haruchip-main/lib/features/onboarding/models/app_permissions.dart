@@ -34,14 +34,8 @@ const List<PermissionItemInfo> kAppPermissionItems = [
   PermissionItemInfo(
     key: 'camera',
     title: '카메라',
-    description: '프로필 사진 직접 촬영 등록',
+    description: '프로필 사진 및 영수증 직접 촬영 등록',
     icon: Icons.camera_alt_outlined,
-  ),
-  PermissionItemInfo(
-    key: 'calendar',
-    title: '캘린더',
-    description: '기기 기본 캘린더(iCloud / Android)와 하루칩 일정 로컬 동기화',
-    icon: Icons.calendar_month_outlined,
   ),
   PermissionItemInfo(
     key: 'settlement',
@@ -74,7 +68,7 @@ class AppPermissionsState {
   final bool marketing;
 
   bool get allAgreed =>
-      notification && photos && camera && calendar && settlement;
+      notification && photos && camera && settlement;
 
   bool isEnabled(String key) {
     switch (key) {

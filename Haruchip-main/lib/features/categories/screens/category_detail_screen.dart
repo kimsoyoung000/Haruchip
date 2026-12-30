@@ -11,9 +11,12 @@ import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
+import '../../../services/calendar/external_calendar_push_service.dart';
 import '../../../services/storage/user_session.dart';
 import '../../../shared/widgets/app_skeleton.dart';
+import '../../calendar/providers/schedule_room_provider.dart';
 import '../../friends/widgets/partner_soft_dropdown_button.dart';
+import '../logic/repeat_rule.dart';
 import '../../military/widgets/military_category_view.dart';
 import '../../plan/models/plan_item.dart';
 import '../../plan/providers/plan_provider.dart';
@@ -563,6 +566,23 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
             ref.read(categoryListProvider.notifier).updateCategory(updated);
             if (entry.mirrors.isNotEmpty) {
               ref.read(planListProvider.notifier).addItems(entry.mirrors);
+              final roomNotifier = ref.read(scheduleRoomsProvider.notifier);
+              final authorUid = ref.read(currentUserProfileProvider).uid;
+              for (final mirror in entry.mirrors) {
+                if (mirror.roomLinks.isNotEmpty) {
+                  roomNotifier.syncPlanMirrorsForEdit(
+                    item: mirror,
+                    authorUid: authorUid,
+                    previousRoomIds: const {},
+                  );
+                }
+                if (mirror.calendarSync.google || mirror.calendarSync.naver) {
+                  ExternalCalendarPushService.instance.pushPlanItem(
+                    item: mirror,
+                    categoryColorHex: _category.colorHex,
+                  );
+                }
+              }
             }
             _reloadCategory();
           }
@@ -861,8 +881,9 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
   }
 
   void _saveBirthdayFriends(List<BirthdayProfile> friends) {
+    final before = _getBirthdayFriends();
     _trashRemoved(
-      before: _getBirthdayFriends(),
+      before: before,
       after: friends,
       idOf: (f) => f.id,
       type: TrashEntityType.birthday,
@@ -881,25 +902,74 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     });
     ref.read(categoryListProvider.notifier).updateCategory(updated);
 
-    // Sync with planListProvider so birthdays appear in calendar and notification
+    // Sync with planListProvider + 모임방 + 외부(구글/네이버) 캘린더
     final planNotifier = ref.read(planListProvider.notifier);
     final allPlanItems = ref.read(planListProvider);
+    final roomNotifier = ref.read(scheduleRoomsProvider.notifier);
+    final authorUid = ref.read(currentUserProfileProvider).uid;
 
+    final keptIds = {for (final f in friends) f.id};
+    for (final removed in before) {
+      if (!keptIds.contains(removed.id)) {
+        final prevPlan = allPlanItems.where((p) => p.id == removed.id).firstOrNull;
+        final prevRooms = <String>{...removed.roomLinks, ...?prevPlan?.roomLinks};
+        planNotifier.removeItem(removed.id);
+        if (prevRooms.isNotEmpty) {
+          roomNotifier.removePlanMirrorsFromRooms(
+            planId: removed.id,
+            roomIds: prevRooms,
+            authorUid: authorUid,
+            title: prevPlan?.title ?? '${removed.name.trim()} 생일',
+            date: prevPlan?.date ?? removed.nextBirthdayDate(),
+          );
+        }
+      }
+    }
+
+    final beforeById = {for (final f in before) f.id: f};
     for (final friend in friends) {
       final trimmedName = friend.name.trim();
       final displayTitle =
           trimmedName.endsWith('생일') ? trimmedName : '$trimmedName 생일';
       final existing = allPlanItems.where((p) => p.id == friend.id).toList();
+      final prevFriend = beforeById[friend.id];
+      final previousRoomIds = <String>{
+        ...?prevFriend?.roomLinks,
+        if (existing.isNotEmpty) ...existing.first.roomLinks,
+      };
+      final syncFlags = CalendarSyncFlags(
+        google: friend.syncGoogle,
+        naver: friend.syncNaver,
+        haruchip: true,
+      );
+      final PlanItem savedItem;
       if (existing.isNotEmpty) {
-        planNotifier.updateItem(
-          existing.first.copyWith(
-            title: displayTitle,
-            date: friend.nextBirthdayDate(),
-            photoUrl: friend.photoUrl,
-          ),
+        savedItem = existing.first.copyWith(
+          title: displayTitle,
+          date: friend.nextBirthdayDate(),
+          photoUrl: friend.photoUrl,
+          calendarSync: syncFlags,
+          roomLinks: friend.roomLinks,
         );
+        planNotifier.updateItem(savedItem);
       } else {
-        planNotifier.addItem(birthdayMirror(friend, _category.id));
+        savedItem = birthdayMirror(friend, _category.id);
+        planNotifier.addItem(savedItem);
+      }
+      if (previousRoomIds.isNotEmpty || savedItem.roomLinks.isNotEmpty) {
+        roomNotifier.syncPlanMirrorsForEdit(
+          item: savedItem,
+          authorUid: authorUid,
+          previousRoomIds: previousRoomIds,
+          previousTitle: existing.isNotEmpty ? existing.first.title : null,
+          previousDate: existing.isNotEmpty ? existing.first.date : null,
+        );
+      }
+      if (savedItem.calendarSync.google || savedItem.calendarSync.naver) {
+        ExternalCalendarPushService.instance.pushPlanItem(
+          item: savedItem,
+          categoryColorHex: _category.colorHex,
+        );
       }
     }
   }
@@ -978,6 +1048,9 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
             title: p.title,
             deadline: p.date,
             showInCalendar: true,
+            syncGoogle: p.calendarSync.google || existing.syncGoogle,
+            syncNaver: p.calendarSync.naver || existing.syncNaver,
+            roomLinks: p.roomLinks,
           ),
         );
       } else {
@@ -988,6 +1061,9 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
             goalType: GoalType.yearly,
             deadline: p.date,
             showInCalendar: true,
+            syncGoogle: p.calendarSync.google,
+            syncNaver: p.calendarSync.naver,
+            roomLinks: p.roomLinks,
           ),
         );
       }
@@ -1024,34 +1100,127 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     ref.read(categoryListProvider.notifier).updateCategory(updated);
 
     final planNotifier = ref.read(planListProvider.notifier);
+    final roomNotifier = ref.read(scheduleRoomsProvider.notifier);
+    final authorUid = ref.read(currentUserProfileProvider).uid;
+    final allPlanItems = ref.read(planListProvider);
     final keptIds = {for (final g in goals) g.id};
     for (final removed in before) {
       if (!keptIds.contains(removed.id)) {
+        final prevPlan = allPlanItems.where((p) => p.id == removed.id).firstOrNull;
+        final prevRooms = <String>{...removed.roomLinks, ...?prevPlan?.roomLinks};
         planNotifier.removeItem(removed.id);
+        if (prevRooms.isNotEmpty) {
+          roomNotifier.removePlanMirrorsFromRooms(
+            planId: removed.id,
+            roomIds: prevRooms,
+            authorUid: authorUid,
+            title: prevPlan?.title ?? removed.title,
+            date: prevPlan?.date ?? removed.deadline,
+          );
+        }
       }
     }
-    final allPlanItems = ref.read(planListProvider);
+    final beforeById = {for (final g in before) g.id: g};
     for (final g in goals) {
+      final prevGoal = beforeById[g.id];
+      final existing = allPlanItems.where((p) => p.id == g.id).toList();
+      final previousRoomIds = <String>{
+        ...?prevGoal?.roomLinks,
+        if (existing.isNotEmpty) ...existing.first.roomLinks,
+      };
       if (g.isArchived) {
         planNotifier.removeItem(g.id);
+        if (previousRoomIds.isNotEmpty) {
+          roomNotifier.removePlanMirrorsFromRooms(
+            planId: g.id,
+            roomIds: previousRoomIds,
+            authorUid: authorUid,
+            title: prevGoal?.title ?? g.title,
+            date: prevGoal?.deadline ?? g.deadline,
+          );
+        }
         continue;
       }
+      final syncFlags = CalendarSyncFlags(
+        google: g.syncGoogle,
+        naver: g.syncNaver,
+        haruchip: g.showInCalendar,
+      );
       final mirror = goalMirror(g, _category.id);
       if (mirror != null) {
-        final existing = allPlanItems.where((p) => p.id == g.id).toList();
+        final PlanItem savedItem;
         if (existing.isNotEmpty) {
-          planNotifier.updateItem(
-            existing.first.copyWith(
-              title: g.title,
-              date: g.deadline!,
-              categoryInstanceId: _category.id,
-            ),
+          savedItem = existing.first.copyWith(
+            title: g.title,
+            date: g.deadline!,
+            categoryInstanceId: _category.id,
+            calendarSync: syncFlags,
+            roomLinks: g.roomLinks,
           );
+          planNotifier.updateItem(savedItem);
         } else {
-          planNotifier.addItem(mirror);
+          savedItem = mirror;
+          planNotifier.addItem(savedItem);
+        }
+        if (previousRoomIds.isNotEmpty || savedItem.roomLinks.isNotEmpty) {
+          roomNotifier.syncPlanMirrorsForEdit(
+            item: savedItem,
+            authorUid: authorUid,
+            previousRoomIds: previousRoomIds,
+            previousTitle: existing.isNotEmpty ? existing.first.title : prevGoal?.title,
+            previousDate: existing.isNotEmpty ? existing.first.date : prevGoal?.deadline,
+          );
+        }
+        if (savedItem.calendarSync.google || savedItem.calendarSync.naver) {
+          ExternalCalendarPushService.instance.pushPlanItem(
+            item: savedItem,
+            categoryColorHex: _category.colorHex,
+          );
         }
       } else {
         planNotifier.removeItem(g.id);
+        // 캘린더 표시는 껐더라도 마감일이 있고 모임/외부 캘린더 연동을 켰다면 반영
+        if (g.deadline != null &&
+            (g.roomLinks.isNotEmpty || previousRoomIds.isNotEmpty)) {
+          final synthetic = PlanItem(
+            id: g.id,
+            title: g.title,
+            date: g.deadline!,
+            categoryKey: 'goal',
+            categoryInstanceId: _category.id,
+            calendarSync: syncFlags,
+            roomLinks: g.roomLinks,
+          );
+          roomNotifier.syncPlanMirrorsForEdit(
+            item: synthetic,
+            authorUid: authorUid,
+            previousRoomIds: previousRoomIds,
+            previousTitle: prevGoal?.title,
+            previousDate: prevGoal?.deadline,
+          );
+        } else if (previousRoomIds.isNotEmpty) {
+          roomNotifier.removePlanMirrorsFromRooms(
+            planId: g.id,
+            roomIds: previousRoomIds,
+            authorUid: authorUid,
+            title: prevGoal?.title ?? g.title,
+            date: prevGoal?.deadline ?? g.deadline,
+          );
+        }
+        if (g.deadline != null && (g.syncGoogle || g.syncNaver)) {
+          ExternalCalendarPushService.instance.pushPlanItem(
+            item: PlanItem(
+              id: g.id,
+              title: g.title,
+              date: g.deadline!,
+              categoryKey: 'goal',
+              categoryInstanceId: _category.id,
+              calendarSync: syncFlags,
+              roomLinks: g.roomLinks,
+            ),
+            categoryColorHex: _category.colorHex,
+          );
+        }
       }
     }
   }
@@ -1114,6 +1283,9 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
           subTasks: existing?.subTasks ?? const [],
           memo: existing?.memo,
           isArchived: existing?.isArchived ?? false,
+          syncGoogle: p.calendarSync.google || (existing?.syncGoogle ?? false),
+          syncNaver: p.calendarSync.naver || (existing?.syncNaver ?? false),
+          roomLinks: p.roomLinks,
         ),
       );
     }
@@ -1149,46 +1321,95 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     ref.read(categoryListProvider.notifier).updateCategory(updated);
 
     final planNotifier = ref.read(planListProvider.notifier);
+    final roomNotifier = ref.read(scheduleRoomsProvider.notifier);
+    final authorUid = ref.read(currentUserProfileProvider).uid;
+    final allPlanItems = ref.read(planListProvider);
     final keptIds = {for (final a in appointments) a.id};
     for (final removed in before) {
       if (!keptIds.contains(removed.id)) {
+        final prevPlan = allPlanItems.where((p) => p.id == removed.id).firstOrNull;
+        final prevRooms = <String>{...removed.roomLinks, ...?prevPlan?.roomLinks};
         planNotifier.removeItem(removed.id);
+        if (prevRooms.isNotEmpty) {
+          roomNotifier.removePlanMirrorsFromRooms(
+            planId: removed.id,
+            roomIds: prevRooms,
+            authorUid: authorUid,
+            title: prevPlan?.title ?? removed.title,
+            date: prevPlan?.date ?? removed.date,
+          );
+        }
       }
     }
-    final allPlanItems = ref.read(planListProvider);
+    final beforeById = {for (final a in before) a.id: a};
     for (final a in appointments) {
+      final prevAppt = beforeById[a.id];
+      final existing = allPlanItems.where((p) => p.id == a.id).toList();
+      final previousRoomIds = <String>{
+        ...?prevAppt?.roomLinks,
+        if (existing.isNotEmpty) ...existing.first.roomLinks,
+      };
       if (a.isArchived) {
         planNotifier.removeItem(a.id);
+        if (previousRoomIds.isNotEmpty) {
+          roomNotifier.removePlanMirrorsFromRooms(
+            planId: a.id,
+            roomIds: previousRoomIds,
+            authorUid: authorUid,
+            title: prevAppt?.title ?? a.title,
+            date: prevAppt?.date ?? a.date,
+          );
+        }
         continue;
       }
-      final existing = allPlanItems.where((p) => p.id == a.id).toList();
+      final syncFlags = CalendarSyncFlags(
+        google: a.syncGoogle,
+        naver: a.syncNaver,
+        haruchip: true,
+      );
+      final PlanItem savedItem;
       if (existing.isNotEmpty) {
         final prev = existing.first;
-        planNotifier.updateItem(
-          PlanItem(
-            id: prev.id,
-            title: a.title,
-            date: a.date,
-            categoryKey: 'plan',
-            categoryInstanceId: _category.id,
-            displayMode: prev.displayMode,
-            repeatConfig: prev.repeatConfig,
-            calendarSync: prev.calendarSync,
-            reminder: prev.reminder,
-            examTimeline: prev.examTimeline,
-            kanbanStatus: prev.kanbanStatus,
-            priority: prev.priority,
-            deadlineTime: a.isAllDay ? null : a.time,
-            endDate: prev.endDate,
-            endDeadlineTime: prev.endDeadlineTime,
-            isAllDay: a.isAllDay || a.time == null,
-            photoUrl: prev.photoUrl,
-            roomLinks: prev.roomLinks,
-            isPredicted: prev.isPredicted,
-          ),
+        savedItem = PlanItem(
+          id: prev.id,
+          title: a.title,
+          date: a.date,
+          categoryKey: 'plan',
+          categoryInstanceId: _category.id,
+          displayMode: prev.displayMode,
+          repeatConfig: prev.repeatConfig,
+          calendarSync: syncFlags,
+          reminder: prev.reminder,
+          examTimeline: prev.examTimeline,
+          kanbanStatus: prev.kanbanStatus,
+          priority: prev.priority,
+          deadlineTime: a.isAllDay ? null : a.time,
+          endDate: prev.endDate,
+          endDeadlineTime: prev.endDeadlineTime,
+          isAllDay: a.isAllDay || a.time == null,
+          photoUrl: prev.photoUrl,
+          roomLinks: a.roomLinks,
+          isPredicted: prev.isPredicted,
         );
+        planNotifier.updateItem(savedItem);
       } else {
-        planNotifier.addItem(appointmentMirror(a, _category.id));
+        savedItem = appointmentMirror(a, _category.id);
+        planNotifier.addItem(savedItem);
+      }
+      if (previousRoomIds.isNotEmpty || savedItem.roomLinks.isNotEmpty) {
+        roomNotifier.syncPlanMirrorsForEdit(
+          item: savedItem,
+          authorUid: authorUid,
+          previousRoomIds: previousRoomIds,
+          previousTitle: existing.isNotEmpty ? existing.first.title : prevAppt?.title,
+          previousDate: existing.isNotEmpty ? existing.first.date : prevAppt?.date,
+        );
+      }
+      if (savedItem.calendarSync.google || savedItem.calendarSync.naver) {
+        ExternalCalendarPushService.instance.pushPlanItem(
+          item: savedItem,
+          categoryColorHex: _category.colorHex,
+        );
       }
     }
   }
@@ -1226,8 +1447,9 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
   }
 
   void _saveRoutines(List<RoutineItem> routines) {
+    final before = _getRoutines();
     _trashRemoved(
-      before: _getRoutines(),
+      before: before,
       after: routines,
       idOf: (r) => r.id,
       type: TrashEntityType.routine,
@@ -1244,6 +1466,74 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
       _category = updated;
     });
     ref.read(categoryListProvider.notifier).updateCategory(updated);
+
+    final roomNotifier = ref.read(scheduleRoomsProvider.notifier);
+    final authorUid = ref.read(currentUserProfileProvider).uid;
+    final keptIds = {for (final r in routines) r.id};
+    for (final removed in before) {
+      if (!keptIds.contains(removed.id) && removed.roomLinks.isNotEmpty) {
+        roomNotifier.removePlanMirrorsFromRooms(
+          planId: removed.id,
+          roomIds: removed.roomLinks.toSet(),
+          authorUid: authorUid,
+          title: removed.title,
+          date: removed.nextUpcomingDate(),
+        );
+      }
+    }
+    final beforeById = {for (final r in before) r.id: r};
+    for (final r in routines) {
+      final prev = beforeById[r.id];
+      final previousRoomIds = <String>{...?prev?.roomLinks};
+      final nextDate = r.nextUpcomingDate();
+      if (r.isArchived) {
+        if (previousRoomIds.isNotEmpty) {
+          roomNotifier.removePlanMirrorsFromRooms(
+            planId: r.id,
+            roomIds: previousRoomIds,
+            authorUid: authorUid,
+            title: prev?.title ?? r.title,
+            date: nextDate,
+          );
+        }
+        continue;
+      }
+      final synthetic = PlanItem(
+        id: r.id,
+        title: r.title,
+        date: DateTime(nextDate.year, nextDate.month, nextDate.day),
+        categoryKey: 'routine',
+        categoryInstanceId: _category.id,
+        repeatConfig: RepeatConfig(
+          type: RepeatType.weekly,
+          weekdays: r.daysOfWeek.toList()..sort(),
+        ),
+        deadlineTime: r.startTime,
+        endDeadlineTime: r.endTime,
+        isAllDay: false,
+        calendarSync: CalendarSyncFlags(
+          google: r.syncGoogle,
+          naver: r.syncNaver,
+          haruchip: r.showInCalendar,
+        ),
+        roomLinks: r.roomLinks,
+      );
+      if (previousRoomIds.isNotEmpty || r.roomLinks.isNotEmpty) {
+        roomNotifier.syncPlanMirrorsForEdit(
+          item: synthetic,
+          authorUid: authorUid,
+          previousRoomIds: previousRoomIds,
+          previousTitle: prev?.title,
+          previousDate: prev?.nextUpcomingDate(),
+        );
+      }
+      if (r.syncGoogle || r.syncNaver) {
+        ExternalCalendarPushService.instance.pushPlanItem(
+          item: synthetic,
+          categoryColorHex: _category.colorHex,
+        );
+      }
+    }
     unawaited(syncHomeWidgetsFromWidgetRef(ref));
   }
 
@@ -1486,7 +1776,8 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     if (meta?['isolatedInstance'] == true || meta?['isInitialized'] == true) {
       return const [];
     }
-    // 시험이 하나도 없으면 예시 시험 1개를 보여준다.
+    if (!showSampleData) return const [];
+    // 시험이 하나도 없으면 테스트/샘플 환경에서만 예시 시험 1개를 보여준다.
     final now = DateTime.now();
     return [
       ExamProfile(
@@ -1567,6 +1858,8 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
     // Sync with planListProvider — 'exam-plan-*' 미러만 갱신해 비미러 시험 일정을 보호하고
     // 기존 미러에 연결된 roomLinks·시간·알림·사진을 유실 없이 보존한다.
     final planNotifier = ref.read(planListProvider.notifier);
+    final roomNotifier = ref.read(scheduleRoomsProvider.notifier);
+    final authorUid = ref.read(currentUserProfileProvider).uid;
     final allPlanItems = ref.read(planListProvider);
 
     final existingExamMirrors = allPlanItems
@@ -1584,22 +1877,56 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
       planNotifier.removeItem(oldP.id);
     }
 
+    final activeMirrorIds = <String>{};
     for (final exam in exams) {
       for (final mirror in examMirrors(exam, _category.id)) {
+        activeMirrorIds.add(mirror.id);
         final prev = previousById[mirror.id];
+        final previousRoomIds = <String>{...?prev?.roomLinks};
         final merged = prev == null
             ? mirror
             : mirror.copyWith(
-                roomLinks: prev.roomLinks,
+                roomLinks: exam.roomLinks,
                 deadlineTime: prev.deadlineTime,
                 endDate: prev.endDate,
                 endDeadlineTime: prev.endDeadlineTime,
                 isAllDay: prev.isAllDay,
                 reminder: prev.reminder,
                 photoUrl: prev.photoUrl,
-                calendarSync: prev.calendarSync,
+                calendarSync: CalendarSyncFlags(
+                  google: exam.syncGoogle,
+                  naver: exam.syncNaver,
+                  haruchip: true,
+                ),
               );
         planNotifier.addItem(merged);
+        if (previousRoomIds.isNotEmpty || merged.roomLinks.isNotEmpty) {
+          roomNotifier.syncPlanMirrorsForEdit(
+            item: merged,
+            authorUid: authorUid,
+            previousRoomIds: previousRoomIds,
+            previousTitle: prev?.title,
+            previousDate: prev?.date,
+          );
+        }
+        if (merged.calendarSync.google || merged.calendarSync.naver) {
+          ExternalCalendarPushService.instance.pushPlanItem(
+            item: merged,
+            categoryColorHex: _category.colorHex,
+          );
+        }
+      }
+    }
+    // 삭제되거나 캘린더 표시 해제된 시험 미러의 모임 연동도 즉시 정리
+    for (final oldP in existingExamMirrors) {
+      if (!activeMirrorIds.contains(oldP.id) && oldP.roomLinks.isNotEmpty) {
+        roomNotifier.removePlanMirrorsFromRooms(
+          planId: oldP.id,
+          roomIds: oldP.roomLinks.toSet(),
+          authorUid: authorUid,
+          title: oldP.title,
+          date: oldP.date,
+        );
       }
     }
     unawaited(syncHomeWidgetsFromWidgetRef(ref));

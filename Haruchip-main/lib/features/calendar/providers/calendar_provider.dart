@@ -367,7 +367,7 @@ final allUnifiedSchedulesProvider = Provider<List<UnifiedScheduleItem>>((ref) {
       if (raw is Map) {
         try {
           final r = RoutineItem.fromJson(Map<String, dynamic>.from(raw));
-          if (!r.isArchived && r.daysOfWeek.isNotEmpty) {
+          if (!r.isArchived && r.showInCalendar && r.daysOfWeek.isNotEmpty) {
             routines.add(r);
           }
         } catch (_) {}

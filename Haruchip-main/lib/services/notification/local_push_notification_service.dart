@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:developer' as developer;
 
+import 'package:flutter/foundation.dart' show kDebugMode;
+
 import '../../features/plan/models/plan_item.dart';
 
 /// 예약된 로컬 알림 데이터 모델
@@ -70,10 +72,12 @@ class LocalPushNotificationService {
   Future<bool> initialize() async {
     if (_isInitialized) return true;
     _isInitialized = true;
-    developer.log(
-      'LocalPushNotificationService initialized successfully',
-      name: 'LocalPushNotification',
-    );
+    if (kDebugMode) {
+      developer.log(
+        'LocalPushNotificationService initialized successfully',
+        name: 'LocalPushNotification',
+      );
+    }
     return true;
   }
 
@@ -116,10 +120,12 @@ class LocalPushNotificationService {
     final now = DateTime.now();
     // 이미 지난 시점인 경우 알림 미등록 (단, 정시 알림이고 1분 미만 차이면 바로 발송 가능)
     if (scheduledTime.isBefore(now)) {
-      developer.log(
-        'Scheduled notification time ($scheduledTime) is in the past. Skipping.',
-        name: 'LocalPushNotification',
-      );
+      if (kDebugMode) {
+        developer.log(
+          'Scheduled notification time ($scheduledTime) is in the past. Skipping.',
+          name: 'LocalPushNotification',
+        );
+      }
       return null;
     }
 
@@ -153,10 +159,12 @@ class LocalPushNotificationService {
       _triggerNotification(scheduled);
     });
 
-    developer.log(
-      'Scheduled push notification for "${item.title}" at $scheduledTime (in ${delay.inMinutes}m)',
-      name: 'LocalPushNotification',
-    );
+    if (kDebugMode) {
+      developer.log(
+        'Scheduled push notification for "${item.title}" at $scheduledTime (in ${delay.inMinutes}m)',
+        name: 'LocalPushNotification',
+      );
+    }
 
     return scheduled;
   }
@@ -166,10 +174,12 @@ class LocalPushNotificationService {
     _activeTimers[planItemId]?.cancel();
     _activeTimers.remove(planItemId);
     _scheduledMap.remove(planItemId);
-    developer.log(
-      'Cancelled push notification for item $planItemId',
-      name: 'LocalPushNotification',
-    );
+    if (kDebugMode) {
+      developer.log(
+        'Cancelled push notification for item $planItemId',
+        name: 'LocalPushNotification',
+      );
+    }
   }
 
   /// 즉시 배너 알림 발송 (테스트 및 즉시 알림용)
@@ -195,10 +205,12 @@ class LocalPushNotificationService {
     _scheduledMap[notif.planItemId] = delivered;
     _activeTimers.remove(notif.planItemId);
 
-    developer.log(
-      '🔔 [BANNER PUSH] ${notif.title} - ${notif.body}',
-      name: 'LocalPushNotification',
-    );
+    if (kDebugMode) {
+      developer.log(
+        '🔔 [BANNER PUSH] ${notif.title} - ${notif.body}',
+        name: 'LocalPushNotification',
+      );
+    }
 
     _notificationController.add(delivered);
   }

@@ -7,6 +7,7 @@ import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
 import '../../../shared/widgets/app_skeleton.dart';
 import '../../friends/providers/friend_system_provider.dart';
+import '../../home/providers/main_tab_provider.dart';
 import '../data/room_remote.dart';
 import '../models/schedule_room.dart';
 import '../providers/schedule_room_provider.dart';
@@ -228,7 +229,12 @@ class ScheduleRoomListScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     ref.listen<String?>(roomSyncErrorProvider, (_, msg) {
       if (msg == null) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? false;
+      final isRoomTab = ref.read(mainTabIndexProvider) == 2;
+      if (!isCurrentRoute || !isRoomTab) return;
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      messenger?.hideCurrentSnackBar();
+      messenger?.showSnackBar(SnackBar(content: Text(msg)));
       ref.read(roomSyncErrorProvider.notifier).state = null;
     });
     final rooms = ref.watch(scheduleRoomsProvider);

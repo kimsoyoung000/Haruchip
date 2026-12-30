@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../home/screens/main_shell_screen.dart';
+import '../../../core/services/widget_deep_link_coordinator.dart';
 import '../../../services/storage/user_session.dart';
 import 'login_screen.dart';
 import '../../../services/auth/auth_service.dart';
@@ -127,7 +128,8 @@ class _SplashScreenState extends State<SplashScreen>
         ? const MainShellScreen()
         : const LoginScreen();
 
-    Navigator.of(context).pushReplacement(
+    final navigator = Navigator.of(context);
+    navigator.pushReplacement(
       PageRouteBuilder(
         pageBuilder: (context, animation, secondaryAnimation) => targetScreen,
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
@@ -135,6 +137,10 @@ class _SplashScreenState extends State<SplashScreen>
         },
         transitionDuration: const Duration(milliseconds: 400),
       ),
+    );
+    WidgetDeepLinkCoordinator.instance.onSplashCompleted(
+      navigator: navigator,
+      loggedIn: loggedIn,
     );
   }
 

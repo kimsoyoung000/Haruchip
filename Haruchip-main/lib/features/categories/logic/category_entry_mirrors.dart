@@ -26,6 +26,12 @@ PlanItem? goalMirror(GoalItem g, String categoryId) {
     categoryKey: 'goal',
     categoryInstanceId: categoryId,
     repeat: false,
+    calendarSync: CalendarSyncFlags(
+      google: g.syncGoogle,
+      naver: g.syncNaver,
+      haruchip: true,
+    ),
+    roomLinks: g.roomLinks,
   );
 }
 
@@ -39,6 +45,12 @@ PlanItem appointmentMirror(AppointmentItem a, String categoryId) {
     repeat: false,
     deadlineTime: a.isAllDay ? null : a.time,
     isAllDay: a.isAllDay || a.time == null,
+    calendarSync: CalendarSyncFlags(
+      google: a.syncGoogle,
+      naver: a.syncNaver,
+      haruchip: true,
+    ),
+    roomLinks: a.roomLinks,
   );
 }
 
@@ -54,12 +66,23 @@ PlanItem birthdayMirror(BirthdayProfile f, String categoryId) {
     categoryInstanceId: categoryId,
     repeat: true,
     photoUrl: f.photoUrl,
+    calendarSync: CalendarSyncFlags(
+      google: f.syncGoogle,
+      naver: f.syncNaver,
+      haruchip: true,
+    ),
+    roomLinks: f.roomLinks,
   );
 }
 
 /// 시험 — 중간/기말은 과목별, 자격증 등은 (아직 안 끝났거나 시험일인) 단계별.
 List<PlanItem> examMirrors(ExamProfile exam, String categoryId) {
   if (!exam.showInMainCalendar) return const [];
+  final syncFlags = CalendarSyncFlags(
+    google: exam.syncGoogle,
+    naver: exam.syncNaver,
+    haruchip: true,
+  );
   if (exam.type == ExamType.midterm || exam.type == ExamType.finalExam) {
     return [
       for (final sub in exam.subjects)
@@ -70,6 +93,8 @@ List<PlanItem> examMirrors(ExamProfile exam, String categoryId) {
           categoryKey: 'exam',
           categoryInstanceId: categoryId,
           repeat: false,
+          calendarSync: syncFlags,
+          roomLinks: exam.roomLinks,
         ),
     ];
   }
@@ -83,6 +108,8 @@ List<PlanItem> examMirrors(ExamProfile exam, String categoryId) {
           categoryKey: 'exam',
           categoryInstanceId: categoryId,
           repeat: false,
+          calendarSync: syncFlags,
+          roomLinks: exam.roomLinks,
         ),
   ];
 }

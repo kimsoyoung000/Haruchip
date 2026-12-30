@@ -518,6 +518,14 @@ class ExternalCalendarPushService {
 
     return results;
   }
+
+  /// 로그아웃/탈퇴 시 외부 캘린더 연결 상태와 기기 매핑을 초기화한다 (계정 간 혼합 방지).
+  Future<void> resetForSignOut() async {
+    isGoogleConnected = false;
+    isNaverConnected = false;
+    await _googleEventIds?.clearAll();
+    await _naverSent?.clearAll();
+  }
 }
 
 /// 하루칩 일정 ID → 구글 이벤트 ID (같은 일정을 고치면 구글에서도 수정되게).
@@ -549,6 +557,10 @@ class GoogleEventIdStore {
     final all = _all();
     if (all.remove(planId) != null) await _store.writeString(key, jsonEncode(all));
   }
+
+  Future<void> clearAll() async {
+    await _store.remove(key);
+  }
 }
 
 /// 네이버에 이미 추가한 하루칩 일정 ID (중복 추가 방지). 이 기기에만 저장.
@@ -569,4 +581,8 @@ class NaverSentStore {
   bool contains(String planId) => _all().contains(planId);
 
   Future<void> add(String planId) async => _store.writeString(key, jsonEncode([..._all(), planId]));
+
+  Future<void> clearAll() async {
+    await _store.remove(key);
+  }
 }
