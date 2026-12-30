@@ -1,6 +1,6 @@
--- [초안 / 승인 후 적용] 카테고리 연동 요청 테이블 신규 추가 (커플 · 여행 · 군대 · 결혼준비)
--- 절대 규칙: 기존 V1~V8 마이그레이션 및 기존 테이블/컬럼은 일절 수정(ALTER/DROP)하지 않습니다.
--- 소은(백엔드) 검토 및 승인 후 haruchip-backend/src/main/resources/db/migration/V9__add_category_share_requests.sql 로 배치해 적용하세요.
+-- 카테고리 연동 요청 (커플 · 여행 · 군대 · 결혼준비). 소영 초안(docs/) 그대로 적용.
+-- 기존 V1~V8 및 기존 테이블/컬럼은 수정하지 않는다. 새 테이블만 추가.
+-- shared_room_code 에는 서버 내부 형식({prefix}_{내부ID}_{내부ID}, 64자 이하)을 저장하고 응답 때 공개 ID로 바꾼다.
 
 CREATE TABLE category_share_requests (
     id VARCHAR(64) NOT NULL,

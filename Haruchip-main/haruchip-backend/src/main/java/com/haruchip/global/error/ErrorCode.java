@@ -61,6 +61,11 @@ public enum ErrorCode {
     SHARED_ROOM_NOT_FOUND(HttpStatus.NOT_FOUND, "S001", "공유방을 찾을 수 없습니다."),
     SHARED_ROOM_CONFLICT(HttpStatus.CONFLICT, "S002", "다른 사람이 먼저 수정했습니다. 새로고침 후 다시 시도해주세요."),
 
+    // 카테고리 연동 요청 (커플·여행·군대·결혼준비)
+    CATEGORY_SHARE_NOT_FOUND(HttpStatus.NOT_FOUND, "CS01", "카테고리 연동 요청을 찾을 수 없습니다."),
+    CATEGORY_SHARE_NOT_FRIEND(HttpStatus.FORBIDDEN, "CS02", "친구 목록에 있는 사람에게만 연동 요청을 보낼 수 있어요."),
+    CATEGORY_SHARE_TOO_MANY(HttpStatus.TOO_MANY_REQUESTS, "CS03", "대기 중인 연동 요청이 너무 많아요. 기존 요청을 정리한 뒤 다시 시도해주세요."),
+
     // 항목별 데이터 (카테고리·일정·휴지통)
     ITEM_ID_CONFLICT(HttpStatus.CONFLICT, "D001", "이미 사용 중인 항목 ID입니다. 새 항목으로 다시 저장해주세요."),
     TOO_MANY_ITEMS(HttpStatus.BAD_REQUEST, "D002", "한 번에 저장할 수 있는 항목 수를 넘었습니다. 나눠서 저장해주세요."),

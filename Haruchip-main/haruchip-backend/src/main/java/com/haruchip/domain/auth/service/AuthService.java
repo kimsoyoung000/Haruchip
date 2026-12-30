@@ -137,7 +137,8 @@ public class AuthService {
             loginHistory.failure(null, LoginEventType.SOCIAL_LOGIN, provider, ErrorCode.REQUIRED_CONSENT_MISSING, info.email());
             throw new BusinessException(ErrorCode.REQUIRED_CONSENT_MISSING);
         }
-        String nickname = nicknamePolicy.normalizeAllowed(req.nickname() != null ? req.nickname() : info.name());
+        boolean appNickname = req.nickname() != null && !req.nickname().isBlank();
+        String nickname = nicknamePolicy.normalizeAllowed(appNickname ? req.nickname() : info.name());
         User user = User.builder()
                 .email(info.email())
                 .provider(provider)
@@ -147,6 +148,8 @@ public class AuthService {
                 .profileImageUrl(info.profileImageUrl())
                 .build();
         user.agreeTerms(true, true, Boolean.TRUE.equals(req.marketingAgreed()), now());
+        // 앱이 랜덤 닉네임을 정해 보냈으면 닉네임 설정 화면 없이 확정 (금칙어 등으로 기본값이 되면 미확정 유지)
+        if (appNickname && !User.DEFAULT_NICKNAME.equals(nickname)) user.confirmNickname();
         if (provider == AuthProvider.APPLE) user.storeAppleRefreshCiphertext(info.appleEncryptedRefreshToken());
         user.recordLogin(now());
         userRepository.save(user);

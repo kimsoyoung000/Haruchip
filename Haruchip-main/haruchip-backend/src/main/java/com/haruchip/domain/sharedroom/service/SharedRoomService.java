@@ -119,16 +119,25 @@ public class SharedRoomService {
         return room;
     }
 
-    private String internalCode(String code) {
+    private static final java.util.regex.Pattern EXTERNAL_PAIR =
+            java.util.regex.Pattern.compile("^(" + PartnerRoomCodes.PREFIX_REGEX + ")_([0-9a-f-]{36})_([0-9a-f-]{36})$");
+    private static final java.util.regex.Pattern INTERNAL_PAIR =
+            java.util.regex.Pattern.compile("^(" + PartnerRoomCodes.PREFIX_REGEX + ")_([0-9]+)_([0-9]+)$");
+
+    /** 앱이 쓰는 코드(공개 ID) → 저장용 코드(내부 ID). 여행 1건 코드(travel_trip_...)도 허용한다. */
+    public String internalCode(String code) {
         if (code.startsWith("MIL-")) return code;
-        var m = java.util.regex.Pattern.compile("^([a-z_]{2,32})_([0-9a-f-]{36})_([0-9a-f-]{36})$").matcher(code);
+        var m = EXTERNAL_PAIR.matcher(code);
         if (!m.matches()) throw new BusinessException(ErrorCode.INVALID_INPUT);
-        return m.group(1) + PartnerRoomCodes.pairSuffix(publicIds.internal(m.group(2)), publicIds.internal(m.group(3)));
+        String internal = m.group(1) + PartnerRoomCodes.pairSuffix(publicIds.internal(m.group(2)), publicIds.internal(m.group(3)));
+        if (internal.length() > PartnerRoomCodes.MAX_LENGTH) throw new BusinessException(ErrorCode.INVALID_INPUT);
+        return internal;
     }
 
-    private String externalCode(String code) {
+    /** 저장용 코드(내부 ID) → 앱이 쓰는 코드(공개 ID) */
+    public String externalCode(String code) {
         if (code.startsWith("MIL-")) return code;
-        var m = java.util.regex.Pattern.compile("^([a-z_]{2,32})_([0-9]+)_([0-9]+)$").matcher(code);
+        var m = INTERNAL_PAIR.matcher(code);
         if (!m.matches()) throw new BusinessException(ErrorCode.INVALID_INPUT);
         String[] ids = java.util.stream.Stream.of(publicIds.external(Long.valueOf(m.group(2))),
                 publicIds.external(Long.valueOf(m.group(3)))).sorted().toArray(String[]::new);

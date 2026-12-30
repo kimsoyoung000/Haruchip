@@ -1,5 +1,7 @@
 package com.haruchip.domain.friend.service;
 
+import com.haruchip.domain.categoryshare.entity.CategoryShareStatus;
+import com.haruchip.domain.categoryshare.repository.CategoryShareRequestRepository;
 import com.haruchip.domain.friend.dto.FriendResponse;
 import com.haruchip.domain.push.PushMessage;
 import org.springframework.context.ApplicationEventPublisher;
@@ -39,6 +41,7 @@ public class FriendService {
     private final SharedSyncRoomRepository sharedRoomRepository;
     private final Clock clock;
     private final ApplicationEventPublisher events;
+    private final CategoryShareRequestRepository categoryShareRequests;
 
     static final Duration REMIND_COOLDOWN = Duration.ofMinutes(10);
 
@@ -122,6 +125,9 @@ public class FriendService {
         sharedRoomRepository.findAllByRoomTypeAndRoomCodeEndingWith(
                         SharedRoomType.CATEGORY_PARTNER, PartnerRoomCodes.pairSuffix(meId, targetId))
                 .forEach(room -> room.leave(targetId));
+        LocalDateTime now = LocalDateTime.now(clock);
+        categoryShareRequests.findPendingBetween(meId, targetId)
+                .forEach(r -> r.respond(CategoryShareStatus.CANCELED, now));
     }
 
     @Transactional

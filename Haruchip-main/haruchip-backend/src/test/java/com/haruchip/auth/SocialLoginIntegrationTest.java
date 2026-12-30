@@ -140,4 +140,31 @@ class SocialLoginIntegrationTest {
                         .content(om.writeValueAsString(Map.of("idToken", "x", "serviceTermsAgreed", true, "privacyPolicyAgreed", true))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.user.nickname").value("하루칩 여행자"));
     }
+
+    @Test
+    @DisplayName("앱이 랜덤 닉네임을 보내면 첫 가입 때 그 닉네임으로 바로 확정, 이후 로그인에선 바꾸지 않음")
+    void randomNicknameConfirmedOnFirstLogin() throws Exception {
+        when(google.verify(any())).thenReturn(new SocialUserInfo(AuthProvider.GOOGLE, "random-nick-sub", null, "김소영", null));
+        mvc.perform(post("/api/auth/social/google").contentType(MediaType.APPLICATION_JSON)
+                        .content(om.writeValueAsString(Map.of("idToken", "x", "nickname", "행복한판다",
+                                "serviceTermsAgreed", true, "privacyPolicyAgreed", true))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.nickname").value("행복한판다"))
+                .andExpect(jsonPath("$.user.nicknameConfirmed").value(true));
+        mvc.perform(post("/api/auth/social/google").contentType(MediaType.APPLICATION_JSON)
+                        .content(om.writeValueAsString(Map.of("idToken", "x", "nickname", "졸린고양이"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.nickname").value("행복한판다"));
+    }
+
+    @Test
+    @DisplayName("닉네임 없이 가입하면(소셜 이름 사용) 확정 전 상태 유지")
+    void socialNameNotConfirmed() throws Exception {
+        when(google.verify(any())).thenReturn(new SocialUserInfo(AuthProvider.GOOGLE, "no-app-nick-sub", null, "김소영", null));
+        mvc.perform(post("/api/auth/social/google").contentType(MediaType.APPLICATION_JSON)
+                        .content(om.writeValueAsString(Map.of("idToken", "x",
+                                "serviceTermsAgreed", true, "privacyPolicyAgreed", true))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.nicknameConfirmed").value(false));
+    }
 }

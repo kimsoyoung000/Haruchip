@@ -74,6 +74,7 @@ public class WithdrawnUserPurger {
         bulk("delete from GroupMember x where x.user.id = :u", userId);
 
         // 3) 친구 관계 (내가 맺은 것, 남이 나를 맺은 것 모두)
+        bulk("delete from CategoryShareRequest x where x.requester.id = :u or x.recipient.id = :u", userId);
         bulk("delete from FriendRelationship x where x.owner.id = :u or x.target.id = :u", userId);
 
         // 4) 공유방(커플·군대): 혼자 남았던 방은 삭제, 다른 사람이 있으면 멤버에서만 뺀다
