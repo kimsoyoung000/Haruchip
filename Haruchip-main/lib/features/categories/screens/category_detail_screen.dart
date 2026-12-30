@@ -807,7 +807,8 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
         meta?['isolatedInstance'] != true &&
         meta?['isInitialized'] != true &&
         planItems.isEmpty) {
-      return showSampleData ? kDefaultMockBirthdayFriends : const [];
+      // 화면에서 정렬하므로 수정 가능한 새 목록으로 돌려준다 (const [] 정렬 시 앱이 멈춤)
+      return showSampleData ? [...kDefaultMockBirthdayFriends] : <BirthdayProfile>[];
     }
 
     // metadata['friends']가 단일 원본이며, 캘린더/레거시 경로로 planListProvider에만
@@ -3084,8 +3085,8 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
   }
 
   Widget _buildBirthdayBody() {
-    final friends = _getBirthdayFriends();
-    friends.sort((a, b) => a.dDay().compareTo(b.dDay()));
+    final friends = [..._getBirthdayFriends()]
+      ..sort((a, b) => a.dDay().compareTo(b.dDay()));
 
     if (friends.isEmpty) {
       return Container(

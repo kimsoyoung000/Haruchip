@@ -326,78 +326,84 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
                     const SizedBox(height: 10),
 
                     // 토글 옵션 행 [연도 미포함] & [음력 생일]
-                    Row(
-                      children: [
-                        // 연도 미포함
-                        Expanded(
-                          child: InkWell(
-                            onTap: () => setState(() => _hasYear = !_hasYear),
-                            borderRadius: BorderRadius.circular(12),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                              decoration: BoxDecoration(
-                                color: !_hasYear ? CategoryThemeRegistry.instance.activeTokensForKey('birthday').cardTintColor : const Color(0xFFF8FAFC),
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: !_hasYear ? CategoryThemeRegistry.instance.activeTokensForKey('birthday').accentColor : const Color(0xFFE2E8F0),
+                    // 한쪽 글자가 두 줄이 돼도 두 박스 높이를 똑같이 맞춘다
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // 연도 미포함
+                          Expanded(
+                            child: InkWell(
+                              onTap: () => setState(() => _hasYear = !_hasYear),
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                alignment: Alignment.centerLeft,
+                                decoration: BoxDecoration(
+                                  color: !_hasYear ? CategoryThemeRegistry.instance.activeTokensForKey('birthday').cardTintColor : const Color(0xFFF8FAFC),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: !_hasYear ? CategoryThemeRegistry.instance.activeTokensForKey('birthday').accentColor : const Color(0xFFE2E8F0),
+                                  ),
                                 ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    !_hasYear ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
-                                    size: 16,
-                                    color: !_hasYear ? CategoryThemeRegistry.instance.activeTokensForKey('birthday').accentTextColor : Colors.grey,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  const Flexible(
-                                    child: Text(
-                                      '연도 미포함(월/일만)',
-                                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      !_hasYear ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
+                                      size: 16,
+                                      color: !_hasYear ? CategoryThemeRegistry.instance.activeTokensForKey('birthday').accentTextColor : Colors.grey,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 6),
+                                    const Flexible(
+                                      child: Text(
+                                        '연도 미포함(월/일만)',
+                                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        // 음력 생일
-                        Expanded(
-                          child: InkWell(
-                            onTap: () => setState(() => _isLunar = !_isLunar),
-                            borderRadius: BorderRadius.circular(12),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                              decoration: BoxDecoration(
-                                color: _isLunar ? CategoryThemeRegistry.instance.activeTokensForKey('birthday').subTones.milkButter.background : const Color(0xFFF8FAFC),
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: _isLunar ? CategoryThemeRegistry.instance.activeTokensForKey('birthday').subTones.milkButter.border : const Color(0xFFE2E8F0),
+                          const SizedBox(width: 8),
+                          // 음력 생일
+                          Expanded(
+                            child: InkWell(
+                              onTap: () => setState(() => _isLunar = !_isLunar),
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                alignment: Alignment.centerLeft,
+                                decoration: BoxDecoration(
+                                  color: _isLunar ? CategoryThemeRegistry.instance.activeTokensForKey('birthday').subTones.milkButter.background : const Color(0xFFF8FAFC),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: _isLunar ? CategoryThemeRegistry.instance.activeTokensForKey('birthday').subTones.milkButter.border : const Color(0xFFE2E8F0),
+                                  ),
                                 ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    _isLunar ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
-                                    size: 16,
-                                    color: _isLunar ? CategoryThemeRegistry.instance.activeTokensForKey('birthday').subTones.milkButter.foreground : Colors.grey,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  const Flexible(
-                                    child: Text(
-                                      '음력 생일 🌙',
-                                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      _isLunar ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
+                                      size: 16,
+                                      color: _isLunar ? CategoryThemeRegistry.instance.activeTokensForKey('birthday').subTones.milkButter.foreground : Colors.grey,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 6),
+                                    const Flexible(
+                                      child: Text(
+                                        '음력 생일 🌙',
+                                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 22),
 
