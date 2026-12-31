@@ -321,8 +321,12 @@ class ScheduleRoomListScreen extends ConsumerWidget {
                     flex: 5,
                     child: ElevatedButton.icon(
                       key: const Key('received_room_invites_button'),
-                      onPressed: () =>
-                          _showPendingInvitationsSheet(context, ref),
+                      onPressed: () {
+                        ref
+                            .read(scheduleRoomsProvider.notifier)
+                            .refreshReceivedRoomInvitations();
+                        _showPendingInvitationsSheet(context, ref);
+                      },
                       icon: const Icon(Icons.mail_outline_rounded, size: 16),
                       label: Text(
                         pendingInvites.isEmpty

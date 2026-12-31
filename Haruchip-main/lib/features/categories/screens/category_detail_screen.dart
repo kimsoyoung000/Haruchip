@@ -16,6 +16,7 @@ import '../../../services/storage/user_session.dart';
 import '../../../shared/widgets/app_skeleton.dart';
 import '../../calendar/providers/schedule_room_provider.dart';
 import '../../calendar/services/external_calendar_connector.dart';
+import '../../friends/providers/friend_system_provider.dart';
 import '../../friends/widgets/partner_soft_dropdown_button.dart';
 import '../logic/repeat_rule.dart';
 import '../../military/widgets/military_category_view.dart';
@@ -305,6 +306,9 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                                 Checkbox(
                                   value: !isHidden,
                                   activeColor: tokens.accentColor,
+                                  visualDensity: VisualDensity.compact,
+                                  materialTapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
                                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
                                   onChanged: (val) {
                                     setModalState(() {
@@ -322,20 +326,24 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                                   size: 20,
                                   color: isHidden ? const Color(0xFF94A3B8) : tokens.accentTextColor,
                                 ),
-                                const SizedBox(width: 10),
+                                const SizedBox(width: 8),
                                 Expanded(
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Row(
                                         children: [
-                                          Text(
-                                            meta?.label ?? secKey,
-                                            style: TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.bold,
-                                              color: isHidden ? const Color(0xFF94A3B8) : AppColors.protoHeading,
-                                              decoration: isHidden ? TextDecoration.lineThrough : null,
+                                          Flexible(
+                                            child: Text(
+                                              meta?.label ?? secKey,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.bold,
+                                                color: isHidden ? const Color(0xFF94A3B8) : AppColors.protoHeading,
+                                                decoration: isHidden ? TextDecoration.lineThrough : null,
+                                              ),
                                             ),
                                           ),
                                           if (isHidden) ...[
@@ -357,6 +365,8 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                                       const SizedBox(height: 2),
                                       Text(
                                         meta?.subtitle ?? '',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
                                           fontSize: 11.5,
                                           color: isHidden ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
@@ -493,7 +503,18 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
   void _checkOnboarding() {
     final meta = _category.metadata;
     final isInitialized = meta?['isInitialized'] == true;
-    if (isInitialized) return;
+    final hasPartnerMetadata =
+        (meta?['partnerUid']?.toString().isNotEmpty ?? false) ||
+            (meta?['partnerRoomId']?.toString().isNotEmpty ?? false);
+    final hasPartnerLink = ref
+            .read(friendSystemProvider)
+            .partnerForCategory(
+              categoryKey: _category.categoryKey,
+              categoryId: _category.id,
+              allowLegacyKeyFallback: true,
+            ) !=
+        null;
+    if (isInitialized || hasPartnerMetadata || hasPartnerLink) return;
     final existingPlans = ref.read(
       planItemsForCategoryProvider((
         categoryId: _category.id,

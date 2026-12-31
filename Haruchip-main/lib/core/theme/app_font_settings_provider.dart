@@ -8,21 +8,117 @@ import '../../services/storage/local_store.dart';
 import '../../shared/widgets/app_modal_bottom_sheet.dart';
 
 /// 앱 전역 글꼴 종류 프리셋
+///
+/// `assets/fonts/`에 커스텀 TTF/OTF가 등록되어 있으면 [fontFamily]가 1순위로 적용되고,
+/// 미등록 환경에서도 Android/iOS 내장 [fontFamilyFallback] 및 스타일 특성으로 즉시 차이를 반영한다.
 enum AppFontFamilyOption {
-  system(labelKo: '기본 시스템', fontFamily: null),
-  pretendard(labelKo: '프리텐다드', fontFamily: 'Pretendard'),
-  nanumSquareRound(labelKo: '나눔스퀘어라운드', fontFamily: 'NanumSquareRound'),
-  maruBuri(labelKo: '마루부리', fontFamily: 'MaruBuri'),
-  cookieRun(labelKo: '쿠키런', fontFamily: 'CookieRun'),
-  gmarketSans(labelKo: '지마켓산스', fontFamily: 'GmarketSans');
+  system(
+    labelKo: '기본 시스템',
+    fontFamily: null,
+    fontFamilyFallback: <String>[],
+    letterSpacingDelta: 0.0,
+    fontWeightDelta: 0,
+  ),
+  pretendard(
+    labelKo: '프리텐다드',
+    fontFamily: 'Pretendard',
+    fontFamilyFallback: <String>['sans-serif', 'Noto Sans KR', 'Apple SD Gothic Neo'],
+    letterSpacingDelta: -0.35,
+    fontWeightDelta: 0,
+  ),
+  nanumSquareRound(
+    labelKo: '나눔스퀘어라운드',
+    fontFamily: 'NanumSquareRound',
+    fontFamilyFallback: <String>['sans-serif-light', 'Apple SD Gothic Neo'],
+    letterSpacingDelta: 0.25,
+    fontWeightDelta: 0,
+  ),
+  maruBuri(
+    labelKo: '마루부리',
+    fontFamily: 'MaruBuri',
+    fontFamilyFallback: <String>['serif', 'Noto Serif KR', 'AppleMyungjo'],
+    letterSpacingDelta: 0.15,
+    fontWeightDelta: 0,
+  ),
+  cookieRun(
+    labelKo: '쿠키런',
+    fontFamily: 'CookieRun',
+    fontFamilyFallback: <String>['casual', 'cursive', 'sans-serif-medium'],
+    letterSpacingDelta: 0.35,
+    fontWeightDelta: 1,
+  ),
+  gmarketSans(
+    labelKo: '지마켓산스',
+    fontFamily: 'GmarketSans',
+    fontFamilyFallback: <String>['sans-serif-condensed', 'sans-serif-medium'],
+    letterSpacingDelta: -0.25,
+    fontWeightDelta: 1,
+  );
 
   const AppFontFamilyOption({
     required this.labelKo,
     required this.fontFamily,
+    required this.fontFamilyFallback,
+    required this.letterSpacingDelta,
+    required this.fontWeightDelta,
   });
 
   final String labelKo;
   final String? fontFamily;
+  final List<String> fontFamilyFallback;
+  final double letterSpacingDelta;
+  final int fontWeightDelta;
+
+  /// 이 글꼴 프리셋이 적용된 [TextStyle]을 반환한다.
+  TextStyle applyToTextStyle(TextStyle style) {
+    final currentWeightIndex = style.fontWeight != null
+        ? FontWeight.values.indexOf(style.fontWeight!)
+        : -1;
+    final nextWeight = (currentWeightIndex >= 0 && fontWeightDelta != 0)
+        ? FontWeight.values[
+            (currentWeightIndex + fontWeightDelta)
+                .clamp(0, FontWeight.values.length - 1)]
+        : style.fontWeight;
+    return style.copyWith(
+      fontFamily: fontFamily ?? style.fontFamily,
+      fontFamilyFallback:
+          fontFamilyFallback.isNotEmpty ? fontFamilyFallback : style.fontFamilyFallback,
+      letterSpacing: letterSpacingDelta != 0.0
+          ? (style.letterSpacing ?? 0.0) + letterSpacingDelta
+          : style.letterSpacing,
+      fontWeight: nextWeight,
+    );
+  }
+
+  /// 앱 전역 [ThemeData]의 `textTheme` · `primaryTextTheme` 전체에 선택 글꼴을 반영한다.
+  ThemeData applyToTheme(ThemeData base) {
+    TextTheme patchTextTheme(TextTheme tt) {
+      return tt.copyWith(
+        displayLarge: tt.displayLarge != null ? applyToTextStyle(tt.displayLarge!) : null,
+        displayMedium: tt.displayMedium != null ? applyToTextStyle(tt.displayMedium!) : null,
+        displaySmall: tt.displaySmall != null ? applyToTextStyle(tt.displaySmall!) : null,
+        headlineLarge: tt.headlineLarge != null ? applyToTextStyle(tt.headlineLarge!) : null,
+        headlineMedium: tt.headlineMedium != null ? applyToTextStyle(tt.headlineMedium!) : null,
+        headlineSmall: tt.headlineSmall != null ? applyToTextStyle(tt.headlineSmall!) : null,
+        titleLarge: tt.titleLarge != null ? applyToTextStyle(tt.titleLarge!) : null,
+        titleMedium: tt.titleMedium != null ? applyToTextStyle(tt.titleMedium!) : null,
+        titleSmall: tt.titleSmall != null ? applyToTextStyle(tt.titleSmall!) : null,
+        bodyLarge: tt.bodyLarge != null ? applyToTextStyle(tt.bodyLarge!) : null,
+        bodyMedium: tt.bodyMedium != null ? applyToTextStyle(tt.bodyMedium!) : null,
+        bodySmall: tt.bodySmall != null ? applyToTextStyle(tt.bodySmall!) : null,
+        labelLarge: tt.labelLarge != null ? applyToTextStyle(tt.labelLarge!) : null,
+        labelMedium: tt.labelMedium != null ? applyToTextStyle(tt.labelMedium!) : null,
+        labelSmall: tt.labelSmall != null ? applyToTextStyle(tt.labelSmall!) : null,
+      );
+    }
+
+    final patchedTextTheme = patchTextTheme(base.textTheme);
+    final patchedPrimaryTextTheme = patchTextTheme(base.primaryTextTheme);
+    return base.copyWith(
+      textTheme: patchedTextTheme,
+      primaryTextTheme: patchedPrimaryTextTheme,
+    );
+  }
 
   static AppFontFamilyOption fromName(String? name) {
     for (final opt in values) {
@@ -34,10 +130,10 @@ enum AppFontFamilyOption {
 
 /// 앱 전역 글자 크기 배율 프리셋
 enum AppFontSizeOption {
-  small(labelKo: '작게', scale: 0.92),
+  small(labelKo: '작게', scale: 0.90),
   normal(labelKo: '보통', scale: 1.0),
-  large(labelKo: '크게', scale: 1.08),
-  extraLarge(labelKo: '아주 크게', scale: 1.16);
+  large(labelKo: '크게', scale: 1.10),
+  extraLarge(labelKo: '아주 크게', scale: 1.20);
 
   const AppFontSizeOption({
     required this.labelKo,
@@ -213,20 +309,22 @@ class _AppFontSettingsSheet extends ConsumerWidget {
                     children: [
                       Text(
                         '하루의 소중한 조각들을 담아봐요',
-                        style: TextStyle(
-                          fontFamily: settings.fontFamily.fontFamily,
-                          fontSize: 15.5 * settings.fontSize.scale,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.protoHeading,
+                        style: settings.fontFamily.applyToTextStyle(
+                          const TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.protoHeading,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         '선택한 글꼴과 크기가 칩 데이, 캘린더, 모임 화면에 일관되게 적용됩니다.',
-                        style: TextStyle(
-                          fontFamily: settings.fontFamily.fontFamily,
-                          fontSize: 12.5 * settings.fontSize.scale,
-                          color: AppColors.protoSubtitle,
+                        style: settings.fontFamily.applyToTextStyle(
+                          const TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.protoSubtitle,
+                          ),
                         ),
                       ),
                     ],
@@ -272,14 +370,15 @@ class _AppFontSettingsSheet extends ConsumerWidget {
                         ),
                         child: Text(
                           opt.labelKo,
-                          style: TextStyle(
-                            fontFamily: opt.fontFamily,
-                            fontSize: 13.5,
-                            fontWeight:
-                                isSelected ? FontWeight.w800 : FontWeight.w600,
-                            color: isSelected
-                                ? AppColors.chipYellowText
-                                : AppColors.protoCardText,
+                          style: opt.applyToTextStyle(
+                            TextStyle(
+                              fontSize: 13.5,
+                              fontWeight:
+                                  isSelected ? FontWeight.w800 : FontWeight.w600,
+                              color: isSelected
+                                  ? AppColors.chipYellowText
+                                  : AppColors.protoCardText,
+                            ),
                           ),
                         ),
                       ),

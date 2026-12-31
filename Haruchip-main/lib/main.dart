@@ -337,34 +337,42 @@ class HaruChipApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final fontSettings = ref.watch(appFontSettingsProvider);
+    final baseTheme = ThemeData(
+      useMaterial3: true,
+      fontFamily: fontSettings.fontFamily.fontFamily,
+      fontFamilyFallback: fontSettings.fontFamily.fontFamilyFallback.isNotEmpty
+          ? fontSettings.fontFamily.fontFamilyFallback
+          : null,
+      scaffoldBackgroundColor: AppColors.cleanCanvasBg,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: AppColors.chipGoldOutline,
+        primary: AppColors.chipYellowText,
+        surface: AppColors.cleanWhiteBg,
+      ),
+    );
+    final resolvedTheme = fontSettings.fontFamily.applyToTheme(baseTheme);
 
     return MaterialApp(
       title: '하루칩',
       navigatorKey: _appNavigatorKey,
       debugShowCheckedModeBanner: false,
       scrollBehavior: const HaruAppScrollBehavior(),
-      // 폰 글씨 크기 설정 + 앱 내 글자 크기 설정을 합산하되 최대 1.3배까지만 — 그 이상은 레이아웃이 깨진다.
+      // 폰 글씨 크기 설정 + 앱 내 글자 크기 설정을 합산하되 0.82~1.30배로 제한해 레이아웃 깨짐 방지.
       // (반응형 점검 테스트도 1.3배 기준: test/responsive/)
       builder: (context, child) {
         final mq = MediaQuery.of(context);
         final combinedScale =
             (mq.textScaler.scale(1.0) * fontSettings.fontSize.scale)
-                .clamp(0.85, 1.3);
+                .clamp(0.82, 1.3);
         return MediaQuery(
           data: mq.copyWith(textScaler: TextScaler.linear(combinedScale)),
-          child: child!,
+          child: DefaultTextStyle.merge(
+            style: fontSettings.fontFamily.applyToTextStyle(const TextStyle()),
+            child: child!,
+          ),
         );
       },
-      theme: ThemeData(
-        useMaterial3: true,
-        fontFamily: fontSettings.fontFamily.fontFamily,
-        scaffoldBackgroundColor: AppColors.cleanCanvasBg,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: AppColors.chipGoldOutline,
-          primary: AppColors.chipYellowText,
-          surface: AppColors.cleanWhiteBg,
-        ),
-      ),
+      theme: resolvedTheme,
       home: const AuthGate(),
     );
   }

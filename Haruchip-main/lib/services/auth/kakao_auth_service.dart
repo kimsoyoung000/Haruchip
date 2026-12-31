@@ -64,6 +64,22 @@ class KakaoAuthService {
       (e is KakaoClientException && e.reason == ClientErrorCause.cancelled) ||
       (e is KakaoAuthException && e.error == AuthErrorCause.accessDenied);
 
+  /// 카카오 SDK에서 현재 로그인된 카카오 계정의 이메일을 보조 조회한다.
+  ///
+  /// 서버가 이메일 미인증/재로그인 미갱신 등으로 `email`을 비워 내려준 경우
+  /// 프로필 표시를 보완하기 위한 용도이며, 동의 미설정·네트워크 오류 시 null 반환.
+  Future<String?> fetchAccountEmailBestEffort() async {
+    if (kIsWeb) return null;
+    try {
+      await init();
+      if (!_initialized) return null;
+      final user = await UserApi.instance.me();
+      final email = user.kakaoAccount?.email?.trim();
+      if (email != null && email.isNotEmpty) return email;
+    } catch (_) {}
+    return null;
+  }
+
   Future<void> signOut() async {
     if (!_initialized) return;
     try {

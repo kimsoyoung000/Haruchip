@@ -321,10 +321,48 @@ class ApiRoomRemote implements RoomRemote {
     _changed();
   }
 
+  static final RegExp _uuidPattern = RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+  );
+
+  static bool _isUuid(String id) => _uuidPattern.hasMatch(id.trim());
+
+  /// 친구 1:1 모임 초대 우편함 공유방 코드 (`PartnerRoomCodes` `^[a-z_]{2,32}$` 규격 충족).
+  static String _inviteMailboxCode(String uidA, String uidB) {
+    final ids = [uidA.trim(), uidB.trim()]..sort();
+    return 'room_invites_${ids[0]}_${ids[1]}';
+  }
+
+  static String _inviteEntryKey(String roomId, String targetUid) {
+    final cleanRoom = roomId.replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
+    final cleanTarget = targetUid.replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
+    final rShort =
+        cleanRoom.length > 16 ? cleanRoom.substring(0, 16) : cleanRoom;
+    final tShort =
+        cleanTarget.length > 12 ? cleanTarget.substring(0, 12) : cleanTarget;
+    return 'inv_${rShort}_$tShort';
+  }
+
   @override
   Future<void> inviteFriends({
     required String roomId,
     required List<String> friendUids,
+  }) async {
+    await inviteFriendsWithContext(roomId: roomId, friendUids: friendUids);
+  }
+
+  /// 모임 초대 전송:
+  /// 1) 정식 `POST /api/rooms/{roomId}/invites` 우선 호출
+  /// 2) 백엔드 미배포(404/405) 시 친구별 공유 우편함(`/api/shared-rooms/room_invites_{a}_{b}`)에
+  ///    실제 초대 코드와 모임 정보를 기록해 상대방 앱이 폴링으로 즉시 수신·수락할 수 있게 한다.
+  Future<void> inviteFriendsWithContext({
+    required String roomId,
+    required List<String> friendUids,
+    String? myUid,
+    String? inviterName,
+    String? roomName,
+    String? categoryTag,
+    String? inviteCode,
   }) async {
     if (friendUids.isEmpty) return;
     try {
@@ -333,11 +371,81 @@ class ApiRoomRemote implements RoomRemote {
         data: {'friendUids': friendUids},
       );
       _changed();
+      return;
     } on ApiException catch (e) {
-      // 백엔드에 직접 초대 엔드포인트가 아직 배포되지 않은 경우(404/405) 로컬 동작 유지
-      if (e.status == 404 || e.status == 405) return;
-      rethrow;
+      if (e.status != 404 && e.status != 405) rethrow;
     }
+
+    // 폴백: 친구 공유 우편함(/api/shared-rooms/room_invites_{uidA}_{uidB})으로 초대 배달
+    if (myUid == null || !_isUuid(myUid)) return;
+    var resolvedCode = inviteCode?.trim() ?? '';
+    var resolvedName = roomName?.trim() ?? '';
+    var resolvedTag = categoryTag?.trim() ?? '모임';
+    if (resolvedCode.isEmpty || resolvedName.isEmpty) {
+      try {
+        final roomJson = await _api.get<Map<String, dynamic>>('/api/rooms/$roomId');
+        if (roomJson != null) {
+          if (resolvedCode.isEmpty) {
+            resolvedCode = (roomJson['inviteCode'] as String? ?? '').trim();
+          }
+          if (resolvedName.isEmpty) {
+            resolvedName = (roomJson['name'] as String? ?? '').trim();
+          }
+          final serverTag = (roomJson['categoryTag'] as String? ?? '').trim();
+          if (serverTag.isNotEmpty) resolvedTag = serverTag;
+        }
+      } catch (_) {}
+    }
+    // 초대 코드가 만료/폐기되어 비어 있다면 재발급을 시도해 상대가 수락 시 바로 합류할 수 있게 한다.
+    if (resolvedCode.isEmpty) {
+      try {
+        final reissued = await _api.post<Map<String, dynamic>>(
+          '/api/rooms/$roomId/invite-code',
+        );
+        resolvedCode = (reissued?['inviteCode'] as String? ?? '').trim();
+      } catch (_) {}
+    }
+    if (resolvedCode.isEmpty) return;
+
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    for (final friendUid in friendUids) {
+      if (!_isUuid(friendUid) || friendUid == myUid) continue;
+      final mailboxCode = _inviteMailboxCode(myUid, friendUid);
+      final entryKey = _inviteEntryKey(roomId, friendUid);
+      try {
+        await _api.post<Map<String, dynamic>>(
+          '/api/shared-rooms/${Uri.encodeComponent(mailboxCode)}/join',
+          data: {
+            'type': 'CATEGORY_PARTNER',
+            'partnerUserId': friendUid,
+          },
+        );
+        await _api.put<Map<String, dynamic>>(
+          '/api/shared-rooms/${Uri.encodeComponent(mailboxCode)}/payload',
+          data: {
+            'merge': true,
+            'payload': {
+              entryKey: {
+                'id': '${roomId}_$friendUid',
+                'roomId': roomId,
+                'roomName': resolvedName.isNotEmpty ? resolvedName : '모임',
+                'categoryTag': resolvedTag.isNotEmpty ? resolvedTag : '모임',
+                'inviteCode': resolvedCode,
+                'inviterUid': myUid,
+                'inviterName':
+                    (inviterName != null && inviterName.trim().isNotEmpty)
+                        ? inviterName.trim()
+                        : '친구',
+                'targetUid': friendUid,
+                'status': 'pending',
+                'invitedAt': nowIso,
+              },
+            },
+          },
+        );
+      } catch (_) {}
+    }
+    _changed();
   }
 
   @override
@@ -345,15 +453,165 @@ class ApiRoomRemote implements RoomRemote {
     required String roomId,
     required String targetUid,
   }) async {
+    await cancelInviteWithContext(roomId: roomId, targetUid: targetUid);
+  }
+
+  Future<void> cancelInviteWithContext({
+    required String roomId,
+    required String targetUid,
+    String? myUid,
+  }) async {
     try {
       await _api.delete<void>(
         '/api/rooms/$roomId/invites/${Uri.encodeComponent(targetUid)}',
       );
       _changed();
+      return;
     } on ApiException catch (e) {
-      if (e.status == 404 || e.status == 405) return;
-      rethrow;
+      if (e.status != 404 && e.status != 405) rethrow;
     }
+
+    if (myUid == null || !_isUuid(myUid) || !_isUuid(targetUid)) return;
+    final mailboxCode = _inviteMailboxCode(myUid, targetUid);
+    final entryKey = _inviteEntryKey(roomId, targetUid);
+    try {
+      await _api.put<Map<String, dynamic>>(
+        '/api/shared-rooms/${Uri.encodeComponent(mailboxCode)}/payload',
+        data: {
+          'merge': true,
+          'payload': {
+            entryKey: {
+              'id': '${roomId}_$targetUid',
+              'roomId': roomId,
+              'targetUid': targetUid,
+              'status': 'canceled',
+              'updatedAt': DateTime.now().toUtc().toIso8601String(),
+            },
+          },
+        },
+      );
+    } catch (_) {}
+  }
+
+  /// 내가 받은 대기 중 모임 초대 목록을 서버에서 조회한다.
+  /// 1) 정식 `GET /api/rooms/invites` 우선 시도
+  /// 2) 404/405 시 친구별 공유 우편함(`/api/shared-rooms/room_invites_{a}_{b}`) 조회
+  Future<List<RoomInvitation>> fetchReceivedInvites({
+    required String myUid,
+    required List<String> friendUids,
+  }) async {
+    if (!_isUuid(myUid)) return const [];
+
+    // 1) 정식 백엔드 엔드포인트가 배포되어 있으면 우선 사용
+    try {
+      final rawList = await _api.get<List<dynamic>>('/api/rooms/invites');
+      if (rawList != null) {
+        final parsed = <RoomInvitation>[];
+        for (final item in rawList) {
+          if (item is! Map) continue;
+          final m = Map<String, dynamic>.from(item);
+          final id = (m['id'] ?? '').toString();
+          final roomId = (m['roomId'] ?? '').toString();
+          if (id.isEmpty || roomId.isEmpty) continue;
+          parsed.add(
+            RoomInvitation(
+              id: id,
+              roomId: roomId,
+              roomName: (m['roomName'] ?? '모임').toString(),
+              categoryTag: (m['categoryTag'] ?? '모임').toString(),
+              inviterName: (m['inviterName'] ?? '친구').toString(),
+              createdAt: DateTime.tryParse((m['createdAt'] ?? m['invitedAt'] ?? '').toString()) ??
+                  DateTime.now(),
+              inviteCode: m['inviteCode']?.toString(),
+              inviterUid: m['inviterUid']?.toString(),
+            ),
+          );
+        }
+        return parsed;
+      }
+    } on ApiException catch (e) {
+      if (e.status != 404 && e.status != 405) return const [];
+    } catch (_) {}
+
+    // 2) 공유 우편함 폴백 조회 (서버 UUID 친구 대상 병렬 조회, 404는 초대 없음으로 무시)
+    final validFriends = friendUids.where((u) => _isUuid(u) && u != myUid).toSet().toList();
+    if (validFriends.isEmpty) return const [];
+
+    final collected = <RoomInvitation>[];
+    await Future.wait(
+      validFriends.map((friendUid) async {
+        final mailboxCode = _inviteMailboxCode(myUid, friendUid);
+        try {
+          final res = await _api.get<Map<String, dynamic>>(
+            '/api/shared-rooms/${Uri.encodeComponent(mailboxCode)}',
+          );
+          final payload = res?['payload'];
+          if (payload is! Map) return;
+          for (final entry in payload.entries) {
+            final key = entry.key.toString();
+            if (!key.startsWith('inv_') || entry.value is! Map) continue;
+            final m = Map<String, dynamic>.from(entry.value as Map);
+            if (m['targetUid']?.toString() != myUid) continue;
+            if ((m['status']?.toString() ?? '') != 'pending') continue;
+            final roomId = (m['roomId'] ?? '').toString();
+            if (roomId.isEmpty) continue;
+            collected.add(
+              RoomInvitation(
+                id: (m['id'] ?? '${roomId}_$myUid').toString(),
+                roomId: roomId,
+                roomName: (m['roomName'] ?? '모임').toString(),
+                categoryTag: (m['categoryTag'] ?? '모임').toString(),
+                inviterName: (m['inviterName'] ?? '친구').toString(),
+                createdAt: DateTime.tryParse(
+                      (m['invitedAt'] ?? m['createdAt'] ?? '').toString(),
+                    ) ??
+                    DateTime.now(),
+                inviteCode: m['inviteCode']?.toString(),
+                inviterUid: m['inviterUid']?.toString(),
+                mailboxRoomCode: mailboxCode,
+                mailboxEntryKey: key,
+              ),
+            );
+          }
+        } catch (_) {
+          // 아직 우편함이 생성되지 않은 친구(404 등)는 조용히 건너뜀
+        }
+      }),
+    );
+
+    collected.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return collected;
+  }
+
+  /// 공유 우편함의 초대 상태를 수락/거절로 갱신한다.
+  Future<void> markMailboxInviteStatus({
+    required RoomInvitation invite,
+    required String status,
+  }) async {
+    final mailboxCode = invite.mailboxRoomCode;
+    final entryKey = invite.mailboxEntryKey;
+    if (mailboxCode == null ||
+        mailboxCode.isEmpty ||
+        entryKey == null ||
+        entryKey.isEmpty) {
+      return;
+    }
+    try {
+      await _api.put<Map<String, dynamic>>(
+        '/api/shared-rooms/${Uri.encodeComponent(mailboxCode)}/payload',
+        data: {
+          'merge': true,
+          'payload': {
+            entryKey: {
+              'id': invite.id,
+              'roomId': invite.roomId,
+              'status': status,
+              'updatedAt': DateTime.now().toUtc().toIso8601String(),
+            },
+          },
+        },
+      );
+    } catch (_) {}
   }
 
   @override

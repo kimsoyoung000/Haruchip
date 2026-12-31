@@ -90,6 +90,20 @@ class AuthService {
     _changes.add(user);
   }
 
+  /// 서버 응답의 `email`이 비어 있을 때(예: 카카오 재로그인 미갱신·미인증 이메일),
+  /// 카카오 SDK에서 보조로 계정 이메일을 읽어 표시 값을 보완한다.
+  Future<AppUser> _enrichKakaoEmailIfEmpty(AppUser user) async {
+    if (user.email.trim().isNotEmpty || user.provider != 'kakao') {
+      return user;
+    }
+    final fallbackEmail =
+        await KakaoAuthService.instance.fetchAccountEmailBestEffort();
+    if (fallbackEmail == null || fallbackEmail.isEmpty) {
+      return user;
+    }
+    return user.copyWith(email: fallbackEmail);
+  }
+
   /// 앱 시작 시: 저장된 토큰이 있으면 내 정보를 불러와 로그인 상태 복원.
   /// 토큰이 무효(401/403)면 지우고 비로그인. 네트워크 오류면 토큰은 남겨두고 일단 비로그인으로 시작.
   Future<void> restoreSession() async {
@@ -105,7 +119,8 @@ class AuthService {
         _set(null);
         return;
       }
-      _set(AppUser.fromJson(me));
+      final parsed = await _enrichKakaoEmailIfEmpty(AppUser.fromJson(me));
+      _set(parsed);
     } on ApiException catch (e) {
       if (e.status == 401 || e.status == 403) await api.tokens.clear();
       _set(null);
@@ -120,14 +135,21 @@ class AuthService {
     if (api == null || _current == null) return _current;
     final me = await api.get<Map<String, dynamic>>('/api/users/me');
     if (me == null) return _current;
-    final user = AppUser.fromJson(me);
-    _set(user);
-    return user;
+    final parsed = await _enrichKakaoEmailIfEmpty(AppUser.fromJson(me));
+    final preserved = (parsed.email.isEmpty && _current!.email.isNotEmpty)
+        ? parsed.copyWith(email: _current!.email)
+        : parsed;
+    _set(preserved);
+    return preserved;
   }
 
   /// 서버 응답으로 받은 최신 사용자 정보를 반영 (PATCH /api/users/me 결과 등)
   void updateCurrentUser(AppUser user) {
-    if (_current != null) _set(user);
+    if (_current == null) return;
+    final preserved = (user.email.isEmpty && _current!.email.isNotEmpty)
+        ? user.copyWith(email: _current!.email)
+        : user;
+    _set(preserved);
   }
 
   Future<AuthResult> signInWithGoogle({SignupConsent? consent}) async {
@@ -197,7 +219,8 @@ class AuthService {
         res['refreshToken'] is! String) {
       throw ApiException(0, 'INVALID_RESPONSE', '로그인 응답 형식이 올바르지 않아요.');
     }
-    final user = AppUser.fromJson(Map<String, dynamic>.from(res['user'] as Map));
+    final rawUser = AppUser.fromJson(Map<String, dynamic>.from(res['user'] as Map));
+    final user = await _enrichKakaoEmailIfEmpty(rawUser);
     await api.replaceSession(
       access: res['accessToken'] as String,
       refresh: res['refreshToken'] as String,

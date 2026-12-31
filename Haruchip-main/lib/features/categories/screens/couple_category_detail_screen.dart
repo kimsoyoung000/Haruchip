@@ -13,6 +13,7 @@ import '../../../shared/widgets/app_skeleton.dart';
 import '../../couple/models/couple_relationship.dart';
 import '../../couple/providers/couple_provider.dart';
 import '../../couple/widgets/couple_relationship_setup_sheet.dart';
+import '../../friends/providers/friend_system_provider.dart';
 import '../../friends/widgets/partner_soft_dropdown_button.dart';
 import '../../plan/models/plan_item.dart';
 import '../../plan/providers/plan_provider.dart';
@@ -61,7 +62,18 @@ class _CoupleCategoryDetailScreenState
   void _checkOnboarding() {
     final meta = _category.metadata;
     final isInitialized = meta?['isInitialized'] == true;
-    if (isInitialized) return;
+    final hasPartnerMetadata =
+        (meta?['partnerUid']?.toString().isNotEmpty ?? false) ||
+            (meta?['partnerRoomId']?.toString().isNotEmpty ?? false);
+    final hasPartnerLink = ref
+            .read(friendSystemProvider)
+            .partnerForCategory(
+              categoryKey: 'couple',
+              categoryId: _category.id,
+              allowLegacyKeyFallback: true,
+            ) !=
+        null;
+    if (isInitialized || hasPartnerMetadata || hasPartnerLink) return;
 
     final couple = ref.read(coupleByCategoryProvider(_category.id));
     if (!isInitialized ||

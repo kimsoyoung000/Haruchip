@@ -191,7 +191,6 @@ class _SplashScreenState extends State<SplashScreen>
                 const Text(
                   '하루칩',
                   style: TextStyle(
-                    fontFamily: 'Pretendard',
                     fontSize: 36,
                     fontWeight: FontWeight.w800,
                     color: Color(0xFF3A2E1A),

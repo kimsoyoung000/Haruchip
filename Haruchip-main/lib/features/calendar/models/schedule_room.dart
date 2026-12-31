@@ -33,6 +33,10 @@ class RoomInvitation {
     required this.categoryTag,
     required this.inviterName,
     required this.createdAt,
+    this.inviteCode,
+    this.inviterUid,
+    this.mailboxRoomCode,
+    this.mailboxEntryKey,
   });
 
   final String id;
@@ -41,6 +45,16 @@ class RoomInvitation {
   final String categoryTag;
   final String inviterName;
   final DateTime createdAt;
+
+  /// 서버 합류(`POST /api/rooms/join`)에 사용할 모임방 초대 코드 (온라인 초대 시 포함)
+  final String? inviteCode;
+
+  /// 초대를 보낸 친구 UID
+  final String? inviterUid;
+
+  /// 공유 우편함 폴백 경로(`/api/shared-rooms/{code}`) 사용 시 우편함 코드·엔트리 키
+  final String? mailboxRoomCode;
+  final String? mailboxEntryKey;
 }
 
 /// 내가 보낸 모임 요청 (수락 전 대기 상태 — 회색/흐린 스타일로 `OOO 요청중...` + [취소] 표시)

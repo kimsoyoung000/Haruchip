@@ -122,6 +122,16 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
           ref.read(_roomsLoadedUidProvider.notifier).state = user.uid;
         }
         state = [for (final r in remoteRooms) _keepLocalOnly(r, store)];
+        // 이미 합류한 모임방의 초대가 '받은 모임 초대' 목록에 남아있으면 자동 정리
+        if (!disposed) {
+          final joinedIds = {for (final r in remoteRooms) r.id};
+          final currentInvites = ref.read(pendingRoomInvitationsProvider);
+          final filtered =
+              currentInvites.where((i) => !joinedIds.contains(i.roomId)).toList();
+          if (filtered.length != currentInvites.length) {
+            ref.read(pendingRoomInvitationsProvider.notifier).state = filtered;
+          }
+        }
       },
       onError: (Object e) {
         if (!disposed) {
@@ -136,6 +146,18 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
       },
     );
     ref.onDispose(sub.cancel);
+
+    // 친구로부터 받은 모임 초대 주기 폴링 (12초 주기 + 초기 1회 즉시 조회)
+    Timer? invitePollTimer;
+    if (remote is ApiRoomRemote) {
+      Future.microtask(() {
+        if (!disposed) unawaited(refreshReceivedRoomInvitations());
+      });
+      invitePollTimer = Timer.periodic(const Duration(seconds: 12), (_) {
+        if (!disposed) unawaited(refreshReceivedRoomInvitations());
+      });
+      ref.onDispose(() => invitePollTimer?.cancel());
+    }
     return const [];
   }
 
@@ -534,9 +556,23 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
       _persistRoomExtras(roomId);
       final s = _sync;
       if (s != null) {
-        _push(
-          () => s.remote.inviteFriends(roomId: roomId, friendUids: addedUids),
-        );
+        final targetRoom = state.where((r) => r.id == roomId).firstOrNull;
+        final myProfile = ref.read(currentUserProfileProvider);
+        _push(() {
+          final remote = s.remote;
+          if (remote is ApiRoomRemote) {
+            return remote.inviteFriendsWithContext(
+              roomId: roomId,
+              friendUids: addedUids,
+              myUid: s.user.uid,
+              inviterName: myProfile.name,
+              roomName: targetRoom?.name,
+              categoryTag: targetRoom?.categoryTag,
+              inviteCode: targetRoom?.inviteCode,
+            );
+          }
+          return remote.inviteFriends(roomId: roomId, friendUids: addedUids);
+        });
       }
     }
   }
@@ -562,16 +598,75 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
     _persistRoomExtras(roomId);
     final s = _sync;
     if (s != null) {
-      _push(() => s.remote.cancelInvite(roomId: roomId, targetUid: targetUid));
+      _push(() {
+        final remote = s.remote;
+        if (remote is ApiRoomRemote) {
+          return remote.cancelInviteWithContext(
+            roomId: roomId,
+            targetUid: targetUid,
+            myUid: s.user.uid,
+          );
+        }
+        return remote.cancelInvite(roomId: roomId, targetUid: targetUid);
+      });
     }
+  }
+
+  /// 서버에서 내가 받은 모임 초대 목록을 새로고침한다.
+  Future<void> refreshReceivedRoomInvitations() async {
+    final s = _sync;
+    if (s == null) return;
+    final remote = s.remote;
+    if (remote is! ApiRoomRemote) return;
+    try {
+      final friendUids = ref
+          .read(friendSystemProvider)
+          .friends
+          .map((f) => f.id)
+          .where((id) => id.isNotEmpty)
+          .toList();
+      final fetched = await remote.fetchReceivedInvites(
+        myUid: s.user.uid,
+        friendUids: friendUids,
+      );
+      final joinedRoomIds = {for (final r in state) r.id};
+      final activeFetched =
+          fetched.where((inv) => !joinedRoomIds.contains(inv.roomId)).toList();
+      // 로컬/테스트 전용 초대(inviteCode/mailboxRoomCode가 모두 없는 항목)는 보존
+      final existingLocal = ref
+          .read(pendingRoomInvitationsProvider)
+          .where(
+            (i) =>
+                i.mailboxRoomCode == null &&
+                i.inviteCode == null &&
+                !joinedRoomIds.contains(i.roomId) &&
+                !activeFetched.any((f) => f.id == i.id || f.roomId == i.roomId),
+          )
+          .toList();
+      ref.read(pendingRoomInvitationsProvider.notifier).state = [
+        ...activeFetched,
+        ...existingLocal,
+      ];
+    } catch (_) {}
   }
 
   /// 받은 모임 초대 거절
   void rejectRoomInvitation(String invitationId) {
+    final target = ref
+        .read(pendingRoomInvitationsProvider)
+        .where((i) => i.id == invitationId)
+        .firstOrNull;
     ref.read(pendingRoomInvitationsProvider.notifier).state = ref
         .read(pendingRoomInvitationsProvider)
         .where((i) => i.id != invitationId)
         .toList();
+    final s = _sync;
+    if (target != null && s != null && s.remote is ApiRoomRemote) {
+      final apiRemote = s.remote as ApiRoomRemote;
+      unawaited(
+        apiRemote.markMailboxInviteStatus(invite: target, status: 'rejected'),
+      );
+    }
   }
 
   /// 친구 목록에서 다중 선택하여 모임에 초대 (즉시 멤버 합류 + 원격 동기화)
@@ -736,18 +831,41 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
     }
   }
 
-  /// 받은 모임 초대 수락 -> 모임 방 합류 (즉시 활성화)
+  /// 받은 모임 초대 수락 -> 모임 방 합류 (온라인 모드에서는 실제 서버 초대 코드로 합류)
   void acceptRoomInvitation(RoomInvitation invite, RoomMember me) {
+    final s = _sync;
+    final code = invite.inviteCode?.trim() ?? '';
+    if (s != null && code.isNotEmpty) {
+      ref.read(pendingRoomInvitationsProvider.notifier).state = ref
+          .read(pendingRoomInvitationsProvider)
+          .where((i) => i.id != invite.id)
+          .toList();
+      _push(() async {
+        await s.remote.joinWithCode(
+          user: s.user,
+          rawCode: code,
+          me: me.copyWith(isHost: false),
+        );
+        if (s.remote is ApiRoomRemote) {
+          await (s.remote as ApiRoomRemote).markMailboxInviteStatus(
+            invite: invite,
+            status: 'accepted',
+          );
+        }
+      });
+      return;
+    }
+
     final exists = state.any((r) => r.id == invite.roomId);
     if (!exists) {
       final joined = ScheduleRoom(
         id: invite.roomId,
         name: invite.roomName,
-        inviteCode: _generateSecurityCode(),
+        inviteCode: code.isNotEmpty ? code : _generateSecurityCode(),
         categoryTag: invite.categoryTag,
         members: [
           RoomMember(
-            uid: 'host_${invite.roomId}',
+            uid: invite.inviterUid ?? 'host_${invite.roomId}',
             name: invite.inviterName,
             icon: 'simple_bear',
             isHost: true,

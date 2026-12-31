@@ -84,6 +84,36 @@ flutter:
   assets:
     - assets/icons/simple/
     - assets/icons/line/
+    - assets/images/
+
+  # 커스텀 한글 글꼴 파일(.ttf/.otf)을 assets/fonts/에 추가한 뒤 아래 주석을 해제하면
+  # OS 폴백 대신 지정한 원폰트가 앱 전체에 1순위로 적용됩니다. (상세: assets/fonts/README.md)
+  # fonts:
+  #   - family: Pretendard
+  #     fonts:
+  #       - asset: assets/fonts/Pretendard-Regular.otf
+  #       - asset: assets/fonts/Pretendard-Bold.otf
+  #         weight: 700
+  #   - family: NanumSquareRound
+  #     fonts:
+  #       - asset: assets/fonts/NanumSquareRoundR.ttf
+  #       - asset: assets/fonts/NanumSquareRoundB.ttf
+  #         weight: 700
+  #   - family: MaruBuri
+  #     fonts:
+  #       - asset: assets/fonts/MaruBuri-Regular.ttf
+  #       - asset: assets/fonts/MaruBuri-Bold.ttf
+  #         weight: 700
+  #   - family: CookieRun
+  #     fonts:
+  #       - asset: assets/fonts/CookieRunRegular.ttf
+  #       - asset: assets/fonts/CookieRunBold.ttf
+  #         weight: 700
+  #   - family: GmarketSans
+  #     fonts:
+  #       - asset: assets/fonts/GmarketSansTTFMedium.ttf
+  #       - asset: assets/fonts/GmarketSansTTFBold.ttf
+  #         weight: 700
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

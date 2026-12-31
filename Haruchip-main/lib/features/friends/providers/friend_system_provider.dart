@@ -15,6 +15,8 @@ import '../../../services/storage/user_session.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../categories/models/category.dart';
 import '../../categories/providers/category_provider.dart';
+import '../../couple/models/couple_relationship.dart';
+import '../../couple/providers/couple_provider.dart';
 import '../../onboarding/providers/legal_consent_provider.dart';
 import '../../travel/models/trip_item.dart';
 import '../../travel/providers/travel_provider.dart';
@@ -22,6 +24,8 @@ import '../models/battle_tag_user.dart';
 
 const String _kFriendSystemStoreKey = 'haruchip.friends.system.v1';
 const String _kHandledShareReqIdsStoreKey = 'haruchip.friends.handledShareReqs.v1';
+const String _kTrackedOutgoingShareReqsStoreKey =
+    'haruchip.friends.trackedOutgoingShares.v1';
 
 /// 오프라인/테스트 환경에서도 `닉네임#TAG` 검색 및 접두사 자동완성을 검증할 수 있는 기본 디렉토리
 const List<AppUser> kDiscoverableSampleUsers = [
@@ -79,6 +83,7 @@ bool _isServerUserId(String id) => _serverUserId.hasMatch(id);
 class FriendSystemNotifier extends Notifier<FriendSystemState> {
   final Map<String, Timer> _partnerSubs = {};
   final Map<String, int> _partnerVersions = {};
+  Timer? _serverRefreshTimer;
   bool _isApplyingRemoteTripSync = false;
   bool _isApplyingRemoteCategorySync = false;
 
@@ -113,6 +118,8 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     final sessionUser = ref.watch(userSessionProvider).currentUser;
 
     ref.onDispose(() {
+      _serverRefreshTimer?.cancel();
+      _serverRefreshTimer = null;
       for (final t in _partnerSubs.values) {
         t.cancel();
       }
@@ -124,6 +131,16 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     });
 
     _loadHandledShareReqIds(store);
+    _loadTrackedOutgoingShareRequests(store);
+
+    // 로그인 상태에서는 친구·카테고리 연동 요청 수락 감지를 15초 주기로 자동 폴링한다.
+    if (authUser != null && _api != null) {
+      _serverRefreshTimer?.cancel();
+      _serverRefreshTimer = Timer.periodic(
+        const Duration(seconds: 15),
+        (_) => unawaited(refreshFromServer()),
+      );
+    }
 
     // 공유된 여행 1건이 수정되면 자동으로 상대방 공유방에 실시간 푸시 (원격 반영 에코 차단)
     ref.listen<List<TripItem>>(travelTripListProvider, (prev, next) {
@@ -187,7 +204,9 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
           restored = restored.copyWith(
             myProfile: restored.myProfile.copyWith(
               id: server.id,
-              email: server.email,
+              email: server.email.isNotEmpty
+                  ? server.email
+                  : restored.myProfile.email,
               provider: server.provider,
               nickname: server.nickname,
               tag: server.tag,
@@ -563,6 +582,62 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
   /// 자동 연결 처리를 마쳤거나 수동 해제한 수락 완료(`ACCEPTED`) 발신 요청 ID 영속 캐시
   final Set<String> _handledAcceptedOutgoingShareReqIds = <String>{};
 
+  /// 백엔드 `GET /api/category-share-requests`가 `PENDING`만 반환하더라도
+  /// 요청자(A)가 수락을 감지할 수 있도록 내가 보낸 발신 요청을 영속 추적한다.
+  final Map<String, CategoryShareRequest> _trackedOutgoingShareReqs = {};
+
+  void _loadTrackedOutgoingShareRequests(LocalStore store) {
+    _trackedOutgoingShareReqs.clear();
+    final raw = store.readString(_kTrackedOutgoingShareReqsStoreKey);
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        for (final item in decoded) {
+          if (item is! Map) continue;
+          try {
+            final req =
+                CategoryShareRequest.fromJson(Map<String, dynamic>.from(item));
+            if (req.id.isNotEmpty && req.roomId.isNotEmpty) {
+              _trackedOutgoingShareReqs[req.id] = req;
+            }
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+  }
+
+  void _persistTrackedOutgoingShareRequests() {
+    try {
+      final store = ref.read(localStoreProvider);
+      final list = _trackedOutgoingShareReqs.values.toList();
+      if (list.length > 80) {
+        list.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+        list.removeRange(80, list.length);
+        _trackedOutgoingShareReqs
+          ..clear()
+          ..addEntries(list.map((r) => MapEntry(r.id, r)));
+      }
+      store.writeString(
+        _kTrackedOutgoingShareReqsStoreKey,
+        jsonEncode(list.map((r) => r.toJson()).toList()),
+      );
+    } catch (_) {}
+  }
+
+  void _trackOutgoingShareRequest(CategoryShareRequest req) {
+    if (req.id.isEmpty || req.roomId.isEmpty) return;
+    if (_handledAcceptedOutgoingShareReqIds.contains(req.id)) return;
+    _trackedOutgoingShareReqs[req.id] = req;
+    _persistTrackedOutgoingShareRequests();
+  }
+
+  void _untrackOutgoingShareRequest(String reqId) {
+    if (_trackedOutgoingShareReqs.remove(reqId) != null) {
+      _persistTrackedOutgoingShareRequests();
+    }
+  }
+
   void _loadHandledShareReqIds(LocalStore store) {
     _handledAcceptedOutgoingShareReqIds.clear();
     final raw = store.readString(_kHandledShareReqIdsStoreKey);
@@ -628,6 +703,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
   static const Set<String> _kAllowedSharedMetadataKeys = {
     // 공통 / 표시
     'coupleStartDate',
+    'coupleReunions',
     'partnerName',
     'myName',
     'anniversaryTitle',
@@ -696,8 +772,16 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
         categoryShareRequests: [...localOnly, ...serverReqs],
       );
 
-      // 요청자(A) 측 자동 연결: 내가 보낸(outgoing) 요청이 상대(B)에게 수락(accepted)됐는데
-      // 아직 partnerLinks에 연결되지 않았으면 자동으로 카테고리/여행 공유방 합류 및 폴링을 시작한다.
+      // 1) 서버가 직접 내려준 outgoing PENDING 요청을 영속 추적 목록에 동기화
+      final pendingOutgoingServerIds = <String>{};
+      for (final req in serverReqs) {
+        if (req.isOutgoing && req.isPending) {
+          pendingOutgoingServerIds.add(req.id);
+          _trackOutgoingShareRequest(req);
+        }
+      }
+
+      // 2) 요청자(A) 측 자동 연결: 서버가 ACCEPTED를 직접 반환한 경우 즉시 연결
       for (final req in serverReqs) {
         if (!req.isOutgoing ||
             req.status != CategoryShareRequestStatus.accepted) {
@@ -711,10 +795,140 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
           continue;
         }
         _markHandledShareReqId(req.id);
+        _untrackOutgoingShareRequest(req.id);
         await _autoConnectAcceptedOutgoingShare(req);
+      }
+
+      // 3) 백엔드 GET /api/category-share-requests가 PENDING만 반환하는 경우 보완:
+      //    추적 중인 발신 요청이 PENDING 목록에서 사라졌거나(수락·거절됨) 아직 연결 전이면
+      //    해당 공유방(/api/shared-rooms/{roomCode})의 수락 마커를 확인해 A 측도 즉시 연동한다.
+      final trackedSnapshot = _trackedOutgoingShareReqs.values.toList();
+      for (final tracked in trackedSnapshot) {
+        if (_handledAcceptedOutgoingShareReqIds.contains(tracked.id)) {
+          _untrackOutgoingShareRequest(tracked.id);
+          continue;
+        }
+        final partner = tracked.toUser;
+        if (partner.id.isEmpty || !_isServerUserId(partner.id)) continue;
+        if (state.isBlocked(partner.id) || !state.isFriend(partner.id)) {
+          _untrackOutgoingShareRequest(tracked.id);
+          continue;
+        }
+        final stillPendingOnServer =
+            pendingOutgoingServerIds.contains(tracked.id);
+        final alreadyLinked = tracked.isTripScope || tracked.categoryKey == 'travel'
+            ? (tracked.targetTripId != null &&
+                state.partnerLinks
+                    .containsKey('travel_trip:${tracked.targetTripId}'))
+            : ((tracked.categoryId != null &&
+                    tracked.categoryId!.isNotEmpty &&
+                    state.partnerLinks.containsKey(tracked.categoryId!)) ||
+                state.partnerLinks[tracked.categoryKey]?.partner.id ==
+                    partner.id);
+        if (alreadyLinked) {
+          _markHandledShareReqId(tracked.id);
+          _untrackOutgoingShareRequest(tracked.id);
+          continue;
+        }
+
+        // 아직 PENDING 목록에 있더라도 상대가 방금 수락했을 수 있으므로,
+        // 목록에서 사라졌을 때를 우선적으로(및 유효 코드일 때) 공유방 존재 여부를 확인한다.
+        if (tracked.roomId.isEmpty || !_isValidSharedRoomCode(tracked.roomId)) {
+          if (!stillPendingOnServer) {
+            _untrackOutgoingShareRequest(tracked.id);
+          }
+          continue;
+        }
+        try {
+          final roomData = await api.get<Map<String, dynamic>>(
+            '/api/shared-rooms/${Uri.encodeComponent(tracked.roomId)}',
+          );
+          if (roomData != null) {
+            final payload = roomData['payload'];
+            final acceptedBy =
+                payload is Map ? payload['_shareAcceptedBy']?.toString() : null;
+            final updatedBy = roomData['updatedBy']?.toString();
+            final partnerConfirmed = acceptedBy == partner.id ||
+                updatedBy == partner.id ||
+                (!stillPendingOnServer);
+            if (partnerConfirmed) {
+              _markHandledShareReqId(tracked.id);
+              _untrackOutgoingShareRequest(tracked.id);
+              await _autoConnectAcceptedOutgoingShare(tracked);
+            }
+          }
+        } on ApiException catch (e) {
+          // PENDING 목록에서 사라졌는데 공유방도 404면 상대가 거절/취소한 것 → 추적 정리
+          if (!stillPendingOnServer && (e.status == 404 || e.status == 403)) {
+            _untrackOutgoingShareRequest(tracked.id);
+          }
+        } catch (_) {}
       }
     } on ApiException catch (e) {
       if (e.status == 404 || e.status == 405) return;
+    } catch (_) {}
+  }
+
+  /// 요청자(A)의 현재 카테고리 데이터(커플 시작일·재회 기록 포함)를 공유용 화이트리스트 스냅샷으로 추출한다.
+  Map<String, dynamic>? _collectCategoryShareSnapshot({
+    required String categoryKey,
+    String? categoryId,
+  }) {
+    try {
+      final cats = ref.read(categoryListProvider);
+      final target = (categoryId != null && categoryId.isNotEmpty)
+          ? cats.where((c) => c.id == categoryId && !c.isDeleted).firstOrNull
+          : cats
+              .where((c) => c.categoryKey == categoryKey && !c.isDeleted)
+              .firstOrNull;
+      final combined = <String, dynamic>{};
+      if (target?.metadata != null) {
+        combined.addAll(sanitizeSharedCategoryMetadata(target!.metadata!));
+      }
+      if (categoryKey == 'couple' && target != null) {
+        final couple = ref.read(coupleByCategoryProvider(target.id));
+        combined['coupleStartDate'] = couple.startDate.toIso8601String();
+        if (couple.reunions.isNotEmpty) {
+          combined['coupleReunions'] =
+              couple.reunions.map((r) => r.toJson()).toList();
+        }
+        if (couple.partnerName.trim().isNotEmpty) {
+          combined.putIfAbsent('partnerName', () => couple.partnerName.trim());
+        }
+      }
+      return combined.isEmpty ? null : combined;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 공유받은 커플 스냅샷(`coupleStartDate`, `coupleReunions`)을 `coupleByCategoryProvider`에 반영한다.
+  void _applyCoupleSnapshotIfPresent(
+    String categoryId,
+    Map<String, dynamic> safeMeta,
+  ) {
+    final rawStart = safeMeta['coupleStartDate']?.toString();
+    if (rawStart == null || rawStart.isEmpty) return;
+    final parsedStart = DateTime.tryParse(rawStart);
+    if (parsedStart == null) return;
+    final reunions = <ReunionPeriod>[];
+    final rawReunions = safeMeta['coupleReunions'];
+    if (rawReunions is List) {
+      for (final item in rawReunions) {
+        if (item is Map) {
+          try {
+            reunions.add(
+              ReunionPeriod.fromJson(Map<String, dynamic>.from(item)),
+            );
+          } catch (_) {}
+        }
+      }
+    }
+    try {
+      ref.read(coupleByCategoryProvider(categoryId).notifier).updateRelationship(
+            startDate: parsedStart,
+            reunions: reunions,
+          );
     } catch (_) {}
   }
 
@@ -789,6 +1003,21 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
       partner: partner,
       explicitRoomId: req.roomId.isNotEmpty ? req.roomId : null,
     );
+
+    // 연결 완료 직후 A의 현재 카테고리 데이터도 공유방에 1회 푸시해 양측 초기 상태를 맞춘다.
+    final currentSnapshot = _collectCategoryShareSnapshot(
+      categoryKey: req.categoryKey,
+      categoryId: req.categoryId,
+    );
+    if (currentSnapshot != null && currentSnapshot.isNotEmpty) {
+      unawaited(
+        pushSharedCategoryUpdate(
+          categoryKey: req.categoryKey,
+          categoryId: req.categoryId,
+          sharedMetadata: currentSnapshot,
+        ),
+      );
+    }
   }
 
   /// 커플 · 여행 · 군대 · 결혼준비 카테고리 연동 요청 전송
@@ -846,6 +1075,14 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
         ? _buildSafeTripRoomCode(trip!.id, uids)
         : _buildSafeCategoryRoomCode(categoryKey, categoryId, uids);
 
+    final resolvedCategorySnapshot = isTrip
+        ? null
+        : (categorySnapshot ??
+            _collectCategoryShareSnapshot(
+              categoryKey: categoryKey,
+              categoryId: categoryId,
+            ));
+
     final now = DateTime.now();
     var req = CategoryShareRequest(
       id: generateCompactId('csr'),
@@ -856,7 +1093,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
       targetTripId: trip?.id,
       targetTripTitle: trip?.destination,
       tripSnapshot: trip?.toJson(),
-      categorySnapshot: categorySnapshot,
+      categorySnapshot: resolvedCategorySnapshot,
       roomId: roomId,
       fromUser: state.myProfile,
       toUser: target,
@@ -888,8 +1125,8 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
             'sharedRoomCode': roomId,
             if (trip != null)
               'snapshotPayload': trip.toJson()
-            else if (categorySnapshot != null)
-              'snapshotPayload': categorySnapshot,
+            else if (resolvedCategorySnapshot != null)
+              'snapshotPayload': resolvedCategorySnapshot,
           },
         );
         if (res != null) {
@@ -900,6 +1137,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
             toUser: target,
           );
           req = serverReq;
+          _trackOutgoingShareRequest(serverReq);
           state = state.copyWith(
             categoryShareRequests: [
               serverReq,
@@ -939,6 +1177,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
       return (ok: false, error: '취소할 연동 요청을 찾을 수 없어요.');
     }
     final prevReqs = state.categoryShareRequests;
+    _untrackOutgoingShareRequest(requestId);
     state = state.copyWith(
       categoryShareRequests:
           prevReqs.where((r) => r.id != requestId).toList(),
@@ -1056,6 +1295,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
       return (ok: false, error: '거절할 카테고리 요청을 찾을 수 없어요.');
     }
     final prevReqs = state.categoryShareRequests;
+    _untrackOutgoingShareRequest(requestId);
     state = state.copyWith(
       categoryShareRequests:
           prevReqs.where((r) => r.id != requestId).toList(),
@@ -1116,21 +1356,58 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
       explicitRoomId: req.roomId.isNotEmpty ? req.roomId : null,
     );
 
-    if (req.categorySnapshot != null && targetCategoryId != null) {
+    Map<String, dynamic> appliedSafeSnapshot = const <String, dynamic>{};
+    if (targetCategoryId != null) {
       final freshCats = ref.read(categoryListProvider);
       final target =
           freshCats.where((c) => c.id == targetCategoryId).firstOrNull;
       if (target != null) {
-        final safeSnapshot =
-            sanitizeSharedCategoryMetadata(req.categorySnapshot!);
-        if (safeSnapshot.isNotEmpty) {
-          final merged = Map<String, dynamic>.from(target.metadata ?? const {})
-            ..addAll(safeSnapshot);
+        final merged = Map<String, dynamic>.from(target.metadata ?? const {});
+        // 연동 수락으로 생성/연결된 카테고리는 초기 설정을 건너뛰고 바로 연동 화면으로 진입한다.
+        merged['isInitialized'] = true;
+        if (req.categorySnapshot != null) {
+          final safeSnapshot =
+              sanitizeSharedCategoryMetadata(req.categorySnapshot!);
+          if (safeSnapshot.isNotEmpty) {
+            appliedSafeSnapshot = safeSnapshot;
+            merged.addAll(safeSnapshot);
+            if (req.categoryKey == 'couple') {
+              _applyCoupleSnapshotIfPresent(targetCategoryId, safeSnapshot);
+            }
+          }
+        }
+        _isApplyingRemoteCategorySync = true;
+        try {
           ref
               .read(categoryListProvider.notifier)
               .updateCategory(target.copyWith(metadata: merged));
+        } finally {
+          _isApplyingRemoteCategorySync = false;
         }
       }
+    }
+
+    // 요청자(A)가 백엔드 PENDING 전용 목록에서도 수락을 즉시 감지할 수 있도록 공유방에 수락 마커를 기록한다.
+    final resolvedRoomId = state.partnerLinks[targetCategoryId ?? req.categoryKey]?.roomId ??
+        (req.roomId.isNotEmpty ? req.roomId : null);
+    if (resolvedRoomId != null &&
+        _isServerUserId(req.fromUser.id) &&
+        _isValidSharedRoomCode(resolvedRoomId)) {
+      await _server(
+        (api) => api.put<Map<String, dynamic>>(
+          '/api/shared-rooms/${Uri.encodeComponent(resolvedRoomId)}/payload',
+          data: {
+            'merge': true,
+            'payload': {
+              '_shareAcceptedBy': state.myProfile.id,
+              '_shareAcceptedAt': DateTime.now().toUtc().toIso8601String(),
+              '_shareRequestId': req.id,
+              if (appliedSafeSnapshot.isNotEmpty)
+                'sharedMetadata': appliedSafeSnapshot,
+            },
+          },
+        ),
+      );
     }
   }
 
@@ -1220,6 +1497,20 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
       await _server((api) => api.post<Map<String, dynamic>>(
             '/api/shared-rooms/${Uri.encodeComponent(roomId)}/join',
             data: {'type': 'CATEGORY_PARTNER', 'partnerUserId': req.fromUser.id},
+          ));
+      // 요청자(A) 측 수락 자동 감지를 위한 수락 마커 및 초기 여행 스냅샷 기록
+      await _server((api) => api.put<Map<String, dynamic>>(
+            '/api/shared-rooms/${Uri.encodeComponent(roomId)}/payload',
+            data: {
+              'merge': true,
+              'payload': {
+                '_shareAcceptedBy': state.myProfile.id,
+                '_shareAcceptedAt': DateTime.now().toUtc().toIso8601String(),
+                '_shareRequestId': req.id,
+                'trip': incomingTrip.toJson(),
+                'updatedBy': state.myProfile.id,
+              },
+            },
           ));
     }
     _attachTripSyncStream(linkKey, roomId, incomingTrip.id);
@@ -1867,6 +2158,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
           meta.remove('partnerRoomId');
           meta.remove('coEditors');
         } else {
+          meta['isInitialized'] = true;
           meta['partnerUid'] = partnerUid;
           meta['partnerRoomId'] = partnerRoomId;
           meta['coEditors'] = [state.myProfile.id, partnerUid];
@@ -2145,7 +2437,11 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
                   : cat.categoryKey == linkKey;
               if (matches) {
                 final merged = Map<String, dynamic>.from(cat.metadata ?? {})
-                  ..addAll(safeRemoteMeta);
+                  ..addAll(safeRemoteMeta)
+                  ..['isInitialized'] = true;
+                if (cat.categoryKey == 'couple') {
+                  _applyCoupleSnapshotIfPresent(cat.id, safeRemoteMeta);
+                }
                 ref
                     .read(categoryListProvider.notifier)
                     .updateCategory(cat.copyWith(metadata: merged));

@@ -174,203 +174,38 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
   }
 
   /// 닉네임(2~10자 + 금칙어 필터) & 4자리 배틀태그(#TAG) 글로벌 유니크 수정 팝업 다이얼로그
-  void _openEditProfileDialog() {
+  ///
+  /// 컨트롤러 생명주기를 독립된 [_EditProfileDialog] State에 위임해 팝 애니메이션 도중
+  /// 조기 dispose로 발생하는 `'_dependents.isEmpty': is not true` 크래시를 원천 차단한다.
+  Future<void> _openEditProfileDialog() async {
     final myBattleProfile = ref.read(friendSystemProvider).myProfile;
-    final nameController =
-        TextEditingController(text: myBattleProfile.nickname);
-    final tagController = TextEditingController(text: myBattleProfile.tag);
-    String? nickError;
-    String? tagError;
-
-    showDialog<void>(
+    final result = await showDialog<
+        ({AppUser profile, bool tagRegenerated})>(
       context: context,
-      builder: (dialogCtx) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          backgroundColor: Colors.white,
-          surfaceTintColor: Colors.transparent,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: Row(
-            children: [
-              const Icon(Icons.edit_note_rounded, color: AppColors.chipYellowText),
-              const SizedBox(width: 8),
-              Text(
-                '프로필 수정',
-                style: AppTypography.heading2.copyWith(
-                  fontSize: 18,
-                  color: AppColors.protoHeading,
-                ),
-              ),
-            ],
+      builder: (_) => _EditProfileDialog(initialProfile: myBattleProfile),
+    );
+    if (result == null || !mounted) return;
+
+    final saved = result.profile;
+    ref.read(scheduleRoomsProvider.notifier).syncGlobalProfileToRooms(
+          uid: saved.uid,
+          name: saved.nickname,
+          icon: saved.avatarIcon,
+          photoUrl: saved.photoUrl,
+        );
+    final suffix = result.tagRegenerated
+        ? ' (중복 방지를 위해 태그가 자동 변경되었습니다)'
+        : '';
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            '프로필이 "${saved.fullHandle}"(으)로 즉시 반영되었습니다.$suffix',
           ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '하루칩에서 사용할 닉네임과 4자리 태그(#TAG)를 설정해 주세요.',
-                style: AppTypography.caption.copyWith(
-                  color: AppColors.protoSubtitle,
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                key: const Key('profile_nickname_input'),
-                controller: nameController,
-                maxLength: 10,
-                autofocus: true,
-                onChanged: (_) {
-                  if (nickError != null) {
-                    setDialogState(() => nickError = null);
-                  }
-                },
-                decoration: InputDecoration(
-                  hintText: '새 닉네임 입력 (2~10자)',
-                  errorText: nickError,
-                  filled: true,
-                  fillColor: AppColors.cleanCanvasBg,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none,
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(
-                      color: AppColors.chipGoldOutline,
-                      width: 1.5,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                key: const Key('profile_tag_input'),
-                controller: tagController,
-                maxLength: 4,
-                textCapitalization: TextCapitalization.characters,
-                onChanged: (_) {
-                  if (tagError != null) {
-                    setDialogState(() => tagError = null);
-                  }
-                },
-                decoration: InputDecoration(
-                  prefixText: '# ',
-                  hintText: '영문 대문자/숫자 4자리 (예: 7F2K)',
-                  errorText: tagError,
-                  filled: true,
-                  fillColor: AppColors.cleanCanvasBg,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none,
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(
-                      color: AppColors.chipGoldOutline,
-                      width: 1.5,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogCtx),
-              child: const Text(
-                '취소',
-                style: TextStyle(color: AppColors.protoSubtitle),
-              ),
-            ),
-            ElevatedButton(
-              key: const Key('profile_edit_save_btn'),
-              onPressed: () async {
-                final newName = nameController.text.trim();
-                final newTag = tagController.text.trim().toUpperCase();
-
-                final validatedNickErr =
-                    HaruInputSanitizer.validateNickname(newName);
-                if (validatedNickErr != null) {
-                  setDialogState(() => nickError = validatedNickErr);
-                  return;
-                }
-                if (!isValidBattleTag(newTag)) {
-                  setDialogState(() {
-                    tagError = '영문 대문자 또는 숫자 4자리를 입력하세요.';
-                  });
-                  return;
-                }
-
-                final result = await ref
-                    .read(friendSystemProvider.notifier)
-                    .updateMyProfileValidated(
-                      nickname: newName,
-                      tag: newTag,
-                      avatarIcon: myBattleProfile.avatarIcon,
-                    );
-                if (!result.ok || result.profile == null) {
-                  if (dialogCtx.mounted) {
-                    setDialogState(() => nickError = result.error);
-                  }
-                  return;
-                }
-
-                final saved = result.profile!;
-                if (mounted) {
-                  ref
-                      .read(scheduleRoomsProvider.notifier)
-                      .syncGlobalProfileToRooms(
-                        uid: saved.uid,
-                        name: saved.nickname,
-                        icon: saved.avatarIcon,
-                        photoUrl: saved.photoUrl,
-                      );
-                }
-
-                if (dialogCtx.mounted) {
-                  Navigator.pop(dialogCtx);
-                }
-                if (mounted) {
-                  final suffix = result.tagRegenerated
-                      ? ' (중복 방지를 위해 태그가 자동 변경되었습니다)'
-                      : '';
-                  ScaffoldMessenger.of(this.context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        '프로필이 "${saved.fullHandle}"(으)로 즉시 반영되었습니다.$suffix',
-                      ),
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  );
-                }
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.chipYellowBg,
-                foregroundColor: AppColors.chipYellowText,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              child: const Text(
-                '저장',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-            ),
-          ],
+          behavior: SnackBarBehavior.floating,
         ),
-      ),
-    ).whenComplete(() {
-      nameController.dispose();
-      tagController.dispose();
-    });
+      );
   }
 
   /// 외부 캘린더 수동 동기화 — (2026-12-02 §26) 실제 연동 전까지 가짜 "동기화 완료" 대신 사실대로 안내
@@ -1759,6 +1594,218 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 프로필 닉네임·배틀태그 수정 전용 다이얼로그.
+///
+/// 컨트롤러와 포커스를 자체 [State.dispose]에서 정리하여 팝 애니메이션 중 조기 해제로 인한
+/// `'_dependents.isEmpty': is not true` assertion 오류를 방지한다.
+class _EditProfileDialog extends ConsumerStatefulWidget {
+  const _EditProfileDialog({required this.initialProfile});
+
+  final AppUser initialProfile;
+
+  @override
+  ConsumerState<_EditProfileDialog> createState() => _EditProfileDialogState();
+}
+
+class _EditProfileDialogState extends ConsumerState<_EditProfileDialog> {
+  late final TextEditingController _nameController;
+  late final TextEditingController _tagController;
+  String? _nickError;
+  String? _tagError;
+  bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.initialProfile.nickname);
+    _tagController = TextEditingController(text: widget.initialProfile.tag);
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _tagController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleSave() async {
+    if (_isSaving) return;
+    final newName = _nameController.text.trim();
+    final newTag = _tagController.text.trim().toUpperCase();
+
+    final validatedNickErr = HaruInputSanitizer.validateNickname(newName);
+    if (validatedNickErr != null) {
+      setState(() => _nickError = validatedNickErr);
+      return;
+    }
+    if (!isValidBattleTag(newTag)) {
+      setState(() => _tagError = '영문 대문자 또는 숫자 4자리를 입력하세요.');
+      return;
+    }
+
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _isSaving = true;
+      _nickError = null;
+      _tagError = null;
+    });
+
+    final result = await ref
+        .read(friendSystemProvider.notifier)
+        .updateMyProfileValidated(
+          nickname: newName,
+          tag: newTag,
+          avatarIcon: widget.initialProfile.avatarIcon,
+        );
+    if (!mounted) return;
+
+    if (!result.ok || result.profile == null) {
+      setState(() {
+        _isSaving = false;
+        _nickError = result.error;
+      });
+      return;
+    }
+
+    Navigator.of(context).pop((
+      profile: result.profile!,
+      tagRegenerated: result.tagRegenerated,
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: Row(
+        children: [
+          const Icon(Icons.edit_note_rounded, color: AppColors.chipYellowText),
+          const SizedBox(width: 8),
+          Text(
+            '프로필 수정',
+            style: AppTypography.heading2.copyWith(
+              fontSize: 18,
+              color: AppColors.protoHeading,
+            ),
+          ),
+        ],
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '하루칩에서 사용할 닉네임과 4자리 태그(#TAG)를 설정해 주세요.',
+            style: AppTypography.caption.copyWith(
+              color: AppColors.protoSubtitle,
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('profile_nickname_input'),
+            controller: _nameController,
+            maxLength: 10,
+            enabled: !_isSaving,
+            onChanged: (_) {
+              if (_nickError != null) {
+                setState(() => _nickError = null);
+              }
+            },
+            decoration: InputDecoration(
+              hintText: '새 닉네임 입력 (2~10자)',
+              errorText: _nickError,
+              filled: true,
+              fillColor: AppColors.cleanCanvasBg,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 12,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide.none,
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(
+                  color: AppColors.chipGoldOutline,
+                  width: 1.5,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            key: const Key('profile_tag_input'),
+            controller: _tagController,
+            maxLength: 4,
+            enabled: !_isSaving,
+            textCapitalization: TextCapitalization.characters,
+            onChanged: (_) {
+              if (_tagError != null) {
+                setState(() => _tagError = null);
+              }
+            },
+            decoration: InputDecoration(
+              prefixText: '# ',
+              hintText: '영문 대문자/숫자 4자리 (예: 7F2K)',
+              errorText: _tagError,
+              filled: true,
+              fillColor: AppColors.cleanCanvasBg,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 12,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide.none,
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(
+                  color: AppColors.chipGoldOutline,
+                  width: 1.5,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isSaving
+              ? null
+              : () {
+                  FocusScope.of(context).unfocus();
+                  Navigator.of(context).pop();
+                },
+          child: const Text(
+            '취소',
+            style: TextStyle(color: AppColors.protoSubtitle),
+          ),
+        ),
+        ElevatedButton(
+          key: const Key('profile_edit_save_btn'),
+          onPressed: _isSaving ? null : _handleSave,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.chipYellowBg,
+            foregroundColor: AppColors.chipYellowText,
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          child: Text(
+            _isSaving ? '저장 중...' : '저장',
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+        ),
+      ],
     );
   }
 }
