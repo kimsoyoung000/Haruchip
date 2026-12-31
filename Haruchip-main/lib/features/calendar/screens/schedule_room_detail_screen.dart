@@ -49,7 +49,6 @@ class _ScheduleRoomDetailScreenState
   late TabController _tabController;
   late DateTime _focusedMonth;
   late DateTime _selectedCalendarDate;
-  Timer? _countdownTimer;
   final Map<String, TextEditingController> _commentControllers = {};
   final Set<String> _expandedSettlementAccordions = {};
 
@@ -64,16 +63,10 @@ class _ScheduleRoomDetailScreenState
     final today = DateTime.now();
     _focusedMonth = DateTime(today.year, today.month, 1);
     _selectedCalendarDate = DateTime(today.year, today.month, today.day);
-
-    // 1초 주기로 투표 마감 카운트다운 갱신
-    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
-    });
   }
 
   @override
   void dispose() {
-    _countdownTimer?.cancel();
     _tabController.dispose();
     for (final c in _commentControllers.values) {
       c.dispose();
@@ -1614,7 +1607,12 @@ class _ScheduleRoomDetailScreenState
             )
           else
             for (final vote in room.votes)
-              _buildVoteCard(room, vote, myMember),
+              _RoomVoteCard(
+                key: ValueKey(vote.id),
+                room: room,
+                vote: vote,
+                myMember: myMember,
+              ),
         ],
       ),
     );
@@ -1854,278 +1852,6 @@ class _ScheduleRoomDetailScreenState
               ),
             ],
           ),
-        ],
-      ),
-    );
-  }
-
-  // 투표 카드 (실시간 카운트다운 타이머, 복수/익명 투표, 재투표, 수정/마감/삭제)
-  Widget _buildVoteCard(ScheduleRoom room, RoomVote vote, RoomMember myMember) {
-    final totalVoters = vote.options.fold<int>(0, (sum, o) => sum + o.voterUids.length);
-    final isClosed = vote.isExpiredOrClosed;
-    final isCreator = vote.authorUid == myMember.uid || room.members.first.uid == myMember.uid;
-    final myVotedCount = vote.options.where((o) => o.voterUids.contains(myMember.uid)).length;
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header badges & Countdown Timer
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: isClosed ? const Color(0xFFF1F5F9) : const Color(0xFFEFF6FF),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  isClosed ? '종료됨' : (vote.allowMultiple ? '복수 투표' : '단일 투표'),
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: isClosed ? const Color(0xFF64748B) : const Color(0xFF2563EB),
-                  ),
-                ),
-              ),
-              if (vote.isAnonymous) ...[
-                const SizedBox(width: 4),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF3E8FF),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: const Text(
-                    '익명',
-                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF7E22CE)),
-                  ),
-                ),
-              ],
-              const Spacer(),
-              // Realtime Countdown Timer — 좁은 폭에서는 남은 시간 글자를 말줄임
-              Flexible(
-                flex: 4,
-                child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: isClosed ? const Color(0xFFF1F5F9) : const Color(0xFFFEF2F2),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.timer_outlined,
-                      size: 12,
-                      color: isClosed ? const Color(0xFF64748B) : const Color(0xFFDC2626),
-                    ),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        vote.remainingTimeLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: isClosed ? const Color(0xFF64748B) : const Color(0xFFDC2626),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              ),
-              if (isCreator) ...[
-                const SizedBox(width: 4),
-                PopupMenuButton<String>(
-                  icon: const Icon(Icons.more_vert_rounded, size: 18, color: Colors.grey),
-                  onSelected: (val) async {
-                    if (val == 'edit') {
-                      final updated = await showAddRoomVoteDialog(
-                        context,
-                        authorUid: myMember.uid,
-                        existingVote: vote,
-                      );
-                      if (updated != null) {
-                        ref.read(scheduleRoomsProvider.notifier).updateRoomVote(room.id, updated);
-                      }
-                    } else if (val == 'close') {
-                      ref.read(scheduleRoomsProvider.notifier).closeRoomVote(room.id, vote.id);
-                    } else if (val == 'delete') {
-                      ref.read(trashBinProvider.notifier).moveToTrash(
-                            TrashItem(
-                              id: 'trash-vote-${vote.id}',
-                              entityType: TrashEntityType.vote,
-                              originalTitle: vote.title,
-                              deletedAt: DateTime.now(),
-                              originalData: vote.toJson(),
-                              roomId: room.id,
-                            ),
-                          );
-                      ref.read(scheduleRoomsProvider.notifier).deleteRoomVote(room.id, vote.id);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('투표가 휴지통으로 이동되었습니다 (30일 보존)')),
-                      );
-                    }
-                  },
-                  itemBuilder: (ctx) => [
-                    if (!isClosed)
-                      const PopupMenuItem(value: 'close', child: Text('🔒 조기 마감하기')),
-                    const PopupMenuItem(value: 'edit', child: Text('✏️ 투표 수정')),
-                    const PopupMenuItem(value: 'delete', child: Text('🗑️ 삭제 (휴지통)')),
-                  ],
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            vote.title,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
-          ),
-          if (vote.description != null) ...[
-            const SizedBox(height: 4),
-            Text(vote.description!, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
-          ],
-          const SizedBox(height: 12),
-
-          // Options List with Bar Gauges
-          for (final opt in vote.options) ...[
-            () {
-              final isVoted = opt.voterUids.contains(myMember.uid);
-              final ratio = totalVoters == 0 ? 0.0 : (opt.voterUids.length / totalVoters);
-              final voterMembers = room.members
-                  .where((m) => opt.voterUids.contains(m.uid))
-                  .toList();
-
-              return GestureDetector(
-                onTap: isClosed
-                    ? null
-                    : () {
-                        ref.read(scheduleRoomsProvider.notifier).castVote(
-                              roomId: room.id,
-                              voteId: vote.id,
-                              optionId: opt.id,
-                              voterUid: myMember.uid,
-                            );
-                      },
-                child: Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: isVoted ? const Color(0xFFF8FAFC) : Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: isVoted ? const Color(0xFF0F172A) : const Color(0xFFE2E8F0),
-                      width: isVoted ? 1.5 : 1,
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            isVoted ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                            size: 16,
-                            color: isVoted ? const Color(0xFF0F172A) : Colors.grey,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              opt.text,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: isVoted ? FontWeight.w800 : FontWeight.w600,
-                                color: const Color(0xFF0F172A),
-                              ),
-                            ),
-                          ),
-                          Text(
-                            '${opt.voterUids.length}표 (${(ratio * 100).toInt()}%)',
-                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF64748B)),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      // Progress Bar Gauge
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: LinearProgressIndicator(
-                          value: ratio,
-                          backgroundColor: const Color(0xFFF1F5F9),
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            isVoted ? const Color(0xFF0F172A) : const Color(0xFF94A3B8),
-                          ),
-                          minHeight: 6,
-                        ),
-                      ),
-                      // 익명이 아닐 경우 투표자 프로필 뱃지 노출
-                      if (!vote.isAnonymous && voterMembers.isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        Wrap(
-                          spacing: 4,
-                          children: voterMembers.map((m) {
-                            return Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: _hexToColor(m.colorHex).withValues(alpha: 0.3),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  HaruChipIconViewer(
-                                    iconKey: m.icon,
-                                    size: 11,
-                                    circular: true,
-                                  ),
-                                  const SizedBox(width: 3),
-                                  Text(
-                                    m.name,
-                                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
-                                  ),
-                                ],
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              );
-            }(),
-          ],
-
-          // 다시 투표하기 버튼
-          if (!isClosed && myVotedCount > 0)
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: () {
-                  ref.read(scheduleRoomsProvider.notifier).reVote(room.id, vote.id, myMember.uid);
-                },
-                icon: const Icon(Icons.refresh_rounded, size: 14),
-                label: const Text('다시 투표하기', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-              ),
-            ),
         ],
       ),
     );
@@ -2483,6 +2209,417 @@ class _ScheduleRoomDetailScreenState
           const SizedBox(height: 8),
           const Text('송금할 금액과 수취 계좌는 정산 계산 화면에서 확인해 주세요.', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
 
+        ],
+      ),
+    );
+  }
+}
+
+/// 개별 투표 카드 위젯 — 마감 기한이 있는 활성 투표에만 1초 카운트다운 타이머를 국소화한다.
+class _RoomVoteCard extends ConsumerStatefulWidget {
+  const _RoomVoteCard({
+    super.key,
+    required this.room,
+    required this.vote,
+    required this.myMember,
+  });
+
+  final ScheduleRoom room;
+  final RoomVote vote;
+  final RoomMember myMember;
+
+  @override
+  ConsumerState<_RoomVoteCard> createState() => _RoomVoteCardState();
+}
+
+class _RoomVoteCardState extends ConsumerState<_RoomVoteCard> {
+  Timer? _countdownTimer;
+
+  bool get _needsCountdownTimer =>
+      !widget.vote.isClosed &&
+      widget.vote.deadline != null &&
+      !widget.vote.isExpiredOrClosed;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncCountdownTimer();
+  }
+
+  @override
+  void didUpdateWidget(covariant _RoomVoteCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncCountdownTimer();
+  }
+
+  @override
+  void dispose() {
+    _countdownTimer?.cancel();
+    super.dispose();
+  }
+
+  void _syncCountdownTimer() {
+    if (_needsCountdownTimer) {
+      _countdownTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted) return;
+        setState(() {});
+        if (!_needsCountdownTimer) {
+          _countdownTimer?.cancel();
+          _countdownTimer = null;
+        }
+      });
+    } else {
+      _countdownTimer?.cancel();
+      _countdownTimer = null;
+    }
+  }
+
+  Color _hexToColor(String hex) {
+    final clean = hex.replaceAll('#', '');
+    return Color(int.parse('FF$clean', radix: 16));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final room = widget.room;
+    final vote = widget.vote;
+    final myMember = widget.myMember;
+    final totalVoters =
+        vote.options.fold<int>(0, (sum, o) => sum + o.voterUids.length);
+    final isClosed = vote.isExpiredOrClosed;
+    final isCreator = vote.authorUid == myMember.uid ||
+        (room.members.isNotEmpty && room.members.first.uid == myMember.uid);
+    final myVotedCount =
+        vote.options.where((o) => o.voterUids.contains(myMember.uid)).length;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.02),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header badges & Countdown Timer
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: isClosed
+                      ? const Color(0xFFF1F5F9)
+                      : const Color(0xFFEFF6FF),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  isClosed ? '종료됨' : (vote.allowMultiple ? '복수 투표' : '단일 투표'),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: isClosed
+                        ? const Color(0xFF64748B)
+                        : const Color(0xFF2563EB),
+                  ),
+                ),
+              ),
+              if (vote.isAnonymous) ...[
+                const SizedBox(width: 4),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF3E8FF),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: const Text(
+                    '익명',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF7E22CE),
+                    ),
+                  ),
+                ),
+              ],
+              const Spacer(),
+              // Realtime Countdown Timer — 좁은 폭에서는 남은 시간 글자를 말줄임
+              Flexible(
+                flex: 4,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: isClosed
+                        ? const Color(0xFFF1F5F9)
+                        : const Color(0xFFFEF2F2),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.timer_outlined,
+                        size: 12,
+                        color: isClosed
+                            ? const Color(0xFF64748B)
+                            : const Color(0xFFDC2626),
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          vote.remainingTimeLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: isClosed
+                                ? const Color(0xFF64748B)
+                                : const Color(0xFFDC2626),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (isCreator) ...[
+                const SizedBox(width: 4),
+                PopupMenuButton<String>(
+                  icon: const Icon(
+                    Icons.more_vert_rounded,
+                    size: 18,
+                    color: Colors.grey,
+                  ),
+                  onSelected: (val) async {
+                    if (val == 'edit') {
+                      final updated = await showAddRoomVoteDialog(
+                        context,
+                        authorUid: myMember.uid,
+                        existingVote: vote,
+                      );
+                      if (updated != null && mounted) {
+                        ref
+                            .read(scheduleRoomsProvider.notifier)
+                            .updateRoomVote(room.id, updated);
+                      }
+                    } else if (val == 'close') {
+                      ref
+                          .read(scheduleRoomsProvider.notifier)
+                          .closeRoomVote(room.id, vote.id);
+                    } else if (val == 'delete') {
+                      ref.read(trashBinProvider.notifier).moveToTrash(
+                            TrashItem(
+                              id: 'trash-vote-${vote.id}',
+                              entityType: TrashEntityType.vote,
+                              originalTitle: vote.title,
+                              deletedAt: DateTime.now(),
+                              originalData: vote.toJson(),
+                              roomId: room.id,
+                            ),
+                          );
+                      ref
+                          .read(scheduleRoomsProvider.notifier)
+                          .deleteRoomVote(room.id, vote.id);
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('투표가 휴지통으로 이동되었습니다 (30일 보존)'),
+                        ),
+                      );
+                    }
+                  },
+                  itemBuilder: (ctx) => [
+                    if (!isClosed)
+                      const PopupMenuItem(
+                        value: 'close',
+                        child: Text('🔒 조기 마감하기'),
+                      ),
+                    const PopupMenuItem(value: 'edit', child: Text('✏️ 투표 수정')),
+                    const PopupMenuItem(
+                      value: 'delete',
+                      child: Text('🗑️ 삭제 (휴지통)'),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            vote.title,
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF0F172A),
+            ),
+          ),
+          if (vote.description != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              vote.description!,
+              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+            ),
+          ],
+          const SizedBox(height: 12),
+
+          // Options List with Bar Gauges
+          for (final opt in vote.options) ...[
+            () {
+              final isVoted = opt.voterUids.contains(myMember.uid);
+              final ratio =
+                  totalVoters == 0 ? 0.0 : (opt.voterUids.length / totalVoters);
+              final voterMembers = room.members
+                  .where((m) => opt.voterUids.contains(m.uid))
+                  .toList();
+
+              return GestureDetector(
+                onTap: isClosed
+                    ? null
+                    : () {
+                        ref.read(scheduleRoomsProvider.notifier).castVote(
+                              roomId: room.id,
+                              voteId: vote.id,
+                              optionId: opt.id,
+                              voterUid: myMember.uid,
+                            );
+                      },
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: isVoted ? const Color(0xFFF8FAFC) : Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: isVoted
+                          ? const Color(0xFF0F172A)
+                          : const Color(0xFFE2E8F0),
+                      width: isVoted ? 1.5 : 1,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            isVoted
+                                ? Icons.check_circle_rounded
+                                : Icons.radio_button_unchecked_rounded,
+                            size: 16,
+                            color: isVoted
+                                ? const Color(0xFF0F172A)
+                                : Colors.grey,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              opt.text,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight:
+                                    isVoted ? FontWeight.w800 : FontWeight.w600,
+                                color: const Color(0xFF0F172A),
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '${opt.voterUids.length}표 (${(ratio * 100).toInt()}%)',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF64748B),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      // Progress Bar Gauge
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: ratio,
+                          backgroundColor: const Color(0xFFF1F5F9),
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            isVoted
+                                ? const Color(0xFF0F172A)
+                                : const Color(0xFF94A3B8),
+                          ),
+                          minHeight: 6,
+                        ),
+                      ),
+                      // 익명이 아닐 경우 투표자 프로필 뱃지 노출
+                      if (!vote.isAnonymous && voterMembers.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 4,
+                          children: voterMembers.map((m) {
+                            return Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: _hexToColor(m.colorHex)
+                                    .withValues(alpha: 0.3),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  HaruChipIconViewer(
+                                    iconKey: m.icon,
+                                    size: 11,
+                                    circular: true,
+                                  ),
+                                  const SizedBox(width: 3),
+                                  Text(
+                                    m.name,
+                                    style: const TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                      color: Color(0xFF1E293B),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            }(),
+          ],
+
+          // 다시 투표하기 버튼
+          if (!isClosed && myVotedCount > 0)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () {
+                  ref
+                      .read(scheduleRoomsProvider.notifier)
+                      .reVote(room.id, vote.id, myMember.uid);
+                },
+                icon: const Icon(Icons.refresh_rounded, size: 14),
+                label: const Text(
+                  '다시 투표하기',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
         ],
       ),
     );

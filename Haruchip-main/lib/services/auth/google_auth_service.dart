@@ -19,9 +19,25 @@ class GoogleAuthService {
 
   Future<void>? _initFuture;
 
+  bool get _hasRequiredClientIds {
+    if (SocialKeys.googleServerClientId.isEmpty) return false;
+    if (defaultTargetPlatform == TargetPlatform.iOS &&
+        SocialKeys.googleIosClientId.isEmpty) {
+      return false;
+    }
+    return true;
+  }
+
   Future<void> _ensureInitialized() async {
+    if (!_hasRequiredClientIds) {
+      throw const AuthUnavailableException(
+        '구글 로그인 클라이언트 ID가 설정되지 않았어요 (--dart-define-from-file=env/dev.json 확인).',
+      );
+    }
     final future = _initFuture ??= GoogleSignIn.instance.initialize(
-      clientId: defaultTargetPlatform == TargetPlatform.iOS ? SocialKeys.googleIosClientId : null,
+      clientId: defaultTargetPlatform == TargetPlatform.iOS
+          ? SocialKeys.googleIosClientId
+          : null,
       serverClientId: SocialKeys.googleServerClientId,
     );
     try {
@@ -67,6 +83,7 @@ class GoogleAuthService {
   /// 토큰은 메모리에서만 쓰고 저장·로그하지 않는다. 만료 갱신은 구글 SDK가 한다.
   Future<String?> calendarAccessToken({required bool interactive}) async {
     if (kIsWeb) return null;
+    if (!interactive && !_hasRequiredClientIds) return null;
     await _ensureInitialized();
     final client = GoogleSignIn.instance.authorizationClient;
     try {
@@ -82,13 +99,13 @@ class GoogleAuthService {
 
   /// 서버가 401 을 준 토큰을 SDK 캐시에서 지워, 다음 요청 때 새 토큰을 받게 한다.
   Future<void> clearCalendarToken(String accessToken) async {
-    if (kIsWeb) return;
+    if (kIsWeb || !_hasRequiredClientIds) return;
     await _ensureInitialized();
     await GoogleSignIn.instance.authorizationClient.clearAuthorizationToken(accessToken: accessToken);
   }
 
   Future<void> signOut() async {
-    if (kIsWeb) return;
+    if (kIsWeb || _initFuture == null || !_hasRequiredClientIds) return;
     await _ensureInitialized();
     await GoogleSignIn.instance.signOut();
   }

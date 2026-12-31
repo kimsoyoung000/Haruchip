@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -5,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/icons/haruchip_icon_picker.dart';
 import '../../../core/icons/haruchip_icon_registry.dart';
 import '../../../core/icons/haruchip_icon_viewer.dart';
+import '../../../core/permissions/native_permission_service.dart';
 import '../../../core/security/input_sanitizer.dart';
 import '../../../core/theme/app_font_settings_provider.dart';
 import '../../../core/utils/safe_image_widget.dart';
@@ -13,6 +16,7 @@ import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
 import '../../../services/api/api_config.dart';
+import '../../../services/notification/push_service.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../calendar/providers/calendar_display_settings_provider.dart';
 import '../../calendar/providers/schedule_room_provider.dart';
@@ -26,6 +30,7 @@ import '../../home/providers/main_tab_provider.dart';
 import '../../home/screens/trash_bin_screen.dart';
 import '../../home/widgets/dashboard_category_filter_sheet.dart';
 import '../../onboarding/models/legal_consent.dart';
+import '../../onboarding/providers/app_permissions_provider.dart';
 import '../../onboarding/providers/calendar_integration_provider.dart';
 import '../../onboarding/providers/dashboard_view_mode_provider.dart';
 import '../../onboarding/screens/app_permission_screen.dart';
@@ -63,6 +68,43 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
   // 모임 공유 캘린더 알림 & 화면 잠금 토글 상태
   bool _groupSharedAlarmEnabled = true;
   bool _screenLockEnabled = false;
+
+  Future<void> _handleGroupSharedAlarmToggle(bool enabled) async {
+    if (!enabled) {
+      setState(() => _groupSharedAlarmEnabled = false);
+      return;
+    }
+    final adapter = ref.read(nativePermissionAdapterProvider);
+    var outcome = await adapter.check('notification');
+    if (!outcome.isUsable) {
+      outcome = await adapter.request('notification');
+    }
+    if (!mounted) return;
+    if (outcome.isUsable) {
+      ref.read(appPermissionsProvider.notifier).setPermission('notification', true);
+      unawaited(PushService.instance.syncRegistrationIfAuthorized());
+      setState(() => _groupSharedAlarmEnabled = true);
+      return;
+    }
+    setState(() => _groupSharedAlarmEnabled = false);
+    if (outcome == NativePermissionOutcome.permanentlyDenied) {
+      await showPermanentlyDeniedSettingsDialog(
+        context,
+        permissionTitle: '알림',
+        purpose: '모임 일정 확정·공지·투표 업데이트 푸시 알림',
+        onOpenSettings: adapter.openSettings,
+      );
+      return;
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('알림 권한을 허용해야 푸시 알림을 받을 수 있어요.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
 
   /// 프로필 아이콘/사진 변경 바텀시트 (HaruChipIconPicker 연동 + 즉시 전역 상태 & 모임 동기화)
   Future<void> _openAvatarPicker() async {
@@ -1217,8 +1259,7 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
                           Switch.adaptive(
                             value: _groupSharedAlarmEnabled,
                             activeTrackColor: AppColors.chipGoldOutline,
-                            onChanged: (v) =>
-                                setState(() => _groupSharedAlarmEnabled = v),
+                            onChanged: _handleGroupSharedAlarmToggle,
                           ),
                         ],
                       ),
@@ -1321,7 +1362,8 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
                       onTap: () {
                         Navigator.of(context).push(
                           MaterialPageRoute(
-                            builder: (_) => const AppPermissionScreen(),
+                            builder: (_) =>
+                                const AppPermissionScreen(isSettingsMode: true),
                           ),
                         );
                       },

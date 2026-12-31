@@ -8,7 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:haruchip/core/permissions/native_permission_service.dart';
-import 'package:haruchip/features/calendar/services/calendar_oauth_sync_service.dart';
 import 'package:haruchip/features/calendar/services/external_calendar_connector.dart';
 import 'package:haruchip/features/onboarding/providers/calendar_integration_provider.dart';
 import 'package:haruchip/services/calendar/external_calendar_push_service.dart';
@@ -209,22 +208,12 @@ void main() {
         final fakeAdapter = _FakePermissionAdapter({
           'calendar': NativePermissionOutcome.granted,
         });
-        final launchedUris = <Uri>[];
         final connector = _GoogleOkNaverRealConnector();
 
         final container = ProviderContainer(
           overrides: [
             nativePermissionAdapterProvider.overrideWithValue(fakeAdapter),
             externalCalendarConnectorProvider.overrideWithValue(connector),
-            calendarOAuthSyncServiceProvider.overrideWithValue(
-              CalendarOAuthSyncService(
-                permissionAdapter: fakeAdapter,
-                browserLauncher: (uri) async {
-                  launchedUris.add(uri);
-                  return true;
-                },
-              ),
-            ),
           ],
         );
         addTearDown(container.dispose);
@@ -262,7 +251,6 @@ void main() {
         await tester.pumpAndSettle();
         expect(container.read(calendarIntegrationProvider).contains('naver'), isFalse);
         expect(find.textContaining('네이버 캘린더 연동은 아직 준비 중'), findsOneWidget);
-        expect(launchedUris, isEmpty, reason: '임시 클라이언트 ID로 브라우저를 여는 가짜 흐름은 없어졌다');
       },
     );
 

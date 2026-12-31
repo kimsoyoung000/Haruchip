@@ -51,22 +51,15 @@ String pickApiBaseUrl({required String defined, required bool release}) {
   return 'http://localhost:8080';
 }
 
-/// 소셜 SDK 키 — 전부 빌드 시 주입 (env/dev.json → --dart-define-from-file).
-/// 카카오 네이티브 앱 키 / 네이버 클라이언트 ID·시크릿은 앱에 포함되는 값이라
-/// 서버 비밀키와 달리 "공개 식별자"지만, 그래도 커밋하지 않고 환경 파일로 관리한다.
+/// 소셜 SDK 키 — 전부 빌드 시 주입 (`--dart-define-from-file=env/dev.json` 또는 `--dart-define`).
+/// 공개 저장소 보호를 위해 기본값을 코드에 하드코딩하지 않고 환경 변수 주입만으로 동작한다.
 abstract final class SocialKeys {
   static const kakaoNativeAppKey = String.fromEnvironment('KAKAO_NATIVE_APP_KEY');
   static const kakaoJavaScriptAppKey = String.fromEnvironment('KAKAO_JAVASCRIPT_APP_KEY');
 
   /// 구글: Android 는 웹 클라이언트 ID(serverClientId) 가 있어야 백엔드가 검증할 idToken 이 나온다.
-  static const googleServerClientId = String.fromEnvironment(
-    'GOOGLE_SERVER_CLIENT_ID',
-    defaultValue: '932846129523-thk0m57ug48ff3hbn5necvd78eqqpbu9.apps.googleusercontent.com',
-  );
+  static const googleServerClientId = String.fromEnvironment('GOOGLE_SERVER_CLIENT_ID');
 
-  /// 구글: iOS 클라이언트 ID (Firebase 제거로 GoogleService-Info.plist 대신 여기서 넘긴다)
-  static const googleIosClientId = String.fromEnvironment(
-    'GOOGLE_IOS_CLIENT_ID',
-    defaultValue: '932846129523-k3t7n73798jvfkftrhdf5gn3cqho1k31.apps.googleusercontent.com',
-  );
+  /// 구글: iOS 클라이언트 ID (GoogleService-Info.plist 대신 빌드 환경 변수로 주입한다)
+  static const googleIosClientId = String.fromEnvironment('GOOGLE_IOS_CLIENT_ID');
 }

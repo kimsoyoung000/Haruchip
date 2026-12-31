@@ -1,15 +1,20 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/permissions/native_permission_service.dart';
 import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
 import '../../../services/calendar/external_calendar_push_service.dart';
+import '../../../services/notification/push_service.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../home/screens/trash_bin_screen.dart';
+import '../../onboarding/providers/app_permissions_provider.dart';
 import '../../onboarding/screens/login_screen.dart';
 import '../../onboarding/screens/splash_screen.dart';
 import '../../trash/providers/trash_provider.dart';
@@ -614,7 +619,39 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       Switch.adaptive(
                         value: _pushEnabled,
                         activeTrackColor: const Color(0xFF007AFF),
-                        onChanged: (val) => setState(() => _pushEnabled = val),
+                        onChanged: (val) async {
+                          if (!val) {
+                            setState(() => _pushEnabled = false);
+                            return;
+                          }
+                          final adapter =
+                              ref.read(nativePermissionAdapterProvider);
+                          var outcome = await adapter.check('notification');
+                          if (!outcome.isUsable) {
+                            outcome = await adapter.request('notification');
+                          }
+                          if (!context.mounted) return;
+                          if (outcome.isUsable) {
+                            ref
+                                .read(appPermissionsProvider.notifier)
+                                .setPermission('notification', true);
+                            unawaited(
+                              PushService.instance.syncRegistrationIfAuthorized(),
+                            );
+                            setState(() => _pushEnabled = true);
+                            return;
+                          }
+                          setState(() => _pushEnabled = false);
+                          if (outcome ==
+                              NativePermissionOutcome.permanentlyDenied) {
+                            await showPermanentlyDeniedSettingsDialog(
+                              context,
+                              permissionTitle: '알림',
+                              purpose: 'D-Day 및 모임 업데이트 푸시 알림 수신',
+                              onOpenSettings: adapter.openSettings,
+                            );
+                          }
+                        },
                       ),
                     ],
                   ),

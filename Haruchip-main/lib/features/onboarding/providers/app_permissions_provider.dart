@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/permissions/native_permission_service.dart';
+import '../../../services/notification/push_service.dart';
 import '../models/app_permissions.dart';
 
 /// 앱 네이티브 OS 접근 권한 상태 관리 노티파이어 (`permission_handler` 실기기 연동)
@@ -52,6 +55,9 @@ class AppPermissionsNotifier extends StateNotifier<AppPermissionsState> {
       );
     } else {
       setPermission(key, outcome.isUsable);
+      if (key == 'notification' && outcome.isUsable) {
+        unawaited(PushService.instance.syncRegistrationIfAuthorized());
+      }
     }
     _syncWithLocalAndServer();
     return outcome;
@@ -79,6 +85,9 @@ class AppPermissionsNotifier extends StateNotifier<AppPermissionsState> {
         );
       } else {
         setPermission(item.key, outcome.isUsable);
+        if (item.key == 'notification' && outcome.isUsable) {
+          unawaited(PushService.instance.syncRegistrationIfAuthorized());
+        }
       }
       if (outcome == NativePermissionOutcome.permanentlyDenied) {
         permanentlyDeniedKeys.add(item.key);

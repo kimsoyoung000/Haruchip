@@ -23,36 +23,93 @@ class PushService {
 
   String? _token;
   String? _registeredUid;
+  bool _initialized = false;
 
   Future<void> initialize() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    if (_initialized) return;
     try {
       await Firebase.initializeApp();
+      _initialized = true;
       final auth = AuthService.instance;
       auth.beforeSignOut = _unregister;
       FirebaseMessaging.onMessage.listen((_) => _foreground.add(null));
       FirebaseMessaging.instance.onTokenRefresh.listen((token) {
         _token = token;
         _registeredUid = null;
-        _register(auth.currentUser?.id);
+        _registerIfAuthorized(auth.currentUser?.id);
       });
-      auth.authStateChanges.listen((user) => _register(user?.id));
-      await _register(auth.currentUser?.id);
+      auth.authStateChanges.listen((user) => _registerIfAuthorized(user?.id));
+      await _registerIfAuthorized(auth.currentUser?.id);
     } catch (e) {
       developer.log('push disabled: $e', name: 'Haruchip.Push');
     }
   }
 
-  Future<void> _register(String? uid) async {
+  /// 온보딩 권한 안내 단계나 설정 화면에서 사용자가 알림을 켤 때만 OS 권한 팝업을 띄우고
+  /// 허용된 경우에만 FCM 토큰을 서버에 등록한다.
+  Future<bool> requestPermissionAndRegister() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      if (!_initialized) {
+        await initialize();
+      }
+      if (!_initialized) return false;
+      final settings = await FirebaseMessaging.instance.requestPermission();
+      final authorized = _isAuthorizedStatus(settings.authorizationStatus);
+      if (authorized) {
+        await _registerIfAuthorized(
+          AuthService.instance.currentUser?.id,
+          force: true,
+        );
+      }
+      return authorized;
+    } catch (e) {
+      developer.log('push permission request failed: $e', name: 'Haruchip.Push');
+      return false;
+    }
+  }
+
+  /// 온보딩 권한 화면(`permission_handler`) 등 외부 흐름에서 알림 권한을 이미 허용받은 직후
+  /// 중복 팝업 없이 토큰만 서버에 등록한다.
+  Future<void> syncRegistrationIfAuthorized() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      if (!_initialized) {
+        await initialize();
+      }
+      if (!_initialized) return;
+      await _registerIfAuthorized(
+        AuthService.instance.currentUser?.id,
+        force: true,
+      );
+    } catch (e) {
+      developer.log('push sync failed: $e', name: 'Haruchip.Push');
+    }
+  }
+
+  bool _isAuthorizedStatus(AuthorizationStatus status) =>
+      status == AuthorizationStatus.authorized ||
+      status == AuthorizationStatus.provisional;
+
+  /// 로그인 직후 자동으로 OS 알림 권한 팝업을 띄우지 않는다.
+  /// 이미 알림 권한이 허용된 기기에서만 조용히 FCM 토큰을 등록한다.
+  Future<void> _registerIfAuthorized(String? uid, {bool force = false}) async {
     final api = AuthService.instance.api;
     if (uid == null) {
       _registeredUid = null;
       return;
     }
-    if (api == null || uid == _registeredUid) return;
+    if (!_initialized || api == null) return;
+    if (!force && uid == _registeredUid) return;
     _registeredUid = uid;
     try {
-      await FirebaseMessaging.instance.requestPermission();
+      final settings =
+          await FirebaseMessaging.instance.getNotificationSettings();
+      if (!_isAuthorizedStatus(settings.authorizationStatus)) {
+        _registeredUid = null;
+        return;
+      }
       final token = _token ??= await FirebaseMessaging.instance.getToken();
       if (token == null) {
         _registeredUid = null;
@@ -61,7 +118,7 @@ class PushService {
       if (kDebugMode) debugPrint('FCM token: $token');
       await api.put<void>('/api/devices', data: {'token': token});
     } catch (e) {
-      _registeredUid = null; // 다음 로그인 상태 변화 때 다시 시도
+      _registeredUid = null; // 다음 로그인 상태 변화 또는 권한 허용 시 다시 시도
       developer.log('push register failed: $e', name: 'Haruchip.Push');
     }
   }
