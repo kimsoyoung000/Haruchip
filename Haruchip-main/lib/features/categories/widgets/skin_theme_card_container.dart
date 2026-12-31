@@ -357,6 +357,7 @@ class SkinThemeCardContainer extends StatelessWidget {
         ? DecorationImage(
             image: resolvedPhotoProvider,
             fit: BoxFit.cover,
+            onError: (_, __) {},
           )
         : null;
 

@@ -115,7 +115,7 @@ class _AddRoomVoteDialogState extends State<_AddRoomVoteDialog> {
       lastDate: DateTime.now().add(const Duration(days: 365)),
       title: '투표 마감 날짜 선택',
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         _deadlineDate = picked;
       });
@@ -138,7 +138,7 @@ class _AddRoomVoteDialogState extends State<_AddRoomVoteDialog> {
       showAllDayToggle: false,
       title: '투표 마감 시간 선택',
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         _deadlineTime = TimeOfDay(hour: picked.hour, minute: picked.minute);
       });

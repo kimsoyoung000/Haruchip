@@ -380,7 +380,14 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Text('특정 항목 예외 공제 (술값 등)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF64748B))),
+                              const Expanded(
+                                child: Text(
+                                  '특정 항목 예외 공제 (술값 등)',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF64748B)),
+                                ),
+                              ),
                               TextButton.icon(
                                 onPressed: () {
                                   final title = exceptionNameController.text.trim();
@@ -763,10 +770,15 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          '참여 인원: ${room.members.length}명',
-                          style: const TextStyle(fontSize: 12, color: Color(0xFFCBD5E1)),
+                        Expanded(
+                          child: Text(
+                            '참여 인원: ${room.members.length}명',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12, color: Color(0xFFCBD5E1)),
+                          ),
                         ),
+                        const SizedBox(width: 8),
                         InkWell(
                           onTap: () => _showAddRoundDialog(room),
                           child: const Row(

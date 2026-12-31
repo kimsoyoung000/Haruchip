@@ -723,7 +723,7 @@ class _MemberEditSheetState extends State<_MemberEditSheet> {
         maxWidth: 512,
         maxHeight: 512,
       );
-      if (file != null) {
+      if (file != null && mounted) {
         setState(() => _photoUrl = file.path);
       }
     } catch (_) {}

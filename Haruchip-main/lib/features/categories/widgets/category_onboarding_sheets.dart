@@ -411,7 +411,7 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
                       firstDate: DateTime(1900),
                       lastDate: DateTime(2100),
                     );
-                    if (picked != null) {
+                    if (picked != null && mounted) {
                       setState(() {
                         _enlistDate = picked;
                         _dischargeDate = defaultDischargeDate(picked, _branch);
@@ -462,7 +462,7 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
                       firstDate: DateTime(1900),
                       lastDate: DateTime(2100),
                     );
-                    if (picked != null) {
+                    if (picked != null && mounted) {
                       setState(() => _dischargeDate = picked);
                     }
                   },
@@ -560,7 +560,7 @@ class _MilitaryOnboardingSheetState extends ConsumerState<_MilitaryOnboardingShe
                       firstDate: DateTime(1900),
                       lastDate: DateTime(2100),
                     );
-                    if (picked != null) {
+                    if (picked != null && mounted) {
                       setState(() => _nextLeaveDate = picked);
                     }
                   },
@@ -1381,7 +1381,7 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
                       firstDate: DateTime(1900),
                       lastDate: DateTime(2100),
                     );
-                    if (picked != null) {
+                    if (picked != null && mounted) {
                       setState(() => _birthDate = picked);
                     }
                   },
@@ -1898,7 +1898,7 @@ class _SoloOnboardingSheetState extends ConsumerState<_SoloOnboardingSheet> {
                       firstDate: DateTime(1900),
                       lastDate: DateTime(2100),
                     );
-                    if (picked != null) {
+                    if (picked != null && mounted) {
                       setState(() {
                         if (isSelfCare) {
                           _selfCareStartDate = picked;
@@ -2571,7 +2571,7 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                       firstDate: DateTime(1900),
                       lastDate: DateTime(2100),
                     );
-                    if (picked != null) {
+                    if (picked != null && mounted) {
                       setState(() => _fandomStartDate = picked);
                     }
                   },
@@ -2608,7 +2608,7 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
                       firstDate: DateTime(1950),
                       lastDate: DateTime(2100),
                     );
-                    if (picked != null) {
+                    if (picked != null && mounted) {
                       setState(() => _debutDate = picked);
                     }
                   },
@@ -3234,7 +3234,7 @@ class _CustomOnboardingSheetState extends ConsumerState<_CustomOnboardingSheet> 
                       firstDate: DateTime(1900),
                       lastDate: DateTime(2100),
                     );
-                    if (picked != null) {
+                    if (picked != null && mounted) {
                       setState(() => _startDate = picked);
                     }
                   },
@@ -3399,6 +3399,7 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
       );
       if (pickedFile != null) {
         final bytes = await pickedFile.readAsBytes();
+        if (!mounted || index < 0 || index >= _pets.length) return;
         final base64String = base64Encode(bytes);
         final dataUrl = 'data:image/jpeg;base64,$base64String';
         setState(() {
@@ -3972,7 +3973,7 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                 firstDate: DateTime(1900),
                 lastDate: DateTime(2100),
               );
-              if (picked != null) {
+              if (picked != null && mounted) {
                 setState(() {
                   _pets[index] = pet.copyWith(adoptionDate: picked);
                 });
@@ -4048,7 +4049,7 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                   firstDate: DateTime(1900),
                   lastDate: DateTime(2100),
                 );
-                if (picked != null) {
+                if (picked != null && mounted) {
                   setState(() {
                     _pets[index] = pet.copyWith(birthDate: picked);
                   });

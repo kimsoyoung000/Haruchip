@@ -617,8 +617,10 @@ class CalendarScreen extends ConsumerWidget {
         );
       },
     ).whenComplete(() {
-      yearCtrl.dispose();
-      monthCtrl.dispose();
+      Future<void>.delayed(const Duration(milliseconds: 350), () {
+        yearCtrl.dispose();
+        monthCtrl.dispose();
+      });
     });
   }
 

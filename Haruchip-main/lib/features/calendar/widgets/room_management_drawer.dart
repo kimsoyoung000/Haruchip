@@ -684,7 +684,7 @@ class RoomManagementDrawer extends ConsumerWidget {
         ),
       ),
     );
-    nickCtrl.dispose();
+    Future<void>.delayed(const Duration(milliseconds: 350), nickCtrl.dispose);
   }
 
   @override

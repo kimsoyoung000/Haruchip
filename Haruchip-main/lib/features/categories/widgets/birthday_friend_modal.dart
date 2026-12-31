@@ -602,7 +602,11 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
               shape: BoxShape.circle,
               border: Border.all(color: tokens.borderColor, width: 3),
               image: imageProvider != null
-                  ? DecorationImage(image: imageProvider, fit: BoxFit.cover)
+                  ? DecorationImage(
+                      image: imageProvider,
+                      fit: BoxFit.cover,
+                      onError: (_, __) {},
+                    )
                   : null,
             ),
             child: imageProvider == null

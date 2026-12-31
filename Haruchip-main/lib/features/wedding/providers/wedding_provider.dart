@@ -311,8 +311,8 @@ class WeddingNotifier extends Notifier<List<WeddingItem>> {
 
   /// 항목 삭제 및 캘린더 연쇄 제거
   void removeItem(String id) {
-    final target = state.firstWhere((item) => item.id == id,
-        orElse: () => state.first);
+    final target = state.where((item) => item.id == id).firstOrNull;
+    if (target == null) return;
     if (target.syncedPlanId != null) {
       ref.read(planListProvider.notifier).removeItem(target.syncedPlanId!);
     }

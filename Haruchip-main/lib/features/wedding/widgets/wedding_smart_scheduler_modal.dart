@@ -65,7 +65,7 @@ class _WeddingSmartSchedulerModalState
       lastDate: DateTime.now().add(const Duration(days: 365 * 3)),
     );
 
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() => _selectedWeddingDate = picked);
     }
   }

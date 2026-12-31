@@ -107,7 +107,7 @@ class _HaruCalendarPickerState extends State<HaruCalendarPicker> {
       },
     );
 
-    if (result != null) {
+    if (result != null && mounted) {
       setState(() {
         _currentMonth = result;
       });

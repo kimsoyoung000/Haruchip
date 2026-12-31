@@ -195,7 +195,7 @@ class _BabyGrowthRecordSheetState extends State<_BabyGrowthRecordSheet> {
                       firstDate: DateTime(1900),
                       lastDate: DateTime(2100),
                     );
-                    if (picked != null) {
+                    if (picked != null && mounted) {
                       setState(() => _date = picked);
                     }
                   },

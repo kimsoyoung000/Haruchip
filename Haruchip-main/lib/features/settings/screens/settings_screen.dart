@@ -188,9 +188,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       title: '하루 브리핑 알림 시간',
     );
     if (picked != null) {
+      if (!mounted) return;
       final tod = TimeOfDay(hour: picked.hour, minute: picked.minute);
       setState(() => _dailyBriefingTime = tod);
-      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('⏰ 매일 아침 ${tod.hour.toString().padLeft(2, '0')}:${tod.minute.toString().padLeft(2, '0')}에 하루 브리핑 알림이 발송됩니다.'),

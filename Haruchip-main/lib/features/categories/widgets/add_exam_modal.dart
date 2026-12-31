@@ -608,12 +608,14 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
         );
       },
     ).whenComplete(() {
-      nameCtrl.dispose();
-      timeCtrl.dispose();
-      locCtrl.dispose();
-      seatCtrl.dispose();
-      regCtrl.dispose();
-      checklistCtrl.dispose();
+      Future<void>.delayed(const Duration(milliseconds: 350), () {
+        nameCtrl.dispose();
+        timeCtrl.dispose();
+        locCtrl.dispose();
+        seatCtrl.dispose();
+        regCtrl.dispose();
+        checklistCtrl.dispose();
+      });
     });
   }
 
@@ -816,12 +818,14 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
         );
       },
     ).whenComplete(() {
-      nameCtrl.dispose();
-      periodCtrl.dispose();
-      startCtrl.dispose();
-      endCtrl.dispose();
-      roomCtrl.dispose();
-      memoCtrl.dispose();
+      Future<void>.delayed(const Duration(milliseconds: 350), () {
+        nameCtrl.dispose();
+        periodCtrl.dispose();
+        startCtrl.dispose();
+        endCtrl.dispose();
+        roomCtrl.dispose();
+        memoCtrl.dispose();
+      });
     });
   }
 

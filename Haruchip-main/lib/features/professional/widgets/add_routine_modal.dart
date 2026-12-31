@@ -116,7 +116,7 @@ class _AddRoutineModalState extends State<_AddRoutineModal> {
       showAllDayToggle: false,
       title: '루틴 시작 시간 선택',
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() => _startTime = TimeOfDay(hour: picked.hour, minute: picked.minute));
     }
   }
@@ -131,7 +131,7 @@ class _AddRoutineModalState extends State<_AddRoutineModal> {
       showAllDayToggle: false,
       title: '루틴 종료 시간 선택',
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() => _endTime = TimeOfDay(hour: picked.hour, minute: picked.minute));
     }
   }

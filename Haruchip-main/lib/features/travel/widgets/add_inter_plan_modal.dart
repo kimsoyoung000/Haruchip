@@ -109,7 +109,7 @@ class _AddInterPlanModalState extends ConsumerState<AddInterPlanModal> {
       title: '일정 날짜 선택',
     );
 
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() => _selectedDate = picked);
     }
   }
@@ -136,7 +136,7 @@ class _AddInterPlanModalState extends ConsumerState<AddInterPlanModal> {
       accentColor: tokens.accentColor,
       title: '일정 시간 선택',
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() => _selectedTime = TimeOfDay(hour: picked.hour, minute: picked.minute));
     }
   }

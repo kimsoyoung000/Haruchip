@@ -138,7 +138,11 @@ class BirthdayGridCardWidget extends StatelessWidget {
           shape: BoxShape.circle,
           border: Border.all(color: tokens.borderColor, width: 2),
           image: imageProvider != null
-              ? DecorationImage(image: imageProvider, fit: BoxFit.cover)
+              ? DecorationImage(
+                  image: imageProvider,
+                  fit: BoxFit.cover,
+                  onError: (_, __) {},
+                )
               : null,
         ),
         child: imageProvider == null

@@ -21,8 +21,9 @@ class RoomCard extends StatelessWidget {
   final ValueChanged<String>? onCancelPendingInvite;
 
   Color _hexToColor(String hex) {
-    final clean = hex.replaceAll('#', '');
-    return Color(int.parse('FF$clean', radix: 16));
+    final clean = hex.replaceAll('#', '').trim();
+    final parsed = int.tryParse(clean.length == 6 ? 'FF$clean' : clean, radix: 16);
+    return Color(parsed ?? 0xFFF2B84B);
   }
 
   @override
@@ -53,21 +54,26 @@ class RoomCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF1F5F9),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    room.categoryTag,
-                    style: const TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF475569),
+                Flexible(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      room.categoryTag,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF475569),
+                      ),
                     ),
                   ),
                 ),
+                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
@@ -76,6 +82,8 @@ class RoomCard extends StatelessWidget {
                   ),
                   child: Text(
                     '${room.members.length}명 참여 중',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 10.5,
                       fontWeight: FontWeight.w800,
@@ -131,12 +139,16 @@ class RoomCard extends StatelessWidget {
                           circular: true,
                         ),
                         const SizedBox(width: 3),
-                        Text(
-                          '${m.name}${m.isHost ? ' (방장)' : (m.isCoHost ? ' (부방장)' : '')}',
-                          style: const TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF1E293B),
+                        Flexible(
+                          child: Text(
+                            '${m.name}${m.isHost ? ' (방장)' : (m.isCoHost ? ' (부방장)' : '')}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF1E293B),
+                            ),
                           ),
                         ),
                       ],
@@ -166,12 +178,16 @@ class RoomCard extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 4),
-                        Text(
-                          '${pending.nickname} 요청중...',
-                          style: const TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF9CA3AF),
+                        Flexible(
+                          child: Text(
+                            '${pending.nickname} 요청중...',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF9CA3AF),
+                            ),
                           ),
                         ),
                         if (onCancelPendingInvite != null) ...[

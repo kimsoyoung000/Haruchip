@@ -318,7 +318,7 @@ class _AddGroupModalState extends ConsumerState<AddGroupModal> {
                       initialDate: _foundationDate,
                       title: '모임 결성일 선택',
                     );
-                    if (picked != null) {
+                    if (picked != null && mounted) {
                       setState(() => _foundationDate = picked);
                     }
                   },

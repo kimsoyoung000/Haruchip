@@ -2032,7 +2032,7 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                       context,
                       initialDate: _repeatEndDate ?? _startDate.add(const Duration(days: 365)),
                     );
-                    if (picked != null) {
+                    if (picked != null && mounted) {
                       setState(() => _repeatEndDate = picked);
                     }
                   },

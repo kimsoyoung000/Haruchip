@@ -184,7 +184,12 @@ class _ScheduleRoomDetailScreenState
             id: eventId,
             roomId: room.id,
             title: '[모임 확정] ${room.name}',
-            authorUid: room.members.firstWhere((m) => m.isHost, orElse: () => room.members.first).uid,
+            authorUid: room.members
+                    .where((m) => m.isHost)
+                    .firstOrNull
+                    ?.uid ??
+                room.members.firstOrNull?.uid ??
+                '',
             date: date,
             isAllDay: true,
             participantUids: room.members.map((m) => m.uid).toList(),
@@ -1034,8 +1039,10 @@ class _ScheduleRoomDetailScreenState
         ),
       ),
     );
-    yearCtrl.dispose();
-    monthCtrl.dispose();
+    Future<void>.delayed(const Duration(milliseconds: 350), () {
+      yearCtrl.dispose();
+      monthCtrl.dispose();
+    });
     if (result != null && mounted) {
       setState(() => _focusedMonth = result);
     }

@@ -98,9 +98,10 @@ class _InlineFriendInviteSheetState
         _selectedUsers[user.uid] = user;
       }
     }
-    Future.microtask(
-      () => ref.read(friendSystemProvider.notifier).refreshFromServer(),
-    );
+    Future.microtask(() {
+      if (!mounted) return;
+      ref.read(friendSystemProvider.notifier).refreshFromServer();
+    });
   }
 
   @override

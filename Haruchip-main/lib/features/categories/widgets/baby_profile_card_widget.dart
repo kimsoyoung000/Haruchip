@@ -133,15 +133,19 @@ class BabyProfileCardWidget extends StatelessWidget {
                   children: [
                     const Text('🎉', style: TextStyle(fontSize: 14)),
                     const SizedBox(width: 5),
-                    Text(
-                      '성장 마일스톤: ${upcomingMilestone.label}',
-                      style: AppTypography.caption.copyWith(
-                        color: AppColors.protoCoupleTextStrong,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 11.5,
+                    Expanded(
+                      child: Text(
+                        '성장 마일스톤: ${upcomingMilestone.label}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.caption.copyWith(
+                          color: AppColors.protoCoupleTextStrong,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 11.5,
+                        ),
                       ),
                     ),
-                    const Spacer(),
+                    const SizedBox(width: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                       decoration: BoxDecoration(

@@ -1,4 +1,3 @@
-import '../../../services/api/protected_image.dart';
 import '../../../core/sample_data.dart';
 import 'dart:async';
 
@@ -7,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/icons/haruchip_icon_viewer.dart';
 import '../../../core/theme/category_theme_tokens.dart';
+import '../../../core/utils/safe_image_widget.dart';
 import '../../../design_system/app_spacing.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
@@ -2553,16 +2553,20 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                                                 circular: true,
                                               ),
                                               const SizedBox(width: 8),
-                                              Text(
-                                                _category.name,
-                                                style: TextStyle(
-                                                  fontFamily: typoConfig.fontFamily,
-                                                  color: hasImage ? Colors.white : activeTextColor,
-                                                  fontSize: typoConfig.fontSize + 4,
-                                                  fontWeight: FontWeight.bold,
-                                                  shadows: hasImage
-                                                      ? const [Shadow(color: Colors.black54, blurRadius: 4)]
-                                                      : null,
+                                              Flexible(
+                                                child: Text(
+                                                  _category.name,
+                                                  maxLines: 2,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontFamily: typoConfig.fontFamily,
+                                                    color: hasImage ? Colors.white : activeTextColor,
+                                                    fontSize: typoConfig.fontSize + 4,
+                                                    fontWeight: FontWeight.bold,
+                                                    shadows: hasImage
+                                                        ? const [Shadow(color: Colors.black54, blurRadius: 4)]
+                                                        : null,
+                                                  ),
                                                 ),
                                               ),
                                             ],
@@ -2641,6 +2645,10 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                           );
                         }
 
+                        final resolvedBgImage = hasImage
+                            ? resolveSafeImageProvider(bgConfig.imageUrl)
+                            : null;
+
                         return GestureDetector(
                           onTap: _openCategorySpecificSettings,
                           child: Container(
@@ -2650,12 +2658,11 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                             decoration: BoxDecoration(
                               color: singleColor ?? AppColors.protoCardBg,
                               gradient: gradientColors != null ? LinearGradient(colors: gradientColors) : null,
-                              image: hasImage
+                              image: resolvedBgImage != null
                                   ? DecorationImage(
-                                      image: bgConfig.imageUrl!.startsWith('http')
-                                          ? protectedNetworkImage(bgConfig.imageUrl!)
-                                          : AssetImage(bgConfig.imageUrl!),
+                                      image: resolvedBgImage,
                                       fit: BoxFit.cover,
+                                      onError: (_, __) {},
                                       colorFilter: ColorFilter.mode(Colors.black.withValues(alpha: 0.15), BlendMode.darken),
                                     )
                                   : null,
