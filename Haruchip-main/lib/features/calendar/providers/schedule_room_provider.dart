@@ -638,6 +638,8 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         myUid: s.user.uid,
         friendUids: friendUids,
       );
+      // 오프라인·5xx 등 네트워크 오류(null) 시 기존 초대 목록을 유지한다.
+      if (fetched == null) return;
       final joinedRoomIds = {for (final r in state) r.id};
       final activeFetched =
           fetched.where((inv) => !joinedRoomIds.contains(inv.roomId)).toList();
@@ -841,29 +843,53 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
     }
   }
 
-  /// 받은 모임 초대 수락 -> 모임 방 합류 (온라인 모드에서는 실제 서버 초대 코드로 합류)
-  void acceptRoomInvitation(RoomInvitation invite, RoomMember me) {
+  /// 받은 모임 초대 수락 -> 모임 방 합류 (온라인 모드에서는 실제 서버 초대 코드 결과를 확인한다)
+  Future<({bool ok, String? error})> acceptRoomInvitation(
+    RoomInvitation invite,
+    RoomMember me,
+  ) async {
     final s = _sync;
     final code = invite.inviteCode?.trim() ?? '';
     if (s != null && code.isNotEmpty) {
-      ref.read(pendingRoomInvitationsProvider.notifier).state = ref
-          .read(pendingRoomInvitationsProvider)
-          .where((i) => i.id != invite.id)
-          .toList();
-      _push(() async {
-        await s.remote.joinWithCode(
+      try {
+        final result = await s.remote.joinWithCode(
           user: s.user,
           rawCode: code,
           me: me.copyWith(isHost: false),
         );
-        if (s.remote is ApiRoomRemote) {
-          await (s.remote as ApiRoomRemote).markMailboxInviteStatus(
-            invite: invite,
-            status: 'accepted',
+        if (result == JoinRoomResult.joined ||
+            result == JoinRoomResult.alreadyMember) {
+          ref.read(pendingRoomInvitationsProvider.notifier).state = ref
+              .read(pendingRoomInvitationsProvider)
+              .where((i) => i.id != invite.id)
+              .toList();
+          if (s.remote is ApiRoomRemote) {
+            await (s.remote as ApiRoomRemote).markMailboxInviteStatus(
+              invite: invite,
+              status: 'accepted',
+            );
+          }
+          return (ok: true, error: null);
+        }
+        if (result == JoinRoomResult.expired ||
+            result == JoinRoomResult.notFound) {
+          return (
+            ok: false,
+            error: result == JoinRoomResult.expired
+                ? '만료된 모임 초대예요. 방장에게 다시 초대를 요청해주세요.'
+                : '찾을 수 없거나 취소된 모임 초대예요.',
           );
         }
-      });
-      return;
+        return (
+          ok: false,
+          error: '모임 참여에 실패했어요. 네트워크를 확인한 뒤 다시 시도해주세요.',
+        );
+      } catch (_) {
+        return (
+          ok: false,
+          error: '모임 참여 중 오류가 발생했어요. 잠시 후 다시 시도해주세요.',
+        );
+      }
     }
 
     final exists = state.any((r) => r.id == invite.roomId);
@@ -912,6 +938,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
         .read(pendingRoomInvitationsProvider)
         .where((i) => i.id != invite.id)
         .toList();
+    return (ok: true, error: null);
   }
 
   /// 2. 초대 코드로 모임 방 참가

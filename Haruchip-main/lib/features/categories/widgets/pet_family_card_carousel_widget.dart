@@ -60,7 +60,7 @@ class _PetFamilyCardCarouselWidgetState
       mainAxisSize: MainAxisSize.min,
       children: [
         SizedBox(
-          height: 136,
+          height: 112 + MediaQuery.textScalerOf(context).scale(34),
           child: PageView.builder(
             controller: _pageController,
             itemCount: widget.pets.length,
@@ -222,21 +222,25 @@ class _PetFamilyCardCarouselWidgetState
                           ),
                         ),
                         const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 1.5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.surfaceMuted,
-                            borderRadius: BorderRadius.circular(5),
-                          ),
-                          child: Text(
-                            pet.species.isNotEmpty ? pet.species : '반려동물',
-                            style: const TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.protoCardText,
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceMuted,
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: Text(
+                              pet.species.isNotEmpty ? pet.species : '반려동물',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.protoCardText,
+                              ),
                             ),
                           ),
                         ),
@@ -322,12 +326,16 @@ class _PetFamilyCardCarouselWidgetState
                 color: AppColors.protoSubtitle,
               ),
               const SizedBox(width: 4),
-              Text(
-                pet.formattedAge,
-                style: const TextStyle(
-                  fontSize: 11,
-                  color: AppColors.protoCardText,
-                  fontWeight: FontWeight.w600,
+              Flexible(
+                child: Text(
+                  pet.formattedAge,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.protoCardText,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
               if (pet.nextBirthdayDDayLabel != null) ...[

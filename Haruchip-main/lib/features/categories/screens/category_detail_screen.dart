@@ -3118,6 +3118,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
         avatarWidget = CircleAvatar(
           radius: 15,
           backgroundImage: imgProvider,
+          onBackgroundImageError: (_, __) {},
         );
       } else {
         avatarWidget = Container(
@@ -3306,6 +3307,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
         avatarWidget = CircleAvatar(
           radius: 15,
           backgroundImage: imgProvider,
+          onBackgroundImageError: (_, __) {},
         );
       } else {
         avatarWidget = Container(

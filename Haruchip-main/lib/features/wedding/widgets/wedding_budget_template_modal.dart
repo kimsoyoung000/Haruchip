@@ -118,27 +118,34 @@ class _WeddingBudgetTemplateModalState
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '결혼 예산 항목',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: _deepBrown,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '결혼 예산 항목',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: _deepBrown,
+                            ),
                           ),
-                        ),
-                        SizedBox(height: 1),
-                        Text(
-                          '60개 표준 템플릿에서 담거나 직접 추가해보세요',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: Color(0xFF8C7E6A),
+                          const SizedBox(height: 1),
+                          const Text(
+                            '60개 표준 템플릿에서 담거나 직접 추가해보세요',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: Color(0xFF8C7E6A),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
+                    const SizedBox(width: 8),
                     Row(
                       children: [
                         ElevatedButton.icon(

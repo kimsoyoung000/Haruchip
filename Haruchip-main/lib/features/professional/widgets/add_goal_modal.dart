@@ -106,13 +106,16 @@ class _AddGoalModalState extends State<_AddGoalModal> {
     }
   }
 
+  String? _validationError;
+
   void _save() {
     final title = _titleController.text.trim();
     if (title.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('⚠️ 목표 제목을 입력해주세요.')),
-      );
+      setState(() => _validationError = '⚠️ 목표 제목을 입력해주세요.');
       return;
+    }
+    if (_validationError != null) {
+      setState(() => _validationError = null);
     }
 
     final isCompleted = _status == GoalStatus.completed;
@@ -496,6 +499,26 @@ class _AddGoalModalState extends State<_AddGoalModal> {
                 ),
               ),
             ),
+
+            if (_validationError != null)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF2F2),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFFECACA)),
+                ),
+                child: Text(
+                  _validationError!,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFFDC2626),
+                  ),
+                ),
+              ),
 
             // Bottom Actions
             Container(

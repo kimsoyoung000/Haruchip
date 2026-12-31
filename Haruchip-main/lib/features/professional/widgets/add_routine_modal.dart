@@ -136,29 +136,28 @@ class _AddRoutineModalState extends State<_AddRoutineModal> {
     }
   }
 
+  String? _validationError;
+
   void _save() {
     final title = _titleController.text.trim();
     if (title.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('⚠️ 루틴 제목을 입력해주세요.')),
-      );
+      setState(() => _validationError = '⚠️ 루틴 제목을 입력해주세요.');
       return;
     }
 
     if (_daysOfWeek.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('⚠️ 최소 1개 이상의 요일을 선택해주세요.')),
-      );
+      setState(() => _validationError = '⚠️ 최소 1개 이상의 요일을 선택해주세요.');
       return;
     }
 
     final startMinutes = _startTime.hour * 60 + _startTime.minute;
     final endMinutes = _endTime.hour * 60 + _endTime.minute;
     if (endMinutes <= startMinutes) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('⚠️ 종료 시간은 시작 시간보다 뒤여야 합니다.')),
-      );
+      setState(() => _validationError = '⚠️ 종료 시간은 시작 시간보다 뒤여야 합니다.');
       return;
+    }
+    if (_validationError != null) {
+      setState(() => _validationError = null);
     }
 
     final item = RoutineItem(
@@ -551,6 +550,26 @@ class _AddRoutineModalState extends State<_AddRoutineModal> {
                 ),
               ),
             ),
+
+            if (_validationError != null)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF2F2),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFFECACA)),
+                ),
+                child: Text(
+                  _validationError!,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFFDC2626),
+                  ),
+                ),
+              ),
 
             // Bottom Action
             Container(

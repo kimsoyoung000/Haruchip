@@ -3844,7 +3844,9 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
               contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             ),
             onChanged: (val) {
-              _pets[index] = pet.copyWith(name: val.trim());
+              if (index >= 0 && index < _pets.length) {
+                _pets[index] = _pets[index].copyWith(name: val.trim());
+              }
             },
           ),
           const SizedBox(height: 16),
@@ -3860,11 +3862,13 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                 for (final cat in kPetCategories) ...[
                   GestureDetector(
                     onTap: () {
+                      if (index < 0 || index >= _pets.length) return;
                       setState(() {
-                        _selectedCategoryByPetId[pet.id] = cat.categoryName;
-                        _pets[index] = pet.copyWith(
+                        final cur = _pets[index];
+                        _selectedCategoryByPetId[cur.id] = cat.categoryName;
+                        _pets[index] = cur.copyWith(
                           icon: cat.icon,
-                          species: cat.breeds.contains(pet.species) ? pet.species : cat.breeds.first,
+                          species: cat.breeds.contains(cur.species) ? cur.species : cat.breeds.first,
                         );
                       });
                     },
@@ -3919,8 +3923,9 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                     padding: const EdgeInsets.only(right: 6),
                     child: InkWell(
                       onTap: () {
+                        if (index < 0 || index >= _pets.length) return;
                         setState(() {
-                          _pets[index] = pet.copyWith(species: breed);
+                          _pets[index] = _pets[index].copyWith(species: breed);
                         });
                       },
                       borderRadius: BorderRadius.circular(10),
@@ -3962,7 +3967,9 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
               contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             ),
             onChanged: (val) {
-              _pets[index] = pet.copyWith(species: val.trim());
+              if (index >= 0 && index < _pets.length) {
+                _pets[index] = _pets[index].copyWith(species: val.trim());
+              }
             },
           ),
           const SizedBox(height: 16),
@@ -3978,9 +3985,9 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                 firstDate: DateTime(1900),
                 lastDate: DateTime(2100),
               );
-              if (picked != null && mounted) {
+              if (picked != null && mounted && index >= 0 && index < _pets.length) {
                 setState(() {
-                  _pets[index] = pet.copyWith(adoptionDate: picked);
+                  _pets[index] = _pets[index].copyWith(adoptionDate: picked);
                 });
               }
             },
@@ -4017,8 +4024,9 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                     value: pet.isBirthUnknown,
                     activeColor: tokens.accentColor,
                     onChanged: (val) {
+                      if (index < 0 || index >= _pets.length) return;
                       setState(() {
-                        _pets[index] = pet.copyWith(isBirthUnknown: val ?? false);
+                        _pets[index] = _pets[index].copyWith(isBirthUnknown: val ?? false);
                       });
                     },
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -4042,7 +4050,9 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                 contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               ),
               onChanged: (val) {
-                _pets[index] = pet.copyWith(approxAgeText: val.trim());
+                if (index >= 0 && index < _pets.length) {
+                  _pets[index] = _pets[index].copyWith(approxAgeText: val.trim());
+                }
               },
             )
           else
@@ -4054,9 +4064,9 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                   firstDate: DateTime(1900),
                   lastDate: DateTime(2100),
                 );
-                if (picked != null && mounted) {
+                if (picked != null && mounted && index >= 0 && index < _pets.length) {
                   setState(() {
-                    _pets[index] = pet.copyWith(birthDate: picked);
+                    _pets[index] = _pets[index].copyWith(birthDate: picked);
                   });
                 }
               },
@@ -4096,7 +4106,9 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
               contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             ),
             onChanged: (val) {
-              _pets[index] = pet.copyWith(personality: val.trim());
+              if (index >= 0 && index < _pets.length) {
+                _pets[index] = _pets[index].copyWith(personality: val.trim());
+              }
             },
           ),
         ],

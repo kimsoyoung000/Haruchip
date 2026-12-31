@@ -168,8 +168,9 @@ class ScheduleRoomListScreen extends ConsumerWidget {
                             const SizedBox(width: AppSpacing.xs),
                             ElevatedButton(
                               key: Key('room_invite_accept_sheet_${inv.id}'),
-                              onPressed: () {
-                                ref
+                              onPressed: () async {
+                                final messenger = ScaffoldMessenger.of(context);
+                                final res = await ref
                                     .read(scheduleRoomsProvider.notifier)
                                     .acceptRoomInvitation(
                                       inv,
@@ -180,11 +181,16 @@ class ScheduleRoomListScreen extends ConsumerWidget {
                                         colorHex: myRoomProfile.colorHex,
                                       ),
                                     );
-                                Navigator.pop(ctx);
-                                ScaffoldMessenger.of(context).showSnackBar(
+                                if (res.ok && ctx.mounted) {
+                                  Navigator.pop(ctx);
+                                }
+                                messenger.showSnackBar(
                                   SnackBar(
-                                    content:
-                                        Text('[${inv.roomName}] 모임에 참여했습니다!'),
+                                    content: Text(
+                                      res.ok
+                                          ? '[${inv.roomName}] 모임에 참여했습니다!'
+                                          : (res.error ?? '모임 초대를 수락하지 못했어요.'),
+                                    ),
                                     behavior: SnackBarBehavior.floating,
                                   ),
                                 );
@@ -416,12 +422,13 @@ class ScheduleRoomListScreen extends ConsumerWidget {
                         const SizedBox(width: 8),
                         ElevatedButton(
                           key: Key('inline_room_invite_accept_${inv.id}'),
-                          onPressed: () {
+                          onPressed: () async {
+                            final messenger = ScaffoldMessenger.of(context);
                             final myBattle =
                                 ref.read(friendSystemProvider).myProfile;
                             final myRoomProfile =
                                 ref.read(currentUserProfileProvider);
-                            ref
+                            final res = await ref
                                 .read(scheduleRoomsProvider.notifier)
                                 .acceptRoomInvitation(
                                   inv,
@@ -432,10 +439,13 @@ class ScheduleRoomListScreen extends ConsumerWidget {
                                     colorHex: myRoomProfile.colorHex,
                                   ),
                                 );
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            messenger.showSnackBar(
                               SnackBar(
-                                content:
-                                    Text('[${inv.roomName}] 모임에 참여했습니다!'),
+                                content: Text(
+                                  res.ok
+                                      ? '[${inv.roomName}] 모임에 참여했습니다!'
+                                      : (res.error ?? '모임 초대를 수락하지 못했어요.'),
+                                ),
                                 behavior: SnackBarBehavior.floating,
                               ),
                             );

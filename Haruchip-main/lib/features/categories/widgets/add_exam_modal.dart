@@ -108,9 +108,10 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
       _subjects = List.from(existing.subjects);
     } else {
       final now = DateTime.now();
+      final seed = now.microsecondsSinceEpoch;
       _stages = [
         ExamStageItem(
-          id: 'stage-1',
+          id: 'stage-$seed-1',
           stageType: ExamStageType.application,
           name: '원서 접수 마감',
           startDate: now.add(const Duration(days: 7)),
@@ -118,7 +119,7 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
           testTime: '마감일 18:00까지',
         ),
         ExamStageItem(
-          id: 'stage-2',
+          id: 'stage-$seed-2',
           stageType: ExamStageType.writtenTest,
           name: '본 시험일',
           startDate: now.add(const Duration(days: 30)),
@@ -126,7 +127,7 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
           checklist: const ['신분증', '수험표', '필기도구'],
         ),
         ExamStageItem(
-          id: 'stage-3',
+          id: 'stage-$seed-3',
           stageType: ExamStageType.finalResult,
           name: '합격 발표',
           startDate: now.add(const Duration(days: 50)),
@@ -136,7 +137,7 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
 
       _subjects = [
         ExamSubjectItem(
-          id: 'sub-1',
+          id: 'sub-$seed-1',
           subjectName: '국어',
           examDate: now.add(const Duration(days: 14)),
           period: 1,
@@ -146,7 +147,7 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
           checklist: const ['컴퓨터용 사인펜', '수정테이프'],
         ),
         ExamSubjectItem(
-          id: 'sub-2',
+          id: 'sub-$seed-2',
           subjectName: '수학',
           examDate: now.add(const Duration(days: 14)),
           period: 2,
@@ -575,15 +576,25 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
                       child: ElevatedButton(
                         onPressed: () {
                           setState(() {
+                            if (index < 0 || index >= _stages.length) return;
+                            final trimmedTime = timeCtrl.text.trim();
+                            final trimmedLoc = locCtrl.text.trim();
+                            final trimmedSeat = seatCtrl.text.trim();
+                            final trimmedReg = regCtrl.text.trim();
                             _stages[index] = stage.copyWith(
                               stageType: sType,
                               name: nameCtrl.text.trim().isEmpty ? sType.labelKo : nameCtrl.text.trim(),
                               startDate: sDate,
                               endDate: eDate,
-                              testTime: timeCtrl.text.trim().isEmpty ? null : timeCtrl.text.trim(),
-                              location: locCtrl.text.trim().isEmpty ? null : locCtrl.text.trim(),
-                              seatNumber: seatCtrl.text.trim().isEmpty ? null : seatCtrl.text.trim(),
-                              registrationNumber: regCtrl.text.trim().isEmpty ? null : regCtrl.text.trim(),
+                              clearEndDate: eDate == null,
+                              testTime: trimmedTime.isEmpty ? null : trimmedTime,
+                              clearTestTime: trimmedTime.isEmpty,
+                              location: trimmedLoc.isEmpty ? null : trimmedLoc,
+                              clearLocation: trimmedLoc.isEmpty,
+                              seatNumber: trimmedSeat.isEmpty ? null : trimmedSeat,
+                              clearSeatNumber: trimmedSeat.isEmpty,
+                              registrationNumber: trimmedReg.isEmpty ? null : trimmedReg,
+                              clearRegistrationNumber: trimmedReg.isEmpty,
                               checklist: curChecklist,
                             );
                           });
@@ -787,14 +798,23 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
                         onPressed: () {
                           final pNum = int.tryParse(periodCtrl.text.trim()) ?? 1;
                           setState(() {
+                            if (index < 0 || index >= _subjects.length) return;
+                            final trimmedStart = startCtrl.text.trim();
+                            final trimmedEnd = endCtrl.text.trim();
+                            final trimmedRoom = roomCtrl.text.trim();
+                            final trimmedMemo = memoCtrl.text.trim();
                             _subjects[index] = sub.copyWith(
                               subjectName: nameCtrl.text.trim().isEmpty ? '과목' : nameCtrl.text.trim(),
                               examDate: eDate,
-                              period: pNum,
-                              startTime: startCtrl.text.trim().isEmpty ? null : startCtrl.text.trim(),
-                              endTime: endCtrl.text.trim().isEmpty ? null : endCtrl.text.trim(),
-                              classroom: roomCtrl.text.trim().isEmpty ? null : roomCtrl.text.trim(),
-                              memo: memoCtrl.text.trim().isEmpty ? null : memoCtrl.text.trim(),
+                              period: pNum < 1 ? 1 : pNum,
+                              startTime: trimmedStart.isEmpty ? null : trimmedStart,
+                              clearStartTime: trimmedStart.isEmpty,
+                              endTime: trimmedEnd.isEmpty ? null : trimmedEnd,
+                              clearEndTime: trimmedEnd.isEmpty,
+                              classroom: trimmedRoom.isEmpty ? null : trimmedRoom,
+                              clearClassroom: trimmedRoom.isEmpty,
+                              memo: trimmedMemo.isEmpty ? null : trimmedMemo,
+                              clearMemo: trimmedMemo.isEmpty,
                             );
                           });
                           Navigator.pop(ctx);
@@ -829,17 +849,22 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
     });
   }
 
+  String? _validationError;
+
   void _saveExam() {
     final title = _titleController.text.trim();
     if (title.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('내용을 입력해주세요.')),
-      );
+      setState(() => _validationError = '내용을 입력해주세요.');
       return;
+    }
+    if (_validationError != null) {
+      setState(() => _validationError = null);
     }
 
     final id = widget.existingExam?.id ?? 'exam-${DateTime.now().microsecondsSinceEpoch}';
     final catName = _categoryNameController.text.trim().isEmpty ? '자격증' : _categoryNameController.text.trim();
+    final isSchoolExam =
+        _selectedType == ExamType.midterm || _selectedType == ExamType.finalExam;
 
     final profile = ExamProfile(
       id: id,
@@ -847,8 +872,8 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
       type: _selectedType,
       categoryName: catName,
       colorHex: _selectedColorHex,
-      stages: _stages,
-      subjects: _subjects,
+      stages: isSchoolExam ? const <ExamStageItem>[] : _stages,
+      subjects: isSchoolExam ? _subjects : const <ExamSubjectItem>[],
       showInMainCalendar: _showInMainCalendar,
       isHidden: widget.existingExam?.isHidden ?? false,
       isTemporary: false, // 수정 저장 시 정식 시험으로 전환
@@ -1414,6 +1439,26 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
                     ),
                     const SizedBox(height: 12),
 
+                    if (_validationError != null) ...[
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                        margin: const EdgeInsets.only(bottom: 10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEF2F2),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFFECACA)),
+                        ),
+                        child: Text(
+                          _validationError!,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFFDC2626),
+                          ),
+                        ),
+                      ),
+                    ],
                     // 6. 파스텔 인디고 저장 버튼
                     SizedBox(
                       width: double.infinity,

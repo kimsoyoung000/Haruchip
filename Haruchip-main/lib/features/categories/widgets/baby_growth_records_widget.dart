@@ -178,10 +178,15 @@ class _BabyGrowthRecordsWidgetState extends State<BabyGrowthRecordsWidget> {
                 color: Color(0xFF334155),
               ),
             ),
-            const Spacer(),
-            Wrap(
-              spacing: 5,
-              children: [
+            const SizedBox(width: 8),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 5,
+                  runSpacing: 4,
+                  children: [
                 if (record.heightCm != null)
                   Container(
                     padding:
@@ -233,7 +238,9 @@ class _BabyGrowthRecordsWidgetState extends State<BabyGrowthRecordsWidget> {
                       ),
                     ),
                   ),
-              ],
+                  ],
+                ),
+              ),
             ),
             const SizedBox(width: 4),
             const Icon(Icons.chevron_right_rounded,

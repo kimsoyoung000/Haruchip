@@ -496,7 +496,8 @@ class ApiRoomRemote implements RoomRemote {
   /// 내가 받은 대기 중 모임 초대 목록을 서버에서 조회한다.
   /// 1) 정식 `GET /api/rooms/invites` 우선 시도
   /// 2) 404/405 시 친구별 공유 우편함(`/api/shared-rooms/room_invites_{a}_{b}`) 조회
-  Future<List<RoomInvitation>> fetchReceivedInvites({
+  /// 네트워크/서버 오류(5xx 등) 시 기존 목록을 덮어쓰지 않도록 `null`을 반환한다.
+  Future<List<RoomInvitation>?> fetchReceivedInvites({
     required String myUid,
     required List<String> friendUids,
   }) async {
@@ -530,14 +531,18 @@ class ApiRoomRemote implements RoomRemote {
         return parsed;
       }
     } on ApiException catch (e) {
-      if (e.status != 404 && e.status != 405) return const [];
-    } catch (_) {}
+      if (e.status != 404 && e.status != 405) return null;
+    } catch (_) {
+      return null;
+    }
 
     // 2) 공유 우편함 폴백 조회 (서버 UUID 친구 대상 병렬 조회, 404는 초대 없음으로 무시)
     final validFriends = friendUids.where((u) => _isUuid(u) && u != myUid).toSet().toList();
     if (validFriends.isEmpty) return const [];
 
     final collected = <RoomInvitation>[];
+    var anySucceeded = false;
+    var anyUnexpectedError = false;
     await Future.wait(
       validFriends.map((friendUid) async {
         final mailboxCode = _inviteMailboxCode(myUid, friendUid);
@@ -545,6 +550,7 @@ class ApiRoomRemote implements RoomRemote {
           final res = await _api.get<Map<String, dynamic>>(
             '/api/shared-rooms/${Uri.encodeComponent(mailboxCode)}',
           );
+          anySucceeded = true;
           final payload = res?['payload'];
           if (payload is! Map) return;
           for (final entry in payload.entries) {
@@ -573,12 +579,20 @@ class ApiRoomRemote implements RoomRemote {
               ),
             );
           }
+        } on ApiException catch (e) {
+          if (e.status == 404) {
+            // 아직 우편함이 생성되지 않은 친구(404)는 초대 없음으로 정상 처리
+            anySucceeded = true;
+          } else {
+            anyUnexpectedError = true;
+          }
         } catch (_) {
-          // 아직 우편함이 생성되지 않은 친구(404 등)는 조용히 건너뜀
+          anyUnexpectedError = true;
         }
       }),
     );
 
+    if (!anySucceeded && anyUnexpectedError) return null;
     collected.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return collected;
   }

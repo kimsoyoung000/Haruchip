@@ -210,27 +210,34 @@ class _WeddingTemplateManagerModalState
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '결혼 준비 항목 라이브러리',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: _deepBrown,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '결혼 준비 항목 라이브러리',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: _deepBrown,
+                            ),
                           ),
-                        ),
-                        SizedBox(height: 1),
-                        Text(
-                          '영역별 추천 항목을 담고 날짜를 자유롭게 지정하세요',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: Color(0xFF8C7E6A),
+                          const SizedBox(height: 1),
+                          const Text(
+                            '영역별 추천 항목을 담고 날짜를 자유롭게 지정하세요',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: Color(0xFF8C7E6A),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
+                    const SizedBox(width: 8),
                     IconButton(
                       onPressed: () => dismissBottomSheetSafely(context),
                       padding: EdgeInsets.zero,
@@ -595,12 +602,16 @@ class _WeddingTemplateManagerModalState
           children: [
             Icon(Icons.add_task_rounded, size: 13, color: _chipGold),
             const SizedBox(width: 4),
-            Text(
-              custom.title,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w800,
-                color: _deepBrown,
+            Flexible(
+              child: Text(
+                custom.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                  color: _deepBrown,
+                ),
               ),
             ),
             const SizedBox(width: 4),

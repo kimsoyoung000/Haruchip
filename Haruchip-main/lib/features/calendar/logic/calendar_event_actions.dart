@@ -164,11 +164,17 @@ const Map<String, TrashEntityType> _kMetaKeyToTrashType = {
 
 _LinkedCategoryMetaEntry? _findLinkedCategoryEntry(
   WidgetRef ref,
-  String lookupId,
-) {
+  String lookupId, {
+  String? categoryInstanceId,
+}) {
   final categories = ref.read(categoryListProvider);
+  final scopedCatId =
+      (categoryInstanceId != null && categoryInstanceId.isNotEmpty)
+          ? categoryInstanceId
+          : null;
   for (final cat in categories) {
     if (cat.isDeleted) continue;
+    if (scopedCatId != null && cat.id != scopedCatId) continue;
     final meta = cat.metadata;
     if (meta == null) continue;
     for (final entry in _kMetaKeyToTrashType.entries) {
@@ -189,12 +195,24 @@ _LinkedCategoryMetaEntry? _findLinkedCategoryEntry(
           );
         }
         // 시험 미러 ID 규칙: 'exam-plan-${stage.id}' / 'exam-plan-${subject.id}'
+        // 활성 시험 유형(중간/기말은 subjects, 그 외는 stages)만 대조해 구버전 더미 ID 충돌을 방지한다.
         if (entry.key == 'exams' && lookupId.startsWith('exam-plan-')) {
           final targetSubId = lookupId.substring('exam-plan-'.length);
+          final examType = map['type']?.toString();
+          final isSchoolExam =
+              examType == 'midterm' || examType == 'finalExam';
           final stages = map['stages'] as List?;
           final subjects = map['subjects'] as List?;
-          final hitStage = stages?.any((s) => s is Map && s['id']?.toString() == targetSubId) ?? false;
-          final hitSubject = subjects?.any((s) => s is Map && s['id']?.toString() == targetSubId) ?? false;
+          final hitStage = !isSchoolExam &&
+              (stages?.any(
+                    (s) => s is Map && s['id']?.toString() == targetSubId,
+                  ) ??
+                  false);
+          final hitSubject = isSchoolExam &&
+              (subjects?.any(
+                    (s) => s is Map && s['id']?.toString() == targetSubId,
+                  ) ??
+                  false);
           if (hitStage || hitSubject) {
             return _LinkedCategoryMetaEntry(
               category: cat,
@@ -482,7 +500,11 @@ Future<void> handlePersonalCalendarEventLongPress(
   final isWeddingProjected = ev.id.startsWith('cal-wedding-');
   final isRoutineProjected = ev.id.startsWith('cal-routine-');
   final isGroupProjected = ev.id.startsWith('cal-group-');
-  final linkedMeta = _findLinkedCategoryEntry(ref, lookupId);
+  final linkedMeta = _findLinkedCategoryEntry(
+    ref,
+    lookupId,
+    categoryInstanceId: matchedPlan?.categoryInstanceId,
+  );
   final hasRoomLinks = matchedPlan != null && matchedPlan.roomLinks.isNotEmpty;
   final hasExternalSync = matchedPlan != null &&
       (matchedPlan.calendarSync.google || matchedPlan.calendarSync.naver);
@@ -829,7 +851,11 @@ List<SmartDeleteTarget> _buildPersonalDeleteTargets(
   required bool hasLinkedCategory,
 }) {
   final lookupId = matchedPlan?.id ?? event.planItemId ?? event.id;
-  final metaMatch = _findLinkedCategoryEntry(ref, lookupId);
+  final metaMatch = _findLinkedCategoryEntry(
+    ref,
+    lookupId,
+    categoryInstanceId: matchedPlan?.categoryInstanceId,
+  );
   final trip = event.id.startsWith('cal-trip-')
       ? ref
           .read(travelTripListProvider)
@@ -955,7 +981,11 @@ Future<void> deletePersonalCalendarEvent(
   SmartDeleteSelection? selection,
 }) async {
   final lookupId = matchedPlan?.id ?? event.planItemId ?? event.id;
-  final metaMatch = _findLinkedCategoryEntry(ref, lookupId);
+  final metaMatch = _findLinkedCategoryEntry(
+    ref,
+    lookupId,
+    categoryInstanceId: matchedPlan?.categoryInstanceId,
+  );
   final myUid = ref.read(friendSystemProvider).myProfile.id;
   final trashService = ref.read(trashServiceProvider);
 

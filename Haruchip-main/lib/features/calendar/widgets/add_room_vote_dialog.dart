@@ -101,9 +101,13 @@ class _AddRoomVoteDialogState extends State<_AddRoomVoteDialog> {
       );
       return;
     }
+    if (index < 0 || index >= _optionControllers.length) return;
+    late final TextEditingController removed;
     setState(() {
-      final c = _optionControllers.removeAt(index);
-      c.dispose();
+      removed = _optionControllers.removeAt(index);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      removed.dispose();
     });
   }
 

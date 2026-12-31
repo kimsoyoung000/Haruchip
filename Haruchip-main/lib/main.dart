@@ -16,7 +16,10 @@ import 'core/services/widget_deep_link_coordinator.dart';
 import 'core/theme/app_font_settings_provider.dart';
 import 'design_system/colors.dart';
 import 'features/calendar/data/room_remote.dart';
+import 'features/calendar/providers/calendar_provider.dart';
 import 'features/calendar/providers/schedule_room_provider.dart';
+import 'features/home/providers/dashboard_filter_provider.dart';
+import 'features/home/providers/main_tab_provider.dart';
 import 'features/onboarding/providers/legal_consent_provider.dart';
 import 'features/onboarding/screens/splash_screen.dart';
 import 'features/onboarding/screens/login_screen.dart';
@@ -127,6 +130,14 @@ void main() async {
     try {
       appContainer?.read(pendingRoomInvitationsProvider.notifier).state =
           const [];
+      appContainer?.read(calendarViewModeProvider.notifier).state =
+          CalendarViewMode.month;
+      appContainer?.read(calendarCategoryFilterProvider.notifier).state = null;
+      appContainer?.read(calendarSelectedCategoriesProvider.notifier).state =
+          const <String>{};
+      appContainer?.read(dashboardCategoryFilterProvider.notifier).state =
+          const <String>{};
+      appContainer?.read(mainTabIndexProvider.notifier).select(0);
     } catch (_) {}
     try {
       await appContainer?.read(legalConsentProvider.notifier).resetOnSignOut();
