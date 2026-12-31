@@ -111,7 +111,16 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
       ];
     }
     final user = ref.watch(roomAuthUserProvider).valueOrNull;
-    if (user == null) return const [];
+    if (user == null) {
+      var disposed = false;
+      ref.onDispose(() => disposed = true);
+      Future.microtask(() {
+        if (!disposed && ref.read(pendingRoomInvitationsProvider).isNotEmpty) {
+          ref.read(pendingRoomInvitationsProvider.notifier).state = const [];
+        }
+      });
+      return const [];
+    }
 
     var disposed = false;
     ref.onDispose(() => disposed = true);

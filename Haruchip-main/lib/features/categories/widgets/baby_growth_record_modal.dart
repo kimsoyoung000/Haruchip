@@ -70,11 +70,37 @@ class _BabyGrowthRecordSheetState extends State<_BabyGrowthRecordSheet> {
   String _formatDate(DateTime d) =>
       '${d.year}.${d.month.toString().padLeft(2, '0')}.${d.day.toString().padLeft(2, '0')}';
 
+  ({double? value, bool invalid}) _parsePositiveFinite(
+    String raw, {
+    required double max,
+  }) {
+    final trimmed = raw.trim().replaceAll(',', '');
+    if (trimmed.isEmpty) return (value: null, invalid: false);
+    final parsed = double.tryParse(trimmed);
+    if (parsed == null || !parsed.isFinite || parsed <= 0 || parsed > max) {
+      return (value: null, invalid: true);
+    }
+    return (value: parsed, invalid: false);
+  }
+
   void _save() {
-    final height = double.tryParse(_heightCtrl.text.trim());
-    final weight = double.tryParse(_weightCtrl.text.trim());
-    final head = double.tryParse(_headCtrl.text.trim());
+    final heightRes = _parsePositiveFinite(_heightCtrl.text, max: 300);
+    final weightRes = _parsePositiveFinite(_weightCtrl.text, max: 200);
+    final headRes = _parsePositiveFinite(_headCtrl.text, max: 150);
     final memo = _memoCtrl.text.trim().isEmpty ? null : _memoCtrl.text.trim();
+
+    if (heightRes.invalid || weightRes.invalid || headRes.invalid) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('키·몸무게·머리둘레는 올바른 양수 범위로 입력해주세요.'),
+        ),
+      );
+      return;
+    }
+
+    final height = heightRes.value;
+    final weight = weightRes.value;
+    final head = headRes.value;
 
     if (height == null && weight == null && head == null) {
       ScaffoldMessenger.of(context).showSnackBar(

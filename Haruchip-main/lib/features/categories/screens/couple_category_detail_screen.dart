@@ -84,34 +84,63 @@ class _CoupleCategoryDetailScreenState
     }
   }
 
+  CategoryModel _latestCategory() {
+    return ref
+            .read(categoryListProvider)
+            .where((c) => c.id == _category.id)
+            .firstOrNull ??
+        _category;
+  }
+
   Future<void> _showRelationshipSetupModal() async {
-    final isInitialized = _category.metadata?['isInitialized'] == true;
+    final current = _latestCategory();
+    final isInitialized = current.metadata?['isInitialized'] == true;
     final saved = await showCoupleRelationshipSetupSheet(
       context,
       ref,
-      categoryId: _category.id,
+      categoryId: current.id,
       isInitialized: isInitialized,
     );
     if (saved && mounted) {
-      final currentMeta = Map<String, dynamic>.from(_category.metadata ?? {});
+      final latest = _latestCategory();
+      final currentMeta = Map<String, dynamic>.from(latest.metadata ?? {});
       currentMeta['isInitialized'] = true;
-      final updatedCat = _category.copyWith(metadata: currentMeta);
+      final updatedCat = latest.copyWith(metadata: currentMeta);
       ref.read(categoryListProvider.notifier).updateCategory(updatedCat);
       setState(() => _category = updatedCat);
     }
   }
 
   Future<void> _openEditModal() async {
+    final latestBefore = _latestCategory();
     final updated = await showCategoryEditModal(
       context,
-      category: _category,
+      category: latestBefore,
     );
 
     if (updated != null && mounted) {
+      final latestAfter = _latestCategory();
+      final mergedMeta = <String, dynamic>{
+        ...?latestAfter.metadata,
+        ...?updated.metadata,
+      };
+      // 모달이 열린 사이 백그라운드 수락 폴링으로 기록된 파트너 연동 메타 보존
+      for (final key in const [
+        'partnerUid',
+        'partnerRoomId',
+        'coEditors',
+        'sharedCalendarEvents',
+      ]) {
+        if (latestAfter.metadata?.containsKey(key) == true &&
+            updated.metadata?[key] == null) {
+          mergedMeta[key] = latestAfter.metadata![key];
+        }
+      }
+      final merged = updated.copyWith(metadata: mergedMeta);
       setState(() {
-        _category = updated;
+        _category = merged;
       });
-      ref.read(categoryListProvider.notifier).updateCategory(updated);
+      ref.read(categoryListProvider.notifier).updateCategory(merged);
     }
   }
 
@@ -119,7 +148,8 @@ class _CoupleCategoryDetailScreenState
     setState(() => _isTitleEditing = false);
     final trimmed = _titleController.text.trim();
     if (trimmed.isEmpty) return;
-    final updated = _category.copyWith(name: trimmed);
+    final latest = _latestCategory();
+    final updated = latest.copyWith(name: trimmed);
     setState(() => _category = updated);
     ref.read(categoryListProvider.notifier).updateCategory(updated);
   }
@@ -359,6 +389,16 @@ class _CoupleCategoryDetailScreenState
 
   @override
   Widget build(BuildContext context) {
+    final latestCategory = ref
+        .watch(categoryListProvider)
+        .where((c) => c.id == _category.id)
+        .firstOrNull;
+    if (latestCategory != null) {
+      _category = latestCategory;
+      if (!_isTitleEditing && _titleController.text != _category.name) {
+        _titleController.text = _category.name;
+      }
+    }
     final tokens = CategoryThemeTokens.fromCategory(_category);
     final isSessionReady =
         ref.watch(userSessionProvider.select((s) => s.ready));

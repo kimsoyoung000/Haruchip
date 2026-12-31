@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -244,10 +242,9 @@ class _AddTripModalState extends ConsumerState<AddTripModal> {
         companionUserIds: keptIds,
         companionNames: finalCompanionNames,
       );
+      // travelTripListProvider 리스너(FriendSystemNotifier)가 자동으로 1회 공유방 푸시를 수행하므로
+      // 여기서 중복 pushSharedTripUpdate 를 호출하지 않는다(자가 409 충돌 방지).
       ref.read(travelTripListProvider.notifier).updateTrip(savedTrip);
-      if (!savedTrip.detachedFromShared && savedTrip.companionUserIds.isNotEmpty) {
-        unawaited(friendNotifier.pushSharedTripUpdate(savedTrip));
-      }
     } else {
       savedTrip = TripItem(
         id: generateCompactId('trip'),

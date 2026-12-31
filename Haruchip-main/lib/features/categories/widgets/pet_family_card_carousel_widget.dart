@@ -178,23 +178,28 @@ class _PetFamilyCardCarouselWidgetState
                   border: Border.all(color: _kPetButterBg, width: 1.5),
                 ),
                 child: ClipOval(
-                  child: pet.photoUrl != null && pet.photoUrl!.isNotEmpty
-                      ? Image(
-                          image: getPetAvatarImageProvider(pet.photoUrl)!,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Center(
-                            child: Text(
-                              pet.icon,
-                              style: const TextStyle(fontSize: 24),
-                            ),
-                          ),
-                        )
-                      : Center(
-                          child: Text(
-                            pet.icon,
-                            style: const TextStyle(fontSize: 24),
-                          ),
+                  child: () {
+                    final avatarProvider =
+                        getPetAvatarImageProvider(pet.photoUrl);
+                    if (avatarProvider == null) {
+                      return Center(
+                        child: Text(
+                          pet.icon,
+                          style: const TextStyle(fontSize: 24),
                         ),
+                      );
+                    }
+                    return Image(
+                      image: avatarProvider,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Center(
+                        child: Text(
+                          pet.icon,
+                          style: const TextStyle(fontSize: 24),
+                        ),
+                      ),
+                    );
+                  }(),
                 ),
               ),
               const SizedBox(width: 11),

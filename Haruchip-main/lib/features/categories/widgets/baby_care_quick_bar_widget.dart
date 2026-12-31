@@ -424,8 +424,31 @@ class _BabyCareDetailModalState extends State<_BabyCareDetailModal> {
       };
 
   void _submit() {
-    final amountVal = double.tryParse(_amountCtrl.text.trim());
-    final durationVal = int.tryParse(_durationCtrl.text.trim());
+    final rawAmount = _amountCtrl.text.trim().replaceAll(',', '');
+    double? amountVal;
+    if (rawAmount.isNotEmpty) {
+      final parsed = double.tryParse(rawAmount);
+      if (parsed == null || !parsed.isFinite || parsed <= 0 || parsed > 5000) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('섭취량은 0보다 크고 5000 이하의 숫자로 입력해주세요.')),
+        );
+        return;
+      }
+      amountVal = parsed;
+    }
+
+    final rawDuration = _durationCtrl.text.trim().replaceAll(',', '');
+    int? durationVal;
+    if (rawDuration.isNotEmpty) {
+      final parsed = int.tryParse(rawDuration);
+      if (parsed == null || parsed <= 0 || parsed > 1440) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('시간(분)은 1~1440 범위의 숫자로 입력해주세요.')),
+        );
+        return;
+      }
+      durationVal = parsed;
+    }
     final memoVal = _memoCtrl.text.trim().isEmpty ? null : _memoCtrl.text.trim();
 
     final item = BabyCareLogItem(

@@ -3484,7 +3484,7 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                   onTap: () {
                     Navigator.of(ctx).pop();
                     setState(() {
-                      _pets[index] = _pets[index].copyWith(photoUrl: null);
+                      _pets[index] = _pets[index].copyWith(clearPhotoUrl: true);
                     });
                   },
                 ),
@@ -3776,17 +3776,22 @@ class _PetOnboardingSheetState extends ConsumerState<_PetOnboardingSheet> {
                       ],
                     ),
                     child: ClipOval(
-                      child: pet.photoUrl != null && pet.photoUrl!.isNotEmpty
-                          ? Image(
-                              image: getPetAvatarImageProvider(pet.photoUrl)!,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => Center(
-                                child: Text(pet.icon, style: const TextStyle(fontSize: 40)),
-                              ),
-                            )
-                          : Center(
-                              child: Text(pet.icon, style: const TextStyle(fontSize: 42)),
-                            ),
+                      child: () {
+                        final avatarProvider =
+                            getPetAvatarImageProvider(pet.photoUrl);
+                        if (avatarProvider == null) {
+                          return Center(
+                            child: Text(pet.icon, style: const TextStyle(fontSize: 42)),
+                          );
+                        }
+                        return Image(
+                          image: avatarProvider,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Center(
+                            child: Text(pet.icon, style: const TextStyle(fontSize: 40)),
+                          ),
+                        );
+                      }(),
                     ),
                   ),
                 ),

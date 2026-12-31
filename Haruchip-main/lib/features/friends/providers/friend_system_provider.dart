@@ -117,17 +117,20 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
 
   @override
   FriendSystemState build() {
+    _disposed = false;
     final store = ref.watch(localStoreProvider);
     final authUser = ref.watch(currentUserProvider);
     final sessionUser = ref.watch(userSessionProvider).currentUser;
 
     ref.onDispose(() {
+      _disposed = true;
       _serverRefreshTimer?.cancel();
       _serverRefreshTimer = null;
       for (final t in _partnerSubs.values) {
         t.cancel();
       }
       _partnerSubs.clear();
+      _partnerVersions.clear();
     });
 
     listenSelf((_, next) {
@@ -152,8 +155,10 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
       final prevById = {for (final t in prev) t.id: t};
       for (final trip in next) {
         if (trip.detachedFromShared) continue;
-        final linkKey = 'travel_trip:${trip.id}';
-        final hasSharedRoom = state.partnerLinks.containsKey(linkKey) ||
+        final linkPrefix = 'travel_trip:${trip.id}';
+        final hasSharedRoom = state.partnerLinks.keys.any(
+              (k) => k == linkPrefix || k.startsWith('$linkPrefix:'),
+            ) ||
             (trip.linkedRoomId != null &&
                 trip.linkedRoomId!.startsWith('travel_trip_'));
         if (!hasSharedRoom) continue;
@@ -246,7 +251,6 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
           avatarIcon: 'simple_chick',
           createdAt: DateTime.now(),
         );
-    ref.onDispose(() => _disposed = true);
     if (server != null) Future.microtask(refreshFromServer);
 
     return FriendSystemState(myProfile: initialProfile);
@@ -829,8 +833,11 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
             pendingOutgoingServerIds.contains(tracked.id);
         final alreadyLinked = tracked.isTripScope || tracked.categoryKey == 'travel'
             ? (tracked.targetTripId != null &&
-                state.partnerLinks
-                    .containsKey('travel_trip:${tracked.targetTripId}'))
+                state.partnerLinks.entries.any((e) {
+                  final prefix = 'travel_trip:${tracked.targetTripId}';
+                  return (e.key == prefix || e.key.startsWith('$prefix:')) &&
+                      e.value.partner.id == partner.id;
+                }))
             : ((tracked.categoryId != null &&
                     tracked.categoryId!.isNotEmpty &&
                     state.partnerLinks.containsKey(tracked.categoryId!)) ||
@@ -963,8 +970,16 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     if (req.isTripScope || req.categoryKey == 'travel') {
       final tripId = req.targetTripId?.trim();
       if (tripId == null || tripId.isEmpty) return;
-      final linkKey = 'travel_trip:$tripId';
-      if (state.partnerLinks.containsKey(linkKey)) return;
+      final baseLinkKey = 'travel_trip:$tripId';
+      final alreadyLinkedPartner = state.partnerLinks.entries.any(
+        (e) =>
+            (e.key == baseLinkKey || e.key.startsWith('$baseLinkKey:')) &&
+            e.value.partner.id == partner.id,
+      );
+      if (alreadyLinkedPartner) return;
+      final linkKey = state.partnerLinks.containsKey(baseLinkKey)
+          ? '$baseLinkKey:${partner.id}'
+          : baseLinkKey;
 
       final roomId = req.roomId.isNotEmpty
           ? req.roomId
@@ -982,14 +997,19 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
             ...existing.companionNames.where((n) => n.trim().isNotEmpty),
             if (partner.nickname.trim().isNotEmpty) partner.nickname.trim(),
           }.toList();
-          ref.read(travelTripListProvider.notifier).updateTrip(
-                existing.copyWith(
-                  linkedRoomId: roomId,
-                  companionUserIds: nextIds,
-                  companionNames: nextNames,
-                  detachedFromShared: false,
-                ),
-              );
+          _isApplyingRemoteTripSync = true;
+          try {
+            ref.read(travelTripListProvider.notifier).updateTrip(
+                  existing.copyWith(
+                    linkedRoomId: existing.linkedRoomId ?? roomId,
+                    companionUserIds: nextIds,
+                    companionNames: nextNames,
+                    detachedFromShared: false,
+                  ),
+                );
+          } finally {
+            _isApplyingRemoteTripSync = false;
+          }
         }
       } catch (_) {}
 
@@ -1492,10 +1512,15 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
 
     final existingTrips = ref.read(travelTripListProvider);
     final tripNotifier = ref.read(travelTripListProvider.notifier);
-    if (existingTrips.any((t) => t.id == incomingTrip.id)) {
-      tripNotifier.updateTrip(incomingTrip);
-    } else {
-      tripNotifier.addTrip(incomingTrip);
+    _isApplyingRemoteTripSync = true;
+    try {
+      if (existingTrips.any((t) => t.id == incomingTrip.id)) {
+        tripNotifier.updateTrip(incomingTrip);
+      } else {
+        tripNotifier.addTrip(incomingTrip);
+      }
+    } finally {
+      _isApplyingRemoteTripSync = false;
     }
 
     final roomId = req.roomId.isNotEmpty
@@ -1504,7 +1529,16 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
             incomingTrip.id,
             [state.myProfile.id, req.fromUser.id]..sort(),
           );
-    final linkKey = 'travel_trip:${incomingTrip.id}';
+    final baseLinkKey = 'travel_trip:${incomingTrip.id}';
+    final existingPartnerEntry = state.partnerLinks.entries
+        .where((e) =>
+            (e.key == baseLinkKey || e.key.startsWith('$baseLinkKey:')) &&
+            e.value.partner.id == req.fromUser.id)
+        .firstOrNull;
+    final linkKey = existingPartnerEntry?.key ??
+        (state.partnerLinks.containsKey(baseLinkKey)
+            ? '$baseLinkKey:${req.fromUser.id}'
+            : baseLinkKey);
     final link = CategoryPartnerLink(
       categoryKey: linkKey,
       partner: req.fromUser,
@@ -1521,7 +1555,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
             '/api/shared-rooms/${Uri.encodeComponent(roomId)}/join',
             data: {'type': 'CATEGORY_PARTNER', 'partnerUserId': req.fromUser.id},
           ));
-      // 요청자(A) 측 수락 자동 감지를 위한 수락 마커 및 초기 여행 스냅샷 기록
+      // 요청자(A) 측 수락 자동 감지를 위한 수락 마커 및 초기 여행 스냅샷 기록 (폴링 키 'sharedTrip'과 통일)
       await _server((api) => api.put<Map<String, dynamic>>(
             '/api/shared-rooms/${Uri.encodeComponent(roomId)}/payload',
             data: {
@@ -1530,7 +1564,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
                 '_shareAcceptedBy': state.myProfile.id,
                 '_shareAcceptedAt': DateTime.now().toUtc().toIso8601String(),
                 '_shareRequestId': req.id,
-                'trip': incomingTrip.toJson(),
+                'sharedTrip': incomingTrip.toJson(),
                 'updatedBy': state.myProfile.id,
               },
             },
@@ -1539,39 +1573,65 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     _attachTripSyncStream(linkKey, roomId, incomingTrip.id);
   }
 
-  /// 공유된 여행 1건 변경 사항을 낙관적 락(`expectedVersion`)으로 서버에 푸시
+  /// 공유된 여행 1건 변경 사항을 연결된 모든 동행 공유방에 낙관적 락(`expectedVersion`)으로 푸시
   Future<void> pushSharedTripUpdate(TripItem trip) async {
     if (trip.detachedFromShared) return;
-    final linkKey = 'travel_trip:${trip.id}';
-    final roomId = state.partnerLinks[linkKey]?.roomId ?? trip.linkedRoomId;
-    if (roomId == null || roomId.isEmpty) return;
+    final baseLinkKey = 'travel_trip:${trip.id}';
+    final targets = <({String linkKey, String roomId})>[];
+    for (final entry in state.partnerLinks.entries) {
+      if (entry.key == baseLinkKey || entry.key.startsWith('$baseLinkKey:')) {
+        if (entry.value.roomId.isNotEmpty) {
+          targets.add((linkKey: entry.key, roomId: entry.value.roomId));
+        }
+      }
+    }
+    if (targets.isEmpty &&
+        trip.linkedRoomId != null &&
+        trip.linkedRoomId!.isNotEmpty) {
+      targets.add((linkKey: baseLinkKey, roomId: trip.linkedRoomId!));
+    }
+    if (targets.isEmpty) return;
 
     final payload = <String, dynamic>{
       'sharedTrip': trip.toJson(),
       'updatedBy': state.myProfile.id,
       'updatedAt': DateTime.now().toIso8601String(),
     };
-    await _putSharedRoomPayloadWithOptimisticLock(
-      linkKey: linkKey,
-      roomId: roomId,
-      payload: payload,
-    );
+    for (final target in targets) {
+      await _putSharedRoomPayloadWithOptimisticLock(
+        linkKey: target.linkKey,
+        roomId: target.roomId,
+        payload: payload,
+      );
+    }
   }
 
   /// 여행 1건 삭제 시 공유방에서 내 멤버십만 탈퇴 (상대방 여행 데이터는 절대 지우지 않음)
   void detachSharedTripLocally(String tripId) {
-    final linkKey = 'travel_trip:$tripId';
-    _partnerSubs.remove(linkKey)?.cancel();
-    _partnerVersions.remove(linkKey);
-    final roomId = state.partnerLinks[linkKey]?.roomId;
-    if (roomId != null && roomId.isNotEmpty) {
-      _server((api) => api.delete<void>(
-            '/api/shared-rooms/${Uri.encodeComponent(roomId)}/members/me',
-          ));
+    final baseLinkKey = 'travel_trip:$tripId';
+    final matchingKeys = state.partnerLinks.keys
+        .where((k) => k == baseLinkKey || k.startsWith('$baseLinkKey:'))
+        .toList();
+    final subKeys = _partnerSubs.keys
+        .where((k) => k == baseLinkKey || k.startsWith('$baseLinkKey:'))
+        .toList();
+    for (final k in {...matchingKeys, ...subKeys}) {
+      _partnerSubs.remove(k)?.cancel();
+      _partnerVersions.remove(k);
     }
-    if (state.partnerLinks.containsKey(linkKey)) {
-      final nextLinks = Map<String, CategoryPartnerLink>.from(state.partnerLinks)
-        ..remove(linkKey);
+    for (final k in matchingKeys) {
+      final roomId = state.partnerLinks[k]?.roomId;
+      if (roomId != null && roomId.isNotEmpty) {
+        _server((api) => api.delete<void>(
+              '/api/shared-rooms/${Uri.encodeComponent(roomId)}/members/me',
+            ));
+      }
+    }
+    if (matchingKeys.isNotEmpty) {
+      final nextLinks = Map<String, CategoryPartnerLink>.from(state.partnerLinks);
+      for (final k in matchingKeys) {
+        nextLinks.remove(k);
+      }
       state = state.copyWith(partnerLinks: nextLinks);
     }
     // 해당 여행에 대해 내가 보냈던 수락/미수락 요청 ID를 영속 차단 및 정리
@@ -1604,7 +1664,9 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
       if (version is int && _partnerVersions[linkKey] == version) return;
       if (version is int) _partnerVersions[linkKey] = version;
       final payload = data['payload'];
-      final remoteTripRaw = payload is Map ? payload['sharedTrip'] : null;
+      final remoteTripRaw = payload is Map
+          ? (payload['sharedTrip'] ?? payload['trip'])
+          : null;
       if (remoteTripRaw is Map) {
         try {
           final currentTrips = ref.read(travelTripListProvider);
@@ -1617,6 +1679,10 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
             id: local.id,
             categoryId: local.categoryId,
             linkedRoomId: local.linkedRoomId,
+            ownerUserId: local.ownerUserId,
+            companionUserIds: local.companionUserIds,
+            companionNames: local.companionNames,
+            isSharedOwner: local.isSharedOwner,
             detachedFromShared: false,
           );
           _isApplyingRemoteTripSync = true;

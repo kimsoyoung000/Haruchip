@@ -70,14 +70,19 @@ class BirthdayGridCardWidget extends StatelessWidget {
             const SizedBox(height: 3),
 
             // 3. 생년월일
-            Text(
-              friend.formattedBirthDate(),
-              style: TextStyle(
-                fontSize: 12,
-                color: Colors.grey[600],
-                fontWeight: FontWeight.w500,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                friend.formattedBirthDate(),
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Colors.grey[600],
+                  fontWeight: FontWeight.w500,
+                ),
+                textAlign: TextAlign.center,
               ),
-              textAlign: TextAlign.center,
             ),
             const SizedBox(height: 10),
 
@@ -99,16 +104,21 @@ class BirthdayGridCardWidget extends StatelessWidget {
                   ),
                 ],
               ),
-              child: Text(
-                isToday ? '🎂 오늘 D-Day!' : dDayLabel,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: isToday
-                      ? tokens.onAccentColor
-                      : isSoon
-                          ? tokens.accentTextColor
-                          : const Color(0xFF475569),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  isToday ? '🎂 오늘 D-Day!' : dDayLabel,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: isToday
+                        ? tokens.onAccentColor
+                        : isSoon
+                            ? tokens.accentTextColor
+                            : const Color(0xFF475569),
+                  ),
                 ),
               ),
             ),
@@ -169,9 +179,12 @@ class BirthdayGridCardWidget extends StatelessWidget {
         color: tokens.iconBadgeBgColor,
         shape: BoxShape.circle,
       ),
-      child: Text(
-        friend.emoji ?? '🎂',
-        style: const TextStyle(fontSize: 34),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          friend.emoji ?? '🎂',
+          style: const TextStyle(fontSize: 34),
+        ),
       ),
     );
   }

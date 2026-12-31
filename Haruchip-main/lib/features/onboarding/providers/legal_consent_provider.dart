@@ -7,15 +7,19 @@ import '../../../services/api/haruchip_api.dart';
 import '../../../services/auth/auth_service.dart';
 
 import '../../../services/storage/local_store.dart';
+import '../../../services/storage/user_session.dart';
 import '../models/legal_consent.dart';
 
 const String _kLegalConsentStorageKey = 'haruchip_legal_consent_v1';
 
 /// 법적 약관 동의 상태 관리 및 DB(로컬 + 하루칩 서버) 법적 로깅 노티파이어
 class LegalConsentNotifier extends Notifier<LegalConsentState> {
+  static const String storageKey = _kLegalConsentStorageKey;
+
   @override
   LegalConsentState build() {
     final store = ref.watch(localStoreProvider);
+    ref.watch(userSessionProvider.select((s) => s.currentUser?.id));
     final raw = store.readString(_kLegalConsentStorageKey);
     if (raw != null && raw.isNotEmpty) {
       try {
@@ -24,6 +28,13 @@ class LegalConsentNotifier extends Notifier<LegalConsentState> {
       } catch (_) {}
     }
     return const LegalConsentState();
+  }
+
+  /// 로그아웃·계정 전환 시 이전 계정의 약관 동의 캐시를 즉시 초기화한다.
+  Future<void> resetOnSignOut() async {
+    final store = ref.read(localStoreProvider);
+    await store.remove(_kLegalConsentStorageKey);
+    state = const LegalConsentState();
   }
 
   void toggleAll() {

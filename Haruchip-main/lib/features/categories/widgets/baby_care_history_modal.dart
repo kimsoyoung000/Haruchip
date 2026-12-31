@@ -271,7 +271,9 @@ class _BabyCareHistorySheetState extends State<_BabyCareHistorySheet> {
                                 if (item.subType != null && item.subType!.isNotEmpty) {
                                   infoList.add(item.subType!);
                                 }
-                                if (item.amount != null) {
+                                if (item.amount != null &&
+                                    item.amount!.isFinite &&
+                                    item.amount! >= 0) {
                                   infoList.add(item.type == BabyCareLogType.feeding
                                       ? '${item.amount!.toInt()}ml'
                                       : '${item.amount!.toInt()}g');

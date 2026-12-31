@@ -152,6 +152,15 @@ class _AddRoutineModalState extends State<_AddRoutineModal> {
       return;
     }
 
+    final startMinutes = _startTime.hour * 60 + _startTime.minute;
+    final endMinutes = _endTime.hour * 60 + _endTime.minute;
+    if (endMinutes <= startMinutes) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('⚠️ 종료 시간은 시작 시간보다 뒤여야 합니다.')),
+      );
+      return;
+    }
+
     final item = RoutineItem(
       id: widget.existingRoutine?.id ?? 'rtn-${DateTime.now().microsecondsSinceEpoch}',
       title: title,

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../calendar/logic/korean_calendar_holidays.dart';
 import '../logic/fandom_schedule_builder.dart';
 
 /// 친구 프로필 아바타 타입 (방식 A/B/C)
@@ -120,13 +121,22 @@ class BirthdayProfile {
     final today = DateTime(now.year, now.month, now.day);
 
     if (isLunar) {
-      // 음력은 양력 근사치 또는 매년 양력 변환
-      // 음력 날짜를 양력으로 변환할 때 통상 25~45일 정도 뒤에 위치
-      var solarCandidate = _approximateLunarToSolar(today.year, birthDate.month, birthDate.day);
-      if (solarCandidate.isBefore(today)) {
-        solarCandidate = _approximateLunarToSolar(today.year + 1, birthDate.month, birthDate.day);
+      // 한국 음양력 정밀 변환(KoreanCalendarHolidays.lunarToSolar) 사용.
+      // 음력 12월 생일은 양력 다음 해 1~2월에 오므로 전년~차년 음력 연도를 모두 탐색한다.
+      DateTime? best;
+      for (final lunarYear in [today.year - 1, today.year, today.year + 1]) {
+        final solar = _resolveLunarBirthdaySolar(
+          lunarYear,
+          birthDate.month,
+          birthDate.day,
+        );
+        if (solar != null && !solar.isBefore(today)) {
+          if (best == null || solar.isBefore(best)) {
+            best = solar;
+          }
+        }
       }
-      return solarCandidate;
+      if (best != null) return best;
     }
 
     var candidate = safeDateForYear(today.year, birthDate.month, birthDate.day);
@@ -136,12 +146,22 @@ class BirthdayProfile {
     return candidate;
   }
 
-  /// 음력 -> 양력 변환 (한국 천문연구원 음양력 알고리즘 근사치)
-  DateTime _approximateLunarToSolar(int year, int lunarMonth, int lunarDay) {
-    // 윤달 및 음력 편차 보정 (+29일 기본 오프셋 기준 유효 날짜 계산)
-    final base = safeDateForYear(year, lunarMonth, lunarDay);
-    final approxSolar = base.add(const Duration(days: 29));
-    return DateTime(year, approxSolar.month, approxSolar.day);
+  /// 음력(평달) -> 양력 정밀 변환. 해당 음력 월이 작은달(29일)이고 생일이 30일이면 29일로 보정한다.
+  DateTime? _resolveLunarBirthdaySolar(
+    int lunarYear,
+    int lunarMonth,
+    int lunarDay,
+  ) {
+    final exact = KoreanCalendarHolidays.lunarToSolar(
+      lunarYear,
+      lunarMonth,
+      lunarDay,
+    );
+    if (exact != null) return exact;
+    if (lunarDay >= 30) {
+      return KoreanCalendarHolidays.lunarToSolar(lunarYear, lunarMonth, 29);
+    }
+    return null;
   }
 
   /// 남은 일수 계산

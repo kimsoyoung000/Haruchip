@@ -705,14 +705,21 @@ class _RoutineCategoryViewState extends ConsumerState<RoutineCategoryView> {
                                         routine.endTime.minute) -
                                     (startHour * 60);
                             final maxMin = hourSpan * 60;
-                            final clampedStart = startMin.clamp(0, maxMin);
-                            final clampedEnd =
-                                endMin.clamp(clampedStart + 30, maxMin);
+                            final safeMaxMin = maxMin > 0 ? maxMin : 0;
+                            final clampedStart = startMin.clamp(0, safeMaxMin);
+                            final minEnd = (clampedStart + 30)
+                                .clamp(clampedStart, safeMaxMin);
+                            final rawEnd =
+                                endMin < clampedStart ? clampedStart : endMin;
+                            final clampedEnd = rawEnd.clamp(minEnd, safeMaxMin);
 
-                            final top = clampedStart * pxPerMinute;
                             final height =
                                 ((clampedEnd - clampedStart) * pxPerMinute)
                                     .clamp(22.0, gridHeight);
+                            final maxTop =
+                                (gridHeight - height).clamp(0.0, gridHeight);
+                            final top =
+                                (clampedStart * pxPerMinute).clamp(0.0, maxTop);
 
                             final color = Color(
                               int.parse(

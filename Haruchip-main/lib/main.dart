@@ -16,6 +16,8 @@ import 'core/services/widget_deep_link_coordinator.dart';
 import 'core/theme/app_font_settings_provider.dart';
 import 'design_system/colors.dart';
 import 'features/calendar/data/room_remote.dart';
+import 'features/calendar/providers/schedule_room_provider.dart';
+import 'features/onboarding/providers/legal_consent_provider.dart';
 import 'features/onboarding/screens/splash_screen.dart';
 import 'features/onboarding/screens/login_screen.dart';
 import 'features/widgets/providers/home_widget_provider.dart';
@@ -122,11 +124,21 @@ void main() async {
     try {
       await HomeWidgetSyncService.shared.clearAllNativeData();
     } catch (_) {}
-    if (prefs != null && uid != null && uid.isNotEmpty) {
-      final keys =
-          prefs.getKeys().where((key) => key.startsWith('u.$uid.')).toList();
-      for (final key in keys) {
-        await prefs.remove(key);
+    try {
+      appContainer?.read(pendingRoomInvitationsProvider.notifier).state =
+          const [];
+    } catch (_) {}
+    try {
+      await appContainer?.read(legalConsentProvider.notifier).resetOnSignOut();
+    } catch (_) {}
+    if (prefs != null) {
+      await prefs.remove(LegalConsentNotifier.storageKey);
+      if (uid != null && uid.isNotEmpty) {
+        final keys =
+            prefs.getKeys().where((key) => key.startsWith('u.$uid.')).toList();
+        for (final key in keys) {
+          await prefs.remove(key);
+        }
       }
     }
   }

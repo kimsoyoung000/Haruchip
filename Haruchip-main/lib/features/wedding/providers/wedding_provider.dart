@@ -192,6 +192,15 @@ class WeddingNotifier extends Notifier<List<WeddingItem>> {
   }
 
   /// 스마트 역산 스케줄러 실행 및 메인 캘린더 연쇄 동기화
+  String? _resolvePrimaryWeddingCategoryId() {
+    final cats = ref.read(categoryListProvider);
+    final active = cats
+        .where((c) => !c.isDeleted && c.categoryKey == 'wedding')
+        .firstOrNull;
+    if (active != null) return active.id;
+    return cats.where((c) => c.categoryKey == 'wedding').firstOrNull?.id;
+  }
+
   void applySmartSchedule({
     required DateTime weddingDate,
     required Set<AvailableTimeSlot> availableSlots,
@@ -209,6 +218,7 @@ class WeddingNotifier extends Notifier<List<WeddingItem>> {
     );
 
     final planNotifier = ref.read(planListProvider.notifier);
+    final weddingCatId = _resolvePrimaryWeddingCategoryId();
     final updatedList = <WeddingItem>[];
 
     for (final item in scheduled) {
@@ -219,6 +229,7 @@ class WeddingNotifier extends Notifier<List<WeddingItem>> {
           title: '💍 ${item.title}',
           date: item.targetDate!,
           categoryKey: 'wedding',
+          categoryInstanceId: weddingCatId,
           deadlineTime: item.deadlineTime,
         );
 
@@ -255,6 +266,7 @@ class WeddingNotifier extends Notifier<List<WeddingItem>> {
   /// 개별 항목 수정 및 캘린더 동기화 반영
   void updateItem(WeddingItem updated) {
     final planNotifier = ref.read(planListProvider.notifier);
+    final weddingCatId = _resolvePrimaryWeddingCategoryId();
 
     WeddingItem finalItem = updated;
 
@@ -265,6 +277,7 @@ class WeddingNotifier extends Notifier<List<WeddingItem>> {
         title: '💍 ${updated.title}',
         date: updated.targetDate!,
         categoryKey: 'wedding',
+        categoryInstanceId: weddingCatId,
         deadlineTime: updated.deadlineTime,
       );
 
@@ -293,11 +306,13 @@ class WeddingNotifier extends Notifier<List<WeddingItem>> {
     WeddingItem finalItem = newItem;
     if (newItem.targetDate != null) {
       final planId = 'plan-wedding-${newItem.id}';
+      final weddingCatId = _resolvePrimaryWeddingCategoryId();
       final planItem = PlanItem(
         id: planId,
         title: '💍 ${newItem.title}',
         date: newItem.targetDate!,
         categoryKey: 'wedding',
+        categoryInstanceId: weddingCatId,
         deadlineTime: newItem.deadlineTime,
       );
       ref.read(planListProvider.notifier).addItem(planItem);

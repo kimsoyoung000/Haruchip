@@ -3523,7 +3523,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
             crossAxisCount: 2,
             mainAxisSpacing: 12,
             crossAxisSpacing: 12,
-            mainAxisExtent: 140 + MediaQuery.textScalerOf(context).scale(76),
+            mainAxisExtent: 144 + MediaQuery.textScalerOf(context).scale(84),
           ),
           itemBuilder: (context, index) {
             final friend = friends[index];

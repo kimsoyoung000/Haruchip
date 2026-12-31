@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/sample_data.dart';
 import '../../../services/storage/local_store.dart';
+import '../../categories/providers/category_provider.dart';
 import '../../plan/models/plan_item.dart';
 import '../../plan/providers/plan_provider.dart';
 import '../data/wedding_budget_master_items.dart';
@@ -217,14 +218,34 @@ List<WeddingBudgetItem> createDefaultWeddingBudgetItems() {
 }
 
 class WeddingBudgetNotifier extends StateNotifier<List<WeddingBudgetItem>> {
-  WeddingBudgetNotifier(this._ref, [LocalStore? store, String? storageKey])
-      : _store = store,
+  WeddingBudgetNotifier(
+    this._ref, [
+    LocalStore? store,
+    String? storageKey,
+    this._categoryId,
+  ])  : _store = store,
         _storageKey = storageKey ?? LocalStoreKeys.weddingBudgetItems,
         super(_loadInitial(store, storageKey ?? LocalStoreKeys.weddingBudgetItems));
 
   final Ref _ref;
   final LocalStore? _store;
   final String _storageKey;
+  final String? _categoryId;
+
+  String? _resolveWeddingCategoryId() {
+    final explicitId = _categoryId;
+    if (explicitId != null && explicitId.isNotEmpty) return explicitId;
+    try {
+      final cats = _ref.read(categoryListProvider);
+      final active = cats
+          .where((c) => !c.isDeleted && c.categoryKey == 'wedding')
+          .firstOrNull;
+      if (active != null) return active.id;
+      return cats.where((c) => c.categoryKey == 'wedding').firstOrNull?.id;
+    } catch (_) {
+      return null;
+    }
+  }
 
   static List<WeddingBudgetItem> _loadInitial(LocalStore? store, String key) {
     if (store == null) {
@@ -311,6 +332,7 @@ class WeddingBudgetNotifier extends StateNotifier<List<WeddingBudgetItem>> {
           date: d,
           isAllDay: true,
           categoryKey: 'wedding',
+          categoryInstanceId: _resolveWeddingCategoryId(),
           displayMode: DdayDisplayMode.dday,
         );
         final exists =
@@ -346,6 +368,7 @@ final weddingBudgetListByCategoryProvider = StateNotifierProvider.family<
     ref,
     store,
     LocalStoreKeys.weddingBudgetItemsForCategory(categoryId),
+    categoryId,
   );
 });
 

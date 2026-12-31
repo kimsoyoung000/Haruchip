@@ -185,24 +185,47 @@ List<T>? readJsonList<T>(
   }
 }
 
-/// [items]를 JSON 배열로 [key]에 저장한다. metadata 안에 DateTime 등
-/// JSON 비호환 값이 섞여 있어도 문자열로 바꿔 저장이 실패하지 않게 한다.
+Object? _sanitizeJsonValue(Object? value) {
+  if (value == null || value is bool || value is String || value is int) {
+    return value;
+  }
+  if (value is double) {
+    return value.isFinite ? value : null;
+  }
+  if (value is DateTime) {
+    return value.toIso8601String();
+  }
+  if (value is Map) {
+    return <String, Object?>{
+      for (final entry in value.entries)
+        entry.key.toString(): _sanitizeJsonValue(entry.value),
+    };
+  }
+  if (value is Iterable) {
+    return value.map(_sanitizeJsonValue).toList();
+  }
+  try {
+    return _sanitizeJsonValue((value as dynamic).toJson());
+  } catch (_) {
+    return value.toString();
+  }
+}
+
+/// [items]를 JSON 배열로 [key]에 저장한다. metadata 안에 DateTime·비유한 수(Infinity/NaN) 등
+/// JSON 비호환 값이 섞여 있어도 안전하게 변환해 저장이 실패하지 않게 한다.
 Future<void> writeJsonList<T>(
   LocalStore store,
   String key,
   List<T> items,
   Map<String, dynamic> Function(T) toJson,
-) {
-  final encoded = jsonEncode(
-    items.map(toJson).toList(),
-    toEncodable: (Object? value) {
-      if (value is DateTime) return value.toIso8601String();
-      try {
-        return (value as dynamic).toJson();
-      } catch (_) {
-        return value.toString();
-      }
-    },
-  );
-  return store.writeString(key, encoded);
+) async {
+  try {
+    final sanitized = [
+      for (final item in items) _sanitizeJsonValue(toJson(item)),
+    ];
+    final encoded = jsonEncode(sanitized);
+    await store.writeString(key, encoded);
+  } catch (err) {
+    developer.log('writeJsonList failed for $key: $err', name: 'Haruchip.LocalStore');
+  }
 }
