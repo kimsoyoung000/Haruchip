@@ -8,7 +8,7 @@ import '../../trash/logic/trash_service.dart';
 import '../../trash/models/trash_item.dart';
 import '../../trash/providers/trash_provider.dart';
 
-/// 30일 보관 및 자동 영구 삭제 전역 휴지통 관리 화면
+/// 15일 보관 및 자동 영구 삭제 전역 휴지통 관리 화면
 class TrashBinScreen extends ConsumerStatefulWidget {
   const TrashBinScreen({super.key});
 
@@ -304,7 +304,7 @@ class _TrashBinScreenState extends ConsumerState<TrashBinScreen> {
       ),
       body: Column(
         children: [
-          // 30일 보관 및 자동 영구 삭제 안내 배너 (명세 일치 문구)
+          // 15일 보관 및 자동 영구 삭제 안내 배너 (명세 일치 문구)
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -318,7 +318,7 @@ class _TrashBinScreenState extends ConsumerState<TrashBinScreen> {
                 SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    '삭제된 항목은 30일 동안 보관되며, 30일이 지나면 영구 삭제됩니다. (30일 동안 안전하게 보존)',
+                    '삭제된 항목은 15일 동안 보관되며, 15일이 지나면 서버에서도 영구 삭제됩니다.',
                     style: TextStyle(
                       fontSize: 12.5,
                       color: Color(0xFF1E40AF),
@@ -462,7 +462,7 @@ class _TrashBinScreenState extends ConsumerState<TrashBinScreen> {
                         ),
                         const SizedBox(height: 4),
                         const Text(
-                          '삭제된 항목은 30일 동안 보관 후 영구 삭제됩니다.',
+                          '삭제된 항목은 15일 동안 보관 후 영구 삭제됩니다.',
                           style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
                         ),
                       ],
@@ -499,7 +499,7 @@ class _TrashBinScreenState extends ConsumerState<TrashBinScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            // 상단: 체크박스(선택모드 시) + 엔티티 뱃지 + [남은 보관 일수 (ex. 28일 남음)]
+                            // 상단: 체크박스(선택모드 시) + 엔티티 뱃지 + [남은 보관 일수 (ex. 13일 남음)]
                             Row(
                               children: [
                                 if (_isSelectionMode) ...[
@@ -630,7 +630,7 @@ class _TrashBinScreenState extends ConsumerState<TrashBinScreen> {
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-                                // [남은 보관 일수 (ex. 28일 남음)] 라벨
+                                // [남은 보관 일수 (ex. 13일 남음)] 라벨
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                   decoration: BoxDecoration(
@@ -675,9 +675,9 @@ class _TrashBinScreenState extends ConsumerState<TrashBinScreen> {
                             ),
                             const SizedBox(height: 4),
 
-                            // 삭제 일시 및 30일 보관 안내
+                            // 삭제 일시 및 15일 보관 안내
                             Text(
-                              '삭제 일시: ${_formatDate(item.deletedAt)} · 30일 보관 후 영구 삭제',
+                              '삭제 일시: ${_formatDate(item.deletedAt)} · 15일 보관 후 영구 삭제',
                               style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
                             ),
 

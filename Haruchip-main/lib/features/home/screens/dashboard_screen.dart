@@ -93,7 +93,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         SmartDeleteTarget(
           scope: DeleteTargetScope.linkedCategory,
           title: '내 카테고리 (${category.name})',
-          subtitle: '대시보드·캘린더에서 숨기고 30일 휴지통으로 이동해요',
+          subtitle: '대시보드·캘린더에서 숨기고 15일 휴지통으로 이동해요',
           initialSelected: true,
         ),
         if (hasLinkedRoom)
@@ -188,7 +188,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           ),
         ),
         content: Text(
-          "'${category.name}' 및 하위 일정이 휴지통으로 이동합니다. 30일 동안 보관되며 언제든 복원할 수 있습니다.",
+          "'${category.name}' 및 하위 일정이 휴지통으로 이동합니다. 15일 동안 보관되며 언제든 복원할 수 있습니다.",
           style: AppTypography.body.copyWith(
             color: AppColors.protoSubtitle,
           ),
@@ -400,7 +400,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   ),
                 ),
                 subtitle: const Text(
-                  '휴지통으로 이동하며 30일 동안 언제든 복원할 수 있습니다.',
+                  '휴지통으로 이동하며 15일 동안 언제든 복원할 수 있습니다.',
                   style: TextStyle(fontSize: 10.5, color: Color(0xFF9CA3AF)),
                 ),
                 contentPadding: EdgeInsets.zero,

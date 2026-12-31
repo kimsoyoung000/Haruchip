@@ -46,7 +46,19 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return;
         }
         Rule rule = ruleFor(req);
-        if (rule != null && !limiter.tryAcquire(rule.key(), rule.limit(), rule.window())) {
+        Rule violated = null;
+        if (rule != null && !limiter.tryAcquire(rule.key(), rule.limit(), rule.window())) violated = rule;
+        if (violated == null) {
+            // 이메일 열거 방지: IP·이메일 복합 키(같은 IP 가 같은 이메일을 반복 조회) + 이메일 단독 키(IP 를 바꿔가며 조회)
+            for (Rule extra : compositeRules(req)) {
+                if (!limiter.tryAcquire(extra.key(), extra.limit(), extra.window())) {
+                    violated = extra;
+                    break;
+                }
+            }
+        }
+        if (violated != null) {
+            rule = violated;
             res.setStatus(429);
             res.setHeader("Retry-After", String.valueOf(limiter.retryAfterSeconds(rule.key(), rule.window())));
             res.setContentType(MediaType.APPLICATION_JSON_VALUE);
@@ -55,6 +67,17 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return;
         }
         chain.doFilter(req, res);
+    }
+
+    private java.util.List<Rule> compositeRules(HttpServletRequest req) {
+        if ("GET".equals(req.getMethod()) && req.getRequestURI().equals("/api/auth/check-email")) {
+            String email = String.valueOf(req.getParameter("email")).strip().toLowerCase(java.util.Locale.ROOT);
+            if (email.length() > 254) email = email.substring(0, 254);
+            return java.util.List.of(
+                    new Rule("checkemail:ipemail:" + req.getRemoteAddr() + ":" + email, Math.max(5, props.checkEmailPerIp() / 4), MINUTE),
+                    new Rule("checkemail:email:" + email, props.checkEmailPerIp() * 2, HOUR));
+        }
+        return java.util.List.of();
     }
 
     private Rule ruleFor(HttpServletRequest req) {
@@ -77,6 +100,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
                     return new Rule("friendreq:user:" + user, props.friendRequestPerUser(), HOUR);
                 }
             }
+        }
+        if ("PUT".equals(m) && p.equals("/api/devices")) {
+            Long user = currentUserId();
+            if (user != null) return new Rule("device:user:" + user, props.devicePerUser(), HOUR);
+        }
+        if ("POST".equals(m) && currentUserId() != null && p.startsWith("/api/category-share-requests")) {
+            return new Rule("csr:user:" + currentUserId(), props.categoryShareOpsPerUser(), MINUTE);
         }
         if ("GET".equals(m)) {
             if (p.equals("/api/auth/check-email")) return new Rule("checkemail:ip:" + ip, props.checkEmailPerIp(), MINUTE);

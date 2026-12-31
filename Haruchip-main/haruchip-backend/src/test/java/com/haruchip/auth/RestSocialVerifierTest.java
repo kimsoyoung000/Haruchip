@@ -104,6 +104,19 @@ class RestSocialVerifierTest {
     }
 
     @Test
+    @DisplayName("Naver: 검증 API 응답에 client_id 가 없어도 로그인 되고, 다른 앱 client_id 면 거부")
+    void naverVerifyWithoutClientId() {
+        byPath.put("/v1/nid/verify", "{\"resultcode\":\"00\",\"message\":\"success\",\"response\":{\"token\":\"x\",\"expire_date\":\"2099\"}}");
+        body.set("""
+                {"resultcode":"00","message":"success","response":{"id":"naver-uid-2"}}""");
+        assertThat(naver().verify(new SocialLoginRequest(null, "t", null)).providerId()).isEqualTo("naver-uid-2");
+
+        naverVerify("other-app");
+        assertThatThrownBy(() -> naver().verify(new SocialLoginRequest(null, "t", null)))
+                .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.SOCIAL_TOKEN_INVALID);
+    }
+
+    @Test
     @DisplayName("Kakao: 인증된 이메일만 저장, 다른 앱(app_id) 토큰 거부")
     void kakao() {
         body.set("""

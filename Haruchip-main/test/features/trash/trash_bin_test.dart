@@ -7,7 +7,7 @@ import 'package:haruchip/features/trash/providers/trash_provider.dart';
 
 void main() {
   group('TrashItem Model Tests', () {
-    test('Calculates remaining days correctly within 30-day retention period', () {
+    test('Calculates remaining days correctly within 15-day retention period', () {
       final now = DateTime.now();
       final item = TrashItem(
         id: 'trash_1',
@@ -17,18 +17,18 @@ void main() {
         originalData: {'title': '커플 100일 기념 여행'},
       );
 
-      expect(item.daysRemaining, 25);
-      expect(item.daysRemainingLabel, '남은 복구 기간 D-25');
+      expect(item.daysRemaining, 10);
+      expect(item.daysRemainingLabel, '남은 복구 기간 D-10');
       expect(item.isExpired, isFalse);
     });
 
-    test('Identifies expired items over 30 days', () {
+    test('Identifies expired items over 15 days', () {
       final now = DateTime.now();
       final expiredItem = TrashItem(
         id: 'trash_2',
         originalTitle: '지난 토익 시험',
         entityType: TrashEntityType.goal,
-        deletedAt: now.subtract(const Duration(days: 31)),
+        deletedAt: now.subtract(const Duration(days: 16)),
         originalData: {'title': '지난 토익 시험'},
       );
 
@@ -131,7 +131,7 @@ void main() {
 
       // Verify Header and Top Notice
       expect(find.textContaining('휴지통'), findsWidgets);
-      expect(find.textContaining('30일 동안 안전하게 보존'), findsOneWidget);
+      expect(find.textContaining('15일 동안 보관되며'), findsOneWidget);
 
       // Verify default mock items are rendered
       expect(find.text('주말 제주도 여행 계획'), findsOneWidget);

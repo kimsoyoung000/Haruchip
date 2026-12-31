@@ -36,3 +36,4 @@ haruchip:
     friend-request-per-user: 100000
     search-per-user: 100000
     uploads-per-day: 100000
+    category-share-cooldown-seconds: 0

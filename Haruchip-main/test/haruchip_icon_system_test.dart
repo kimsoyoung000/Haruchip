@@ -178,7 +178,11 @@ void main() {
       expect(find.text('사진'), findsOneWidget);
       expect(find.text('심플 파스텔'), findsOneWidget);
       expect(find.text('미니멀 라인'), findsOneWidget);
-      expect(find.text('하트/기호'), findsOneWidget);
+      // 그룹 필터 칩('전체' + 4개 그룹)과 목록 섹션 제목에 각 그룹명이 모두 나온다
+      expect(find.text('전체'), findsOneWidget);
+      for (final group in ['하트/기호', '기념일/음식', '동물/자연', '목표/시험']) {
+        expect(find.text(group), findsWidgets);
+      }
 
       // 라인 스타일로 전환 후 첫 번째 아이콘(하트) 탭
       await tester.tap(find.text('미니멀 라인'));

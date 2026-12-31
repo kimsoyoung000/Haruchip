@@ -238,7 +238,8 @@ void main() {
           id: 'hs-1',
           hobbyId: 'h-1',
           title: '볼더링 세션',
-          date: DateTime(2026, 12, 31),
+          // 날짜를 고정하면 시간이 지나 '지난 일정'이 되어 목록에서 빠진다 -> 오늘 기준 미래로 둔다
+          date: DateTime.now().add(const Duration(days: 30)),
           createdAt: DateTime(2026, 1, 1),
         );
         container.read(hobbyListProvider.notifier).addHobby(hobby);

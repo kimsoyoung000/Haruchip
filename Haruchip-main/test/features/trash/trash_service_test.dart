@@ -73,7 +73,7 @@ void main() {
     final trash = c.read(trashBinProvider);
     expect(trash.single.entityType, TrashEntityType.goal);
     expect(trash.single.originalTitle, '토익 900');
-    expect(trash.single.daysRemaining, 30);
+    expect(trash.single.daysRemaining, 15);
     expect(c.read(planListProvider).any((p) => p.id == 'g1'), isFalse);
   });
 

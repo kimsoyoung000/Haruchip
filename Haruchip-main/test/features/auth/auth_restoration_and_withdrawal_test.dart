@@ -33,8 +33,8 @@ void main() {
         ),
       );
 
-      expect(find.text('HaruChip'), findsOneWidget);
-      expect(find.text('하루의 소중한 조각들을 담아봐요'), findsOneWidget);
+      expect(find.text('하루칩'), findsOneWidget);
+      expect(find.text('매일의 디데이, 일상의 조각을 맞추다'), findsOneWidget);
 
       // Fast-forward past 1.9s timer
       await tester.pump(const Duration(milliseconds: 2000));
@@ -43,7 +43,7 @@ void main() {
       expect(find.byType(MainShellScreen), findsOneWidget);
     });
 
-    testWidgets('SplashScreen routes to AppPermissionScreen when isLoggedIn is false', (tester) async {
+    testWidgets('SplashScreen routes to LoginScreen when isLoggedIn is false', (tester) async {
       await tester.pumpWidget(
         const ProviderScope(
           child: MaterialApp(
@@ -52,13 +52,13 @@ void main() {
         ),
       );
 
-      expect(find.text('HaruChip'), findsOneWidget);
+      expect(find.text('하루칩'), findsOneWidget);
 
       // Fast-forward past 1.9s timer
       await tester.pump(const Duration(milliseconds: 2000));
       await tester.pumpAndSettle();
 
-      expect(find.byType(AppPermissionScreen), findsOneWidget);
+      expect(find.byType(LoginScreen), findsOneWidget);
     });
   });
 

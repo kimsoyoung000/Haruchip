@@ -240,6 +240,8 @@ void main() {
         isTrue,
       );
       expect(container.read(homeWidgetSettingsProvider).planId, isNull);
+      // HomeWidgetSyncService 3초 타임아웃 타이머 정리
+      await tester.pump(const Duration(seconds: 4));
     });
   });
 

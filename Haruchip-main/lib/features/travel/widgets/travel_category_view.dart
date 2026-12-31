@@ -756,7 +756,7 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
       const SmartDeleteTarget(
         scope: DeleteTargetScope.linkedCategory,
         title: '내 여행 목록에서만 삭제',
-        subtitle: '상대방 데이터는 유지되며 내 휴지통에 30일 보관돼요',
+        subtitle: '상대방 데이터는 유지되며 내 휴지통에 15일 보관돼요',
         initialSelected: true,
       ),
       if (trip.linkedRoomId != null && trip.linkedRoomId!.isNotEmpty)
@@ -1977,7 +1977,7 @@ class _TravelArchiveModalSheet extends ConsumerWidget {
       const SmartDeleteTarget(
         scope: DeleteTargetScope.linkedCategory,
         title: '지난 여행 보관함 (내 목록에서만 삭제)',
-        subtitle: '상대방 기록은 유지되며 내 휴지통에 30일 보관돼요',
+        subtitle: '상대방 기록은 유지되며 내 휴지통에 15일 보관돼요',
         initialSelected: true,
       ),
       if (trip.linkedRoomId != null && trip.linkedRoomId!.isNotEmpty)

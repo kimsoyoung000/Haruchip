@@ -65,6 +65,22 @@ public class RoomSharedEvent extends ClientIdEntity {
     @Column(name = "is_shared_group_event", nullable = false)
     private boolean sharedGroupEvent;
 
+    /** V4: 개인 카테고리/일정과의 연결 */
+    @Column(name = "linked_category_id", length = 64)
+    private String linkedCategoryId;
+
+    @Column(name = "linked_category_key", length = 64)
+    private String linkedCategoryKey;
+
+    @Column(name = "linked_entity_id", length = 64)
+    private String linkedEntityId;
+
+    @Column(name = "is_shared_owner", nullable = false)
+    private boolean sharedOwner = true;
+
+    @Column(name = "detached_from_shared", nullable = false)
+    private boolean detachedFromShared;
+
     @Column(name = "is_deleted", nullable = false)
     private boolean deleted;
 
@@ -87,6 +103,15 @@ public class RoomSharedEvent extends ClientIdEntity {
         this.memo = memo;
         this.participantUids = participantUids;
         this.sharedGroupEvent = sharedGroupEvent;
+    }
+
+    public void linkTo(String categoryId, String categoryKey, String entityId,
+                       boolean sharedOwner, boolean detachedFromShared) {
+        this.linkedCategoryId = categoryId;
+        this.linkedCategoryKey = categoryKey;
+        this.linkedEntityId = entityId;
+        this.sharedOwner = sharedOwner;
+        this.detachedFromShared = detachedFromShared;
     }
 
     public void softDelete(LocalDateTime now) {

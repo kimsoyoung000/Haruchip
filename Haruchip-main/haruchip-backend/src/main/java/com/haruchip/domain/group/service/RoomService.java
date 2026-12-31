@@ -78,6 +78,7 @@ public class RoomService {
     private final UserService userService;
     private final Clock clock;
     private final com.haruchip.domain.user.repository.UserRepository users;
+    private final com.haruchip.domain.group.repository.RoomInviteRepository inviteRepository;
 
     // ───────────── 조회 ─────────────
 
@@ -116,10 +117,18 @@ public class RoomService {
         if (invite == null || invite.getRoom().isDeleted()) return new JoinRoomResponse("notFound", null);
         GroupRoom room = invite.getRoom();
         if (!invite.isValidFor(room.getId(), now())) return new JoinRoomResponse("expired", null);
-        if (room.isMember(meId)) return new JoinRoomResponse("alreadyMember", room.getId());
+        var pendingInvite = inviteRepository.findPending(room.getId(), meId);
+        if (room.isMember(meId)) {
+            pendingInvite.ifPresent(i -> i.respond(com.haruchip.domain.group.entity.RoomInvite.Status.ACCEPTED, now()));
+            return new JoinRoomResponse("alreadyMember", room.getId());
+        }
+        // 강퇴된 사람은 존재 자체를 숨긴다 — 단, 방장이 다시 초대한 사람은 합류할 수 있다
+        if (room.isBanned(meId) && pendingInvite.isEmpty()) return new JoinRoomResponse("notFound", null);
+        room.unban(meId);
         User me = userService.getActiveUser(meId);
         MemberProfile p = req.member();
         room.addMember(me, p.name(), p.icon(), p.colorHex(), GroupRole.MEMBER, code);
+        pendingInvite.ifPresent(i -> i.respond(com.haruchip.domain.group.entity.RoomInvite.Status.ACCEPTED, now()));
         return new JoinRoomResponse("joined", room.getId());
     }
 
@@ -154,6 +163,7 @@ public class RoomService {
             throw new BusinessException(ErrorCode.ROOM_CANNOT_MANAGE_TARGET);
         }
         room.removeMember(targetId);
+        room.ban(targetId);   // 같은 코드로 바로 재입장하지 못하게 차단 목록에 기록
         availabilityRepository.findByRoomIdAndUserId(roomId, targetId).ifPresent(availabilityRepository::delete);
     }
 
@@ -207,9 +217,16 @@ public class RoomService {
     public void setMyAvailability(Long meId, String roomId, AvailabilityRequest req) {
         GroupRoom room = memberRoom(meId, roomId);
         Map<String, List<Map<String, String>>> dates = new TreeMap<>();
+        if (req.dates() == null) throw new BusinessException(ErrorCode.INVALID_INPUT);
         req.dates().forEach((date, slots) -> {
             List<Map<String, String>> list = new ArrayList<>();
-            if (slots != null) slots.forEach(s -> list.add(Map.of("start", s.start(), "end", s.end())));
+            if (slots != null) {
+                for (var s : slots) {
+                    // null 슬롯/null 시각은 Map.of 에서 NPE(500)가 되므로 400 으로 거절
+                    if (s == null || s.start() == null || s.end() == null) throw new BusinessException(ErrorCode.INVALID_INPUT);
+                    list.add(Map.of("start", s.start(), "end", s.end()));
+                }
+            }
             dates.put(date, list);
         });
         availabilityRepository.findByRoomIdAndUserId(roomId, meId).ifPresentOrElse(
@@ -300,6 +317,8 @@ public class RoomService {
                 .participantUids(participants)
                 .sharedGroupEvent(req.isSharedGroupEvent())
                 .build());
+        e.linkTo(req.linkedCategoryId(), req.linkedCategoryKey(), req.linkedEntityId(),
+                req.isSharedOwner() == null || req.isSharedOwner(), req.detachedFromShared());
         return toEvent(e);
     }
 
@@ -438,6 +457,8 @@ public class RoomService {
         return new EventResponse(e.getId(), e.getRoom().getId(), e.getTitle(), e.getAuthor().getPublicId(),
                 e.getDate().toString(), e.getEndDate() == null ? null : e.getEndDate().toString(), e.getTime(),
                 e.isAllDay(), e.getLocation(), e.getMemo(), publicParticipants(e),
-                e.isSharedGroupEvent(), e.isDeleted());
+                e.isSharedGroupEvent(), e.isDeleted(),
+                e.getLinkedCategoryId(), e.getLinkedCategoryKey(), e.getLinkedEntityId(),
+                e.isSharedOwner(), e.isDetachedFromShared());
     }
 }

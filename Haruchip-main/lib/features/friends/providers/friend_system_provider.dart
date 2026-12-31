@@ -92,7 +92,11 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
   bool hasActivePartnerTimer(String linkKey) =>
       _partnerSubs[linkKey]?.isActive ?? false;
 
-  HaruchipApi? get _api => ref.read(haruchipApiProvider);
+  /// 컨테이너가 폐기된 뒤(테스트 종료·로그아웃 등) 비동기 후속 작업이 ref 를 읽어
+  /// "already disposed" 로 터지지 않도록 막는 플래그.
+  bool _disposed = false;
+
+  HaruchipApi? get _api => _disposed ? null : ref.read(haruchipApiProvider);
 
   /// 로그인해서 서버를 쓸 수 있는 상태
   bool get _online => _api != null && ref.read(currentUserProvider) != null;
@@ -237,11 +241,12 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     final initialProfile = server ??
         AppUser(
           id: 'local_user_self',
-          nickname: '하루칩 여행자',
+          nickname: '하루칩',
           tag: generateBattleTag(),
           avatarIcon: 'simple_chick',
           createdAt: DateTime.now(),
         );
+    ref.onDispose(() => _disposed = true);
     if (server != null) Future.microtask(refreshFromServer);
 
     return FriendSystemState(myProfile: initialProfile);
@@ -787,7 +792,11 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
             req.status != CategoryShareRequestStatus.accepted) {
           continue;
         }
-        if (_handledAcceptedOutgoingShareReqIds.contains(req.id)) continue;
+        if (_handledAcceptedOutgoingShareReqIds.contains(req.id)) {
+          // 이미 연결을 마친 요청 — 서버 목록에서 빠지도록 확인(ack)만 다시 보낸다
+          unawaited(_ackShareRequest(req.id));
+          continue;
+        }
         final partner = req.toUser;
         if (partner.id.isEmpty ||
             state.isBlocked(partner.id) ||
@@ -797,6 +806,8 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
         _markHandledShareReqId(req.id);
         _untrackOutgoingShareRequest(req.id);
         await _autoConnectAcceptedOutgoingShare(req);
+        // 연결을 반영했으니 서버에 확인(ack) → 이후 목록에서 ACCEPTED 요청이 사라진다
+        unawaited(_ackShareRequest(req.id));
       }
 
       // 3) 백엔드 GET /api/category-share-requests가 PENDING만 반환하는 경우 보완:
@@ -866,6 +877,18 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
       }
     } on ApiException catch (e) {
       if (e.status == 404 || e.status == 405) return;
+    } catch (_) {}
+  }
+
+  /// `POST /api/category-share-requests/{id}/ack` — 수락 결과를 반영했다고 서버에 알린다.
+  /// 구버전 서버(404/405)나 일시 오류는 무시한다 (다음 동기화 때 다시 시도).
+  Future<void> _ackShareRequest(String requestId) async {
+    final api = _api;
+    if (api == null || requestId.isEmpty || !requestId.startsWith('csr_')) return;
+    try {
+      await api.post<void>(
+        '/api/category-share-requests/${Uri.encodeComponent(requestId)}/ack',
+      );
     } catch (_) {}
   }
 

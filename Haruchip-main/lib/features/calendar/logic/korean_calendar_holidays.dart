@@ -166,6 +166,13 @@ class KoreanCalendarHolidays {
   // 연도별 법정 공휴일 · 대체공휴일 · 기념일 계산
   // ---------------------------------------------------------------------------
 
+  /// 연도별 선거일 공휴일 (임기만료 선거: 지방선거 2026·2030, 국회의원선거 2028)
+  static final Map<int, (DateTime, String)> _electionDays = {
+    2026: (DateTime(2026, 6, 3), '지방선거일'),
+    2028: (DateTime(2028, 4, 12), '국회의원선거일'),
+    2030: (DateTime(2030, 6, 5), '지방선거일'),
+  };
+
   static Map<int, KoreanCalendarDayInfo> _computeYearDayInfo(int year) {
     final holidayLabelsByDate = <int, List<String>>{};
     final anniversaryLabelsByDate = <int, List<String>>{};
@@ -334,12 +341,25 @@ class KoreanCalendarHolidays {
       }
     }
 
+    // 3-4) 2026년부터 법정 공휴일: 노동절(5/1)·제헌절(7/17) (공휴일에 관한 법률 개정)
+    //      대체공휴일 대상은 아니므로 단순 추가만 한다.
+    if (year >= 2026) {
+      addHoliday(DateTime(year, 5, 1), '노동절');
+      addHoliday(DateTime(year, 7, 17), '제헌절');
+    }
+
+    // 3-5) 공직선거법상 선거일 (임기만료 선거일은 공휴일, 확정된 선거일만 기재)
+    final election = _electionDays[year];
+    if (election != null) {
+      addHoliday(election.$1, election.$2);
+    }
+
     // 4. 주요 기념일 (빨간날 아님)
     addAnniversary(DateTime(year, 4, 5), '식목일');
-    addAnniversary(DateTime(year, 5, 1), '근로자의날');
+    if (year < 2026) addAnniversary(DateTime(year, 5, 1), '근로자의날');
     addAnniversary(DateTime(year, 5, 8), '어버이날');
     addAnniversary(DateTime(year, 5, 15), '스승의날');
-    addAnniversary(DateTime(year, 7, 17), '제헌절');
+    if (year < 2026) addAnniversary(DateTime(year, 7, 17), '제헌절');
     addAnniversary(DateTime(year, 10, 1), '국군의날');
 
     // 5. 날짜별 최종 병합 (법정 공휴일/대체공휴일 우선, 기념일은 공휴일이 없을 때 대표 라벨)

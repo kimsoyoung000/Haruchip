@@ -67,6 +67,15 @@ public final class ClientDocs {
         throw invalid(key);
     }
 
+    /** 정수 필드 — 없으면 fallback, 숫자가 아니거나 범위를 벗어나면 400 */
+    public static int integer(Map<String, Object> doc, String key, int fallback, int min, int max) {
+        Object v = doc.get(key);
+        if (v == null) return fallback;
+        if (v instanceof Number n && n.doubleValue() == Math.rint(n.doubleValue())
+                && n.longValue() >= min && n.longValue() <= max) return n.intValue();
+        throw invalid(key);
+    }
+
     @SuppressWarnings("unchecked")
     public static Map<String, Object> map(Map<String, Object> doc, String key) {
         Object v = doc.get(key);

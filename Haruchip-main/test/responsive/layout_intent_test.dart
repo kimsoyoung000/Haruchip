@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:haruchip/design_system/app_spacing.dart';
 import 'package:haruchip/design_system/layout_tokens.dart';
+import 'package:haruchip/features/categories/models/exam_model.dart';
 import 'package:haruchip/features/categories/providers/category_provider.dart';
 import 'package:haruchip/features/categories/screens/category_detail_screen.dart';
 import 'package:haruchip/features/home/screens/dashboard_screen.dart';
@@ -60,7 +61,24 @@ void main() {
       setup: (c) {
         final n = c.read(categoryListProvider.notifier);
         final cat = n.addCategory(categoryKey: 'exam', name: '자격증', emoji: '📚', colorHex: '#4F46E5');
-        category = cat.copyWith(metadata: {'isInitialized': true});
+        // 요약 바('등록된 시험' + [편집]) 는 시험이 1개 이상 있을 때만 나온다
+        final exam = ExamProfile(
+          id: 'exam-layout-1',
+          title: '정보처리기사',
+          type: ExamType.qualification,
+          stages: [
+            ExamStageItem(
+              id: 'st-layout-1',
+              stageType: ExamStageType.writtenTest,
+              name: '필기시험',
+              startDate: DateTime.now().add(const Duration(days: 20)),
+            ),
+          ],
+        );
+        category = cat.copyWith(metadata: {
+          'isInitialized': true,
+          'exams': [exam.toJson()],
+        });
         n.updateCategory(category);
       },
     );

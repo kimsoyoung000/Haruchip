@@ -127,6 +127,8 @@ public class AuthService {
         User existing = userRepository.findByProviderAndProviderId(provider, info.providerId()).orElse(null);
         if (existing != null) {
             if (provider == AuthProvider.APPLE) existing.storeAppleRefreshCiphertext(info.appleEncryptedRefreshToken());
+            // 첫 가입 때 이메일 동의가 없었다면, 이후 동의하고 재로그인할 때 이메일을 채운다
+            existing.fillEmailIfMissing(info.email());
             existing.recordLogin(now());
             loginHistory.success(existing.getId(), LoginEventType.SOCIAL_LOGIN, provider, false);
             return issueTokens(existing, false);
@@ -174,7 +176,11 @@ public class AuthService {
     @Transactional
     public void logout(String refreshToken) {
         Long userId = refreshTokenService.revoke(refreshToken);
-        if (userId != null) loginHistory.success(userId, LoginEventType.LOGOUT, null, false);
+        if (userId != null) {
+            // 이 사용자의 기존 access 토큰을 즉시 무효화 (다른 기기는 refresh 로 새 토큰을 받아 계속 쓴다)
+            userRepository.findById(userId).ifPresent(User::bumpTokenVersion);
+            loginHistory.success(userId, LoginEventType.LOGOUT, null, false);
+        }
     }
 
     private AuthResponse issueTokens(User user, boolean isNewUser) {

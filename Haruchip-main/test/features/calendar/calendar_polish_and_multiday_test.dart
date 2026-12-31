@@ -233,12 +233,13 @@ void main() {
 
       // 확장 분류 칩 확인
       expect(find.text('동창/동문'), findsOneWidget);
-      expect(find.text('운동/스포츠'), findsOneWidget);
-      expect(find.text('친목/정기모임'), findsOneWidget);
-      expect(find.text('+ 직접 입력'), findsOneWidget);
+      expect(find.text('운동'), findsOneWidget);
+      expect(find.text('친목'), findsOneWidget);
+      expect(find.text('목적 직접선택'), findsOneWidget);
+      expect(find.text('+ 내 카테고리 연결/추가'), findsOneWidget);
 
-      // '+ 직접 입력' 탭 시 커스텀 분류 입력창 노출
-      await tester.tap(find.text('+ 직접 입력'));
+      // '목적 직접선택' 탭 시 커스텀 분류 입력창 노출
+      await tester.tap(find.text('목적 직접선택'));
       await tester.pumpAndSettle();
       expect(find.textContaining('원하는 모임 분류명을 입력해 주세요'), findsOneWidget);
 

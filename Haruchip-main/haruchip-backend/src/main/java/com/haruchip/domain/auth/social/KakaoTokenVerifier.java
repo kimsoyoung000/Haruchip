@@ -64,7 +64,10 @@ public class KakaoTokenVerifier implements SocialTokenVerifier {
             KakaoAccount account = user.kakaoAccount();
             String email = null, nickname = null, image = null;
             if (account != null) {
+                // 이메일은 "카카오가 인증했다고 알려준 것"만 신뢰한다. (카카오 개발자 콘솔에서 카카오계정(이메일)
+                // 동의항목이 꺼져 있으면 email/is_email_verified 자체가 내려오지 않는다)
                 if (Boolean.TRUE.equals(account.isEmailVerified())) email = account.email();
+                else if (account.email() != null) log.info("Kakao email present but not verified — ignored");
                 if (account.profile() != null) {
                     nickname = account.profile().nickname();
                     image = account.profile().profileImageUrl();

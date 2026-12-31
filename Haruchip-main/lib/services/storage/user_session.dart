@@ -55,7 +55,7 @@ class AuthIdentity {
       provider: provider ?? 'local',
       nickname: (trimmedName != null && trimmedName.isNotEmpty)
           ? trimmedName
-          : '하루칩 여행자',
+          : '하루칩',
       tag: (tag != null && isValidBattleTag(tag)) ? tag : generateBattleTag(),
       profileImageUrl: profileImageUrl,
       marketingAgreedAt: marketingAgreedAt,

@@ -51,7 +51,7 @@ void main() {
       expect(find.text('카테고리를 삭제할까요?'), findsOneWidget);
       expect(
         find.text(
-          "'자격증 시험' 및 하위 일정이 휴지통으로 이동합니다. 30일 동안 보관되며 언제든 복원할 수 있습니다.",
+          "'자격증 시험' 및 하위 일정이 휴지통으로 이동합니다. 15일 동안 보관되며 언제든 복원할 수 있습니다.",
         ),
         findsOneWidget,
       );

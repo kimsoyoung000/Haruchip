@@ -19,6 +19,7 @@ import com.haruchip.domain.user.service.PublicUserIds;
 import com.haruchip.domain.user.service.UserService;
 import com.haruchip.global.error.BusinessException;
 import com.haruchip.global.error.ErrorCode;
+import com.haruchip.global.ratelimit.RateLimiter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -57,12 +58,36 @@ public class CategoryShareService {
     private final ObjectMapper objectMapper;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final RateLimiter rateLimiter;
+    private final com.haruchip.global.config.RateLimitProperties rateLimitProperties;
+
+    /** 수락 결과를 요청자가 못 받아 가도 이 기간이 지나면 목록에서 뺀다 */
+    static final java.time.Duration ACCEPTED_VISIBLE = java.time.Duration.ofDays(7);
+    private static final java.util.regex.Pattern INTERNAL_CODE = java.util.regex.Pattern.compile("^(.+)_[0-9]+_[0-9]+$");
+    static final int MAX_CREATE_PER_HOUR = 20;
 
     public List<Response> list(Long meId) {
-        return repository.findAllForUser(meId, CategoryShareStatus.PENDING).stream()
+        return list(meId, true);
+    }
+
+    public List<Response> list(Long meId, boolean includeAccepted) {
+        List<CategoryShareRequest> found = includeAccepted
+                ? repository.findPendingAndUnackedAccepted(meId, now().minus(ACCEPTED_VISIBLE))
+                : repository.findAllForUser(meId, CategoryShareStatus.PENDING);
+        return found.stream()
                 .filter(r -> !r.getRequester().isDeleted() && !r.getRecipient().isDeleted())
                 .map(r -> toResponse(r, meId))
                 .toList();
+    }
+
+    /** 요청자가 ACCEPTED 결과를 반영한 뒤 호출. 남의 요청·미수락 요청은 404 */
+    @Transactional
+    public void ack(Long meId, String requestId) {
+        CategoryShareRequest r = repository.findById(requestId == null || requestId.length() > 64 ? "" : requestId)
+                .filter(x -> x.getRequester().getId().equals(meId) && x.getStatus() == CategoryShareStatus.ACCEPTED)
+                .orElseThrow(() -> new BusinessException(ErrorCode.CATEGORY_SHARE_NOT_FOUND));
+        r.ack(now());
+        repository.flush();
     }
 
     @Transactional
@@ -95,6 +120,7 @@ public class CategoryShareService {
         if (!PartnerRoomCodes.isPairCode(roomCode, meId, recipientId) || PartnerRoomCodes.isTripCode(roomCode) != trip) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "공유방 코드 형식이 올바르지 않습니다.");
         }
+        assertRoomCodeMatches(roomCode, categoryKey, trip, req);
         if (req.snapshotPayload() != null) assertSnapshotSize(req);
 
         // 같은 요청을 두 번 보내면 기존 대기 요청을 돌려준다 (앱 재시도 안전)
@@ -103,6 +129,15 @@ public class CategoryShareService {
         if (duplicate.isPresent()) return toResponse(duplicate.get(), meId);
         if (repository.countByRequesterIdAndStatus(meId, CategoryShareStatus.PENDING) >= MAX_PENDING_OUTGOING) {
             throw new BusinessException(ErrorCode.CATEGORY_SHARE_TOO_MANY);
+        }
+        // 남발 방지: 사용자당 시간당 상한 + 같은 상대·같은 방에 취소/거절 직후 연속 재요청 쿨다운
+        if (!rateLimiter.tryAcquire("csr:create:user:" + meId, MAX_CREATE_PER_HOUR, java.time.Duration.ofHours(1))) {
+            throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS);
+        }
+        int cooldown = rateLimitProperties.categoryShareCooldownSeconds();
+        if (cooldown > 0 && !rateLimiter.tryAcquire("csr:cooldown:" + meId + ":" + recipientId + ":" + roomCode,
+                1, java.time.Duration.ofSeconds(cooldown))) {
+            throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS);
         }
 
         CategoryShareRequest saved = repository.saveAndFlush(CategoryShareRequest.builder()
@@ -164,6 +199,25 @@ public class CategoryShareService {
         if (requestId == null || requestId.length() > 64) throw new BusinessException(ErrorCode.CATEGORY_SHARE_NOT_FOUND);
         return repository.findById(requestId).filter(CategoryShareRequest::isPending)
                 .orElseThrow(() -> new BusinessException(ErrorCode.CATEGORY_SHARE_NOT_FOUND));
+    }
+
+    /**
+     * categoryKey · sharedRoomCode 접두어 · targetTripId 가 서로 맞아야 한다.
+     * 접두어는 카테고리 키(couple), 카테고리 인스턴스 ID(cat-…, sourceCategoryId 와 같아야 함),
+     * 여행 1건(travel_trip_{targetTripId}) 중 하나다. 서로 다른 카테고리로 방을 빌려 쓰는 것을 막는다.
+     */
+    private static void assertRoomCodeMatches(String roomCode, String categoryKey, boolean trip, CreateRequest req) {
+        var m = INTERNAL_CODE.matcher(roomCode);
+        if (!m.matches()) throw new BusinessException(ErrorCode.INVALID_INPUT, "공유방 코드 형식이 올바르지 않습니다.");
+        String prefix = m.group(1);
+        boolean ok;
+        if (trip) {
+            ok = prefix.equals(PartnerRoomCodes.TRIP_PREFIX + req.targetTripId().strip());
+        } else {
+            String source = blankToNull(req.sourceCategoryId());
+            ok = prefix.equals(categoryKey) || (prefix.startsWith("cat-") && prefix.equals(source));
+        }
+        if (!ok) throw new BusinessException(ErrorCode.INVALID_INPUT, "공유방 코드가 카테고리/여행 정보와 맞지 않습니다.");
     }
 
     private void assertSnapshotSize(CreateRequest req) {

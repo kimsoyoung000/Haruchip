@@ -98,8 +98,12 @@ void main() {
         startDate: DateTime(2024, 2, 29),
         relativeTo: DateTime(2024, 3, 1),
       );
-      final year1 = annivs.firstWhere((e) => e.id == 'couple-anniv-1y');
-      final year4 = annivs.firstWhere((e) => e.id == 'couple-anniv-4y');
+      // 기념일 id 는 'cp-{n}y-{카테고리 토큰}' 형태라서 마일스톤 종류/값으로 찾는다
+      final anniversaryOfYear = (int years) => annivs.firstWhere((e) =>
+          e.typeSpecificData?['milestoneType'] == 'years' &&
+          e.typeSpecificData?['milestoneValue'] == years);
+      final year1 = anniversaryOfYear(1);
+      final year4 = anniversaryOfYear(4);
       expect(year1.targetDate, DateTime(2025, 2, 28));
       expect(year4.targetDate, DateTime(2028, 2, 29));
     });

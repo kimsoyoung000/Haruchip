@@ -21,7 +21,7 @@ export DB_USERNAME=haruchip DB_PASSWORD=****
 export JWT_SECRET="$(openssl rand -base64 48)"
 export GOOGLE_CLIENT_IDS=...  NAVER_CLIENT_ID=...  KAKAO_APP_ID=...
 
-# 3) 실행 (기본 프로필 local: ddl-auto=update)
+# 3) 실행 (bootRun 은 local 프로필을 자동 지정: ddl-auto=update. 그 외 실행 방식은 SPRING_PROFILES_ACTIVE 를 직접 지정)
 ./gradlew bootRun
 curl localhost:8080/api/health   # {"status":"UP"}
 ```
@@ -38,7 +38,7 @@ Java 21이 설치돼 있지 않아도 Gradle 툴체인(foojay)이 자동으로 �
 
 ## 프로필
 
-- `local`(기본): `ddl-auto=update`, localhost CORS 허용
+- `local`(bootRun 이 자동 지정; 운영 jar 에는 기본 프로필이 없다): `ddl-auto=update`, localhost CORS 허용
 - `prod`: Flyway 마이그레이션 → `ddl-auto=validate`. 앱/마이그레이션 계정을 분리한다. [운영 DB 및 배포 안내](deploy/README.md)를 따른다.
 
 ## 공개 ID / 사진 권한

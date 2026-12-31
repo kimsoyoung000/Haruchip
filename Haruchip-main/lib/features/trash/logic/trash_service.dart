@@ -46,7 +46,7 @@ class TrashService {
   final Ref _ref;
 
   /// 카테고리 자체를 Soft Delete 마킹(`isDeleted = true`, `deletedAt = now`)하고
-  /// 전역 휴지통(`TrashItem(entityType: TrashEntityType.category)`)에 30일 보관한다.
+  /// 전역 휴지통(`TrashItem(entityType: TrashEntityType.category)`)에 15일 보관한다.
   TrashItem trashCategory(Category category) {
     final now = DateTime.now();
     final marked = _ref
@@ -352,8 +352,7 @@ class TrashService {
   }
 
   /// [item]을 원래 자리로 되돌린다. 성공했을 때만 휴지통에서 빼고 true.
-  /// 되돌릴 곳(카테고리/방)이 사라졌거나 공유 격리된 상태여도 크래시 없이
-  /// 가능한 안전한 단독 복구를 수행한다.
+  /// 카테고리 항목은 원래 카테고리가 없으면 복구에 실패하고 휴지통에 그대로 남는다.
   bool restore(TrashItem item) {
     final bool ok;
     try {
@@ -673,7 +672,10 @@ class TrashService {
     final anyExact = allCategories.where((c) => c.id == categoryId).firstOrNull;
     final targetCategory = activeExact ?? anyExact;
 
-    if (targetCategory != null) {
+    // 되돌릴 카테고리가 없으면 복구 실패 — 휴지통에 그대로 남겨 둔다
+    if (targetCategory == null) return false;
+
+    {
       final meta = Map<String, dynamic>.from(targetCategory.metadata ?? {});
       final list =
           List<dynamic>.from(meta[metaKey] as List<dynamic>? ?? const []);
@@ -702,38 +704,6 @@ class TrashService {
         .toList();
     if (mirrors.isNotEmpty) {
       planNotifier.addItems(mirrors);
-      return true;
-    }
-
-    // 원본 카테고리가 영구 삭제된 상태여도 크래시 없이 단독 PlanItem으로 안전 복구
-    if (targetCategory == null) {
-      final fallbackTitle = entry['title']?.toString() ??
-          entry['name']?.toString() ??
-          '복원된 일정';
-      final fallbackDateRaw = entry['date']?.toString() ??
-          entry['targetDate']?.toString() ??
-          entry['birthday']?.toString();
-      final fallbackDate = fallbackDateRaw != null
-          ? (DateTime.tryParse(fallbackDateRaw) ?? DateTime.now())
-          : DateTime.now();
-      final fallbackId =
-          'restored-entry-${entry['id'] ?? DateTime.now().microsecondsSinceEpoch}';
-      if (!existingIds.contains(fallbackId)) {
-        planNotifier.addItem(
-          PlanItem(
-            id: fallbackId,
-            title: fallbackTitle,
-            date: DateTime(
-              fallbackDate.year,
-              fallbackDate.month,
-              fallbackDate.day,
-            ),
-            isAllDay: true,
-            categoryKey: 'plan',
-          ),
-        );
-      }
-      return true;
     }
     return true;
   }

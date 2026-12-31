@@ -13,6 +13,7 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.time.Duration;
 
@@ -53,13 +54,7 @@ public class NaverTokenVerifier implements SocialTokenVerifier {
         String clientId = props.naver().clientId();
         if (clientId == null) throw new BusinessException(ErrorCode.SOCIAL_PROVIDER_NOT_CONFIGURED);
         try {
-            NaverVerify verify = restClient.get().uri(props.naver().verifyUri())
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
-                    .retrieve().body(NaverVerify.class);
-            if (verify == null || !"00".equals(verify.resultCode()) || verify.response() == null
-                    || !clientId.equals(verify.response().clientId())) {
-                throw new BusinessException(ErrorCode.SOCIAL_TOKEN_INVALID);
-            }
+            checkIssuedForThisApp(accessToken, clientId);
             NaverMe me = restClient.get().uri(props.naver().userInfoUri())
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
                     .retrieve().body(NaverMe.class);
@@ -72,8 +67,38 @@ public class NaverTokenVerifier implements SocialTokenVerifier {
             // 네이버는 사용자가 이메일 제공에 동의한 경우에만 내려주며, 네이버가 확인한 주소다.
             return new SocialUserInfo(AuthProvider.NAVER, p.id(), p.email(), name, p.profileImage());
         } catch (RestClientException e) {
-            log.info("Naver token verification failed: {}", e.getClass().getSimpleName());
+            log.info("Naver token verification failed: {} {}", e.getClass().getSimpleName(),
+                    e instanceof RestClientResponseException r ? "HTTP " + r.getStatusCode().value() : "");
             throw new BusinessException(ErrorCode.SOCIAL_TOKEN_INVALID);
+        }
+    }
+
+    /**
+     * 토큰이 하루칩 네이버 앱에서 발급됐는지 확인 (M-6). 네이버 토큰 검증 API 응답에 client_id 가
+     * 없는 경우가 있어(공식 문서상 필수 필드가 아님), 있을 때만 비교하고 없으면 프로필 API(/me)의
+     * 성공 여부로 토큰 유효성만 확인한다 — 그렇지 않으면 정상 로그인이 전부 거부된다.
+     */
+    private void checkIssuedForThisApp(String accessToken, String clientId) {
+        try {
+            NaverVerify verify = restClient.get().uri(props.naver().verifyUri())
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                    .retrieve().body(NaverVerify.class);
+            if (verify == null || !"00".equals(verify.resultCode())) {
+                throw new BusinessException(ErrorCode.SOCIAL_TOKEN_INVALID);
+            }
+            String issuedTo = verify.response() == null ? null : verify.response().clientId();
+            if (issuedTo == null || issuedTo.isBlank()) {
+                log.warn("Naver verify response has no client_id; app binding skipped");
+            } else if (!clientId.equals(issuedTo)) {
+                log.info("Naver token rejected: issued for a different client_id (server NAVER_CLIENT_ID != app Client ID)");
+                throw new BusinessException(ErrorCode.SOCIAL_TOKEN_INVALID);
+            }
+        } catch (RestClientResponseException e) {
+            if (e.getStatusCode().value() == 404) {
+                log.warn("Naver verify endpoint not available (404); app binding skipped");
+                return;
+            }
+            throw e;
         }
     }
 

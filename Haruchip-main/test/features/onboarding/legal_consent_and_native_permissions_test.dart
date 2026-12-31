@@ -102,7 +102,7 @@ void main() {
         // [필수 2] 개인정보 수집 및 이용 동의 전문 보기 모달 확인
         await tester.tap(find.byKey(const Key('legal_consent_privacy_view')));
         await tester.pumpAndSettle();
-        expect(find.textContaining('1. 수집 항목'), findsOneWidget);
+        expect(find.textContaining('1. 처리하는 개인정보 항목'), findsOneWidget);
         expect(find.textContaining('3. 보유 및 이용 기간'), findsOneWidget);
         await tester.tap(find.text('확인'));
         await tester.pumpAndSettle();
@@ -226,10 +226,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // 1) 기기 로컬 캘린더 토글 -> OS 캘린더 권한 요청
-        await tester.tap(find.byKey(const Key('calendar_device_local_toggle')));
-        await tester.pumpAndSettle();
-        expect(fakeAdapter.requestedKeys, contains('calendar'));
+        // 1) 기기 로컬 캘린더 토글은 Play 정책에 맞춰 제거됨 -> OS 캘린더 권한을 요청하지 않는다
+        expect(find.byKey(const Key('calendar_device_local_toggle')), findsNothing);
+        expect(fakeAdapter.requestedKeys, isNot(contains('calendar')));
 
         // (2026-12-09 §30) 예전엔 임시 클라이언트 ID로 브라우저를 열고 "열리기만 하면" 연동됨으로 표시했다.
         // 이제 구글은 구글 SDK 권한 동의(커넥터)를 거쳐 성공해야 켜지고, 네이버는 "준비 중" — 가짜 브라우저를 열지 않는다.
@@ -267,8 +266,9 @@ void main() {
         // 사진은 시스템 사진 선택기를 써서 전체 사진 접근 권한을 넣지 않는다 (Play 사진 권한 정책)
         expect(manifest, isNot(contains('android.permission.READ_MEDIA_IMAGES')));
         expect(manifest, contains('android.permission.POST_NOTIFICATIONS'));
-        expect(manifest, contains('android.permission.READ_CALENDAR'));
-        expect(manifest, contains('android.permission.WRITE_CALENDAR'));
+        // 기기 로컬 캘린더 권한은 미구현이라 Play 정책에 맞춰 제거됨
+        expect(manifest, isNot(contains('<uses-permission android:name="android.permission.READ_CALENDAR"')));
+        expect(manifest, isNot(contains('<uses-permission android:name="android.permission.WRITE_CALENDAR"')));
         expect(manifest, contains('android.permission.CAMERA'));
       },
     );

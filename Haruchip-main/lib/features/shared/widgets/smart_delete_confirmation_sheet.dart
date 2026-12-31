@@ -199,7 +199,7 @@ class _SmartDeleteConfirmationSheetState
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(
-                '선택한 항목은 각 휴지통으로 이동하며 30일 이내에 개별 복구할 수 있어요.',
+                '선택한 항목은 각 휴지통으로 이동하며 15일 이내에 개별 복구할 수 있어요.',
                 style: AppTypography.caption.copyWith(
                   color: AppColors.protoSubtitle,
                 ),

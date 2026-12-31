@@ -51,12 +51,13 @@ public class CategoryService {
     }
 
     private Category save(Long userId, String id, Map<String, Object> doc) {
-        String key = ClientDocs.str(doc, "categoryKey", 32, true);
+        String key = ClientDocs.str(doc, "categoryKey", 64, true);
         String name = ClientDocs.str(doc, "name", 50, true);
         String icon = ClientDocs.str(doc, "icon", 64, false);
         var typography = ClientDocs.map(doc, "typography");
         var background = ClientDocs.map(doc, "background");
         var metadata = ClientDocs.map(doc, "metadata");
+        int sortOrder = ClientDocs.integer(doc, "sortOrder", 0, 0, 100_000);
         boolean hidden = ClientDocs.bool(doc, "isDashboardHidden", false);
         var hiddenAt = ClientDocs.dateTime(doc, "hiddenAt", false);
         boolean deleted = ClientDocs.bool(doc, "isDeleted", false);
@@ -71,7 +72,7 @@ public class CategoryService {
             // 다른 사용자의 항목 ID — 덮어쓰지 않는다 (타인 데이터 변조 방지)
             throw new BusinessException(ErrorCode.ITEM_ID_CONFLICT);
         }
-        category.replace(key, name, icon, typography, background, metadata, hidden, hiddenAt, deleted, deletedAt);
+        category.replace(key, name, icon, typography, background, metadata, hidden, hiddenAt, deleted, deletedAt, sortOrder);
         events.publishEvent(new DomainChanged.Category(userId, id));
         return category;
     }
@@ -87,6 +88,7 @@ public class CategoryService {
         doc.put("typography", c.getTypography());
         doc.put("background", c.getBackground());
         if (c.getMetadata() != null) doc.put("metadata", c.getMetadata());
+        doc.put("sortOrder", c.getSortOrder());
         doc.put("isDashboardHidden", c.isDashboardHidden());
         if (c.getHiddenAt() != null) doc.put("hiddenAt", ClientDocs.iso(c.getHiddenAt()));
         doc.put("isDeleted", c.isDeleted());

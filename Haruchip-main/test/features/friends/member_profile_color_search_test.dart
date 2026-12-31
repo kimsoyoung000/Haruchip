@@ -25,8 +25,8 @@ void main() {
       expect(HaruInputSanitizer.validateNickname('admin계정'), isNotNull);
       expect(HaruInputSanitizer.validateNickname('시발테스트'), isNotNull);
 
-      // 정상 닉네임 허용 ('하루칩 여행자' 포함)
-      expect(HaruInputSanitizer.validateNickname('하루칩 여행자'), isNull);
+      // 정상 닉네임 허용 ('하루칩' 포함)
+      expect(HaruInputSanitizer.validateNickname('하루칩'), isNull);
       expect(HaruInputSanitizer.validateNickname('다정'), isNull);
       expect(HaruInputSanitizer.validateNickname('소영'), isNull);
 
@@ -165,7 +165,7 @@ void main() {
       expect(find.byKey(const Key('drawer_add_friend_other_uid')), findsOneWidget);
       await tester.tap(find.byKey(const Key('drawer_add_friend_other_uid')));
       await tester.pumpAndSettle();
-      expect(find.text('요청됨'), findsOneWidget);
+      expect(find.text('요청중...'), findsOneWidget);
 
       // [나] 항목 탭 -> 모임 프로필 & 칩 컬러 설정 모달 오픈
       await tester.tap(find.byKey(const Key('drawer_self_profile_tile')));
@@ -219,7 +219,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('friend_autocomplete_dropdown')), findsNothing);
-      expect(find.text('친구 요청'), findsOneWidget);
+      expect(find.widgetWithText(ElevatedButton, '친구 요청'), findsOneWidget);
     });
   });
 }

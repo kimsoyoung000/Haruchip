@@ -583,6 +583,15 @@ class ApiRoomRemote implements RoomRemote {
     return collected;
   }
 
+  /// 정식 초대 API(`ri_…` ID)의 거절 — `POST /api/rooms/invites/{id}/reject`. 실패는 무시한다(다음 목록 조회 때 정리).
+  Future<void> rejectServerInvite(String inviteId) async {
+    if (!inviteId.startsWith('ri_')) return;
+    try {
+      await _api.post<void>('/api/rooms/invites/${Uri.encodeComponent(inviteId)}/reject');
+      _changed();
+    } catch (_) {}
+  }
+
   /// 공유 우편함의 초대 상태를 수락/거절로 갱신한다.
   Future<void> markMailboxInviteStatus({
     required RoomInvitation invite,

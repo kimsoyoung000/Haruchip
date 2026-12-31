@@ -90,7 +90,7 @@
 | `id` (`uid` alias) | `String` | UUID / Firebase UID | 전역 사용자 고유 식별자 |
 | `email` | `String` | `''` | 소셜 로그인 이메일 |
 | `provider` | `String` | `'local'` | `'google'`, `'apple'`, `'kakao'`, `'local'` |
-| `nickname` | `String` | `'하루칩 여행자'` | 2~10자, 공백제외·금칙어 필터 적용 |
+| `nickname` | `String` | `'하루칩'` | 2~10자, 공백제외·금칙어 필터 적용 |
 | `tag` | `String` | 4자리 난수 (`^[A-Z0-9]{4}$`, 혼동문자 `I,O,0,1` 제외) | 배틀태그 (`ABCDEFGHJKLMNPQRSTUVWXYZ23456789`) |
 | `fullHandle` (파생) | `String` | `'$nickname#$tag'` | 전역 유니크 핸들 (예: `소영#7F2K`) |
 | `profileImageUrl` (`photoUrl` alias) | `String?` | `null` | 프로필 이미지 URL |
@@ -278,7 +278,7 @@ CREATE TABLE `users` (
   `email`                VARCHAR(255) NOT NULL DEFAULT '' COMMENT '이메일 주소',
   `provider`             VARCHAR(30)  NOT NULL DEFAULT 'local' COMMENT 'google | apple | kakao | local',
   `provider_subject_id`  VARCHAR(128) NULL     COMMENT 'OAuth 제공자 고유 sub 값',
-  `nickname`             VARCHAR(30)  NOT NULL DEFAULT '하루칩 여행자' COMMENT '닉네임 (공백제외 2~10자)',
+  `nickname`             VARCHAR(30)  NOT NULL DEFAULT '하루칩' COMMENT '닉네임 (공백제외 2~10자)',
   `tag`                  CHAR(4)      NOT NULL COMMENT '4자리 영문대문자/숫자 난수 배틀태그 (예: 7F2K)',
   `full_handle`          VARCHAR(40)  GENERATED ALWAYS AS (CONCAT(`nickname`, '#', `tag`)) STORED COMMENT '전역 유니크 핸들 (예: 소영#7F2K)',
   `profile_image_url`    VARCHAR(1000) NULL    COMMENT '프로필 이미지 HTTPS URL',

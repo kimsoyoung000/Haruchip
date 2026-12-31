@@ -56,6 +56,7 @@ class SecurityFixesIntegrationTest extends ApiTestSupport {
         Account c = signup("파트너씨");
         befriend(a, c);
         String code = pairCode(a, c);
+        acceptedShare(a, c, "couple", null, code);
         mvc.perform(json(post("/api/shared-rooms/" + code + "/join"), a, Map.of("type", "CATEGORY_PARTNER", "partnerUserId", c.id())))
                 .andExpect(status().isOk());
         mvc.perform(json(put("/api/shared-rooms/" + code + "/payload"), a, Map.of("payload", Map.of("memo", "비밀"))));

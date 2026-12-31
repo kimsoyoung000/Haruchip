@@ -666,6 +666,7 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
       unawaited(
         apiRemote.markMailboxInviteStatus(invite: target, status: 'rejected'),
       );
+      unawaited(apiRemote.rejectServerInvite(target.id));
     }
   }
 

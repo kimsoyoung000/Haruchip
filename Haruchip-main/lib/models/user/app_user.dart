@@ -210,7 +210,7 @@ class AppUser {
       id: rawId,
       email: json['email'] as String? ?? '',
       provider: json['provider'] as String? ?? 'local',
-      nickname: json['nickname'] as String? ?? '하루칩 여행자',
+      nickname: json['nickname'] as String? ?? '하루칩',
       tag: (rawTag != null && isValidBattleTag(rawTag))
           ? rawTag
           : generateBattleTag(),

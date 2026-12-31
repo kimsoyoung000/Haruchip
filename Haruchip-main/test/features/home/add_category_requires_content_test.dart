@@ -36,10 +36,12 @@ void main() {
   testWidgets('내용 시트를 저장 없이 닫으면 카테고리가 추가되지 않는다', (tester) async {
     final c = await _openModal(tester);
 
+    await tester.ensureVisible(find.text('직접 설정하기'));
     await tester.tap(find.text('직접 설정하기'));
     await tester.pumpAndSettle();
     expect(find.text('다음: 내용 입력하기'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('다음: 내용 입력하기'));
     await tester.tap(find.text('다음: 내용 입력하기'));
     await tester.pumpAndSettle();
     expect(find.text('나만의 카테고리 직접 설정'), findsOneWidget);
@@ -56,8 +58,10 @@ void main() {
   testWidgets('내용 시트에서 저장하면 그때 내용이 채워진 카테고리가 추가된다', (tester) async {
     final c = await _openModal(tester);
 
+    await tester.ensureVisible(find.text('직접 설정하기'));
     await tester.tap(find.text('직접 설정하기'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('다음: 내용 입력하기'));
     await tester.tap(find.text('다음: 내용 입력하기'));
     await tester.pumpAndSettle();
 
@@ -75,8 +79,10 @@ void main() {
   testWidgets('일정 카테고리: 첫 일정 입력창이 뜨고, 제목이 비면 "입력해주세요"로 막힌다', (tester) async {
     final c = await _openModal(tester);
 
+    await tester.ensureVisible(find.text('일정 / 약속'));
     await tester.tap(find.text('일정 / 약속'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('다음: 내용 입력하기'));
     await tester.tap(find.text('다음: 내용 입력하기'));
     await tester.pumpAndSettle();
 
@@ -94,8 +100,10 @@ void main() {
   testWidgets('일정 카테고리: 첫 일정을 등록하면 그 일정과 함께 카테고리가 추가된다', (tester) async {
     final c = await _openModal(tester);
 
+    await tester.ensureVisible(find.text('일정 / 약속'));
     await tester.tap(find.text('일정 / 약속'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('다음: 내용 입력하기'));
     await tester.tap(find.text('다음: 내용 입력하기'));
     await tester.pumpAndSettle();
 
@@ -120,8 +128,10 @@ void main() {
   testWidgets('일정 카테고리: 입력창을 그냥 닫으면 추가되지 않는다', (tester) async {
     final c = await _openModal(tester);
 
+    await tester.ensureVisible(find.text('일정 / 약속'));
     await tester.tap(find.text('일정 / 약속'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('다음: 내용 입력하기'));
     await tester.tap(find.text('다음: 내용 입력하기'));
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.close_rounded).last); // 일정 입력창의 X
@@ -134,13 +144,16 @@ void main() {
   testWidgets('커플: 만난 날 설정을 완료해야 추가된다', (tester) async {
     final c = await _openModal(tester);
 
+    await tester.ensureVisible(find.text('커플'));
     await tester.tap(find.text('커플'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('다음: 내용 입력하기'));
     await tester.tap(find.text('다음: 내용 입력하기'));
     await tester.pumpAndSettle();
     expect(find.text('만난 날 및 재회 설정'), findsOneWidget);
     expect(c.read(categoryListProvider), isEmpty);
 
+    await tester.ensureVisible(find.text('설정 완료'));
     await tester.tap(find.text('설정 완료'));
     await tester.pumpAndSettle();
 

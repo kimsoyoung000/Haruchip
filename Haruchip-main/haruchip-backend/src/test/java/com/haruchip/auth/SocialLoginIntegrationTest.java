@@ -81,7 +81,7 @@ class SocialLoginIntegrationTest {
                         .content(om.writeValueAsString(Map.of("idToken", "x",
                                 "serviceTermsAgreed", true, "privacyPolicyAgreed", true))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.user.nickname").value("하루칩 여행자"))
+                .andExpect(jsonPath("$.user.nickname").value("하루칩"))
                 .andExpect(jsonPath("$.user.email").value(""));
     }
 
@@ -138,7 +138,7 @@ class SocialLoginIntegrationTest {
         when(google.verify(any())).thenReturn(new SocialUserInfo(AuthProvider.GOOGLE, "bad-name-sub", null, "하루칩운영자", null));
         mvc.perform(post("/api/auth/social/google").contentType(MediaType.APPLICATION_JSON)
                         .content(om.writeValueAsString(Map.of("idToken", "x", "serviceTermsAgreed", true, "privacyPolicyAgreed", true))))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.user.nickname").value("하루칩 여행자"));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.user.nickname").value("하루칩"));
     }
 
     @Test

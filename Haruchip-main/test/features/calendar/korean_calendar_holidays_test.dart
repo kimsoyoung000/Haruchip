@@ -52,6 +52,24 @@ void main() {
       expect(teachers?.isHoliday, isFalse);
     });
 
+    test('2026년부터 노동절·제헌절 공휴일, 선거일 공휴일 표시', () {
+      for (final (d, label) in [
+        (DateTime(2026, 5, 1), '노동절'),
+        (DateTime(2026, 7, 17), '제헌절'),
+        (DateTime(2026, 6, 3), '지방선거일'),
+        (DateTime(2027, 5, 1), '노동절'),
+        (DateTime(2028, 4, 12), '국회의원선거일'),
+      ]) {
+        final info = KoreanCalendarHolidays.infoForDate(d);
+        expect(info?.label, label, reason: '$d');
+        expect(info?.isHoliday, isTrue, reason: '$d');
+      }
+      // 2025년 이전엔 기념일(빨간날 아님)
+      expect(KoreanCalendarHolidays.infoForDate(DateTime(2025, 7, 17))?.isHoliday, isFalse);
+      // 현충일(토)은 대체공휴일 없음
+      expect(KoreanCalendarHolidays.infoForDate(DateTime(2026, 6, 8)), isNull);
+    });
+
     test('2027년 KST 설날(2/7 일) 대체공휴일(2/9 화) 및 추석/연말 대체공휴일 정확도', () {
       expect(KoreanCalendarHolidays.infoForDate(DateTime(2027, 2, 6))?.label, '설날 연휴');
       expect(KoreanCalendarHolidays.infoForDate(DateTime(2027, 2, 7))?.label, '설날');
@@ -109,15 +127,15 @@ void main() {
       expect(find.text('대체공휴일'), findsOneWidget);
 
       // 5월 5일 어린이날(화) = 빨간색
-      final day5 = tester.widget<Text>(find.text('5'));
+      final day5 = tester.widget<Text>(find.text('5').first) /* 앞뒤 달 날짜 칸에 같은 숫자가 있어 이번 달(먼저 나오는 칸)을 본다 */;
       expect(day5.style?.color, MonthGrid.kHolidayRed);
 
       // 5월 8일 어버이날(금) = 기본 평일 검정색 유지
-      final day8 = tester.widget<Text>(find.text('8'));
+      final day8 = tester.widget<Text>(find.text('8').first) /* 앞뒤 달 날짜 칸에 같은 숫자가 있어 이번 달(먼저 나오는 칸)을 본다 */;
       expect(day8.style?.color, const Color(0xFF111827));
 
       // 5월 25일 대체공휴일(월) = 빨간색
-      final day25 = tester.widget<Text>(find.text('25'));
+      final day25 = tester.widget<Text>(find.text('25').first) /* 앞뒤 달 날짜 칸에 같은 숫자가 있어 이번 달(먼저 나오는 칸)을 본다 */;
       expect(day25.style?.color, MonthGrid.kHolidayRed);
     });
   });

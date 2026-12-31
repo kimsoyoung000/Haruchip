@@ -5,7 +5,7 @@ import 'package:haruchip/features/categories/models/category_model.dart';
 import 'package:haruchip/features/categories/providers/category_provider.dart';
 import 'package:haruchip/features/categories/screens/couple_category_detail_screen.dart';
 import 'package:haruchip/features/onboarding/screens/category_selection_screen.dart';
-import 'package:haruchip/features/onboarding/screens/dashboard_view_mode_screen.dart';
+import 'package:haruchip/features/onboarding/screens/onboarding_complete_screen.dart';
 
 Future<ProviderContainer> _pumpSelection(WidgetTester tester) async {
   final container = ProviderContainer();
@@ -23,21 +23,21 @@ void main() {
   testWidgets('카테고리를 1개 이상 고르기 전에는 다음 단계로 이동하지 않는다', (tester) async {
     await _pumpSelection(tester);
 
-    expect(find.text('카테고리를 1개 이상 선택해주세요'), findsOneWidget);
-    expect(find.byType(DashboardViewModeScreen), findsNothing);
+    expect(find.text('관심 카테고리를 1개 이상 골라주세요'), findsOneWidget);
+    expect(find.byType(OnboardingCompleteScreen), findsNothing);
   });
 
-  testWidgets('온보딩에서 카테고리를 고르고 다음으로를 누르면 설정 폼 루프 없이 바로 뷰모드 화면으로 직행한다', (tester) async {
+  testWidgets('온보딩에서 카테고리를 고르고 하루칩 시작하기를 누르면 설정 폼 루프 없이 바로 온보딩 완료 화면으로 직행한다', (tester) async {
     final c = await _pumpSelection(tester);
 
     await tester.tap(find.text('커플'));
     await tester.pump();
-    await tester.tap(find.text('다음으로'));
+    await tester.tap(find.text('하루칩 시작하기'));
     await tester.pumpAndSettle();
 
-    // 온보딩 중에는 세부 설정 모달이 뜨지 않고 바로 DashboardViewModeScreen으로 이동
+    // 온보딩 중에는 세부 설정 모달이 뜨지 않고 바로 OnboardingCompleteScreen으로 이동
     expect(find.text('만난 날 및 재회 설정'), findsNothing);
-    expect(find.byType(DashboardViewModeScreen), findsOneWidget);
+    expect(find.byType(OnboardingCompleteScreen), findsOneWidget);
 
     final cats = c.read(categoryListProvider);
     expect(cats.length, 1);

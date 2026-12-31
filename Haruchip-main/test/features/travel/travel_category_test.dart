@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:haruchip/features/calendar/providers/calendar_provider.dart';
 import 'package:haruchip/features/categories/models/category_model.dart';
 import 'package:haruchip/features/categories/screens/category_detail_screen.dart';
+import 'package:haruchip/features/friends/models/battle_tag_user.dart';
 import 'package:haruchip/features/friends/providers/friend_system_provider.dart';
 import 'package:haruchip/features/home/widgets/category_summary_dashboard_card.dart';
 import 'package:haruchip/features/shared/widgets/inline_friend_invite_sheet.dart';
@@ -252,14 +253,23 @@ void main() {
       expect(find.text('친구 검색 · 추가'), findsOneWidget);
     });
 
-    testWidgets('tapping 동행 친구 추가 opens InlineFriendInviteSheet, searches & adds companion, and removes via chip', (tester) async {
+    testWidgets('tapping 동행 친구 추가 opens 내 친구 전용 시트, 친구를 골라 여행 연동 요청을 보내고, 기존 동행 칩은 × 로 해제한다', (tester) async {
       final container = ProviderContainer();
       addTearDown(container.dispose);
 
-      // 아직 내 친구가 아닌 유저를 검색 -> [친구 추가 후 초대] -> 여행 동행 저장 -> 칩 × 해제까지 전 과정 검증
-      final targetUser = kDiscoverableSampleUsers.firstWhere(
-        (u) => u.uid != 'user_soyoung',
+      // 여행 동행은 내 친구 목록에서만 고를 수 있다 -> 먼저 친구로 수락된 유저를 만든다
+      final friend = kDiscoverableSampleUsers.firstWhere(
+        (u) => u.uid == 'user_yong_9a4m',
       );
+      final friendNotifier = container.read(friendSystemProvider.notifier);
+      friendNotifier.receiveFriendRequest(
+        FriendRequestItem(
+          id: 'req-yong',
+          fromUser: friend,
+          createdAt: DateTime.now(),
+        ),
+      );
+      await friendNotifier.acceptFriendRequest('req-yong');
 
       await tester.pumpWidget(
         UncontrolledProviderScope(
@@ -278,42 +288,38 @@ void main() {
       await tester.tap(find.byKey(const Key('trip_add_companion_chip_trip-jeju')));
       await tester.pumpAndSettle();
 
-      // 공통 인라인 친구 검색·초대 시트가 열리는지 확인
+      // 공통 인라인 친구 시트(내 친구 전용)가 열리는지 확인
       expect(find.byType(InlineFriendInviteSheet), findsOneWidget);
+      expect(find.text('제주도 힐링 여행 여행 연동 요청'), findsOneWidget);
       final searchInput = find.byKey(const Key('inline_friend_invite_search_input'));
       expect(searchInput, findsOneWidget);
 
-      await tester.enterText(searchInput, targetUser.nickname);
-      await tester.pump(const Duration(milliseconds: 350));
+      await tester.enterText(searchInput, friend.nickname);
       await tester.pumpAndSettle();
 
-      await tester.tap(
-        find.byKey(Key('inline_friend_add_and_invite_${targetUser.uid}')),
-      );
+      await tester.tap(find.byKey(Key('inline_friend_row_${friend.uid}')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('inline_friend_invite_confirm_btn')));
       await tester.pumpAndSettle();
 
-      expect(
-        container
-            .read(travelTripListProvider)
-            .firstWhere((t) => t.id == 'trip-jeju')
-            .companionUserIds,
-        contains(targetUser.uid),
-      );
-      expect(find.text(targetUser.nickname), findsWidgets);
+      // 서버/오프라인 여부와 관계없이 보낸 여행 연동 요청이 대기 목록에 쌓인다
+      final pending = container
+          .read(friendSystemProvider)
+          .pendingOutgoingTripRequests('trip-jeju')
+          .map((r) => r.toUser.id);
+      expect(pending, contains(friend.uid));
 
-      // 선택된 친구 칩의 × 버튼으로 해제 확인
+      // 이미 동행으로 등록된 친구 칩의 × 버튼으로 해제 확인
       await tester.tap(
-        find.byKey(Key('trip_remove_companion_trip-jeju_${targetUser.nickname}')),
+        find.byKey(const Key('trip_remove_companion_trip-jeju_소영')),
       );
       await tester.pumpAndSettle();
       expect(
         container
             .read(travelTripListProvider)
             .firstWhere((t) => t.id == 'trip-jeju')
-            .companionUserIds,
-        isNot(contains(targetUser.uid)),
+            .companionNames,
+        isNot(contains('소영')),
       );
     });
 

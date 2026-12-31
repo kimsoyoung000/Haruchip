@@ -829,7 +829,7 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
     final title = _titleController.text.trim();
     if (title.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('시험명을 입력해주세요.')),
+        const SnackBar(content: Text('내용을 입력해주세요.')),
       );
       return;
     }

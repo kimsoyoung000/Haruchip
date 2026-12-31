@@ -151,7 +151,7 @@ class _GoalCategoryViewState extends ConsumerState<GoalCategoryView> {
     });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('$count개 목표가 휴지통으로 이동되었습니다. (설정 > 휴지통에서 30일 이내 복원 가능)'),
+        content: Text('$count개 목표가 휴지통으로 이동되었습니다. (설정 > 휴지통에서 15일 이내 복원 가능)'),
       ),
     );
   }

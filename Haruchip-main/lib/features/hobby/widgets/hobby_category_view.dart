@@ -655,7 +655,7 @@ class _HobbyCategoryViewState extends ConsumerState<HobbyCategoryView> {
                     );
                 ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                   const SnackBar(
-                    content: Text('취미 일정이 휴지통으로 이동되었습니다. (30일 이내 복원 가능)'),
+                    content: Text('취미 일정이 휴지통으로 이동되었습니다. (15일 이내 복원 가능)'),
                     behavior: SnackBarBehavior.floating,
                     duration: Duration(seconds: 2),
                   ),

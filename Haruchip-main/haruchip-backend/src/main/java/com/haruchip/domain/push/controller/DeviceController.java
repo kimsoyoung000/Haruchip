@@ -26,6 +26,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class DeviceController {
 
+    /** 사용자당 등록 가능한 기기 토큰 수 */
+    static final int MAX_TOKENS_PER_USER = 10;
+
     private final DeviceTokenRepository repository;
 
     @PutMapping
@@ -34,6 +37,10 @@ public class DeviceController {
         repository.findByToken(body.token()).ifPresentOrElse(
                 t -> t.assignTo(me.id()),
                 () -> repository.save(new DeviceToken(me.id(), body.token())));
+        repository.flush();
+        // 사용자당 기기 토큰 상한 — 넘으면 가장 오래된 것부터 지운다 (토큰 무한 등록으로 푸시 증폭/DB 팽창 방지)
+        var mine = repository.findAllByUserIdOrderByIdAsc(me.id());
+        for (int i = 0; i < mine.size() - MAX_TOKENS_PER_USER; i++) repository.delete(mine.get(i));
         return ResponseEntity.noContent().build();
     }
 

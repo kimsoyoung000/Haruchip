@@ -42,6 +42,10 @@ class SharedRoomIntegrationTest extends ApiTestSupport {
         mvc.perform(json(post("/api/shared-rooms/" + code + "/join"), a, Map.of("type", "CATEGORY_PARTNER", "partnerUserId", b.id())))
                 .andExpect(status().isNotFound());   // 아직 친구 아님
         befriend(a, b);
+        // 친구여도 상대가 수락한 연동 요청이 없으면 방을 만들 수 없다
+        mvc.perform(json(post("/api/shared-rooms/" + code + "/join"), a, Map.of("type", "CATEGORY_PARTNER", "partnerUserId", b.id())))
+                .andExpect(status().isNotFound());
+        acceptedShare(a, b, "couple", null, code);
         mvc.perform(json(post("/api/shared-rooms/" + code + "/join"), a, Map.of("type", "CATEGORY_PARTNER", "partnerUserId", b.id())))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.created").value(true));
 

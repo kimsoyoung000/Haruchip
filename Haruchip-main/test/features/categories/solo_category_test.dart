@@ -10,7 +10,8 @@ void main() {
       final keys = kOnboardingCategories.map((c) => c.key).toList();
 
       expect(keys.contains('baby'), isTrue);
-      expect(keys.contains('solo'), isTrue);
+      // '솔로' 카테고리는 온보딩 선택지에서 제거됨 (baby_refactor_and_solo_removal_test 참고)
+      expect(keys.contains('solo'), isFalse);
       expect(keys.contains('couple'), isTrue);
       expect(keys.contains('pet'), isTrue);
       expect(keys.contains('fandom'), isTrue);
@@ -22,7 +23,7 @@ void main() {
 
       final babyCat = kOnboardingCategories.firstWhere((c) => c.key == 'baby');
       expect(babyCat.labelKo, '아기');
-      expect(babyCat.emoji, '👶');
+      expect(babyCat.emoji, 'simple_baby_bottle');
     });
   });
 

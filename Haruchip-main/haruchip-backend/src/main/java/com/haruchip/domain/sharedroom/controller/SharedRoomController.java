@@ -39,6 +39,12 @@ public class SharedRoomController {
     private final com.haruchip.domain.user.service.PublicUserIds publicIds;
     private final SharedRoomService service;
 
+    /** 서버가 만든 고엔트로피 군대 공유 코드 (앱이 직접 짧은 코드를 만들지 않도록) */
+    @org.springframework.web.bind.annotation.PostMapping("/military-code")
+    public java.util.Map<String, String> issueMilitaryCode(@AuthenticationPrincipal AuthUser me) {
+        return java.util.Map.of("code", service.issueMilitaryCode(me.id()));
+    }
+
     @PostMapping("/{code}/join")
     public SharedRoomResponse join(@AuthenticationPrincipal AuthUser me,
                                    @PathVariable @Pattern(regexp = SharedRoomDtos.CODE_PATTERN) String code,

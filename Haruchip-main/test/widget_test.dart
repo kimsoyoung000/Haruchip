@@ -16,6 +16,6 @@ void main() {
       const ProviderScope(child: HaruChipApp()),
     );
 
-    expect(find.text('하루의 소중한 조각들을 담아봐요'), findsOneWidget);
+    expect(find.text('매일의 디데이, 일상의 조각을 맞추다'), findsOneWidget);
   });
 }

@@ -71,3 +71,11 @@ tasks.register('exportSchema', Test) {
     doFirst { delete 'build/generated-schema.sql' }
     outputs.upToDateWhen { false }
 }
+
+// 기본 프로필(spring.profiles.default)을 없앴으므로, 로컬 bootRun 에서만 명시적으로 local 을 쓴다.
+// 운영은 반드시 SPRING_PROFILES_ACTIVE=prod 를 직접 지정해야 한다 (미지정 시 ddl-auto=validate 기본값으로 안전하게 동작).
+tasks.named('bootRun') {
+    if (!System.getenv('SPRING_PROFILES_ACTIVE')) {
+        systemProperty 'spring.profiles.active', 'local'
+    }
+}

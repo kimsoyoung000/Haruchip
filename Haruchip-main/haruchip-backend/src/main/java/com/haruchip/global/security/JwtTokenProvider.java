@@ -28,6 +28,7 @@ public class JwtTokenProvider {
 
     private static final String CLAIM_ROLE = "role";
     private static final String CLAIM_TYPE = "typ";
+    private static final String CLAIM_TOKEN_VERSION = "tv";
     private static final String TYPE_ACCESS = "access";
 
     private final JwtProperties props;
@@ -48,10 +49,12 @@ public class JwtTokenProvider {
 
     public String createAccessToken(Long userId, String role) {
         Instant now = clock.instant();
+        var user = users.findById(userId).orElseThrow(() -> new BusinessException(ErrorCode.INVALID_TOKEN));
         return Jwts.builder()
                 .id(UUID.randomUUID().toString())
                 .issuer(props.issuer())
-                .subject(users.findById(userId).orElseThrow(() -> new BusinessException(ErrorCode.INVALID_TOKEN)).getPublicId())
+                .subject(user.getPublicId())
+                .claim(CLAIM_TOKEN_VERSION, user.getTokenVersion())
                 .claim(CLAIM_ROLE, role)
                 .claim(CLAIM_TYPE, TYPE_ACCESS)
                 .issuedAt(Date.from(now))
@@ -77,7 +80,11 @@ public class JwtTokenProvider {
             if (!TYPE_ACCESS.equals(claims.get(CLAIM_TYPE, String.class))) {
                 throw new BusinessException(ErrorCode.INVALID_TOKEN);
             }
-            return new AuthUser(users.findByPublicId(claims.getSubject()).orElseThrow(() -> new BusinessException(ErrorCode.INVALID_TOKEN)).getId(), claims.get(CLAIM_ROLE, String.class));
+            var user = users.findByPublicId(claims.getSubject()).orElseThrow(() -> new BusinessException(ErrorCode.INVALID_TOKEN));
+            // 로그아웃으로 tokenVersion 이 올라갔다면 그 전에 발급된 access 토큰은 만료 전이어도 거부한다
+            Integer tv = claims.get(CLAIM_TOKEN_VERSION, Integer.class);
+            if (tv == null || tv != user.getTokenVersion()) throw new BusinessException(ErrorCode.INVALID_TOKEN);
+            return new AuthUser(user.getId(), claims.get(CLAIM_ROLE, String.class));
         } catch (ExpiredJwtException e) {
             throw new BusinessException(ErrorCode.EXPIRED_TOKEN);
         } catch (JwtException | IllegalArgumentException e) {

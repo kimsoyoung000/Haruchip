@@ -22,7 +22,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 보관 기간 영구 삭제 (soyung.md §29) — 탈퇴 15일, 로그인 기록 30일, 휴지통 30일.
+ * 보관 기간 영구 삭제 (soyung.md §29) — 탈퇴 15일, 로그인 기록 30일, 휴지통 15일.
  * 삭제가 사용자별 별도 트랜잭션(REQUIRES_NEW)이라 테스트 트랜잭션으로 감싸지 않는다 (데이터가 실제로 커밋돼야 함).
  */
 @SpringBootTest
@@ -144,7 +144,7 @@ class RetentionIntegrationTest extends ApiTestSupport {
     }
 
     @Test
-    @DisplayName("로그인 기록 30일, 휴지통 30일(목록 + 삭제 표시된 카테고리 원본) 지나면 삭제, 안 지난 건 보존")
+    @DisplayName("로그인 기록 30일, 휴지통 15일(목록 + 삭제 표시된 카테고리 원본) 지나면 삭제, 안 지난 건 보존")
     void purgesOldLoginHistoryAndTrash() throws Exception {
         Account c = signup("기록이");
         long cId = internalId(c);
@@ -159,6 +159,10 @@ class RetentionIntegrationTest extends ApiTestSupport {
                 "originalTitle", "옛", "deletedAt", now.minusDays(31).toString()))).andExpect(status().isOk());
         mvc.perform(json(put("/api/users/me/trash/ret-new-trash"), c, Map.of("id", "ret-new-trash", "entityType", "category",
                 "originalTitle", "새", "deletedAt", now.minusDays(5).toString()))).andExpect(status().isOk());
+        mvc.perform(json(put("/api/users/me/trash/ret-16d-trash"), c, Map.of("id", "ret-16d-trash", "entityType", "category",
+                "originalTitle", "16일", "deletedAt", now.minusDays(16).toString()))).andExpect(status().isOk());
+        mvc.perform(json(put("/api/users/me/trash/ret-14d-trash"), c, Map.of("id", "ret-14d-trash", "entityType", "category",
+                "originalTitle", "14일", "deletedAt", now.minusDays(14).toString()))).andExpect(status().isOk());
         saveCategory(c, "ret-old-deleted-cat", true, now.minusDays(31).toString());
         saveCategory(c, "ret-new-deleted-cat", true, now.minusDays(5).toString());
         saveCategory(c, "ret-live-cat", false, null);
@@ -169,6 +173,8 @@ class RetentionIntegrationTest extends ApiTestSupport {
         assertThat(count("select count(*) from login_histories where user_id = ? and created_at >= ?", cId, now.minusDays(30))).isGreaterThanOrEqualTo(1);
         assertThat(count("select count(*) from trash_items where id = 'ret-old-trash'")).isZero();
         assertThat(count("select count(*) from trash_items where id = 'ret-new-trash'")).isEqualTo(1);
+        assertThat(count("select count(*) from trash_items where id = 'ret-16d-trash'")).as("15일 지난 휴지통 항목은 서버에서도 삭제").isZero();
+        assertThat(count("select count(*) from trash_items where id = 'ret-14d-trash'")).as("15일 안 지난 항목은 보존").isEqualTo(1);
         assertThat(count("select count(*) from categories where id = 'ret-old-deleted-cat'")).isZero();
         assertThat(count("select count(*) from categories where id = 'ret-new-deleted-cat'")).isEqualTo(1);
         assertThat(count("select count(*) from categories where id = 'ret-live-cat'")).as("휴지통에 없는 카테고리는 날짜와 무관하게 보존").isEqualTo(1);

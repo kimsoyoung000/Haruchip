@@ -59,7 +59,7 @@ public class RefreshTokenService {
     @Transactional
     public User consume(String rawToken) {
         if (rawToken == null || rawToken.isBlank()) throw new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN);
-        RefreshToken token = repository.findByTokenHash(TokenHasher.sha256Hex(rawToken))
+        RefreshToken token = repository.findByTokenHashForUpdate(TokenHasher.sha256Hex(rawToken))
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN));
         LocalDateTime now = now();
         if (token.isRevoked()) {
@@ -81,7 +81,7 @@ public class RefreshTokenService {
     @Transactional
     public Long revoke(String rawToken) {
         if (rawToken == null || rawToken.isBlank()) return null;
-        return repository.findByTokenHash(TokenHasher.sha256Hex(rawToken))
+        return repository.findByTokenHashForUpdate(TokenHasher.sha256Hex(rawToken))
                 .filter(t -> !t.isRevoked())
                 .map(t -> {
                     t.revoke(now());

@@ -44,8 +44,8 @@ void main() {
       // 번개 아이콘(⚡) 배너 완전 제거 확인
       expect(find.text('⚡'), findsNothing);
 
-      // 상단 카테고리 칩 바('전체', '취미', '여행', '결혼' 등)가 최상단에 바로 렌더링 확인
-      expect(find.text('전체'), findsOneWidget);
+      // 상단 가로 카테고리 칩 바는 제거되어(필터 시트로 이관) '전체' 칩이 없다
+      expect(find.text('전체'), findsNothing);
     });
   });
 
@@ -87,8 +87,8 @@ void main() {
 
       // 체크박스, 항목명, 일정 및 장소 정상 렌더링 확인
       expect(find.text('양가 부모님 인사드리기'), findsOneWidget);
-      expect(find.textContaining('📅 '), findsWidgets);
-      expect(find.text('한정식집'), findsOneWidget);
+      expect(find.textContaining('· D-30'), findsOneWidget);
+      expect(find.text('· 📍한정식집'), findsOneWidget);
     });
   });
 
@@ -154,7 +154,11 @@ void main() {
 
       // 가장 가까운 D-Day인 '원서접수 마감'이 대표로 자동 추출되어 표시됨
       expect(find.textContaining('원서접수 마감'), findsOneWidget);
-      expect(find.textContaining('가장 임박한 시험'), findsOneWidget);
+      expect(find.text('정보처리기사 2회차 · 원서접수 마감'), findsOneWidget);
+      expect(find.text('D-3'), findsOneWidget);
+      // 임박순 정렬: 필기(D-20), 실기(D-50) 가 뒤따른다
+      expect(find.text('D-20'), findsOneWidget);
+      expect(find.text('D-50'), findsOneWidget);
     });
   });
 
@@ -217,17 +221,19 @@ void main() {
 
       // 1. 상단 앱바 우측 책 이모지(📚) 적용 확인
       expect(find.text('📚'), findsWidgets);
-      expect(find.text('공식 DB'), findsOneWidget);
-      expect(find.text('+ 시험 추가'), findsOneWidget);
+      // 공식 시험 일정은 텍스트 버튼 대신 앱바 아이콘(툴팁 '공식 시험 일정')으로 열린다
+      expect(find.byTooltip('공식 시험 일정'), findsOneWidget);
+      expect(find.text('공식 DB'), findsNothing);
 
       // 2. 아래 중복 흰색 박스(시험 파이프라인 관리) 완전 삭제 확인
       expect(find.text('시험 파이프라인 관리'), findsNothing);
 
       // 3. 리스트 헤더에 [편집] 버튼 존재 확인
       expect(find.text('편집'), findsOneWidget);
+      expect(find.text('등록된 시험'), findsOneWidget);
 
-      // 4. 최하단 '통합 임박 일정 타임라인' 신설 확인
-      expect(find.text('통합 임박 일정 타임라인'), findsOneWidget);
+      // 4. 최하단 '다가오는 시험 일정' 임박순 타임라인 확인
+      expect(find.text('다가오는 시험 일정'), findsOneWidget);
       expect(find.textContaining('원서접수'), findsWidgets);
       expect(find.textContaining('토익 본시험'), findsWidgets);
     });

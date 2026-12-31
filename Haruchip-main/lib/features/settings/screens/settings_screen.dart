@@ -259,8 +259,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             const SizedBox(height: 8),
             _buildQuickNavCard(
-              title: '휴지통 (30일 복구 보존)',
-              subtitle: '실수로 삭제된 모든 데이터를 30일간 안전하게 보관합니다.',
+              title: '휴지통 (15일 복구 보존)',
+              subtitle: '실수로 삭제된 모든 데이터를 15일간 안전하게 보관합니다.',
               icon: Icons.delete_outline_rounded,
               iconColor: const Color(0xFFE11D48),
               badgeText: '${trashItems.length}개 보존 중',

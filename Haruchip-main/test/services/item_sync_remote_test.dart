@@ -232,4 +232,20 @@ void main() {
     expect(transport.calls.any((call) => call.startsWith('PUT categories c1') || call == 'DELETE categories c1'),
         isTrue, reason: '삭제(휴지통 이동 또는 제거)가 항목 단위로 서버에 반영돼야 한다: ${transport.calls}');
   });
+
+  test('휴지통 비우기: 저장 즉시 서버 휴지통 항목이 전부 DELETE 된다', () async {
+    String trash(List<String> ids) => jsonEncode([
+          for (final id in ids)
+            {'id': id, 'entityType': 'plan', 'originalTitle': id, 'deletedAt': '2026-12-01T00:00:00.000'},
+        ]);
+    legacy.data['A'] = {LocalStoreKeys.trash: trash(['t1', 't2', 't3'])};
+    await remote.loadAll('A');
+    expect(transport.server['trash'], hasLength(3));
+    transport.calls.clear();
+
+    await remote.save('A', LocalStoreKeys.trash, '[]');
+
+    expect(transport.calls, ['DELETE trash t1', 'DELETE trash t2', 'DELETE trash t3']);
+    expect(transport.server['trash'], isEmpty);
+  });
 }

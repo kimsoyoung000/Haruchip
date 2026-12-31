@@ -90,12 +90,16 @@ class PublicIdentityAndFileAccessTest extends ApiTestSupport {
                 .andExpect(status().isNoContent());
         mvc.perform(json(get(path), member, null)).andExpect(status().isNotFound());
         mvc.perform(json(get(path), owner, null)).andExpect(status().isOk());
+        // 강퇴된 사람은 같은 코드로 다시 들어올 수 없다
         mvc.perform(json(post("/api/shared-rooms/" + code + "/join"), member, Map.of("type", "MILITARY")))
+                .andExpect(status().isNotFound());
+        mvc.perform(json(post("/api/shared-rooms/" + code + "/join"), stranger, Map.of("type", "MILITARY")))
                 .andExpect(status().isOk());
         mvc.perform(json(delete("/api/shared-rooms/" + code + "/members/me"), owner, null))
                 .andExpect(status().isNoContent());
         // 공유된 기록은 현재 방 멤버가 읽으며, 업로더에게도 자기 파일 접근권은 유지된다.
-        mvc.perform(json(get(path), member, null)).andExpect(status().isOk());
+        mvc.perform(json(get(path), stranger, null)).andExpect(status().isOk());
+        mvc.perform(json(get(path), member, null)).andExpect(status().isNotFound());
         mvc.perform(json(get(path), owner, null)).andExpect(status().isOk());
     }
 

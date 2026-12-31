@@ -71,7 +71,7 @@ public class ScheduleItem extends ClientIdEntity {
     @Column(name = "is_common_group_event", nullable = false)
     private boolean commonGroupEvent;
 
-    @Column(name = "category_key", nullable = false, length = 32)
+    @Column(name = "category_key", nullable = false, length = 64)
     private String categoryKey;
 
     /** 'personal' | 'google' | 'naver' */

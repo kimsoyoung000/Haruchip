@@ -86,13 +86,15 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: GoalCategoryView(
-                goals: [activeGoal, completedGoal],
-                onGoalsChanged: (_) {},
-                onOpenAddModal: () {},
+        ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: GoalCategoryView(
+                  goals: [activeGoal, completedGoal],
+                  onGoalsChanged: (_) {},
+                  onOpenAddModal: () {},
+                ),
               ),
             ),
           ),
@@ -187,7 +189,7 @@ void main() {
       expect(find.text('지난 일정'), findsNothing);
       expect(find.text('복원'), findsNothing);
       expect(
-        find.text('삭제된 항목은 설정 > 휴지통에서 30일 이내 복원할 수 있습니다'),
+        find.text('삭제된 항목은 설정 > 휴지통에서 15일 이내 복원할 수 있습니다'),
         findsOneWidget,
       );
       expect(find.text('아침 필라테스'), findsOneWidget);
@@ -202,7 +204,7 @@ void main() {
         (t) => t.originalTitle == '아침 필라테스',
       );
 
-      // 4. 설정 > 휴지통 서비스에서 30일 이내 복원 가능 확인
+      // 4. 설정 > 휴지통 서비스에서 15일 이내 복원 가능 확인
       final restored = container.read(trashServiceProvider).restore(trashedRoutine);
       expect(restored, isTrue);
       expect(container.read(trashBinProvider).length, initialTrashCount);

@@ -65,7 +65,7 @@ public class ScheduleService {
         LocalDateTime start = ClientDocs.dateTime(doc, "date", true);
         LocalDateTime end = ClientDocs.dateTime(doc, "endDate", false);
         boolean allDay = ClientDocs.bool(doc, "isAllDay", true);
-        String categoryKey = ClientDocs.str(doc, "categoryKey", 32, false);
+        String categoryKey = ClientDocs.str(doc, "categoryKey", 64, false);
         String categoryId = ClientDocs.str(doc, "categoryInstanceId", 64, false);
 
         Map<String, Object> detail = new LinkedHashMap<>(doc);

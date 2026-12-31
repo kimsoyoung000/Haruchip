@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:haruchip/core/theme/category_theme_tokens.dart';
 import 'package:haruchip/design_system/colors.dart';
 import 'package:haruchip/features/calendar/widgets/calendar_category_filter_sheet.dart';
 import 'package:haruchip/features/categories/data/baby_health_database.dart';
@@ -103,13 +104,13 @@ void main() {
         expect(find.text('2.5시간'), findsOneWidget);
         expect(find.text('3.5시간'), findsOneWidget);
 
-        // 하단 설정 완료 버튼 하루칩 옐로우 확인
+        // 하단 설정 완료 버튼은 아기 카테고리 테마의 강조색을 따른다
         final submitBtn = tester.widget<ElevatedButton>(
           find.byKey(const Key('baby_onboarding_submit_button')),
         );
         expect(
           submitBtn.style?.backgroundColor?.resolve(<WidgetState>{}),
-          AppColors.chipYellowBg,
+          CategoryThemeTokens.fromCategory(babyCat).accentColor,
         );
 
         // 출생 시간 필드 탭 -> 즉시 CupertinoDatePicker (Time 모드) 직행
@@ -201,14 +202,14 @@ void main() {
         expect(find.byKey(const Key('baby_growth_toggle_button')), findsOneWidget);
         expect(find.text('펼치기'), findsNWidgets(3));
 
-        // 성장 기록 내부 안내 문구 제거 & 기록 추가 버튼 하루칩 옐로우 확인
+        // 성장 기록 내부 안내 문구 제거 & 기록 추가 버튼은 아기 테마 배지색을 따른다
         expect(find.textContaining('항목을 탭하여 수치 및 날짜를 수정'), findsNothing);
         final addGrowthBtn = tester.widget<ElevatedButton>(
           find.byKey(const Key('baby_add_growth_button')),
         );
         expect(
           addGrowthBtn.style?.backgroundColor?.resolve(<WidgetState>{}),
-          AppColors.chipYellowBg,
+          CategoryThemeTokens.forCategoryKey('baby').borderAndBadgeColor,
         );
 
         // 간략히 보기 상태에서는 최신 성장 기록 1건만 표시 (58.0cm 숨김, 62.5cm 노출)

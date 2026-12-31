@@ -92,6 +92,11 @@ public class GroupRoom extends ClientIdEntity {
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
 
+    /** 강퇴된 사용자 — 기존 초대코드로 재입장 불가 (V10). 방장이 다시 초대하면 해제된다. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "banned_user_ids", columnDefinition = "json")
+    private java.util.Set<Long> bannedUserIds = new java.util.HashSet<>();
+
     @OneToMany(mappedBy = "room", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<GroupMember> members = new ArrayList<>();
 
@@ -127,6 +132,23 @@ public class GroupRoom extends ClientIdEntity {
 
     public boolean isHost(Long userId) {
         return host.getId().equals(userId);
+    }
+
+    public boolean isBanned(Long userId) {
+        return bannedUserIds != null && bannedUserIds.contains(userId);
+    }
+
+    public void ban(Long userId) {
+        java.util.Set<Long> next = bannedUserIds == null ? new java.util.HashSet<>() : new java.util.HashSet<>(bannedUserIds);
+        next.add(userId);
+        this.bannedUserIds = next;
+    }
+
+    public void unban(Long userId) {
+        if (bannedUserIds == null || !bannedUserIds.contains(userId)) return;
+        java.util.Set<Long> next = new java.util.HashSet<>(bannedUserIds);
+        next.remove(userId);
+        this.bannedUserIds = next;
     }
 
     public boolean removeMember(Long userId) {

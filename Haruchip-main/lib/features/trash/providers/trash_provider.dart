@@ -49,7 +49,7 @@ class TrashBinNotifier extends StateNotifier<List<TrashItem>> {
     purgeExpired();
   }
 
-  /// 30일 초과된 항목 자동 영구 정리
+  /// 보관 기간(15일) 지난 항목 자동 영구 정리
   void purgeExpired() {
     state = state.where((item) => !item.isExpired).toList();
   }
@@ -94,12 +94,16 @@ class TrashBinNotifier extends StateNotifier<List<TrashItem>> {
   }
 }
 
-/// 저장된 휴지통이 있으면 복원(생성자에서 30일 지난 항목은 바로 정리),
+/// 저장된 휴지통이 있으면 복원(생성자에서 15일 지난 항목은 바로 정리),
 /// 첫 실행이면 기존 목업으로 시작한다. 변경 시마다 저장한다.
 final trashBinProvider = StateNotifierProvider<TrashBinNotifier, List<TrashItem>>((ref) {
   final store = ref.watch(localStoreProvider);
   final saved = readJsonList(store, LocalStoreKeys.trash, TrashItem.fromJson);
   final notifier = TrashBinNotifier(saved);
+  // 생성자에서 15일 지난 항목이 정리됐다면 저장(→ 서버 항목 삭제)까지 바로 반영한다.
+  if (saved != null && notifier.state.length != saved.length) {
+    writeJsonList(store, LocalStoreKeys.trash, notifier.state, (t) => t.toJson());
+  }
   notifier.addListener(
     (items) => writeJsonList(store, LocalStoreKeys.trash, items, (t) => t.toJson()),
     fireImmediately: false,

@@ -54,7 +54,7 @@ public class TrashItem extends ClientIdEntity {
     @Column(name = "original_data", columnDefinition = "json")
     private Map<String, Object> originalData;
 
-    @Column(name = "category_key", length = 32)
+    @Column(name = "category_key", length = 64)
     private String categoryKey;
 
     @Column(name = "room_id", length = 64)
@@ -62,6 +62,19 @@ public class TrashItem extends ClientIdEntity {
 
     @Column(name = "author_name", length = 50)
     private String authorName;
+
+    /** V4: 삭제된 항목이 속했던 카테고리 인스턴스 / 소유자 / 범위 / 공유 해제 여부 */
+    @Column(name = "category_id", length = 64)
+    private String categoryId;
+
+    @Column(name = "owner_user_id")
+    private Long ownerUserId;
+
+    @Column(name = "trash_scope", length = 32)
+    private String trashScope;
+
+    @Column(name = "detached_from_shared", nullable = false)
+    private boolean detachedFromShared;
 
     @Builder
     private TrashItem(String id, User user, TrashEntityType entityType, String originalTitle,
@@ -88,6 +101,14 @@ public class TrashItem extends ClientIdEntity {
         this.categoryKey = categoryKey;
         this.roomId = roomId;
         this.authorName = authorName;
+    }
+
+    /** V4 추가 4종 — 앱 문서의 categoryId / ownerUserId / trashScope / detachedFromShared */
+    public void replaceExtras(String categoryId, Long ownerUserId, String trashScope, boolean detachedFromShared) {
+        this.categoryId = categoryId;
+        this.ownerUserId = ownerUserId;
+        this.trashScope = trashScope;
+        this.detachedFromShared = detachedFromShared;
     }
 
     public LocalDateTime purgeAt() {

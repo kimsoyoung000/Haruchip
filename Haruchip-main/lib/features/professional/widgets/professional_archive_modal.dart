@@ -10,7 +10,7 @@ import '../../../shared/widgets/app_modal_bottom_sheet.dart';
 /// 카테고리별 맞춤형 보관함 모달 (목표 보관함 · 일정 / 약속 보관함 · 루틴 보관함)
 ///
 /// - 보관함은 사용자가 목록에서 숨김(보관) 처리하거나 완료/종료된 항목을 모아두는 공간
-/// - 삭제된 항목은 설정 > 휴지통으로 이동하여 30일 이내 복원/영구 삭제 가능
+/// - 삭제된 항목은 설정 > 휴지통으로 이동하여 15일 이내 복원/영구 삭제 가능
 /// - 단일/일괄 숨김 해제(목록으로 되돌리기) 및 단일/일괄 삭제(휴지통 이동) 지원
 Future<void> showProfessionalArchiveModal(
   BuildContext context, {
@@ -357,7 +357,7 @@ class _ProfessionalArchiveModalState extends State<_ProfessionalArchiveModal> {
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('$count개 항목이 휴지통으로 이동되었습니다. (설정 > 휴지통에서 30일 이내 복원 가능)'),
+        content: Text('$count개 항목이 휴지통으로 이동되었습니다. (설정 > 휴지통에서 15일 이내 복원 가능)'),
       ),
     );
   }
@@ -513,7 +513,7 @@ class _ProfessionalArchiveModalState extends State<_ProfessionalArchiveModal> {
                     SizedBox(width: 7),
                     Expanded(
                       child: Text(
-                        '삭제된 항목은 설정 > 휴지통에서 30일 이내 복원할 수 있습니다',
+                        '삭제된 항목은 설정 > 휴지통에서 15일 이내 복원할 수 있습니다',
                         style: TextStyle(
                           fontSize: 11.5,
                           color: Color(0xFF475569),

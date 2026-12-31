@@ -46,7 +46,7 @@ import java.time.LocalDateTime;
         })
 public class User extends BaseTimeEntity {
 
-    public static final String DEFAULT_NICKNAME = "하루칩 여행자";
+    public static final String DEFAULT_NICKNAME = "하루칩";
     public static final String DEFAULT_AVATAR_ICON = "simple_chick";
 
     @Id
@@ -58,6 +58,10 @@ public class User extends BaseTimeEntity {
 
     @Column(length = 255)
     private String email;
+
+    /** Access Token 즉시 무효화용 — 로그아웃 때 1 증가하고 JWT 의 tv 클레임과 비교한다 (V10) */
+    @Column(name = "token_version", nullable = false)
+    private int tokenVersion = 0;
 
     @Column(name = "password_hash", length = 100)
     private String passwordHash;
@@ -146,6 +150,17 @@ public class User extends BaseTimeEntity {
 
     public String fullHandle() {
         return nickname + "#" + tag;
+    }
+
+    public void bumpTokenVersion() {
+        this.tokenVersion++;
+    }
+
+    /** 소셜 가입 때 이메일 동의가 없었다가 나중에 받은 경우 채워 넣는다 (이미 있으면 덮어쓰지 않음) */
+    public void fillEmailIfMissing(String newEmail) {
+        if ((email == null || email.isBlank()) && newEmail != null && !newEmail.isBlank()) {
+            this.email = newEmail.strip().toLowerCase(java.util.Locale.ROOT);
+        }
     }
 
     public void recordLogin(LocalDateTime now) {

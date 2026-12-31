@@ -28,7 +28,7 @@ class ReunionPeriod {
 
   /// 재회하지 않은 채로 30일이 지났는지 판단하는 순수 계산.
   ///
-  /// CLAUDE.md §7-1 "이별 시 소프트 삭제 → 30일 보관 → ... 경과 시 영구 삭제"의
+  /// CLAUDE.md §7-1 "이별 시 소프트 삭제 → 15일 보관 → ... 경과 시 영구 삭제"의
   /// 상태 판단용 getter일 뿐 — 이 getter는 실제로 아무것도 삭제하지 않는다.
   /// 실제 영구삭제 실행은 CLAUDE.md §5(사람 확인 필요) 때문에 이번 범위 밖이다.
   bool get isPendingDeletion => reuniteDate == null && length.inDays > 30;

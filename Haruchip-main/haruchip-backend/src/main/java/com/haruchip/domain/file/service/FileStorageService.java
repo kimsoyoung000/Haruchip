@@ -44,6 +44,7 @@ public class FileStorageService {
 
     private final UploadedFileRepository repository;
     private final UserService userService;
+    private final com.haruchip.domain.user.repository.UserRepository userRepository;
     private final StorageProperties props;
     private final RateLimitProperties limits;
     private final Clock clock;
@@ -54,6 +55,9 @@ public class FileStorageService {
     @Transactional
     public Stored store(Long meId, MultipartFile file, String folder) {
         userService.getActiveUser(meId);
+        // 같은 사용자의 동시 업로드가 쿼터 검사를 한꺼번에 통과하지 못하도록 사용자 행을 잠근다
+        userRepository.findByIdForUpdate(meId).filter(u -> !u.isDeleted())
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
         if (file == null || file.isEmpty()) throw new BusinessException(ErrorCode.FILE_INVALID);
         if (file.getSize() > MAX_BYTES) throw new BusinessException(ErrorCode.FILE_TOO_LARGE);
         String safeFolder = folder != null && FOLDER.matcher(folder).matches() ? folder : null;
@@ -74,6 +78,7 @@ public class FileStorageService {
             if (type == null) throw new BusinessException(ErrorCode.FILE_INVALID);
             byte[] clean;
             try {
+                // GIF 는 헤더(GIF8)만 위조한 임의 바이트를 막기 위해 블록 구조 전체를 검증한다
                 clean = ImageMetadataStripper.strip(data, type.ext);
             } catch (IllegalArgumentException | IndexOutOfBoundsException e) {
                 throw new BusinessException(ErrorCode.FILE_INVALID);
@@ -85,6 +90,16 @@ public class FileStorageService {
             Path target = dir.resolve(name).normalize();
             if (!target.startsWith(dir)) throw new BusinessException(ErrorCode.FILE_INVALID);
             Files.write(target, clean);
+            // DB 저장/커밋이 실패(롤백)하면 디스크에 남은 파일도 지운다 (고아 파일 방지)
+            if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+                org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                        new org.springframework.transaction.support.TransactionSynchronization() {
+                            @Override
+                            public void afterCompletion(int status) {
+                                if (status != STATUS_COMMITTED) deleteQuietly(name);
+                            }
+                        });
+            }
             repository.save(new UploadedFile(name, meId, type.mime, clean.length, safeFolder));
             return new Stored(name, type.mime);
         } catch (IOException e) {
@@ -142,7 +157,8 @@ public class FileStorageService {
         static ImageType detect(byte[] b) {
             if (b.length >= 3 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF) return JPG;
             if (b.length >= 8 && (b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') return PNG;
-            if (b.length >= 6 && b[0] == 'G' && b[1] == 'I' && b[2] == 'F' && b[3] == '8') return GIF;
+            if (b.length >= 6 && b[0] == 'G' && b[1] == 'I' && b[2] == 'F' && b[3] == '8'
+                    && (b[4] == '7' || b[4] == '9') && b[5] == 'a') return GIF;
             if (b.length >= 12 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F'
                     && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P') return WEBP;
             return null;

@@ -120,7 +120,7 @@ class _RoutineCategoryViewState extends ConsumerState<RoutineCategoryView> {
     });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('$count개 루틴이 휴지통으로 이동되었습니다. (설정 > 휴지통에서 30일 이내 복원 가능)'),
+        content: Text('$count개 루틴이 휴지통으로 이동되었습니다. (설정 > 휴지통에서 15일 이내 복원 가능)'),
       ),
     );
   }

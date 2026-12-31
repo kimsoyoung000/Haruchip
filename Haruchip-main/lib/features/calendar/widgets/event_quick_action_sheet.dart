@@ -260,7 +260,7 @@ class _EventQuickActionSheet extends StatelessWidget {
                       key: const Key('quick_action_delete'),
                       label: '삭제',
                       subtitle: summary.canDelete
-                          ? '휴지통으로 이동 (30일 이내 복원)'
+                          ? '휴지통으로 이동 (15일 이내 복원)'
                           : (summary.deleteDisabledReason ?? '삭제 권한이 없어요'),
                       icon: Icons.delete_outline_rounded,
                       enabled: summary.canDelete,

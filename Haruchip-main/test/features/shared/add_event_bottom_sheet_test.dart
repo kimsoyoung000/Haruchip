@@ -202,18 +202,21 @@ void main() {
 
       // Dialog opens with title and notice banner
       expect(find.text('새 카테고리 추가'), findsOneWidget);
-      expect(find.text('이 카테고리 색상은 캘린더 일정 표시에도 동일하게 적용됩니다'), findsOneWidget);
+      // 안내 배너 대신, 캘린더 라벨 색상/표시 방식을 직접 고르는 설정이 열린다
+      expect(find.text('라벨 색상'), findsOneWidget);
+      expect(find.text('캘린더 라벨 배경 채우기'), findsOneWidget);
 
       // Enter new category name
-      await tester.enterText(find.byType(TextField).last, '필라테스');
+      await tester.enterText(find.byKey(const Key('unified-cat-name-field')), '필라테스');
       await tester.pumpAndSettle();
 
-      // Tap '추가' button inside the dialog
-      await tester.tap(find.widgetWithText(ElevatedButton, '추가'));
+      // Tap '추가' button inside the sheet
+      await tester.ensureVisible(find.byKey(const Key('unified-cat-submit-btn')));
+      await tester.tap(find.byKey(const Key('unified-cat-submit-btn')));
       await tester.pumpAndSettle();
 
-      // Dialog closed and newly created category is selected
-      expect(find.text('새 카테고리 추가'), findsNothing);
+      // 새 카테고리 시트가 닫히고 새로 만든 카테고리가 선택된다
+      expect(find.byKey(const Key('unified-category-create-sheet')), findsNothing);
       expect(find.text('필라테스 일정 추가'), findsOneWidget);
 
       // Category is registered in categoryListProvider

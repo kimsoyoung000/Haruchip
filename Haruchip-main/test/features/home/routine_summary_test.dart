@@ -88,7 +88,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('등록된 루틴 일정이 없어요'), findsOneWidget);
+      expect(find.text('등록된 일정이 없어요'), findsOneWidget);
     });
   });
 }

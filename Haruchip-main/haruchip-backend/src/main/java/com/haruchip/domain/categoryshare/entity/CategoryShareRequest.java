@@ -91,6 +91,10 @@ public class CategoryShareRequest extends BaseTimeEntity {
     @Column(name = "responded_at")
     private LocalDateTime respondedAt;
 
+    /** 요청자(A)가 ACCEPTED 결과를 확인한 시각 — 이 전까지는 목록에 계속 내려준다 (V10) */
+    @Column(name = "acked_at")
+    private LocalDateTime ackedAt;
+
     @Builder
     private CategoryShareRequest(String id, User requester, User recipient, String categoryKey,
                                  CategoryShareScope shareScope, String sourceCategoryId, String sourceCategoryName,
@@ -112,6 +116,10 @@ public class CategoryShareRequest extends BaseTimeEntity {
 
     public boolean isPending() {
         return status == CategoryShareStatus.PENDING;
+    }
+
+    public void ack(LocalDateTime now) {
+        if (ackedAt == null) this.ackedAt = now;
     }
 
     /** PENDING 에서만 바뀐다 (수락·거절·취소는 한 번만) */

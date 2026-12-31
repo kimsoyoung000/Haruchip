@@ -220,8 +220,8 @@ Future<bool> _confirmDeleteDialog(
 }) async {
   final message = customWarning ??
       (hasLinkedSources
-          ? '연결된 카테고리/캘린더에서도 함께 삭제됩니다.\n삭제된 일정은 설정 > 휴지통에서 30일 이내에 복원할 수 있어요.'
-          : "'$title' 일정을 삭제할까요?\n설정 > 휴지통에서 30일 이내에 복원할 수 있어요.");
+          ? '연결된 카테고리/캘린더에서도 함께 삭제됩니다.\n삭제된 일정은 설정 > 휴지통에서 15일 이내에 복원할 수 있어요.'
+          : "'$title' 일정을 삭제할까요?\n설정 > 휴지통에서 15일 이내에 복원할 수 있어요.");
 
   final confirmed = await showDialog<bool>(
     context: context,
@@ -683,7 +683,7 @@ Future<void> handlePersonalCalendarEventLongPress(
       if (!context.mounted) return;
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         const SnackBar(
-          content: Text('선택한 항목이 휴지통으로 이동되었습니다. (30일 이내 개별 복원 가능)'),
+          content: Text('선택한 항목이 휴지통으로 이동되었습니다. (15일 이내 개별 복원 가능)'),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -947,7 +947,7 @@ List<SmartDeleteTarget> _buildPersonalDeleteTargets(
   return targets;
 }
 
-/// 개인 일정 삭제 — 선택된 범위별 개별 휴지통 보관(30일) + 공유 격리(내 것만 삭제 기본) + 홈 위젯 갱신
+/// 개인 일정 삭제 — 선택된 범위별 개별 휴지통 보관(15일) + 공유 격리(내 것만 삭제 기본) + 홈 위젯 갱신
 Future<void> deletePersonalCalendarEvent(
   WidgetRef ref, {
   required CalendarEvent event,
@@ -1099,7 +1099,7 @@ Future<void> deletePersonalCalendarEvent(
     }
   } else if (metaMatch != null) {
     if (delCat) {
-      // 카테고리 metadata 항목 삭제 + 미러 PlanItem 선택적 정리 (30일 휴지통 개별 복구 지원)
+      // 카테고리 metadata 항목 삭제 + 미러 PlanItem 선택적 정리 (15일 휴지통 개별 복구 지원)
       final meta = Map<String, dynamic>.from(metaMatch.category.metadata ?? {});
       final list =
           List<dynamic>.from(meta[metaMatch.metaKey] as List? ?? const []);
@@ -1484,7 +1484,7 @@ Future<bool> confirmAndDeleteRoomEvent(
   if (context.mounted) {
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       const SnackBar(
-        content: Text('선택한 항목이 휴지통으로 이동되었습니다. (30일 이내 개별 복원 가능)'),
+        content: Text('선택한 항목이 휴지통으로 이동되었습니다. (15일 이내 개별 복원 가능)'),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -1570,7 +1570,7 @@ RoomSharedEvent duplicateRoomEvent(
   return duplicated;
 }
 
-/// 모임 일정 삭제 + 선택된 범위별 독립 휴지통 보관(30일) + 상대방 격리 기본 보장
+/// 모임 일정 삭제 + 선택된 범위별 독립 휴지통 보관(15일) + 상대방 격리 기본 보장
 void deleteRoomEventWithTrash(
   WidgetRef ref, {
   required String roomId,

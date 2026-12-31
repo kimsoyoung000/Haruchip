@@ -31,8 +31,11 @@ public class RequestSizeLimitFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws ServletException, IOException {
+        // multipart 예외는 사진 업로드(POST /api/files) 하나뿐이다 — 크기는 spring.servlet.multipart(10MB)가 막는다.
+        // 다른 경로에서 Content-Type 만 multipart 로 바꿔 JSON 상한을 피하는 우회를 막는다.
         String ct = req.getContentType();
-        if (ct != null && ct.toLowerCase().startsWith("multipart/")) {
+        if (ct != null && ct.toLowerCase().startsWith("multipart/")
+                && "POST".equals(req.getMethod()) && "/api/files".equals(req.getRequestURI())) {
             chain.doFilter(req, res);
             return;
         }
@@ -58,6 +61,14 @@ public class RequestSizeLimitFilter extends OncePerRequestFilter {
         LimitedRequest(HttpServletRequest req, long max) {
             super(req);
             this.max = max;
+        }
+
+        /** getReader() 로 읽어도 같은 상한이 적용되도록 제한된 getInputStream() 위에 만든다 */
+        @Override
+        public java.io.BufferedReader getReader() throws IOException {
+            String enc = getCharacterEncoding();
+            java.nio.charset.Charset cs = enc == null ? StandardCharsets.UTF_8 : java.nio.charset.Charset.forName(enc);
+            return new java.io.BufferedReader(new java.io.InputStreamReader(getInputStream(), cs));
         }
 
         @Override

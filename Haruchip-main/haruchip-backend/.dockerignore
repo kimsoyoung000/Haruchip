@@ -11,3 +11,7 @@ build
 .git
 bin
 docs
+
+# 비밀 키/설정이 이미지에 들어가지 않도록 차단
+config/
+**/firebase-service-account.json

@@ -245,7 +245,7 @@ void main() {
     test('kOnboardingCategories contains custom category option', () {
       final customCat = kOnboardingCategories.firstWhere((c) => c.key == 'custom');
       expect(customCat.labelKo, '직접 설정하기');
-      expect(customCat.emoji, '✨');
+      expect(customCat.emoji, 'simple_sparkle');
     });
   });
 }

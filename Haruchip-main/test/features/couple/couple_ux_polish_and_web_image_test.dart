@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:haruchip/core/icons/haruchip_icon_viewer.dart';
+import 'package:haruchip/core/theme/category_theme_repository.dart';
 import 'package:haruchip/core/utils/safe_image_widget.dart';
 import 'package:haruchip/design_system/colors.dart';
 import 'package:haruchip/features/categories/models/category.dart';
@@ -80,13 +81,15 @@ void main() {
         expect(find.text('+ 재회 추가'), findsOneWidget);
         expect(find.byIcon(Icons.add_circle_outline), findsNothing);
 
-        // HaruChip yellow CTA button
+        // CTA 버튼은 커플 카테고리 테마의 강조색을 따른다
         final submitBtn = tester.widget<ElevatedButton>(
           find.byKey(const Key('couple_setup_submit_button')),
         );
         expect(
           submitBtn.style?.backgroundColor?.resolve(<WidgetState>{}),
-          AppColors.chipYellowBg,
+          ProviderScope.containerOf(
+            tester.element(find.byKey(const Key('couple_setup_submit_button'))),
+          ).read(categoryThemeTokensByKeyProvider('couple')).accentColor,
         );
 
         // Tap start date -> immediately opens inline CupertinoPicker wheel (no intermediate step)

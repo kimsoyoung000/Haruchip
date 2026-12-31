@@ -779,7 +779,7 @@ class _CategoryCleanupSheetState extends ConsumerState<_CategoryCleanupSheet> {
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('🗑️ $count개 지난 기록이 휴지통으로 이동되었습니다. (30일 보관)'),
+        content: Text('🗑️ $count개 지난 기록이 휴지통으로 이동되었습니다. (15일 보관)'),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -793,7 +793,7 @@ class _CategoryCleanupSheetState extends ConsumerState<_CategoryCleanupSheet> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         title: const Text('지난 기록 일괄 삭제', style: TextStyle(fontWeight: FontWeight.bold)),
         content: Text(
-          '[${widget.item.name}]의 모든 지난 기록(${_records.length}건)을 정리하시겠습니까?\n삭제된 데이터는 30일 동안 휴지통에서 복구할 수 있습니다.',
+          '[${widget.item.name}]의 모든 지난 기록(${_records.length}건)을 정리하시겠습니까?\n삭제된 데이터는 15일 동안 휴지통에서 복구할 수 있습니다.',
           style: const TextStyle(fontSize: 13, height: 1.4),
         ),
         actions: [

@@ -20,7 +20,7 @@ import java.util.List;
  * <ul>
  *   <li>기존 15일 정책으로 이미 탈퇴된 계정 → 보관 기간 경과 후 완전 삭제 ({@link WithdrawnUserPurger}); 신규 탈퇴는 즉시 삭제</li>
  *   <li>{@code loginHistoryDays}(30일) 지난 로그인 기록</li>
- *   <li>휴지통에 들어간 지 {@code trashDays}(30일) 지난 항목 — 휴지통 목록 + 삭제 표시된 카테고리·일정 원본</li>
+ *   <li>휴지통에 들어간 지 {@code trashDays}(15일) 지난 항목 — 휴지통 목록 + 삭제 표시된 카테고리·일정 원본</li>
  * </ul>
  *
  * <p>영구 삭제라 <b>기본은 꺼짐</b> ({@code haruchip.retention.enabled}). 켜기 전에도 {@link #run}을 직접 불러

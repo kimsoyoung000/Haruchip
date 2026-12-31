@@ -1,6 +1,9 @@
 package com.haruchip.domain.group.controller;
 
+import com.haruchip.domain.group.dto.RoomDtos.AcceptInviteRequest;
 import com.haruchip.domain.group.dto.RoomDtos.AvailabilityRequest;
+import com.haruchip.domain.group.dto.RoomDtos.InviteRequest;
+import com.haruchip.domain.group.dto.RoomDtos.InviteResponse;
 import com.haruchip.domain.group.dto.RoomDtos.CommentRequest;
 import com.haruchip.domain.group.dto.RoomDtos.CommentResponse;
 import com.haruchip.domain.group.dto.RoomDtos.ConfirmDateRequest;
@@ -47,10 +50,47 @@ public class RoomController {
 
     private final com.haruchip.domain.user.service.PublicUserIds publicIds;
     private final RoomService roomService;
+    private final com.haruchip.domain.group.service.RoomInviteService inviteService;
 
     @GetMapping
     public List<RoomResponse> myRooms(@AuthenticationPrincipal AuthUser me) {
         return roomService.myRooms(me.id());
+    }
+
+    // ───────────── 모임 초대 (정식 API) ─────────────
+
+    /** 내가 받았거나 보낸 대기 중 초대. 리터럴 경로라 /{roomId} 보다 먼저 매칭된다 */
+    @GetMapping("/invites")
+    public List<InviteResponse> invites(@AuthenticationPrincipal AuthUser me) {
+        return inviteService.list(me.id());
+    }
+
+    @PostMapping("/{roomId}/invites")
+    public ResponseEntity<Object> invite(@AuthenticationPrincipal AuthUser me, @PathVariable String roomId,
+                                         @Valid @RequestBody InviteRequest req) {
+        var created = inviteService.inviteAll(me.id(), roomId, req.targets());
+        // 한 명(targetUserId)이면 단건, 여러 명(friendUids)이면 목록으로 돌려준다
+        Object body = req.friendUids() == null || req.friendUids().isEmpty() ? created.get(0) : created;
+        return ResponseEntity.status(HttpStatus.CREATED).body(body);
+    }
+
+    @DeleteMapping("/{roomId}/invites/{targetUid}")
+    public ResponseEntity<Void> cancelInvite(@AuthenticationPrincipal AuthUser me, @PathVariable String roomId,
+                                             @PathVariable String targetUid) {
+        inviteService.cancel(me.id(), roomId, targetUid);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/invites/{inviteId}/accept")
+    public JoinRoomResponse acceptInvite(@AuthenticationPrincipal AuthUser me, @PathVariable String inviteId,
+                                         @Valid @RequestBody AcceptInviteRequest req) {
+        return new JoinRoomResponse("joined", inviteService.accept(me.id(), inviteId, req.member()));
+    }
+
+    @PostMapping("/invites/{inviteId}/reject")
+    public ResponseEntity<Void> rejectInvite(@AuthenticationPrincipal AuthUser me, @PathVariable String inviteId) {
+        inviteService.reject(me.id(), inviteId);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{roomId}")

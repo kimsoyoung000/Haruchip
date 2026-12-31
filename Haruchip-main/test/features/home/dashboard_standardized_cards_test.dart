@@ -42,7 +42,7 @@ void main() {
   });
 
   testWidgets(
-      '화이트 미니멀 카드 규격(#FFFFFF + #E5E8EB 1px 보더), 빈 카드 콤팩트 높이 및 지난 일정 제외/임박순 정렬',
+      '카테고리 톤 카드 규격(팔레트 배경 + 1px 보더), 빈 카드 콤팩트 높이 및 지난 일정 제외/임박순 정렬',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -172,11 +172,16 @@ void main() {
       ).first,
     );
     final firstDeco = firstCardContainer.decoration as BoxDecoration;
-    expect(firstDeco.color, const Color(0xFFFFFFFF));
+    // 카드 배경·보더는 카테고리 팔레트(차분한 톤)를 따르고, 라운드는 18, 보더는 1px
+    final firstCategory =
+        tester.widget<CategorySummaryDashboardCard>(cards.first).category;
+    final firstPalette =
+        CategoryThemePalette.forCategoryKey(firstCategory.categoryKey);
+    expect(firstDeco.color, firstPalette.bg);
     expect(firstDeco.borderRadius, BorderRadius.circular(18));
     expect(
       firstDeco.border,
-      Border.all(color: const Color(0xFFE5E8EB), width: 1),
+      Border.all(color: firstPalette.border, width: 1),
     );
   });
 
@@ -378,6 +383,16 @@ void main() {
     expect(find.text('제주도 힐링 여행'), findsOneWidget);
 
     // 모임 카드 직접 렌더링 시 groupScheduleListProvider 일정 동기화 확인
+    // 모임 일정은 이 카테고리(cat-group)에 속한 모임(grp-1)의 것만 카드에 모인다
+    container.read(groupListProvider.notifier).addGroup(
+          GroupCategoryItem(
+            id: 'grp-1',
+            categoryId: 'cat-group',
+            name: '등산 모임',
+            foundationDate: today,
+            createdAt: now,
+          ),
+        );
     container.read(groupScheduleListProvider.notifier).addSchedule(
           GroupMeetingScheduleItem(
             id: 'grp-sync-1',
@@ -459,7 +474,8 @@ void main() {
     ];
     for (final hex in customHexes) {
       final p = CategoryThemePalette.fromSeedColor(colorFromHex(hex));
-      expect(p.bg, const Color(0xFFFFFFFF));
+      // 시드 색에서 파생된 배경은 항상 아주 밝은 톤이어야 해서 어두운 글자와 대비가 확보된다
+      expect(p.bg.computeLuminance(), greaterThan(0.8), reason: 'custom $hex bg is light');
       expect(
         CategoryThemePalette.contrastRatio(p.primary, Colors.white),
         greaterThanOrEqualTo(4.5),
@@ -555,9 +571,9 @@ void main() {
       greaterThanOrEqualTo(4.5),
     );
 
-    // 덕질 빈 카드: 중앙 정렬된 '#8B95A1' 문구 + 구분선 표시 확인
+    // 덕질 빈 카드: 중앙 정렬된 '#7B8592' 문구 + 구분선 표시 확인
     final emptyText = tester.widget<Text>(find.text('등록된 일정이 없어요'));
     expect(emptyText.textAlign, TextAlign.center);
-    expect(emptyText.style!.color, const Color(0xFF8B95A1));
+    expect(emptyText.style!.color, const Color(0xFF7B8592));
   });
 }

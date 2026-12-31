@@ -21,7 +21,9 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /**
  * FCM(HTTP v1) 발송. 서비스 계정 키 파일이 설정되지 않으면 아무것도 보내지 않는다.
@@ -32,7 +34,19 @@ import java.util.concurrent.Executors;
 public class PushSender {
 
     private final DeviceTokenRepository repository;
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    /** 워커 수 / 대기열 상한 — 가득 차면 새 알림은 버린다(알림은 보조 기능이라 서버 메모리를 우선 보호) */
+    static final int WORKERS = 4;
+    static final int QUEUE_CAPACITY = 1000;
+
+    private final ExecutorService executor = new ThreadPoolExecutor(
+            WORKERS, WORKERS, 0L, TimeUnit.MILLISECONDS,
+            new LinkedBlockingQueue<>(QUEUE_CAPACITY),
+            r -> {
+                Thread t = new Thread(r, "push-sender");
+                t.setDaemon(true);
+                return t;
+            },
+            (r, ex) -> log.warn("Push queue full — message dropped"));
     private final RestClient client;
     private final GoogleCredentials credentials;
     private final String url;

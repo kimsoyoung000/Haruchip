@@ -108,9 +108,23 @@ void main() {
   });
 
   group('eventsForDateProvider', () {
-    test('mock 데이터 중 해당 날짜의 이벤트만 반환한다', () {
+    test('등록된 일정 중 해당 날짜의 이벤트만 반환한다', () {
       final container = ProviderContainer();
       addTearDown(container.dispose);
+      // 예전 mock 목록은 사라졌고, 이벤트는 등록된 통합 일정에서 파생된다
+      final planNotifier = container.read(planListProvider.notifier);
+      planNotifier.addItem(PlanItem(
+        id: 'date-event',
+        title: '민수와 데이트',
+        date: DateTime(2026, 8, 14),
+        categoryKey: 'couple',
+      ));
+      planNotifier.addItem(PlanItem(
+        id: 'other-day-event',
+        title: '다른 날 일정',
+        date: DateTime(2026, 8, 20),
+        categoryKey: 'couple',
+      ));
 
       final events =
           container.read(eventsForDateProvider(DateTime(2026, 8, 14)));

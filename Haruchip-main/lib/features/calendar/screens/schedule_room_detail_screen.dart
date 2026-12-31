@@ -1750,7 +1750,7 @@ class _ScheduleRoomDetailScreenState
                         );
                     ref.read(scheduleRoomsProvider.notifier).deleteRoomNotice(room.id, notice.id);
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('공지가 휴지통으로 이동되었습니다 (30일 보존)')),
+                      const SnackBar(content: Text('공지가 휴지통으로 이동되었습니다 (15일 보존)')),
                     );
                   }
                 },
@@ -2077,7 +2077,7 @@ class _ScheduleRoomDetailScreenState
                             );
                         ref.read(scheduleRoomsProvider.notifier).deleteSettlementRecord(room.id, record.id);
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('정산 내역이 휴지통으로 이동되었습니다 (30일 보존)')),
+                          const SnackBar(content: Text('정산 내역이 휴지통으로 이동되었습니다 (15일 보존)')),
                         );
                       }
                     },
@@ -2486,7 +2486,7 @@ class _RoomVoteCardState extends ConsumerState<_RoomVoteCard> {
                       if (!mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
-                          content: Text('투표가 휴지통으로 이동되었습니다 (30일 보존)'),
+                          content: Text('투표가 휴지통으로 이동되었습니다 (15일 보존)'),
                         ),
                       );
                     }

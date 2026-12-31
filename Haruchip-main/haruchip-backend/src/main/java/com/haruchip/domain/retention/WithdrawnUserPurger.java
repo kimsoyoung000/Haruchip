@@ -60,7 +60,7 @@ public class WithdrawnUserPurger {
         // 1) 이 사람이 방장인 방(탈퇴 시 남은 사람이 없어 삭제 처리된 방) — 방과 그 안의 모든 것
         List<String> roomIds = hosted.stream().map(GroupRoom::getId).toList();
         if (!roomIds.isEmpty()) {
-            for (String entity : List.of("RoomComment", "RoomSharedEvent", "RoomInviteCode", "RoomAvailability", "GroupMember")) {
+            for (String entity : List.of("RoomComment", "RoomSharedEvent", "RoomInviteCode", "RoomInvite", "RoomAvailability", "GroupMember")) {
                 em.createQuery("delete from " + entity + " x where x.room.id in :rooms").setParameter("rooms", roomIds).executeUpdate();
             }
             em.createQuery("delete from GroupRoom r where r.id in :rooms").setParameter("rooms", roomIds).executeUpdate();
@@ -70,6 +70,7 @@ public class WithdrawnUserPurger {
         bulk("delete from RoomComment x where x.author.id = :u", userId);
         bulk("delete from RoomSharedEvent x where x.author.id = :u", userId);
         bulk("delete from RoomInviteCode x where x.createdBy.id = :u", userId);
+        bulk("delete from RoomInvite x where x.inviter.id = :u or x.target.id = :u", userId);
         bulk("delete from RoomAvailability x where x.user.id = :u", userId);
         bulk("delete from GroupMember x where x.user.id = :u", userId);
 

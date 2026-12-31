@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:haruchip/features/categories/controllers/exam_category_controller.dart';
 import 'package:haruchip/features/categories/data/official_exam_database.dart';
 import 'package:haruchip/features/categories/logic/exam_title_formatter.dart';
 import 'package:haruchip/features/categories/models/exam_model.dart';
 import 'package:haruchip/features/categories/models/exam_timeline.dart';
+import 'package:haruchip/features/categories/widgets/add_exam_modal.dart';
 import 'package:haruchip/features/categories/widgets/exam_card_widget.dart';
 import 'package:haruchip/features/categories/widgets/exam_official_db_modal.dart';
 
@@ -444,7 +446,7 @@ void main() {
       await tester.enterText(find.byType(TextField), '토익');
       await tester.pumpAndSettle();
 
-      expect(find.text('토익 (TOEIC)'), findsOneWidget);
+      expect(find.textContaining('토익스피킹'), findsOneWidget);
     });
 
     testWidgets('ExamCardWidget renders in edit mode with eye toggle and drag handle', (tester) async {
@@ -516,6 +518,45 @@ void main() {
         ),
         '토플 · 본시험',
       );
+    });
+  });
+
+  group('시험 등록 모달: 내용 없이는 저장되지 않는다', () {
+    testWidgets('시험명이 비어 있으면 저장이 막히고 "내용을 입력해주세요." 가 뜬다', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(430, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      ExamProfile? result = ExamProfile(id: 'sentinel', title: 'x');
+      var closed = false;
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () async {
+                    result = await showAddExamModal(context);
+                    closed = true;
+                  },
+                  child: const Text('열기'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('열기'));
+      await tester.pumpAndSettle();
+
+      // 시험명 칸을 비운 채 저장 -> 시트가 닫히지 않고 안내만 뜬다
+      final save = find.widgetWithText(ElevatedButton, '시험 등록하기');
+      await tester.ensureVisible(save.last);
+      await tester.tap(save.last);
+      await tester.pump();
+
+      expect(find.text('내용을 입력해주세요.'), findsOneWidget);
+      expect(closed, isFalse);
+      expect(result?.id, 'sentinel');
     });
   });
 }

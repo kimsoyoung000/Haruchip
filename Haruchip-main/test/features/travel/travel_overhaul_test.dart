@@ -119,14 +119,13 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('김포공항 출발'), findsNothing);
 
-        // Compact packing: 1-line header + copy button, no category grouping
+        // 짐 싸기는 내부 탭으로 분리됨: 탭을 열면 1줄 헤더 + 복사 버튼, 카테고리 그룹 없음
+        await tester.tap(find.byKey(const Key('travel_tab_packing')));
+        await tester.pumpAndSettle();
         expect(find.text('이전 여행 짐 복사'), findsOneWidget);
         expect(find.text('의류 & 잡화'), findsNothing);
         expect(find.text('위생 & 상비약'), findsNothing);
 
-        // Expand packing and add direct item
-        await tester.tap(find.byKey(const Key('travel_packing_toggle_header')));
-        await tester.pumpAndSettle();
         await tester.enterText(
           find.byKey(const Key('travel_packing_direct_input')),
           '접이식 우산',
@@ -154,14 +153,12 @@ void main() {
         expect(find.text('260,000원'), findsOneWidget);
         expect(find.text('130,000원'), findsOneWidget);
 
-        // Past trip automatically in 지난 여행 보관함
-        expect(find.text('지난 여행 보관함 (1)'), findsOneWidget);
-        await tester.ensureVisible(
-          find.byKey(const Key('travel_archive_toggle_header')),
-        );
+        // 지난 여행은 목록에서 빠지고, 상단 앱바 보관함 시트(showTravelArchiveSheet)에서 열람한다
+        expect(find.text('경주 여행'), findsNothing);
+        showTravelArchiveSheet(tester.element(find.byType(TravelCategoryView)));
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const Key('travel_archive_toggle_header')));
-        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('travel_archive_modal_sheet')), findsOneWidget);
+        expect(find.text('지난 여행 보관함'), findsOneWidget);
         expect(find.text('경주 여행'), findsOneWidget);
       },
     );

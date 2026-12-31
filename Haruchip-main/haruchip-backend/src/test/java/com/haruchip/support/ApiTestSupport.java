@@ -45,4 +45,16 @@ public abstract class ApiTestSupport {
         String s = r.getResponse().getContentAsString();
         return s.isEmpty() ? null : om.readTree(s);
     }
+
+    /** 두 사람이 이미 친구일 때, 카테고리 연동 요청을 보내고 상대가 수락한 상태로 만든다 (공유방 생성 전제 조건) */
+    protected void acceptedShare(Account from, Account to, String categoryKey, String sourceCategoryId, String roomCode) throws Exception {
+        java.util.Map<String, Object> body = new java.util.HashMap<>();
+        body.put("recipientUserId", to.id());
+        body.put("categoryKey", categoryKey);
+        body.put("shareScope", "CATEGORY");
+        if (sourceCategoryId != null) body.put("sourceCategoryId", sourceCategoryId);
+        body.put("sharedRoomCode", roomCode);
+        String id = read(mvc.perform(json(post("/api/category-share-requests"), from, body)).andReturn()).get("id").asText();
+        mvc.perform(json(post("/api/category-share-requests/" + id + "/accept"), to, null));
+    }
 }

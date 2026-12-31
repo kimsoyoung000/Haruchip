@@ -13,6 +13,11 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
 
     Optional<RefreshToken> findByTokenHash(String tokenHash);
 
+    /** 교체(rotation)용: 행을 잠가서 동시에 같은 토큰으로 refresh 해도 한 요청만 성공하게 한다 */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from RefreshToken t where t.tokenHash = :hash")
+    Optional<RefreshToken> findByTokenHashForUpdate(@Param("hash") String tokenHash);
+
     java.util.List<RefreshToken> findAllByUserIdAndRevokedAtIsNullOrderByCreatedAtAsc(Long userId);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)

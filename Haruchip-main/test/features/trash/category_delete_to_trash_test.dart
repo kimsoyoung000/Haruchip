@@ -12,7 +12,7 @@ import 'package:haruchip/features/trash/providers/trash_provider.dart';
 
 /// 실제 화면의 "삭제" 메뉴를 눌렀을 때 휴지통을 거치는지 확인하는 통합 테스트.
 void main() {
-  testWidgets('시험이 하나도 없으면 예시 시험이 375 폭에서 넘치지 않고 보인다', (tester) async {
+  testWidgets('시험이 하나도 없으면 빈 상태 안내가 375 폭에서 넘치지 않고 보인다', (tester) async {
     await tester.binding.setSurfaceSize(const Size(375, 1400));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final container = ProviderContainer();
@@ -30,7 +30,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('정보처리기사'), findsWidgets, reason: '시험이 없으면 예시 시험이 1개 보인다');
+    // 예시 시험 카드 대신 빈 상태 안내와 [공식 일정 불러오기]/[직접 추가] 진입 버튼을 보여준다
+    expect(find.text('등록된 시험 일정이 없습니다'), findsOneWidget);
+    expect(find.text('공식 일정 불러오기'), findsOneWidget);
+    expect(find.text('직접 추가'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

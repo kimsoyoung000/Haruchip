@@ -47,8 +47,8 @@ public final class RoomDtos {
     }
 
     public record TimeSlot(
-            @Pattern(regexp = "^([01]\\d|2[0-3]):[0-5]\\d|24:00$") String start,
-            @Pattern(regexp = "^([01]\\d|2[0-3]):[0-5]\\d|24:00$") String end
+            @NotNull @Pattern(regexp = "^([01]\\d|2[0-3]):[0-5]\\d|24:00$") String start,
+            @NotNull @Pattern(regexp = "^([01]\\d|2[0-3]):[0-5]\\d|24:00$") String end
     ) {
     }
 
@@ -80,7 +80,13 @@ public final class RoomDtos {
             @Size(max = 200) String location,
             @Size(max = 1000) String memo,
             @Size(max = 100) List<@Size(max = 36) String> participantUids,
-            @JsonProperty("isSharedGroupEvent") boolean isSharedGroupEvent
+            @JsonProperty("isSharedGroupEvent") boolean isSharedGroupEvent,
+            @Size(max = 64) String linkedCategoryId,
+            @Size(max = 64) String linkedCategoryKey,
+            @Size(max = 64) String linkedEntityId,
+            /** 생략하면 true (기본: 내가 만든 일정의 주인) */
+            @JsonProperty("isSharedOwner") Boolean isSharedOwner,
+            @JsonProperty("detachedFromShared") boolean detachedFromShared
     ) {
     }
 
@@ -145,7 +151,10 @@ public final class RoomDtos {
                                 @JsonProperty("isAllDay") boolean isAllDay,
                                 String location, String memo, List<String> participantUids,
                                 @JsonProperty("isSharedGroupEvent") boolean isSharedGroupEvent,
-                                @JsonProperty("isDeleted") boolean isDeleted) {
+                                @JsonProperty("isDeleted") boolean isDeleted,
+                                String linkedCategoryId, String linkedCategoryKey, String linkedEntityId,
+                                @JsonProperty("isSharedOwner") boolean isSharedOwner,
+                                @JsonProperty("detachedFromShared") boolean detachedFromShared) {
     }
 
     /**
@@ -159,6 +168,49 @@ public final class RoomDtos {
             Instant createdAt, List<MemberResponse> members, Map<String, List<String>> dates,
             Map<String, Map<String, List<Map<String, String>>>> availability,
             List<CommentResponse> meetingComments, List<EventResponse> events
+    ) {
+    }
+
+    // ───────────── 모임 초대 (정식 API) ─────────────
+
+    /**
+     * 방장/부방장이 친구를 초대 — 공개 ID 로 지정한다.
+     * 앱은 {@code friendUids}(여러 명)를 보내고, 한 명만 지정할 땐 {@code targetUserId} 도 쓸 수 있다.
+     */
+    public record InviteRequest(
+            @Size(max = 64) String targetUserId,
+            @Size(max = 50) List<@NotBlank @Size(max = 64) String> friendUids
+    ) {
+        public List<String> targets() {
+            java.util.LinkedHashSet<String> all = new java.util.LinkedHashSet<>();
+            if (targetUserId != null && !targetUserId.isBlank()) all.add(targetUserId.strip());
+            if (friendUids != null) friendUids.forEach(u -> all.add(u.strip()));
+            return List.copyOf(all);
+        }
+    }
+
+    /** 수락할 때 방 안에서 쓸 내 프로필 */
+    public record AcceptInviteRequest(@NotNull @Valid MemberProfile member) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record InviteResponse(
+            String id,
+            String roomId,
+            String roomTitle,
+            /** 앱 규격 이름 (roomTitle 과 같은 값) */
+            String roomName,
+            String categoryTag,
+            String inviterName,
+            String inviterUid,
+            /** 받은 초대에만: 이 코드로 /api/rooms/join 하면 합류하고 초대가 수락 처리된다 */
+            String inviteCode,
+            String status,
+            /** incoming(내가 받음) | outgoing(내가 보냄) */
+            String direction,
+            com.haruchip.domain.user.dto.PublicUserResponse inviter,
+            com.haruchip.domain.user.dto.PublicUserResponse target,
+            Instant createdAt
     ) {
     }
 }

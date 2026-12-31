@@ -52,6 +52,8 @@ void main() {
         name: '버킷리스트',
         icon: 'simple_sparkle',
         createdAt: DateTime(2026, 1, 1),
+        // 초기 설정을 마친 카테고리만 곧바로 목록이 보인다 (미설정이면 설정 시트가 먼저 열림)
+        metadata: const {'isInitialized': true},
       );
 
       final items = [
@@ -74,7 +76,11 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            planItemsByCategoryProvider('custom').overrideWithValue(items),
+            // 화면은 카테고리 인스턴스(id) 기준으로 항목을 가져온다
+            planItemsForCategoryProvider((
+              categoryId: 'cat-custom-2',
+              categoryKey: 'custom',
+            )).overrideWithValue(items),
           ],
           child: MaterialApp(
             home: CategoryDetailScreen(category: customCategory),
@@ -95,7 +101,7 @@ void main() {
       );
       expect(
         scrollView.padding,
-        const EdgeInsets.fromLTRB(14, 14, 14, 32),
+        const EdgeInsets.fromLTRB(16, 14, 16, 32),
       );
     });
   });

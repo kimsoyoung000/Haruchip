@@ -590,7 +590,7 @@ void main() {
       },
     );
 
-    test('원본 카테고리가 영구 삭제된 뒤에도 카테고리 항목 휴지통 레코드를 단독 안전 복구할 수 있다', () {
+    test('원본 카테고리가 영구 삭제되면 카테고리 항목은 복구에 실패하고 휴지통에 그대로 남는다', () {
       final wedCat = _cat('cat-wed-temp', 'wedding', '결혼 준비');
       final container = _makeContainer(categories: [wedCat]);
       addTearDown(container.dispose);
@@ -614,11 +614,11 @@ void main() {
       container.read(categoryListProvider.notifier).state = const [];
 
       final restored = container.read(trashServiceProvider).restore(trashItem);
-      expect(restored, isTrue);
-      expect(container.read(trashBinProvider), isEmpty);
+      expect(restored, isFalse);
+      expect(container.read(trashBinProvider).length, 1);
       expect(
         container.read(planListProvider).any((p) => p.title == '청첩장 모임'),
-        isTrue,
+        isFalse,
       );
     });
   });

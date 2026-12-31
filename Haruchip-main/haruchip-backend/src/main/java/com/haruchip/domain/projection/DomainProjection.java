@@ -32,6 +32,13 @@ public class DomainProjection {
     static final String DIARY = "haruchip.couple.y2kDiary.v1.";
     static final String TAGS = "haruchip.categories.customTags.v1.";
 
+    /** 앱이 보낸 배열 원소 수 상한 — 초과분은 버린다 (거대한 배열로 커넥션 풀(10)을 오래 붙잡는 DoS 방지) */
+    static final int MAX_REUNIONS = 200;
+    static final int MAX_DIARY_DAYS = 3700;
+    static final int MAX_TODOS_PER_DAY = 100;
+    static final int MAX_TAGS = 200;
+    static final int MAX_ROOM_LINKS = 50;
+
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
 
@@ -69,14 +76,17 @@ public class DomainProjection {
     public void on(DomainChanged.Schedule e) {
         safely("schedule " + e.itemId(), () -> {
             jdbc.update("DELETE FROM schedule_item_room_links WHERE schedule_item_id = ?", e.itemId());
-            // 내가 속한 모임에만 연결한다
-            for (String roomId : e.roomIds().stream().distinct().toList()) {
-                jdbc.update("""
-                        INSERT INTO schedule_item_room_links (schedule_item_id, room_id)
-                        SELECT s.id, m.room_id FROM schedule_items s
-                          JOIN group_members m ON m.user_id = s.user_id AND m.room_id = ?
-                         WHERE s.id = ? AND s.user_id = ?""", roomId, e.itemId(), e.userId());
-            }
+            // 내가 속한 모임에만 연결한다 (상한 이후는 무시, 한 번의 배치로 처리)
+            List<String> roomIds = e.roomIds().stream().distinct().limit(MAX_ROOM_LINKS).toList();
+            jdbc.batchUpdate("""
+                    INSERT INTO schedule_item_room_links (schedule_item_id, room_id)
+                    SELECT s.id, m.room_id FROM schedule_items s
+                      JOIN group_members m ON m.user_id = s.user_id AND m.room_id = ?
+                     WHERE s.id = ? AND s.user_id = ?""", roomIds, roomIds.size(), (ps, roomId) -> {
+                ps.setString(1, roomId);
+                ps.setString(2, e.itemId());
+                ps.setLong(3, e.userId());
+            });
         });
     }
 
@@ -118,46 +128,71 @@ public class DomainProjection {
                         INSERT INTO couple_relationships (category_id, user_id, start_date, partner_name, partner_icon)
                         VALUES (?, ?, ?, ?, ?)""",
                 categoryId, userId, start, text(node, "partnerName", 40), text(node, "partnerIcon", 64));
+        List<LocalDate[]> periods = new java.util.ArrayList<>();
         for (JsonNode period : node.path("reunions")) {
+            if (periods.size() >= MAX_REUNIONS) break;
             LocalDate breakup = date(period.path("breakupDate"));
-            if (breakup == null) continue;
-            jdbc.update("INSERT INTO couple_reunion_periods (category_id, breakup_date, reunite_date) VALUES (?, ?, ?)",
-                    categoryId, breakup, date(period.path("reuniteDate")));
+            if (breakup != null) periods.add(new LocalDate[]{breakup, date(period.path("reuniteDate"))});
         }
+        jdbc.batchUpdate("INSERT INTO couple_reunion_periods (category_id, breakup_date, reunite_date) VALUES (?, ?, ?)",
+                periods, periods.size(), (ps, p) -> {
+                    ps.setString(1, categoryId);
+                    ps.setObject(2, p[0]);
+                    ps.setObject(3, p[1]);
+                });
     }
 
     private void diary(Long userId, String categoryId, JsonNode days) {
         jdbc.update("DELETE FROM y2k_diary_days WHERE category_id = ?", categoryId); // 투두는 함께 삭제
         if (days == null) return;
+        List<Map.Entry<String, JsonNode>> entries = new java.util.ArrayList<>();
         days.fields().forEachRemaining(entry -> {
-            String dateKey = entry.getKey();
-            if (!dateKey.matches("\\d{4}-\\d{2}-\\d{2}")) return;
-            JsonNode day = entry.getValue();
-            jdbc.update("""
-                            INSERT INTO y2k_diary_days (user_id, category_id, date_key, diary_text, stickers_json, sound_enabled)
-                            VALUES (?, ?, ?, ?, ?, ?)""",
-                    userId, categoryId, dateKey, text(day, "diaryText", 15000),
-                    day.path("stickers").isArray() ? day.path("stickers").toString() : null,
-                    day.path("soundEnabled").asBoolean(true));
-            Long dayId = jdbc.queryForObject(
-                    "SELECT id FROM y2k_diary_days WHERE category_id = ? AND date_key = ?", Long.class, categoryId, dateKey);
-            for (JsonNode todo : day.path("todos")) {
-                String id = cut(dayId + ":" + todo.path("id").asText(), 64);
-                jdbc.update("INSERT IGNORE INTO y2k_diary_todos (id, diary_day_id, title, is_completed) VALUES (?, ?, ?, ?)",
-                        id, dayId, text(todo, "title", 200), todo.path("isCompleted").asBoolean(false));
-            }
+            if (entries.size() < MAX_DIARY_DAYS && entry.getKey().matches("\\d{4}-\\d{2}-\\d{2}")) entries.add(entry);
         });
+        if (entries.isEmpty()) return;
+        jdbc.batchUpdate("""
+                        INSERT INTO y2k_diary_days (user_id, category_id, date_key, diary_text, stickers_json, sound_enabled)
+                        VALUES (?, ?, ?, ?, ?, ?)""", entries, entries.size(), (ps, entry) -> {
+            JsonNode day = entry.getValue();
+            ps.setLong(1, userId);
+            ps.setString(2, categoryId);
+            ps.setString(3, entry.getKey());
+            ps.setString(4, text(day, "diaryText", 15000));
+            ps.setString(5, day.path("stickers").isArray() ? day.path("stickers").toString() : null);
+            ps.setBoolean(6, day.path("soundEnabled").asBoolean(true));
+        });
+        // 날짜 → id 를 한 번에 읽어 투두도 배치로 넣는다 (날짜마다 SELECT/INSERT 하지 않는다)
+        Map<String, Long> dayIds = new java.util.HashMap<>();
+        jdbc.query("SELECT id, date_key FROM y2k_diary_days WHERE category_id = ?",
+                rs -> { dayIds.put(rs.getString("date_key"), rs.getLong("id")); }, categoryId);
+        List<Object[]> todos = new java.util.ArrayList<>();
+        for (var entry : entries) {
+            Long dayId = dayIds.get(entry.getKey());
+            if (dayId == null) continue;
+            int count = 0;
+            for (JsonNode todo : entry.getValue().path("todos")) {
+                if (count++ >= MAX_TODOS_PER_DAY) break;
+                todos.add(new Object[]{cut(dayId + ":" + todo.path("id").asText(), 64), dayId,
+                        text(todo, "title", 200), todo.path("isCompleted").asBoolean(false)});
+            }
+        }
+        if (!todos.isEmpty()) {
+            jdbc.batchUpdate("INSERT IGNORE INTO y2k_diary_todos (id, diary_day_id, title, is_completed) VALUES (?, ?, ?, ?)", todos);
+        }
     }
 
     private void tags(Long userId, String categoryId, JsonNode list) {
         jdbc.update("DELETE FROM category_custom_tags WHERE category_id = ?", categoryId);
         if (list == null) return;
-        int order = 0;
+        List<Object[]> rows = new java.util.ArrayList<>();
         for (JsonNode tag : list) {
+            if (rows.size() >= MAX_TAGS) break;
             String label = cut(tag.asText("").strip(), 40);
             if (label.isEmpty()) continue;
-            jdbc.update("INSERT IGNORE INTO category_custom_tags (user_id, category_id, tag_label, sort_order) VALUES (?, ?, ?, ?)",
-                    userId, categoryId, label, order++);
+            rows.add(new Object[]{userId, categoryId, label, rows.size()});
+        }
+        if (!rows.isEmpty()) {
+            jdbc.batchUpdate("INSERT IGNORE INTO category_custom_tags (user_id, category_id, tag_label, sort_order) VALUES (?, ?, ?, ?)", rows);
         }
     }
 

@@ -21,11 +21,21 @@ def social = { String key, String fallback = "" ->
     socialProps.getProperty(key) ?: System.getenv(key) ?: fallback
 }
 
-// 스토어 서명 — android/key.properties(커밋 금지)가 있으면 릴리스에 사용한다.
+// 스토어 서명 — android/key.properties(커밋 금지)가 있으면 릴리스에만 사용한다.
+// 디버그 빌드에는 절대 쓰지 않는다 (디버그 APK 에서 스토어 서명 키로 서명된 앱이 새어 나가는 것을 막는다).
 def keyProps = new Properties()
 def keyFile = rootProject.file("key.properties")
 if (keyFile.exists()) {
     keyFile.withInputStream { keyProps.load(it) }
+}
+
+// 디버그 서명 — 팀 공용 "개발용" 키(스토어 키와 별개)를 쓰려면 android/debug-key.properties(커밋 금지)에
+// storeFile / storePassword / keyAlias / keyPassword 를 둔다. 없으면 Android 기본 debug 키스토어를 쓴다.
+// 이 개발용 키의 SHA-1 을 카카오·Google 콘솔에 따로 등록해야 디버그 빌드에서 소셜 로그인이 된다.
+def debugKeyProps = new Properties()
+def debugKeyFile = rootProject.file("debug-key.properties")
+if (debugKeyFile.exists()) {
+    debugKeyFile.withInputStream { debugKeyProps.load(it) }
 }
 
 android {
@@ -60,6 +70,14 @@ android {
     }
 
     signingConfigs {
+        if (debugKeyFile.exists()) {
+            debug {
+                storeFile = file(debugKeyProps.getProperty("storeFile"))
+                storePassword = debugKeyProps.getProperty("storePassword")
+                keyAlias = debugKeyProps.getProperty("keyAlias")
+                keyPassword = debugKeyProps.getProperty("keyPassword")
+            }
+        }
         if (keyFile.exists()) {
             release {
                 storeFile = file(keyProps.getProperty("storeFile"))
@@ -72,9 +90,8 @@ android {
 
     buildTypes {
         debug {
-            // 키 파일이 있으면 debug 도 릴리스 키로 서명한다.
-            // 카카오·Google 콘솔에 등록된 지문이라 어느 PC 에서 빌드해도 소셜 로그인이 된다.
-            if (keyFile.exists()) signingConfig = signingConfigs.release
+            // 스토어(릴리스) 키로 서명하지 않는다 — signingConfigs.debug(개발용 키 또는 기본 debug 키스토어)를 그대로 쓴다.
+            // 평문 HTTP 허용(로컬 개발 서버)은 src/debug 의 network_security_config 에만 있어 릴리스에는 들어가지 않는다.
         }
         release {
             // R8 코드 축소 · 리소스 축소 + ML Kit OCR / 소셜 SDK / Flutter 보존 규칙 연결

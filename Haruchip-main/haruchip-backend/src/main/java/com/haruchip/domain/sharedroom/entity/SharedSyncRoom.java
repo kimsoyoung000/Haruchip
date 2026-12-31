@@ -47,6 +47,11 @@ public class SharedSyncRoom extends BaseTimeEntity {
     @Column(name = "member_user_ids", columnDefinition = "json")
     private Set<Long> memberUserIds = new HashSet<>();
 
+    /** 강퇴된 사용자 — 유출된 코드로 다시 들어오지 못하게 한다 (V10) */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "banned_user_ids", columnDefinition = "json")
+    private Set<Long> bannedUserIds = new HashSet<>();
+
     @Column(name = "updated_by")
     private Long updatedBy;
 
@@ -74,6 +79,18 @@ public class SharedSyncRoom extends BaseTimeEntity {
         java.util.Set<Long> others = new HashSet<>(memberUserIds);
         others.remove(userId);
         return others;
+    }
+
+    public boolean isBanned(Long userId) {
+        return bannedUserIds != null && bannedUserIds.contains(userId);
+    }
+
+    /** 강퇴: 멤버에서 빼고 차단 목록에 올린다 */
+    public void kickAndBan(Long userId) {
+        memberUserIds.remove(userId);
+        Set<Long> banned = bannedUserIds == null ? new HashSet<>() : new HashSet<>(bannedUserIds);
+        banned.add(userId);
+        this.bannedUserIds = banned;
     }
 
     public boolean isMember(Long userId) {

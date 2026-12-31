@@ -11,7 +11,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param enabled                매일 자동 삭제 on/off (기본 off)
  * @param withdrawnUserDays      탈퇴 후 계정·데이터 영구 삭제까지 (기본 15일)
  * @param loginHistoryDays       로그인 기록 보관 (기본 30일)
- * @param trashDays              휴지통 보관 (기본 30일)
+ * @param trashDays              휴지통 보관 (기본 15일 — 앱 TrashItem.retentionDays 와 같은 값)
  */
 @ConfigurationProperties(prefix = "haruchip.retention")
 public record RetentionProperties(
@@ -24,7 +24,7 @@ public record RetentionProperties(
         if (enabled == null) enabled = false;
         if (withdrawnUserDays == null) withdrawnUserDays = 15;
         if (loginHistoryDays == null) loginHistoryDays = 30;
-        if (trashDays == null) trashDays = 30;
+        if (trashDays == null) trashDays = 15;
         if (withdrawnUserDays < 1 || loginHistoryDays < 1 || trashDays < 1) {
             throw new IllegalArgumentException("haruchip.retention.*-days 는 1 이상이어야 합니다");
         }

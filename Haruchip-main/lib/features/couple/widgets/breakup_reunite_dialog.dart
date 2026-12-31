@@ -60,7 +60,7 @@ class _BreakupReuniteDialogState extends State<BreakupReuniteDialog> {
   Widget build(BuildContext context) {
     final title = _isBreakup ? '이별 기록하기' : '재회 기록하기';
     final description = _isBreakup
-        ? '이별한 날짜를 선택해주세요. 30일 안에 재회 기록을 추가하면 자동으로 복구돼요.'
+        ? '이별한 날짜를 선택해주세요. 15일 안에 재회 기록을 추가하면 자동으로 복구돼요.'
         : '다시 만난 날짜를 선택해주세요.';
 
     return Dialog(

@@ -1204,7 +1204,7 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
                     _buildSettingsTile(
                       icon: Icons.delete_outline_rounded,
                       title: '휴지통 (삭제된 D-Day 복구/영구삭제)',
-                      subtitle: '삭제 후 30일 이내 일정을 언제든 복구할 수 있습니다.',
+                      subtitle: '삭제 후 15일 이내 일정을 언제든 복구할 수 있습니다.',
                       badgeText: '${trashItems.length}개 보관 중',
                       onTap: () {
                         Navigator.of(context).push(

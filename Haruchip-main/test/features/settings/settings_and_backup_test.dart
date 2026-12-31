@@ -165,7 +165,7 @@ void main() {
       expect(find.text('내 프로필 코드'), findsOneWidget);
       expect(find.text('HARU-8921-X9'), findsNothing);
       expect(find.text('대시보드 숨김 카드 보관함'), findsOneWidget);
-      expect(find.text('휴지통 (30일 복구 보존)'), findsOneWidget);
+      expect(find.text('휴지통 (15일 복구 보존)'), findsOneWidget);
       expect(find.text('모바일 홈/잠금화면 위젯 시뮬레이터'), findsOneWidget);
 
       // 수동 백업/복원 UI는 제거되어 노출되지 않아야 함

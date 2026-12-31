@@ -697,7 +697,7 @@ class _InvitationMeetingEditSheetState
       SmartDeleteTarget(
         scope: DeleteTargetScope.linkedCategory,
         title: '청첩장 모임 (${liveCat?.name ?? '결혼 준비'})',
-        subtitle: '모임 목록에서 제거하고 30일 휴지통으로 이동해요',
+        subtitle: '모임 목록에서 제거하고 15일 휴지통으로 이동해요',
         initialSelected: true,
       ),
       if (existing.meetingDate != null)
@@ -760,7 +760,7 @@ class _InvitationMeetingEditSheetState
     Navigator.of(context).pop();
     messenger?.showSnackBar(
       const SnackBar(
-        content: Text('청첩장 모임이 휴지통으로 이동되었습니다. (30일 이내 개별 복원 가능)'),
+        content: Text('청첩장 모임이 휴지통으로 이동되었습니다. (15일 이내 개별 복원 가능)'),
         behavior: SnackBarBehavior.floating,
         duration: Duration(seconds: 2),
       ),

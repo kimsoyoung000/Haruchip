@@ -889,7 +889,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
   }
 
   /// [before]에서 빠진(=사용자가 삭제한) 항목을 바로 지우지 않고 휴지통으로
-  /// 보낸다 — 30일 안에 원래 카테고리로 복구할 수 있다. 수정은 id가
+  /// 보낸다 — 15일 안에 원래 카테고리로 복구할 수 있다. 수정은 id가
   /// 그대로라 해당하지 않는다.
   void _trashRemoved<T>({
     required List<T> before,

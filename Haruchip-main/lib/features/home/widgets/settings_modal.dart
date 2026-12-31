@@ -97,7 +97,7 @@ class _SettingsModal extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             _SettingsRow(
-              label: '🗑️ 휴지통 (30일 복구 보존)',
+              label: '🗑️ 휴지통 (15일 복구 보존)',
               valueText: '열기',
               bg: const Color(0xFFEFF6FF),
               onTap: () {

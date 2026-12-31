@@ -11,6 +11,11 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByPublicId(String publicId);
 
+    /** 업로드 쿼터 검사·기록을 사용자별로 직렬화하기 위한 행 잠금 */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select u from User u where u.id = :id")
+    Optional<User> findByIdForUpdate(@org.springframework.data.repository.query.Param("id") Long id);
+
     Optional<User> findByProviderAndProviderId(AuthProvider provider, String providerId);
 
     boolean existsByProviderAndProviderId(AuthProvider provider, String providerId);

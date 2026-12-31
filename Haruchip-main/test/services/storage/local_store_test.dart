@@ -95,7 +95,7 @@ void main() {
       expect(c2.read(hiddenCategoriesProvider).single.id, cat.id);
     });
 
-    test('휴지통이 재시작 후에도 남고, 30일 지난 항목은 로드 시 정리된다', () {
+    test('휴지통이 재시작 후에도 남고, 15일 지난 항목은 로드 시 정리된다', () {
       final store = InMemoryLocalStore();
       final c1 = _boot(store);
       c1.read(trashBinProvider.notifier).emptyTrash();
@@ -106,7 +106,7 @@ void main() {
             deletedAt: DateTime.now(),
             originalData: const {},
           ));
-      // 저장소에 31일 전 항목을 직접 끼워 넣는다 (기기를 한 달 넘게 안 켠 상황).
+      // 저장소에 보관 기간(15일)이 지난 항목을 직접 끼워 넣는다 (기기를 오래 안 켠 상황).
       final stale = TrashItem(
         id: 't-stale',
         entityType: TrashEntityType.goal,
@@ -114,10 +114,25 @@ void main() {
         deletedAt: DateTime.now().subtract(const Duration(days: 31)),
         originalData: const {},
       );
-      writeJsonList(store, LocalStoreKeys.trash, [...c1.read(trashBinProvider), stale], (t) => t.toJson());
+      final justOver = TrashItem(
+        id: 't-16d',
+        entityType: TrashEntityType.goal,
+        originalTitle: '16일 전 삭제',
+        deletedAt: DateTime.now().subtract(const Duration(days: 16)),
+        originalData: const {},
+      );
+      final stillKept = TrashItem(
+        id: 't-10d',
+        entityType: TrashEntityType.goal,
+        originalTitle: '10일 전 삭제',
+        deletedAt: DateTime.now().subtract(const Duration(days: 10)),
+        originalData: const {},
+      );
+      writeJsonList(store, LocalStoreKeys.trash,
+          [...c1.read(trashBinProvider), stale, justOver, stillKept], (t) => t.toJson());
 
       final ids = _boot(store).read(trashBinProvider).map((t) => t.id);
-      expect(ids, ['t-fresh']);
+      expect(ids, ['t-fresh', 't-10d']);
     });
 
     test('커플 만난 날/재회 기록이 재시작 후에도 남는다', () {

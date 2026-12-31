@@ -165,10 +165,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
         ),
       ),
     ).whenComplete(() {
-      bankCtrl.dispose();
-      accountCtrl.dispose();
-      holderCtrl.dispose();
-      kakaoCtrl.dispose();
+      _disposeAfterSheetClose([bankCtrl, accountCtrl, holderCtrl, kakaoCtrl]);
     });
   }
 
@@ -620,10 +617,22 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
         },
       ),
     ).whenComplete(() {
-      titleController.dispose();
-      amountController.dispose();
-      exceptionNameController.dispose();
-      exceptionAmountController.dispose();
+      // 시트 닫힘 애니메이션이 끝나기 전에 폐기하면 TextField 가 폐기된 컨트롤러를 다시 쓴다
+      _disposeAfterSheetClose([
+        titleController,
+        amountController,
+        exceptionNameController,
+        exceptionAmountController,
+      ]);
+    });
+  }
+
+  /// 바텀시트 닫힘 애니메이션(약 0.2~0.3초)이 끝난 뒤에 컨트롤러를 폐기한다.
+  void _disposeAfterSheetClose(List<TextEditingController> controllers) {
+    Future<void>.delayed(const Duration(milliseconds: 350), () {
+      for (final c in controllers) {
+        c.dispose();
+      }
     });
   }
 

@@ -13,9 +13,9 @@ import 'package:haruchip/features/home/widgets/category_summary_dashboard_card.d
 void main() {
   group('Precision Repair: Raw Icon Fix, Nickname, Drawer, Common Event Color & Pastel Theme', () {
     test(
-      '1. 닉네임 금칙어 필터: 하루칩 여행자 허용, 운영자/관리자/admin/root 및 비속어 차단',
+      '1. 닉네임 금칙어 필터: 하루칩 허용, 운영자/관리자/admin/root 및 비속어 차단',
       () {
-        expect(HaruInputSanitizer.validateNickname('하루칩 여행자'), isNull);
+        expect(HaruInputSanitizer.validateNickname('하루칩'), isNull);
         expect(HaruInputSanitizer.validateNickname('하루칩'), isNull);
         expect(HaruInputSanitizer.validateNickname('운영자'), isNotNull);
         expect(HaruInputSanitizer.validateNickname('관리자'), isNotNull);
@@ -131,7 +131,7 @@ void main() {
     );
 
     test(
-      '3. 전역 배경(#F8F9FA) 및 9대 카테고리 고유 파스텔 팔레트 복구/보존 검증',
+      '3. 전역 배경(#F8F9FA) 및 카테고리별 차분한 톤 팔레트 복구/보존 검증',
       () {
         expect(AppColors.cleanCanvasBg, const Color(0xFFF8F9FA));
         expect(AppColors.protoBackground, const Color(0xFFF8F9FA));
@@ -139,16 +139,16 @@ void main() {
         expect(AppLayoutTokens.luxuryCardShadow.first.blurRadius, 10.0);
         expect(AppLayoutTokens.luxuryCardShadow.first.offset, const Offset(0, 3));
 
-        expect(CategoryThemePalette.forCategoryKey('couple').bg, const Color(0xFFFFF0F2));
-        expect(CategoryThemePalette.forCategoryKey('baby').bg, const Color(0xFFFFF9E6));
-        expect(CategoryThemePalette.forCategoryKey('military').bg, const Color(0xFFF0F7F2));
-        expect(CategoryThemePalette.forCategoryKey('fandom').bg, const Color(0xFFFEFDE8));
-        expect(CategoryThemePalette.forCategoryKey('pet').bg, const Color(0xFFFFF4EC));
-        expect(CategoryThemePalette.forCategoryKey('exam').bg, const Color(0xFFF0F6FF));
-        expect(CategoryThemePalette.forCategoryKey('wedding').bg, const Color(0xFFF9F4FC));
-        expect(CategoryThemePalette.forCategoryKey('travel').bg, const Color(0xFFF0FAF9));
-        expect(CategoryThemePalette.forCategoryKey('goal').bg, const Color(0xFFF5F2FA));
-        expect(CategoryThemePalette.forCategoryKey('routine').bg, const Color(0xFFF5F2FA));
+        expect(CategoryThemePalette.forCategoryKey('couple').bg, const Color(0xFFF5EEEF));
+        expect(CategoryThemePalette.forCategoryKey('baby').bg, const Color(0xFFF6F3EE));
+        expect(CategoryThemePalette.forCategoryKey('military').bg, const Color(0xFFF0F4F1));
+        expect(CategoryThemePalette.forCategoryKey('fandom').bg, const Color(0xFFF1F0F4));
+        expect(CategoryThemePalette.forCategoryKey('pet').bg, const Color(0xFFF6F1ED));
+        expect(CategoryThemePalette.forCategoryKey('exam').bg, const Color(0xFFF0F2F4));
+        expect(CategoryThemePalette.forCategoryKey('wedding').bg, const Color(0xFFF6EDEE));
+        expect(CategoryThemePalette.forCategoryKey('travel').bg, const Color(0xFFEFF2F4));
+        expect(CategoryThemePalette.forCategoryKey('goal').bg, const Color(0xFFF1F0F4));
+        expect(CategoryThemePalette.forCategoryKey('routine').bg, const Color(0xFFF0F4F3));
       },
     );
   });

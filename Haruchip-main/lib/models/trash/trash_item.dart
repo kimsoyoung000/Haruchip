@@ -34,10 +34,10 @@ enum TrashEntityType {
   }
 }
 
-/// 하루칩 단일 표준 30일 복구 보존 휴지통 아이템 모델 (`TrashItem`)
+/// 하루칩 단일 표준 15일 복구 보존 휴지통 아이템 모델 (`TrashItem`)
 ///
 /// 카테고리 Soft Delete(`isDeleted`, `deletedAt`) 및 모든 삭제 엔티티를
-/// 동일한 30일 보관·복구 인터페이스로 캡슐화한다.
+/// 동일한 15일 보관·복구 인터페이스로 캡슐화한다.
 @immutable
 class TrashItem {
   const TrashItem({
@@ -92,12 +92,15 @@ class TrashItem {
   /// 문자열 엔티티 키 (예: 'category', 'plan', 'room')
   String get entityTypeKey => entityType.name;
 
-  /// 최초 삭제일 기준 30일 보존 후 남은 일수 (0~30)
+  /// 휴지통 보관 일수. 서버 `haruchip.retention.trash-days` 와 같은 값으로 맞춘다.
+  static const int retentionDays = 15;
+
+  /// 최초 삭제일 기준 [retentionDays]일 보존 후 남은 일수 (0~15)
   int get daysRemaining {
     final now = DateTime.now();
     final diff = now.difference(deletedAt).inDays;
-    final remaining = 30 - diff;
-    return remaining < 0 ? 0 : (remaining > 30 ? 30 : remaining);
+    final remaining = retentionDays - diff;
+    return remaining < 0 ? 0 : (remaining > retentionDays ? retentionDays : remaining);
   }
 
   /// D-Day 라벨 (예: D-28, D-1, D-Day)
@@ -114,7 +117,7 @@ class TrashItem {
     return '$rem일 남음';
   }
 
-  /// 30일 만료 여부 (영구 Purge 대상)
+  /// 보관 기간 만료 여부 (영구 Purge 대상)
   bool get isExpired => daysRemaining <= 0;
 
   Map<String, dynamic> toJson() => {

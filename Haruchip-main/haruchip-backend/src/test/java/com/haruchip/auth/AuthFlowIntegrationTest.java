@@ -213,17 +213,24 @@ class AuthFlowIntegrationTest {
         mvc.perform(post("/api/auth/logout").contentType(MediaType.APPLICATION_JSON)
                 .content(om.writeValueAsString(Map.of("refreshToken", body.get("refreshToken").asText()))));
 
-        mvc.perform(get("/api/users/me/login-history").header("Authorization", "Bearer " + access)
+        // 로그아웃하면 그 전에 발급된 access 토큰은 만료 전이어도 즉시 거부된다
+        mvc.perform(get("/api/users/me/login-history").header("Authorization", "Bearer " + access))
+                .andExpect(status().isUnauthorized());
+
+        String fresh = om.readTree(login(email, "haruchip123").getResponse().getContentAsString())
+                .get("accessToken").asText();
+        mvc.perform(get("/api/users/me/login-history").header("Authorization", "Bearer " + fresh)
                         .header("User-Agent", "HaruchipApp/1.0 (iPhone)"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(4))
-                .andExpect(jsonPath("$[0].eventType").value("LOGOUT"))
-                .andExpect(jsonPath("$[1].eventType").value("LOGIN"))
-                .andExpect(jsonPath("$[1].success").value(true))
+                .andExpect(jsonPath("$.length()").value(5))
+                .andExpect(jsonPath("$[0].eventType").value("LOGIN"))
+                .andExpect(jsonPath("$[1].eventType").value("LOGOUT"))
                 .andExpect(jsonPath("$[2].eventType").value("LOGIN"))
-                .andExpect(jsonPath("$[2].success").value(false))
-                .andExpect(jsonPath("$[2].failureCode").value("A002"))
-                .andExpect(jsonPath("$[3].eventType").value("SIGNUP"))
-                .andExpect(jsonPath("$[3].newUser").value(true));
+                .andExpect(jsonPath("$[2].success").value(true))
+                .andExpect(jsonPath("$[3].eventType").value("LOGIN"))
+                .andExpect(jsonPath("$[3].success").value(false))
+                .andExpect(jsonPath("$[3].failureCode").value("A002"))
+                .andExpect(jsonPath("$[4].eventType").value("SIGNUP"))
+                .andExpect(jsonPath("$[4].newUser").value(true));
     }
 }

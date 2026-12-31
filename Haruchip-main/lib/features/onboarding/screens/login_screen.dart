@@ -90,7 +90,8 @@ class _LoginScreenState extends State<LoginScreen> {
       if (currentUser != null && !currentUser.nicknameConfirmed) {
         final rawNick = currentUser.nickname.trim();
         final assignedNick = (rawNick.isEmpty ||
-                rawNick == '하루칩 여행자' ||
+                rawNick == '하루칩' ||
+                rawNick == '하루칩 여행자' || // 예전에 가입한 계정의 기본 닉네임
                 rawNick.contains(' '))
             ? generateRandomNickname()
             : rawNick;
