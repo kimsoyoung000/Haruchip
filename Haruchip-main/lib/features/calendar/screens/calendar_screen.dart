@@ -13,6 +13,7 @@ import 'package:haruchip/features/plan/models/plan_item.dart';
 import 'package:haruchip/features/plan/providers/plan_provider.dart';
 import 'package:haruchip/features/shared/widgets/add_event_bottom_sheet.dart';
 import '../logic/calendar_event_actions.dart';
+import '../logic/korean_calendar_holidays.dart';
 import '../models/calendar_event.dart';
 import '../providers/calendar_display_settings_provider.dart';
 import '../providers/calendar_provider.dart';
@@ -284,14 +285,83 @@ class CalendarScreen extends ConsumerWidget {
                                         const SizedBox(width: AppSpacing.xs),
                                       ],
                                       Expanded(
-                                        child: Text(
-                                          '${selectedDate.year}년 ${selectedDate.month}월 ${selectedDate.day}일 (${_weekdayKo(selectedDate)})',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: AppTypography.cardTitle.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                            color: const Color(0xFF111827),
-                                          ),
+                                        child: Builder(
+                                          builder: (context) {
+                                            final selectedDayInfo =
+                                                KoreanCalendarHolidays
+                                                    .infoForDate(selectedDate);
+                                            final dateColor = (selectedDayInfo
+                                                        ?.isHoliday ??
+                                                    false) ||
+                                                selectedDate.weekday ==
+                                                    DateTime.sunday
+                                                ? MonthGrid.kHolidayRed
+                                                : (selectedDate.weekday ==
+                                                        DateTime.saturday
+                                                    ? MonthGrid.kSaturdayBlue
+                                                    : const Color(0xFF111827));
+                                            return Row(
+                                              children: [
+                                                Flexible(
+                                                  child: Text(
+                                                    '${selectedDate.year}년 ${selectedDate.month}월 ${selectedDate.day}일 (${_weekdayKo(selectedDate)})',
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: AppTypography
+                                                        .cardTitle
+                                                        .copyWith(
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      color: dateColor,
+                                                    ),
+                                                  ),
+                                                ),
+                                                if (selectedDayInfo != null) ...[
+                                                  const SizedBox(width: 6),
+                                                  Flexible(
+                                                    child: Container(
+                                                      padding: const EdgeInsets
+                                                          .symmetric(
+                                                        horizontal: 6,
+                                                        vertical: 2,
+                                                      ),
+                                                      decoration: BoxDecoration(
+                                                        color: selectedDayInfo
+                                                                .isHoliday
+                                                            ? const Color(
+                                                                0xFFFFF1F2)
+                                                            : const Color(
+                                                                0xFFF3F4F6),
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(6),
+                                                      ),
+                                                      child: Text(
+                                                        selectedDayInfo
+                                                            .allLabels
+                                                            .join(' · '),
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: TextStyle(
+                                                          fontSize: 11,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                          color: selectedDayInfo
+                                                                  .isHoliday
+                                                              ? MonthGrid
+                                                                  .kHolidayRed
+                                                              : MonthGrid
+                                                                  .kAnniversaryText,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ],
+                                            );
+                                          },
                                         ),
                                       ),
                                     ],
@@ -382,8 +452,8 @@ class CalendarScreen extends ConsumerWidget {
     WidgetRef ref,
     DateTime focusedMonth,
   ) {
-    const int minYear = 2020;
-    const int maxYear = 2035;
+    const int minYear = 1900;
+    const int maxYear = 2100;
     final years = List<int>.generate(maxYear - minYear + 1, (i) => minYear + i);
     int selectedYear = focusedMonth.year.clamp(minYear, maxYear);
     int selectedMonth = focusedMonth.month;
@@ -788,6 +858,17 @@ class CalendarScreen extends ConsumerWidget {
               final isToday = day.year == DateTime.now().year &&
                   day.month == DateTime.now().month &&
                   day.day == DateTime.now().day;
+              final dayInfo = KoreanCalendarHolidays.infoForDate(day);
+              final isHoliday = dayInfo?.isHoliday ?? false;
+              final isSunday = day.weekday == DateTime.sunday;
+              final isSaturday = day.weekday == DateTime.saturday;
+              final badgeTextColor = isToday
+                  ? Colors.white
+                  : (isHoliday || isSunday
+                      ? MonthGrid.kHolidayRed
+                      : (isSaturday
+                          ? MonthGrid.kSaturdayBlue
+                          : const Color(0xFF111827)));
 
               return Container(
                 margin: const EdgeInsets.only(bottom: 6),
@@ -803,29 +884,48 @@ class CalendarScreen extends ConsumerWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 7, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: isToday
-                                    ? const Color(0xFF2C2C2E)
-                                    : Colors.white,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                '${day.month}.${day.day} (${_weekdayKo(day)})',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 11.5,
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 7, vertical: 2),
+                                decoration: BoxDecoration(
                                   color: isToday
-                                      ? Colors.white
-                                      : const Color(0xFF111827),
+                                      ? const Color(0xFF2C2C2E)
+                                      : Colors.white,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  '${day.month}.${day.day} (${_weekdayKo(day)})',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 11.5,
+                                    color: badgeTextColor,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
+                              if (dayInfo != null) ...[
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    dayInfo.allLabels.join(' · '),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: isHoliday
+                                          ? FontWeight.w600
+                                          : FontWeight.w500,
+                                      color: isHoliday
+                                          ? MonthGrid.kHolidayRed
+                                          : MonthGrid.kAnniversaryText,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
                         ),
                         IconButton(
                           icon: const Icon(Icons.add_rounded,

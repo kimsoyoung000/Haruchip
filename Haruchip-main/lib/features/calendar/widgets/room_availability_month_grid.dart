@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
+import '../logic/korean_calendar_holidays.dart';
 import '../models/schedule_room.dart';
+import 'month_grid.dart';
 
 /// 날짜 칸 고정 높이 — 날짜 숫자 + "n/전체명" 배지가 들어가는 최소 높이.
 const double kRoomGridCellHeight = 40;
@@ -118,13 +120,17 @@ class RoomAvailabilityMonthGrid extends StatelessWidget {
           const SizedBox(height: 8),
           Row(
             children: [
-              for (final label in const ['일', '월', '화', '수', '목', '금', '토'])
+              for (int i = 0; i < 7; i++)
                 Expanded(
                   child: Center(
                     child: Text(
-                      label,
+                      const ['일', '월', '화', '수', '목', '금', '토'][i],
                       style: AppTypography.caption.copyWith(
-                        color: AppColors.protoSubtitle,
+                        color: i == 0
+                            ? MonthGrid.kHolidayRed
+                            : (i == 6
+                                ? MonthGrid.kSaturdayBlue
+                                : AppColors.protoSubtitle),
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -166,6 +172,20 @@ class RoomAvailabilityMonthGrid extends StatelessWidget {
                 bgColor = Colors.transparent;
               }
 
+              final dayInfo = KoreanCalendarHolidays.infoForDate(date);
+              final isHoliday = dayInfo?.isHoliday ?? false;
+              final isSunday = date.weekday == DateTime.sunday;
+              final isSaturday = date.weekday == DateTime.saturday;
+              final dayColor = isFull
+                  ? Colors.white
+                  : (isHoliday || isSunday
+                      ? MonthGrid.kHolidayRed
+                      : (isToday
+                          ? AppColors.protoStepLabel
+                          : (isSaturday
+                              ? MonthGrid.kSaturdayBlue
+                              : AppColors.protoCardText)));
+
               return InkWell(
                 onTap: () => onDateToggle(key),
                 borderRadius: BorderRadius.circular(12),
@@ -190,11 +210,7 @@ class RoomAvailabilityMonthGrid extends StatelessWidget {
                         style: AppTypography.caption.copyWith(
                           fontWeight:
                               isToday || isFull ? FontWeight.w700 : FontWeight.w500,
-                          color: isFull
-                              ? Colors.white
-                              : isToday
-                                  ? AppColors.protoStepLabel
-                                  : AppColors.protoCardText,
+                          color: dayColor,
                         ),
                       ),
                       const SizedBox(height: 1),

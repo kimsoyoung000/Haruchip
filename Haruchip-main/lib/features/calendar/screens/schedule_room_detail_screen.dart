@@ -20,6 +20,7 @@ import '../../trash/providers/trash_provider.dart';
 import '../data/calendar_mock_data.dart';
 import '../data/room_remote.dart';
 import '../logic/calendar_event_actions.dart';
+import '../logic/korean_calendar_holidays.dart';
 import '../models/calendar_event.dart';
 import '../models/schedule_room.dart';
 import '../providers/calendar_display_settings_provider.dart';
@@ -781,21 +782,68 @@ class _ScheduleRoomDetailScreenState
                           ),
                           const SizedBox(height: AppSpacing.sm),
 
-                          // 하단 선택일 날짜 헤더 (일반 캘린더와 동일한 폰트·간격)
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  '${_selectedCalendarDate.year}년 ${_selectedCalendarDate.month}월 ${_selectedCalendarDate.day}일 (${_weekdayKo(_selectedCalendarDate)})',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppTypography.cardTitle.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                    color: const Color(0xFF111827),
+                          // 하단 선택일 날짜 헤더 (일반 캘린더와 동일한 폰트·간격·공휴일 배지)
+                          Builder(
+                            builder: (context) {
+                              final selectedDayInfo =
+                                  KoreanCalendarHolidays.infoForDate(
+                                _selectedCalendarDate,
+                              );
+                              final dateColor =
+                                  (selectedDayInfo?.isHoliday ?? false) ||
+                                          _selectedCalendarDate.weekday ==
+                                              DateTime.sunday
+                                      ? MonthGrid.kHolidayRed
+                                      : (_selectedCalendarDate.weekday ==
+                                              DateTime.saturday
+                                          ? MonthGrid.kSaturdayBlue
+                                          : const Color(0xFF111827));
+                              return Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      '${_selectedCalendarDate.year}년 ${_selectedCalendarDate.month}월 ${_selectedCalendarDate.day}일 (${_weekdayKo(_selectedCalendarDate)})',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTypography.cardTitle.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                        color: dateColor,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                              ),
-                            ],
+                                  if (selectedDayInfo != null) ...[
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: selectedDayInfo.isHoliday
+                                              ? const Color(0xFFFFF1F2)
+                                              : const Color(0xFFF3F4F6),
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                        ),
+                                        child: Text(
+                                          selectedDayInfo.allLabels.join(' · '),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: selectedDayInfo.isHoliday
+                                                ? MonthGrid.kHolidayRed
+                                                : MonthGrid.kAnniversaryText,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              );
+                            },
                           ),
 
                           if (!ultraCompact) ...[
@@ -873,8 +921,8 @@ class _ScheduleRoomDetailScreenState
   Future<void> _showYearMonthWheelPicker() async {
     int pickedYear = _focusedMonth.year;
     int pickedMonth = _focusedMonth.month;
-    const firstYear = 2020;
-    const lastYear = 2035;
+    const firstYear = 1900;
+    const lastYear = 2100;
     final yearCtrl = FixedExtentScrollController(
       initialItem: (pickedYear - firstYear).clamp(0, lastYear - firstYear),
     );

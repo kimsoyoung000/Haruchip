@@ -2,10 +2,11 @@ import 'package:flutter/material.dart';
 
 import 'package:haruchip/features/shared/widgets/add_event_bottom_sheet.dart';
 
+import '../logic/korean_calendar_holidays.dart';
 import '../models/calendar_display_settings.dart';
 import '../models/calendar_event.dart';
 
-/// 한국 주요 양력 공휴일 맵 (MM-DD)
+/// 한국 주요 양력 공휴일 맵 (MM-DD, 레거시 참조 호환용)
 const Map<String, String> kKoreanHolidays = {
   '01-01': '신정',
   '03-01': '삼일절',
@@ -14,7 +15,7 @@ const Map<String, String> kKoreanHolidays = {
   '08-15': '광복절',
   '10-03': '개천절',
   '10-09': '한글날',
-  '12-25': '성탄절',
+  '12-25': '크리스마스',
 };
 
 /// 주(Week) 단위 연속 이벤트 바 배치 정보
@@ -85,16 +86,16 @@ class MonthGrid extends StatelessWidget {
 
   DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
-  String? _getHolidayName(DateTime date) {
-    final key =
-        '${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
-    return kKoreanHolidays[key];
-  }
+  // 공휴일/주말 시맨틱 색상
+  static const Color kHolidayRed = Color(0xFFE11D48);
+  static const Color kSaturdayBlue = Color(0xFF2563EB);
+  static const Color kAnniversaryText = Color(0xFF6B7280);
 
-  String _approxLunarLabel(DateTime date) {
-    final approx = date.subtract(const Duration(days: 29));
-    return '${approx.month}.${approx.day}';
-  }
+  KoreanCalendarDayInfo? _getDayInfo(DateTime date) =>
+      KoreanCalendarHolidays.infoForDate(date);
+
+  String _lunarLabel(DateTime date) =>
+      KoreanCalendarHolidays.solarToLunar(date).shortLabel;
 
   Color _parseColor(String hex) {
     try {
@@ -243,9 +244,9 @@ class MonthGrid extends StatelessWidget {
                         weekLabels[i],
                         style: TextStyle(
                           color: (useMondayStart ? i == 6 : i == 0)
-                              ? const Color(0xFF9CA3AF)
+                              ? kHolidayRed
                               : (i == (useMondayStart ? 5 : 6)
-                                  ? const Color(0xFF9CA3AF)
+                                  ? kSaturdayBlue
                                   : const Color(0xFF1F2937)),
                           fontWeight: FontWeight.w600,
                           fontSize: 11,
@@ -282,13 +283,12 @@ class MonthGrid extends StatelessWidget {
                     (baseChipFont * settings.fontSize.scale).clamp(8.5, 12.0);
 
                 final scaler = MediaQuery.textScalerOf(context);
-                final double dayHeaderH = scaler.scale(dayFontSize) + 10.0;
+                final double baseDayHeaderH = scaler.scale(dayFontSize) + 8.0;
+                final double subLabelFontSize =
+                    (rowHeight < 46 ? 7.5 : 8.5).clamp(7.0, 9.5);
+                final double subLabelH = scaler.scale(subLabelFontSize) + 3.0;
                 final double barH = scaler.scale(chipFontSize) + 4.5;
                 final double plusH = scaler.scale(8.0) + 2.0;
-                final double eventAreaH =
-                    (rowHeight - dayHeaderH - 2.0).clamp(0.0, rowHeight);
-                final int maxLanes =
-                    eventAreaH >= barH ? (eventAreaH / barH).floor().clamp(0, 3) : 0;
 
                 return Column(
                   children: [
@@ -296,20 +296,51 @@ class MonthGrid extends StatelessWidget {
                       if (weekIdx > 0) const SizedBox(height: rowSpacing),
                       SizedBox(
                         height: rowHeight,
-                        child: _buildWeekRow(
-                          context: context,
-                          weekStart:
-                              gridStartDate.add(Duration(days: weekIdx * 7)),
-                          firstOfMonth: firstOfMonth,
-                          today: today,
-                          colWidth: colWidth,
-                          rowHeight: rowHeight,
-                          dayHeaderH: dayHeaderH,
-                          barH: barH,
-                          plusH: plusH,
-                          maxLanes: maxLanes,
-                          dayFontSize: dayFontSize,
-                          chipFontSize: chipFontSize,
+                        child: Builder(
+                          builder: (context) {
+                            final weekStart = gridStartDate
+                                .add(Duration(days: weekIdx * 7));
+                            final dayInfos = List<KoreanCalendarDayInfo?>.generate(
+                              7,
+                              (col) {
+                                final d = weekStart.add(Duration(days: col));
+                                final inMonth = d.month == focusedMonth.month &&
+                                    d.year == focusedMonth.year;
+                                return inMonth ? _getDayInfo(d) : null;
+                              },
+                            );
+                            final showSubLabelRow =
+                                rowHeight >= baseDayHeaderH + subLabelH + 4.0 &&
+                                    dayInfos.any((info) => info != null);
+                            final double dayHeaderH = showSubLabelRow
+                                ? baseDayHeaderH + subLabelH
+                                : baseDayHeaderH;
+                            final double eventAreaH =
+                                (rowHeight - dayHeaderH - 2.0)
+                                    .clamp(0.0, rowHeight);
+                            final int maxLanes = eventAreaH >= barH
+                                ? (eventAreaH / barH).floor().clamp(0, 3)
+                                : 0;
+
+                            return _buildWeekRow(
+                              context: context,
+                              weekStart: weekStart,
+                              dayInfos: dayInfos,
+                              showSubLabelRow: showSubLabelRow,
+                              subLabelFontSize: subLabelFontSize,
+                              subLabelH: subLabelH,
+                              firstOfMonth: firstOfMonth,
+                              today: today,
+                              colWidth: colWidth,
+                              rowHeight: rowHeight,
+                              dayHeaderH: dayHeaderH,
+                              barH: barH,
+                              plusH: plusH,
+                              maxLanes: maxLanes,
+                              dayFontSize: dayFontSize,
+                              chipFontSize: chipFontSize,
+                            );
+                          },
                         ),
                       ),
                     ],
@@ -326,6 +357,10 @@ class MonthGrid extends StatelessWidget {
   Widget _buildWeekRow({
     required BuildContext context,
     required DateTime weekStart,
+    required List<KoreanCalendarDayInfo?> dayInfos,
+    required bool showSubLabelRow,
+    required double subLabelFontSize,
+    required double subLabelH,
     required DateTime firstOfMonth,
     required DateTime today,
     required double colWidth,
@@ -357,28 +392,37 @@ class MonthGrid extends StatelessWidget {
                             date.year == focusedMonth.year;
                     final isToday = _isSameDay(date, today);
                     final isSelected = _isSameDay(date, selectedDate);
-                    final holidayName =
-                        isCurrentMonth ? _getHolidayName(date) : null;
+                    final dayInfo = dayInfos[col];
+                    final isHoliday = dayInfo?.isHoliday ?? false;
                     final isSunday = date.weekday == DateTime.sunday;
                     final isSaturday = date.weekday == DateTime.saturday;
 
                     Color dayTextColor;
-                    if (isSelected) {
-                      dayTextColor = kSelectedText;
-                    } else if (!isCurrentMonth) {
-                      dayTextColor = const Color(0xFFC7C7CC);
+                    if (!isCurrentMonth) {
+                      final outInfo = _getDayInfo(date);
+                      if ((outInfo?.isHoliday ?? false) || isSunday) {
+                        dayTextColor = kHolidayRed.withValues(alpha: 0.36);
+                      } else if (isSaturday) {
+                        dayTextColor = kSaturdayBlue.withValues(alpha: 0.36);
+                      } else {
+                        dayTextColor = const Color(0xFFC7C7CC);
+                      }
+                    } else if (isSelected) {
+                      // 법정 공휴일·대체공휴일은 선택 시에도 빨간색 유지, 평일/기념일은 선택 텍스트 색
+                      dayTextColor = isHoliday ? kHolidayRed : kSelectedText;
+                    } else if (isHoliday || isSunday) {
+                      dayTextColor = kHolidayRed;
                     } else if (isToday) {
                       dayTextColor = kTodayText;
-                    } else if (holidayName != null || isSunday) {
-                      dayTextColor = const Color(0xFFE11D48);
                     } else if (isSaturday) {
-                      dayTextColor = const Color(0xFF6B7280);
+                      dayTextColor = kSaturdayBlue;
                     } else {
                       dayTextColor = const Color(0xFF111827);
                     }
 
-                    final hasHiddenDots =
-                        maxLanes == 0 && layout.totalCountPerCol[col] > 0;
+                    final hasHiddenDots = maxLanes == 0 &&
+                        layout.totalCountPerCol[col] > 0 &&
+                        rowHeight >= dayHeaderH + 8.0;
 
                     return Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 0.5),
@@ -445,7 +489,7 @@ class MonthGrid extends StatelessWidget {
                                           rowHeight >= 46) ...[
                                         const SizedBox(width: 2),
                                         Text(
-                                          _approxLunarLabel(date),
+                                          _lunarLabel(date),
                                           style: TextStyle(
                                             fontSize: 7,
                                             color: isSelected
@@ -459,6 +503,35 @@ class MonthGrid extends StatelessWidget {
                                   ),
                                 ),
                               ),
+                              if (showSubLabelRow)
+                                SizedBox(
+                                  height: subLabelH,
+                                  child: dayInfo != null
+                                      ? Center(
+                                          child: Text(
+                                            dayInfo.label,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              fontSize: subLabelFontSize,
+                                              fontWeight: isHoliday
+                                                  ? FontWeight.w600
+                                                  : FontWeight.w500,
+                                              color: isHoliday
+                                                  ? kHolidayRed
+                                                  : (isSelected
+                                                      ? kSelectedText
+                                                          .withValues(
+                                                              alpha: 0.78)
+                                                      : kAnniversaryText),
+                                              height: 1.1,
+                                              letterSpacing: -0.2,
+                                            ),
+                                          ),
+                                        )
+                                      : null,
+                                ),
                               if (hasHiddenDots) ...[
                                 const SizedBox(height: 2),
                                 Center(
