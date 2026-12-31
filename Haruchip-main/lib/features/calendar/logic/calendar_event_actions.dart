@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/services/home_widget_sync_service.dart';
+import '../../../core/utils/compact_id.dart';
 import '../../../design_system/app_spacing.dart';
 import '../../../design_system/app_typography.dart';
 import '../../../design_system/colors.dart';
@@ -707,22 +708,16 @@ Future<PlanItem> movePersonalPlanItem(
   );
   ref.read(planListProvider.notifier).updateItem(moved);
 
-  // 모임방에 'room-plan-${item.id}'로 미러링된 공유 일정도 함께 이동
+  // 모임방 미러(온라인 `rp_...` 포함) 동기화 이동
   if (item.roomLinks.isNotEmpty) {
-    final rooms = ref.read(scheduleRoomsProvider);
-    final roomNotifier = ref.read(scheduleRoomsProvider.notifier);
-    final mirrorId = 'room-plan-${item.id}';
-    for (final roomId in item.roomLinks) {
-      final room = rooms.where((r) => r.id == roomId).firstOrNull;
-      final roomEv = room?.events.where((e) => e.id == mirrorId).firstOrNull;
-      if (roomEv != null) {
-        roomNotifier.moveRoomEvent(
-          roomId: roomId,
-          original: roomEv,
-          targetDate: newStart,
+    final myProfile = ref.read(currentUserProfileProvider);
+    ref.read(scheduleRoomsProvider.notifier).syncPlanMirrorsForEdit(
+          item: moved,
+          authorUid: myProfile.uid,
+          previousRoomIds: item.roomLinks.toSet(),
+          previousTitle: item.title,
+          previousDate: item.date,
         );
-      }
-    }
   }
 
   unawaited(_syncHomeWidgets(ref));
@@ -742,14 +737,12 @@ Future<List<PlanItem>> copyPersonalPlanItemToDates(
       ? _dateOnly(template.endDate!).difference(oldStart)
       : null;
 
-  final baseTs = DateTime.now().microsecondsSinceEpoch;
   final created = <PlanItem>[];
-  var seq = 0;
 
   for (final target in uniqueDates) {
     if (_hasDuplicatePlanOnDate(existing, template, target)) continue;
     final copied = PlanItem(
-      id: 'plan-copy-${baseTs}_${seq++}',
+      id: generateCompactId('plan'),
       title: template.title,
       date: target,
       endDate: span != null ? target.add(span) : null,
@@ -775,24 +768,12 @@ Future<List<PlanItem>> copyPersonalPlanItemToDates(
     if (template.roomLinks.isNotEmpty) {
       final myProfile = ref.read(currentUserProfileProvider);
       final roomNotifier = ref.read(scheduleRoomsProvider.notifier);
-      for (final roomId in template.roomLinks) {
-        final roomCopies = [
-          for (final item in created)
-            RoomSharedEvent(
-              id: 'room-plan-${item.id}',
-              roomId: roomId,
-              title: item.title,
-              authorUid: myProfile.uid,
-              date: item.date,
-              endDate: item.endDate,
-              isAllDay: item.isAllDay || item.deadlineTime == null,
-              time: item.deadlineTime == null
-                  ? null
-                  : '${item.deadlineTime!.hour.toString().padLeft(2, '0')}:${item.deadlineTime!.minute.toString().padLeft(2, '0')}',
-              participantUids: [myProfile.uid],
-            ),
-        ];
-        roomNotifier.addRoomEvents(roomId, roomCopies);
+      for (final item in created) {
+        roomNotifier.syncPlanMirrorsForEdit(
+          item: item,
+          authorUid: myProfile.uid,
+          previousRoomIds: const {},
+        );
       }
     }
     unawaited(_syncHomeWidgets(ref));
@@ -800,13 +781,13 @@ Future<List<PlanItem>> copyPersonalPlanItemToDates(
   return created;
 }
 
-/// 개인 일정 같은 날짜 즉시 복제 (1개 생성 + 홈 위젯 갱신)
+/// 개인 일정 같은 날짜 즉시 복제 (1개 생성 + 모임방 미러 동기화 + 홈 위젯 갱신)
 Future<PlanItem> duplicatePersonalPlanItem(
   WidgetRef ref, {
   required PlanItem template,
 }) async {
   final duplicated = PlanItem(
-    id: 'plan-dup-${DateTime.now().microsecondsSinceEpoch}',
+    id: generateCompactId('plan'),
     title: template.title,
     date: _dateOnly(template.date),
     endDate: template.endDate != null ? _dateOnly(template.endDate!) : null,
@@ -825,6 +806,14 @@ Future<PlanItem> duplicatePersonalPlanItem(
     roomLinks: template.roomLinks,
   );
   ref.read(planListProvider.notifier).addItem(duplicated);
+  if (duplicated.roomLinks.isNotEmpty) {
+    final myProfile = ref.read(currentUserProfileProvider);
+    ref.read(scheduleRoomsProvider.notifier).syncPlanMirrorsForEdit(
+          item: duplicated,
+          authorUid: myProfile.uid,
+          previousRoomIds: const {},
+        );
+  }
   unawaited(_syncHomeWidgets(ref));
   return duplicated;
 }
@@ -1085,6 +1074,20 @@ Future<void> deletePersonalCalendarEvent(
         ownerUserId: myUid,
         detachedFromShared: !delOthers,
       );
+      if (delRoom) {
+        final rawLinks = routineMatch.routineJson['roomLinks'];
+        final roomIds = rawLinks is List
+            ? rawLinks.map((e) => e.toString()).where((e) => e.isNotEmpty).toSet()
+            : <String>{};
+        if (roomIds.isNotEmpty) {
+          ref.read(scheduleRoomsProvider.notifier).removePlanMirrorsFromRooms(
+                planId: routineMatch.routineId,
+                roomIds: roomIds,
+                authorUid: myUid,
+                title: routineMatch.routineJson['title']?.toString() ?? event.title,
+              );
+        }
+      }
     }
   } else if (event.id.startsWith('cal-group-')) {
     final grpMatch = _findProjectedGroupSchedule(ref, event.id);
@@ -1206,14 +1209,19 @@ void _trashRoomMirrorsForPlan(
   required String ownerUserId,
   required bool detachedFromShared,
 }) {
-  final mirrorId = 'room-plan-${plan.id}';
+  final legacyMirrorId = 'room-plan-${plan.id}';
   final rooms = ref.read(scheduleRoomsProvider);
+  final roomNotifier = ref.read(scheduleRoomsProvider.notifier);
   final trashService = ref.read(trashServiceProvider);
   for (final roomId in plan.roomLinks) {
     final room = rooms.where((r) => r.id == roomId).firstOrNull;
     if (room == null) continue;
+    final mappedId = roomNotifier.mirrorEventIdFor(plan.id, roomId);
     final matchedEvents = room.events.where(
-      (e) => e.id == mirrorId || e.linkedEntityId == plan.id,
+      (e) =>
+          (mappedId != null && e.id == mappedId) ||
+          e.id == legacyMirrorId ||
+          e.linkedEntityId == plan.id,
     );
     for (final roomEv in matchedEvents.toList()) {
       trashService.trashRoomEventSeparately(
@@ -1224,6 +1232,13 @@ void _trashRoomMirrorsForPlan(
       );
     }
   }
+  roomNotifier.removePlanMirrorsFromRooms(
+    planId: plan.id,
+    roomIds: plan.roomLinks.toSet(),
+    authorUid: ownerUserId,
+    title: plan.title,
+    date: plan.date,
+  );
 }
 
 /// 모임(공유방) 캘린더 일정 꾹 누르기(Long Press) 퀵 액션 전체 흐름

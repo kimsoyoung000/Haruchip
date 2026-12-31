@@ -470,8 +470,11 @@ class RoomManagementDrawer extends ConsumerWidget {
                                 imageQuality: 80,
                               );
                               if (file == null) return;
-                              final src = await xFileToSafeImageSource(file);
-                              if (src.isNotEmpty) {
+                              final src = await uploadOrSafeImageSource(
+                                file,
+                                folder: 'room-profile',
+                              );
+                              if (src != null && src.isNotEmpty) {
                                 setSheetState(() => customPhoto = src);
                               }
                             },

@@ -3,6 +3,7 @@ import 'dart:developer' as developer;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/sample_data.dart';
 import '../../../services/storage/local_store.dart';
 import '../../categories/providers/category_provider.dart';
 import '../data/hobby_default_data.dart';
@@ -48,10 +49,12 @@ class HobbyListNotifier extends StateNotifier<List<HobbyItem>> {
   }
 
   static List<HobbyItem> _loadInitialHobbies(LocalStore? store) {
-    if (store == null) return getInitialHobbies();
+    if (store == null) {
+      return showSampleData ? getInitialHobbies() : const <HobbyItem>[];
+    }
     final rawIndex = store.readString(LocalStoreKeys.hobbyItemsIndex);
     if (rawIndex == null) {
-      return getInitialHobbies();
+      return showSampleData ? getInitialHobbies() : const <HobbyItem>[];
     }
     final buckets = _readHobbyIndexSafe(store, LocalStoreKeys.hobbyItemsIndex);
     if (buckets == null) {
@@ -169,10 +172,16 @@ class HobbyScheduleNotifier extends StateNotifier<List<HobbyScheduleItem>> {
   }
 
   static List<HobbyScheduleItem> _loadInitialSchedules(LocalStore? store) {
-    if (store == null) return getInitialHobbySchedules();
+    if (store == null) {
+      return showSampleData
+          ? getInitialHobbySchedules()
+          : const <HobbyScheduleItem>[];
+    }
     final rawIndex = store.readString(LocalStoreKeys.hobbySchedulesIndex);
     if (rawIndex == null) {
-      return getInitialHobbySchedules();
+      return showSampleData
+          ? getInitialHobbySchedules()
+          : const <HobbyScheduleItem>[];
     }
     final hobbyIds =
         _readHobbyIndexSafe(store, LocalStoreKeys.hobbySchedulesIndex);

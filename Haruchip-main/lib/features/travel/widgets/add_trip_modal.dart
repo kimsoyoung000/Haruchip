@@ -1,10 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/sample_data.dart';
-
 import '../../../core/theme/category_theme_repository.dart';
 import '../../../core/theme/category_theme_tokens.dart';
+import '../../../core/utils/compact_id.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../../friends/models/battle_tag_user.dart';
@@ -178,8 +180,9 @@ class _AddTripModalState extends ConsumerState<AddTripModal> {
     final result = await showInlineFriendInviteSheet(
       context,
       title: '동행 친구 초대',
-      subtitle: '내 친구를 선택하거나 닉네임#태그로 검색해 바로 친구 추가 후 초대할 수 있어요.',
+      subtitle: '내 친구 목록에서 여행을 함께할 동행 친구를 선택해 주세요.',
       allowMultiSelect: true,
+      friendsOnly: true,
       initialSelected: initialSelected,
       multiSubmitLabelPrefix: '동행 친구 선택',
     );
@@ -193,7 +196,7 @@ class _AddTripModalState extends ConsumerState<AddTripModal> {
     });
   }
 
-  void _saveTrip(List<_SelectableCompanion> availableFriends) {
+  Future<void> _saveTrip(List<_SelectableCompanion> availableFriends) async {
     final dest = _destinationController.text.trim();
     if (dest.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -202,89 +205,87 @@ class _AddTripModalState extends ConsumerState<AddTripModal> {
       return;
     }
 
+    final friendState = ref.read(friendSystemProvider);
+    final friendNotifier = ref.read(friendSystemProvider.notifier);
+    final friendByUid = {
+      for (final f in friendState.friends) f.uid: f,
+    };
+
+    // 기존 이미 연결(수락)된 동행인만 즉시 유지하고, 새로 선택한 친구는 V9 단일 여행 공유 요청으로 발송한다.
+    final existingIds = widget.initialTrip?.companionUserIds.toSet() ?? const <String>{};
+    final keptIds = _selectedFriendIds.where(existingIds.contains).toList();
+    final newlyInvitedIds = _selectedFriendIds
+        .where((uid) => !existingIds.contains(uid) && friendByUid.containsKey(uid))
+        .toList();
+
     final activeByUid = {
       for (final f in availableFriends) f.uid: f.nickname,
       ..._selectedNamesByUid,
     };
-
-    // 현재 선택된 친구 닉네임 + 이미 친구 목록에서 삭제되었더라도 기존에 보존되어 있던 닉네임 유지
-    final selectedNames = <String>[
-      for (final uid in _selectedFriendIds)
+    final keptNames = <String>[
+      for (final uid in keptIds)
         if (activeByUid[uid] != null) activeByUid[uid]!,
     ];
-
     final knownNicknames = activeByUid.values.toSet();
     final orphanPreserved = _preservedOrphanNames
         .where((name) => !knownNicknames.contains(name))
         .toList();
-
     final finalCompanionNames = <String>{
-      ...selectedNames,
+      ...keptNames,
       ...orphanPreserved,
     }.toList();
 
+    late final TripItem savedTrip;
     if (widget.initialTrip != null) {
-      final updated = widget.initialTrip!.copyWith(
+      savedTrip = widget.initialTrip!.copyWith(
         destination: dest,
         startDate: _startDate,
         endDate: _endDate,
-        companionUserIds: _selectedFriendIds.toList(),
+        companionUserIds: keptIds,
         companionNames: finalCompanionNames,
       );
-      ref.read(travelTripListProvider.notifier).updateTrip(updated);
-      if (!updated.detachedFromShared && updated.companionUserIds.isNotEmpty) {
-        final catId = updated.categoryId ?? widget.categoryId ?? 'travel';
-        ref.read(friendSystemProvider.notifier).syncSharedCalendarEvent(
-              eventId: 'travel-trip-${updated.id}',
-              categoryKey: 'travel',
-              categoryId: catId,
-              title: updated.destination,
-              startDate: updated.startDate,
-              endDate: updated.endDate,
-              sourceType: 'travel_trip',
-              isAllDay: true,
-              targetUids: updated.companionUserIds,
-              targetNames: updated.companionNames,
-              explicitRoomId: 'travel_${catId}_${updated.id}',
-            );
+      ref.read(travelTripListProvider.notifier).updateTrip(savedTrip);
+      if (!savedTrip.detachedFromShared && savedTrip.companionUserIds.isNotEmpty) {
+        unawaited(friendNotifier.pushSharedTripUpdate(savedTrip));
       }
-      Navigator.of(context).pop(updated);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('[$dest] 여행 정보가 수정되었습니다.')),
-      );
     } else {
-      final newTrip = TripItem(
-        id: 'trip-${DateTime.now().millisecondsSinceEpoch}',
+      savedTrip = TripItem(
+        id: generateCompactId('trip'),
         destination: dest,
         startDate: _startDate,
         endDate: _endDate,
         themeColorHex: '#0369A1',
-        companionUserIds: _selectedFriendIds.toList(),
-        companionNames: finalCompanionNames,
+        companionUserIds: const <String>[],
+        companionNames: const <String>[],
         categoryId: widget.categoryId,
       );
-      ref.read(travelTripListProvider.notifier).addTrip(newTrip);
-      if (newTrip.companionUserIds.isNotEmpty) {
-        final catId = newTrip.categoryId ?? widget.categoryId ?? 'travel';
-        ref.read(friendSystemProvider.notifier).syncSharedCalendarEvent(
-              eventId: 'travel-trip-${newTrip.id}',
-              categoryKey: 'travel',
-              categoryId: catId,
-              title: newTrip.destination,
-              startDate: newTrip.startDate,
-              endDate: newTrip.endDate,
-              sourceType: 'travel_trip',
-              isAllDay: true,
-              targetUids: newTrip.companionUserIds,
-              targetNames: newTrip.companionNames,
-              explicitRoomId: 'travel_${catId}_${newTrip.id}',
-            );
-      }
-      Navigator.of(context).pop(newTrip);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('[$dest] 여행이 등록되었습니다.')),
-      );
+      ref.read(travelTripListProvider.notifier).addTrip(savedTrip);
     }
+
+    var sentCount = 0;
+    final catId = savedTrip.categoryId ?? widget.categoryId;
+    for (final targetUid in newlyInvitedIds) {
+      final target = friendByUid[targetUid];
+      if (target == null) continue;
+      final res = await friendNotifier.sendCategoryShareRequest(
+        categoryKey: 'travel',
+        categoryId: catId,
+        categoryName: '여행',
+        target: target,
+        trip: savedTrip,
+      );
+      if (res.ok) sentCount++;
+    }
+
+    if (!mounted) return;
+    Navigator.of(context).pop(savedTrip);
+    final baseMsg = widget.initialTrip != null
+        ? '[$dest] 여행 정보가 수정되었습니다.'
+        : '[$dest] 여행이 등록되었습니다.';
+    final suffix = sentCount > 0 ? ' (동행 친구 $sentCount명에게 공유 요청 전송)' : '';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$baseMsg$suffix')),
+    );
   }
 
   @override
@@ -359,7 +360,9 @@ class _AddTripModalState extends ConsumerState<AddTripModal> {
             TextField(
               key: const Key('add_trip_destination_input'),
               controller: _destinationController,
+              maxLength: 200,
               decoration: InputDecoration(
+                counterText: '',
                 hintText: '예: 제주도 힐링 여행, 경주 1박 2일',
                 hintStyle:
                     const TextStyle(fontSize: 13, color: Color(0xFF9CA3AF)),

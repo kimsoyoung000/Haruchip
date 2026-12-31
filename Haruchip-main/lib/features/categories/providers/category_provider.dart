@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/icons/haruchip_icon_registry.dart';
 import '../../../core/theme/category_theme_config.dart';
 import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/utils/compact_id.dart';
 import '../../../services/storage/local_store.dart';
 import '../data/category_types.dart';
 import '../models/category.dart';
@@ -82,8 +83,6 @@ class CategoryListNotifier extends Notifier<List<Category>> {
     return upgradedList;
   }
 
-  static int _idCounter = 0;
-
   Category addCategory({
     required String categoryKey,
     required String name,
@@ -139,7 +138,7 @@ class CategoryListNotifier extends Notifier<List<Category>> {
 
     final now = DateTime.now();
     return Category(
-      id: 'cat-${now.microsecondsSinceEpoch}-${++_idCounter}',
+      id: generateCompactId('cat'),
       categoryKey: categoryKey,
       name: name,
       emoji: emoji,
@@ -175,7 +174,7 @@ class CategoryListNotifier extends Notifier<List<Category>> {
       final defaultPaletteKey = registry.resolveDefaultPaletteKey(type.key);
       seeded.add(
         Category(
-          id: 'cat-${DateTime.now().microsecondsSinceEpoch}-${type.key}',
+          id: generateCompactId('cat'),
           categoryKey: type.key,
           name: type.labelKo,
           emoji: type.emoji,

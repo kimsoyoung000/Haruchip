@@ -904,7 +904,9 @@ object HaruchipWidgetSupport {
             val onlyMine = if (widgetData.contains(myOnlyPrefKey)) {
                 widgetData.getBoolean(myOnlyPrefKey, defaultMyEventsOnly)
             } else {
-                payloadObj.optBoolean("myEventsOnly", defaultMyEventsOnly)
+                // defaultMyEventsOnly는 이미 인스턴스 > 크기별 > 전역 스타일 순으로 해석된 값이다.
+                // calendar_events_payload JSON에 항상 "myEventsOnly"가 존재하므로 덮어쓰지 않는다.
+                defaultMyEventsOnly
             }
 
             val arr = payloadObj.optJSONArray("events") ?: return emptyList()

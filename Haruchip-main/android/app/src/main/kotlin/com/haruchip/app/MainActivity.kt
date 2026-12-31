@@ -118,11 +118,33 @@ class MainActivity : FlutterFragmentActivity() {
                                 val prefs = HomeWidgetPlugin.getData(this)
                                 prefs.edit()
                                     .remove(HaruchipWidgetKeys.widgetStylePrefKey(widgetId))
+                                    .remove(HaruchipWidgetKeys.widgetPinnedItemPrefKey(widgetId))
+                                    .remove(HaruchipWidgetKeys.widgetMyEventsOnlyPrefKey(widgetId))
                                     .commit()
                                 result.success(true)
                             } else {
                                 result.success(false)
                             }
+                        } catch (_: Throwable) {
+                            result.success(false)
+                        }
+                    }
+                    "clearAllWidgetInstanceData" -> {
+                        try {
+                            val prefs = HomeWidgetPlugin.getData(this)
+                            val editor = prefs.edit()
+                            for (key in prefs.all.keys) {
+                                if (key.startsWith("widget_instance_") ||
+                                    key.startsWith("haruchip_widget_") ||
+                                    key.startsWith("widget_style_config_") ||
+                                    key.startsWith("pinned_dday_payload_")
+                                ) {
+                                    editor.remove(key)
+                                }
+                            }
+                            editor.commit()
+                            HaruchipWidgetSupport.refreshAllInstalledWidgets(this)
+                            result.success(true)
                         } catch (_: Throwable) {
                             result.success(false)
                         }

@@ -8,6 +8,7 @@ import '../../../core/theme/category_theme_repository.dart';
 import '../../../core/utils/safe_image_widget.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
+import '../../calendar/services/external_calendar_connector.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
 import '../../shared/widgets/event_sync_options_section.dart';
 import '../models/birthday_profile.dart';
@@ -88,6 +89,11 @@ class _BirthdayFriendModalState extends State<_BirthdayFriendModal>
     _syncNaver = friend?.syncNaver ?? false;
     _selectedRoomIds.addAll(friend?.roomLinks ?? const []);
     _syncRoom = _selectedRoomIds.isNotEmpty;
+    if (friend == null) {
+      final defaults = readDefaultExternalCalendarSync(context);
+      _syncGoogle = defaults.google;
+      _syncNaver = defaults.naver;
+    }
 
     _avatarType = friend?.avatarType ?? BirthdayAvatarType.customAvatar;
     _photoUrl = friend?.photoUrl;

@@ -447,9 +447,33 @@ class HaruChipIconRegistry {
     'simple_crown',
   ];
 
+  /// 키가 사진 소스(`file:`, `data:image`, `http(s)://`, `/api/files/`)인지 판별한다.
+  static bool isPhotoSource(String rawKey) {
+    final trimmed = rawKey.trim();
+    if (trimmed.isEmpty) return false;
+    return trimmed.startsWith(filePrefix) ||
+        trimmed.startsWith('data:image/') ||
+        trimmed.startsWith('http://') ||
+        trimmed.startsWith('https://') ||
+        trimmed.startsWith('/api/files/');
+  }
+
+  /// 서버 DB `VARCHAR(64)` `icon`/`avatar_icon` 컬럼에 안전하게 저장할 수 있는 키로 정제한다.
+  /// 사진 경로(`file:`/`data:image`/URL)나 64자 초과 문자열은 [fallback]으로 대체한다.
+  static String sanitizeServerIconKey(
+    String rawKey, {
+    String fallback = 'simple_heart',
+  }) {
+    final trimmed = rawKey.trim();
+    if (trimmed.isEmpty || isPhotoSource(trimmed) || trimmed.length > 64) {
+      return fallback;
+    }
+    return trimmed;
+  }
+
   /// 키에 해당하는 한국어 라벨 조회 (접근성/스낵바 안내용)
   static String labelForKey(String rawKey) {
-    if (rawKey.startsWith(filePrefix)) {
+    if (isPhotoSource(rawKey)) {
       return '내 사진';
     }
     final normalized = normalizeKey(rawKey);

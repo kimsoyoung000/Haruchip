@@ -936,6 +936,13 @@ class HomeWidgetSyncService {
         await bridge.save(HomeWidgetKeys.styleConfigKeyForSize(sizeKey), null);
         await bridge.save(HomeWidgetKeys.pinnedPayloadKeyForSize(sizeKey), null);
       }
+      if (Platform.isAndroid) {
+        try {
+          await const MethodChannel('com.haruchip.app/widget_nav')
+              .invokeMethod<bool>('clearAllWidgetInstanceData')
+              .timeout(const Duration(seconds: 2));
+        } catch (_) {}
+      }
       await bridge.updateWidgets();
     } catch (_) {
       // 테스트·미지원 환경 무시

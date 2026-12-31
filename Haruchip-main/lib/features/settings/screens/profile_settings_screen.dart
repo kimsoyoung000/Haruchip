@@ -17,6 +17,7 @@ import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
 import '../../../services/api/api_config.dart';
 import '../../../services/notification/push_service.dart';
+import '../../../services/storage/local_store.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../calendar/providers/calendar_display_settings_provider.dart';
 import '../../calendar/providers/schedule_room_provider.dart';
@@ -61,16 +62,37 @@ class ProfileSettingsScreen extends ConsumerStatefulWidget {
       _ProfileSettingsScreenState();
 }
 
+const String _kGroupSharedAlarmStoreKey = 'haruchip.settings.groupSharedAlarm.v1';
+
 class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
   // 외부 캘린더 실제 연동 시 전송 중 표시용 (§26: 지금은 전송이 없어 항상 false)
   final bool _isSyncing = false;
 
-  // 모임 공유 캘린더 알림 & 화면 잠금 토글 상태
+  // 모임 공유 캘린더 알림 토글 상태 (LocalStore 영속 저장)
   bool _groupSharedAlarmEnabled = true;
-  bool _screenLockEnabled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final saved = ref.read(localStoreProvider).readString(_kGroupSharedAlarmStoreKey);
+    if (saved == 'false') {
+      _groupSharedAlarmEnabled = false;
+    } else if (saved == 'true') {
+      _groupSharedAlarmEnabled = true;
+    }
+  }
+
+  void _persistGroupSharedAlarm(bool enabled) {
+    try {
+      ref
+          .read(localStoreProvider)
+          .writeString(_kGroupSharedAlarmStoreKey, enabled ? 'true' : 'false');
+    } catch (_) {}
+  }
 
   Future<void> _handleGroupSharedAlarmToggle(bool enabled) async {
     if (!enabled) {
+      _persistGroupSharedAlarm(false);
       setState(() => _groupSharedAlarmEnabled = false);
       return;
     }
@@ -83,9 +105,11 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
     if (outcome.isUsable) {
       ref.read(appPermissionsProvider.notifier).setPermission('notification', true);
       unawaited(PushService.instance.syncRegistrationIfAuthorized());
+      _persistGroupSharedAlarm(true);
       setState(() => _groupSharedAlarmEnabled = true);
       return;
     }
+    _persistGroupSharedAlarm(false);
     setState(() => _groupSharedAlarmEnabled = false);
     if (outcome == NativePermissionOutcome.permanentlyDenied) {
       await showPermanentlyDeniedSettingsDialog(
@@ -111,14 +135,27 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
     final currentProfile = ref.read(friendSystemProvider).myProfile;
     final picked = await showHaruChipIconPicker(
       context,
-      initialIconKey: currentProfile.avatarIcon,
+      initialIconKey: currentProfile.photoUrl?.isNotEmpty == true
+          ? currentProfile.photoUrl
+          : currentProfile.avatarIcon,
       title: '프로필 아이콘 선택',
     );
     if (picked == null || !mounted) return;
-    ref.read(friendSystemProvider.notifier).updateMyProfile(
-          avatarIcon: picked,
-          clearPhotoUrl: true,
-        );
+    if (HaruChipIconRegistry.isPhotoSource(picked)) {
+      ref.read(friendSystemProvider.notifier).updateMyProfile(
+            photoUrl: picked,
+          );
+    } else {
+      ref.read(friendSystemProvider.notifier).updateMyProfile(
+            avatarIcon: HaruChipIconRegistry.sanitizeServerIconKey(
+              picked,
+              fallback: HaruChipIconRegistry.sanitizeServerIconKey(
+                currentProfile.avatarIcon,
+              ),
+            ),
+            clearPhotoUrl: true,
+          );
+    }
     final updated = ref.read(friendSystemProvider).myProfile;
     ref.read(scheduleRoomsProvider.notifier).syncGlobalProfileToRooms(
           uid: updated.uid,
@@ -1369,61 +1406,21 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
                       },
                     ),
                     _buildDivider(),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 10,
-                      ),
-                      child: Row(
-                        children: [
-                          _buildLeadingIconBox(
-                            Icons.lock_outline_rounded,
-                            AppColors.chipYellowText,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  '화면 잠금 설정',
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.protoHeading,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '생체인증 / PIN으로 내 하루칩 기록 보호',
-                                  style: AppTypography.caption.copyWith(
-                                    color: AppColors.protoSubtitle,
-                                    fontSize: 11,
-                                  ),
-                                ),
-                              ],
+                    _buildSettingsTile(
+                      icon: Icons.lock_outline_rounded,
+                      title: '화면 잠금 설정',
+                      subtitle: '생체인증 / PIN 보호 (추후 업데이트 예정)',
+                      badgeText: '준비 중',
+                      onTap: () {
+                        ScaffoldMessenger.of(context)
+                          ..hideCurrentSnackBar()
+                          ..showSnackBar(
+                            const SnackBar(
+                              content: Text('생체인증/PIN 화면 잠금 기능은 다음 업데이트에서 제공될 예정이에요.'),
+                              behavior: SnackBarBehavior.floating,
                             ),
-                          ),
-                          Switch.adaptive(
-                            value: _screenLockEnabled,
-                            activeTrackColor: AppColors.chipGoldOutline,
-                            onChanged: (v) {
-                              setState(() => _screenLockEnabled = v);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    v
-                                        ? '화면 잠금(생체인증/PIN)이 활성화되었습니다.'
-                                        : '화면 잠금이 해제되었습니다.',
-                                  ),
-                                  behavior: SnackBarBehavior.floating,
-                                  duration: const Duration(seconds: 1),
-                                ),
-                              );
-                            },
-                          ),
-                        ],
-                      ),
+                          );
+                      },
                     ),
                     _buildDivider(),
                     _buildSettingsTile(

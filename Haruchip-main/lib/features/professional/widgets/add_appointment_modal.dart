@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/category_theme_repository.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
+import '../../calendar/services/external_calendar_connector.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
 import '../../shared/widgets/event_sync_options_section.dart';
 import '../models/appointment_model.dart';
@@ -78,6 +79,11 @@ class _AddAppointmentModalState extends State<_AddAppointmentModal> {
     _syncNaver = item?.syncNaver ?? false;
     _selectedRoomIds.addAll(item?.roomLinks ?? const []);
     _syncRoom = _selectedRoomIds.isNotEmpty;
+    if (item == null) {
+      final defaults = readDefaultExternalCalendarSync(context);
+      _syncGoogle = defaults.google;
+      _syncNaver = defaults.naver;
+    }
   }
 
   @override

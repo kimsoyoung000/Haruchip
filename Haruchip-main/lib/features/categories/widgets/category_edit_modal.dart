@@ -109,8 +109,20 @@ class _CategoryEditModalState extends State<CategoryEditModal>
         imageQuality: 85,
       );
       if (picked != null) {
-        final safeImageSource = await xFileToSafeImageSource(picked);
+        final safeImageSource = await uploadOrSafeImageSource(
+          picked,
+          folder: 'category-background',
+        );
         if (mounted) {
+          if (safeImageSource == null || safeImageSource.isEmpty) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('배경 사진 업로드에 실패했어요. 잠시 후 다시 시도해주세요.'),
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+            return;
+          }
           setState(() {
             _photoBgPath = safeImageSource;
           });
@@ -178,9 +190,22 @@ class _CategoryEditModalState extends State<CategoryEditModal>
       currentMeta.remove('paletteKey');
     }
 
+    final isPickedPhotoIcon = HaruChipIconRegistry.isPhotoSource(_selectedIcon);
+    final safeIcon = HaruChipIconRegistry.sanitizeServerIconKey(
+      _selectedIcon,
+      fallback: HaruChipIconRegistry.sanitizeServerIconKey(
+        widget.category.icon,
+      ),
+    );
+    if (isPickedPhotoIcon) {
+      currentMeta['iconPhotoUrl'] = _selectedIcon;
+    } else {
+      currentMeta.remove('iconPhotoUrl');
+    }
+
     final updatedCategory = widget.category.copyWith(
       name: name.isEmpty ? widget.category.name : name,
-      icon: _selectedIcon,
+      icon: safeIcon,
       colorHex: normalizedHex,
       metadata: currentMeta,
       background: BackgroundConfig(
@@ -460,6 +485,7 @@ class _CategoryEditModalState extends State<CategoryEditModal>
         const SizedBox(height: 8),
         TextField(
           controller: _nameController,
+          maxLength: 50,
           onChanged: (_) => setState(() {}),
           style: const TextStyle(
             fontSize: 15.5,
@@ -467,6 +493,7 @@ class _CategoryEditModalState extends State<CategoryEditModal>
             color: AppColors.protoHeading,
           ),
           decoration: InputDecoration(
+            counterText: '',
             hintText: '카테고리 이름을 입력하세요 (예: 커플, 우리 여행)',
             filled: true,
             fillColor: Colors.white,

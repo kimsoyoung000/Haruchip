@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import '../../../core/utils/compact_id.dart';
 import '../logic/fandom_schedule_builder.dart';
 import '../models/dday_model.dart';
 
@@ -72,6 +73,9 @@ class CoupleCategoryController {
     final start = DateTime(startDate.year, startDate.month, startDate.day);
 
     final result = <DDayModel>[];
+    final scopeToken = categoryId.trim().isNotEmpty
+        ? toCompactAsciiToken(categoryId, maxLength: 12)
+        : generateCompactSuffix(8);
 
     // 100일 단위 (100일 ~ 1000일)
     for (var n = 100; n <= 1000; n += 100) {
@@ -79,7 +83,7 @@ class CoupleCategoryController {
       if (!target.isBefore(today)) {
         result.add(
           DDayModel(
-            id: 'couple-anniv-$n',
+            id: 'cp-${n}d-$scopeToken',
             categoryId: categoryId,
             categoryKey: 'couple',
             title: '$n일',
@@ -101,7 +105,7 @@ class CoupleCategoryController {
       if (!target.isBefore(today)) {
         result.add(
           DDayModel(
-            id: 'couple-anniv-${years}y',
+            id: 'cp-${years}y-$scopeToken',
             categoryId: categoryId,
             categoryKey: 'couple',
             title: '$years주년',

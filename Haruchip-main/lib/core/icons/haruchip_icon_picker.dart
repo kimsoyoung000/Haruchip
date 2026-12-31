@@ -6,7 +6,8 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../design_system/colors.dart';
 import '../../design_system/typography.dart';
-import '../utils/safe_image_widget.dart';
+import '../../features/categories/services/image_upload_service.dart';
+import '../../services/auth/auth_service.dart';
 import 'haruchip_icon_registry.dart';
 import 'haruchip_icon_viewer.dart';
 import '../../shared/widgets/app_modal_bottom_sheet.dart';
@@ -75,11 +76,10 @@ class _HaruChipIconPickerState extends State<HaruChipIconPicker>
         ? HaruChipIconStyle.line
         : HaruChipIconStyle.simple;
 
-    final initialTabIndex = widget.enablePhotoTab &&
-            (initial.startsWith(HaruChipIconRegistry.filePrefix) ||
-                isDataImageUri(initial))
-        ? 1
-        : 0;
+    final initialTabIndex =
+        widget.enablePhotoTab && HaruChipIconRegistry.isPhotoSource(initial)
+            ? 1
+            : 0;
     _tabController = TabController(
       length: widget.enablePhotoTab ? 2 : 1,
       vsync: this,
@@ -108,10 +108,36 @@ class _HaruChipIconPickerState extends State<HaruChipIconPicker>
         return;
       }
 
-      if (kIsWeb) {
-        final safeDataUri = await xFileToSafeImageSource(picked);
+      // 로그인 상태에서는 Base64 / 로컬 경로 대신 서버 `/api/files`로 업로드한 URL을 반환한다.
+      if (AuthService.instance.isLoggedIn && AuthService.instance.api != null) {
+        final uploadedUrl = await ImageUploadService().uploadXFile(
+          picked,
+          folder: 'avatar',
+        );
         if (!mounted) return;
-        Navigator.of(context).pop(safeDataUri);
+        if (uploadedUrl != null && uploadedUrl.isNotEmpty) {
+          Navigator.of(context).pop(uploadedUrl);
+          return;
+        }
+        setState(() => _isPickingPhoto = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('사진 업로드에 실패했어요. 네트워크 상태를 확인하고 다시 시도해주세요.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
+
+      if (kIsWeb) {
+        if (!mounted) return;
+        setState(() => _isPickingPhoto = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('사진 업로드는 로그인 후 이용할 수 있어요.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
         return;
       }
 

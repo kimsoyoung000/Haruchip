@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:developer' as developer;
 
 import '../api/haruchip_api.dart';
@@ -62,9 +63,12 @@ class ApiUserDataRemote implements UserDataRemote {
 
   @override
   Future<void> save(String uid, String key, String value) async {
-    if (value.length > kMaxRemoteValueBytes) {
-      developer.log('skip remote save of $key: too large (${value.length})',
-          name: 'Haruchip.UserData');
+    final byteLength = utf8.encode(value).length;
+    if (byteLength > kMaxRemoteValueBytes) {
+      developer.log(
+        'skip remote save of $key: too large ($byteLength UTF-8 bytes)',
+        name: 'Haruchip.UserData',
+      );
       return;
     }
     await _api.put<void>('/api/users/me/app-data/${Uri.encodeComponent(key)}', data: {'json': value});

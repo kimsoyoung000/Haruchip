@@ -15,6 +15,7 @@ import '../../../services/calendar/external_calendar_push_service.dart';
 import '../../../services/storage/user_session.dart';
 import '../../../shared/widgets/app_skeleton.dart';
 import '../../calendar/providers/schedule_room_provider.dart';
+import '../../calendar/services/external_calendar_connector.dart';
 import '../../friends/widgets/partner_soft_dropdown_button.dart';
 import '../logic/repeat_rule.dart';
 import '../../military/widgets/military_category_view.dart';
@@ -577,10 +578,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
                   );
                 }
                 if (mirror.calendarSync.google || mirror.calendarSync.naver) {
-                  ExternalCalendarPushService.instance.pushPlanItem(
-                    item: mirror,
-                    categoryColorHex: _category.colorHex,
-                  );
+                  _pushToExternalCalendars(mirror);
                 }
               }
             }
@@ -592,6 +590,21 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
         // 설정 폼이 없는 카테고리는 즉시 진입
         break;
     }
+  }
+
+  void _pushToExternalCalendars(PlanItem item) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    unawaited(
+      ExternalCalendarPushService.instance
+          .pushPlanItem(
+            item: item,
+            categoryColorHex: _category.colorHex,
+          )
+          .then((results) {
+        if (!mounted) return;
+        notifyExternalCalendarPushResults(messenger, results);
+      }),
+    );
   }
 
   void _reloadCategory() {
@@ -966,10 +979,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
         );
       }
       if (savedItem.calendarSync.google || savedItem.calendarSync.naver) {
-        ExternalCalendarPushService.instance.pushPlanItem(
-          item: savedItem,
-          categoryColorHex: _category.colorHex,
-        );
+        _pushToExternalCalendars(savedItem);
       }
     }
   }
@@ -1172,10 +1182,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
           );
         }
         if (savedItem.calendarSync.google || savedItem.calendarSync.naver) {
-          ExternalCalendarPushService.instance.pushPlanItem(
-            item: savedItem,
-            categoryColorHex: _category.colorHex,
-          );
+          _pushToExternalCalendars(savedItem);
         }
       } else {
         planNotifier.removeItem(g.id);
@@ -1208,8 +1215,8 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
           );
         }
         if (g.deadline != null && (g.syncGoogle || g.syncNaver)) {
-          ExternalCalendarPushService.instance.pushPlanItem(
-            item: PlanItem(
+          _pushToExternalCalendars(
+            PlanItem(
               id: g.id,
               title: g.title,
               date: g.deadline!,
@@ -1218,7 +1225,6 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
               calendarSync: syncFlags,
               roomLinks: g.roomLinks,
             ),
-            categoryColorHex: _category.colorHex,
           );
         }
       }
@@ -1406,10 +1412,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
         );
       }
       if (savedItem.calendarSync.google || savedItem.calendarSync.naver) {
-        ExternalCalendarPushService.instance.pushPlanItem(
-          item: savedItem,
-          categoryColorHex: _category.colorHex,
-        );
+        _pushToExternalCalendars(savedItem);
       }
     }
   }
@@ -1528,10 +1531,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
         );
       }
       if (r.syncGoogle || r.syncNaver) {
-        ExternalCalendarPushService.instance.pushPlanItem(
-          item: synthetic,
-          categoryColorHex: _category.colorHex,
-        );
+        _pushToExternalCalendars(synthetic);
       }
     }
     unawaited(syncHomeWidgetsFromWidgetRef(ref));
@@ -1910,10 +1910,7 @@ boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 8
           );
         }
         if (merged.calendarSync.google || merged.calendarSync.naver) {
-          ExternalCalendarPushService.instance.pushPlanItem(
-            item: merged,
-            categoryColorHex: _category.colorHex,
-          );
+          _pushToExternalCalendars(merged);
         }
       }
     }

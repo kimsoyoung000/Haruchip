@@ -13,6 +13,7 @@ import '../../../services/calendar/external_calendar_push_service.dart';
 import '../../../services/notification/push_service.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../categories/providers/category_provider.dart';
+import '../../friends/providers/friend_system_provider.dart';
 import '../../home/screens/trash_bin_screen.dart';
 import '../../onboarding/providers/app_permissions_provider.dart';
 import '../../onboarding/screens/login_screen.dart';
@@ -29,16 +30,11 @@ import 'storage_manager_screen.dart';
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
-  static const String userUniqueCode = 'HARU-8921-X9';
-
   @override
   ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  // 계정 및 유저 고유 코드
-  static const String _userUniqueCode = 'HARU-8921-X9';
-
   // 캘린더 연동 상태
   bool _googleCalendarEnabled = true;
   String _selectedGoogleCalendar = '하루칩 전용 캘린더';
@@ -58,18 +54,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _soundEnabled = true;
   bool _vibrationEnabled = true;
 
-  void _copyUserCode() {
-    Clipboard.setData(const ClipboardData(text: _userUniqueCode));
+  void _copyUserCode(String code) {
+    Clipboard.setData(ClipboardData(text: code));
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('✨ 고유 유저 코드가 클립보드에 복사되었습니다! ($userUniqueCode)', style: TextStyle(fontWeight: FontWeight.bold)),
+      SnackBar(
+        content: Text('✨ 내 프로필 핸들이 클립보드에 복사되었습니다! ($code)', style: const TextStyle(fontWeight: FontWeight.bold)),
         behavior: SnackBarBehavior.floating,
-        duration: Duration(seconds: 2),
+        duration: const Duration(seconds: 2),
       ),
     );
   }
-
-  static const String userUniqueCode = _userUniqueCode;
 
   /// (2026-12-02 §26) 예전엔 0.9초 뒤 "동기화 완료"를 띄웠지만 실제로는 아무것도 보내지 않았다.
   /// 외부 캘린더 실제 연동 전까지는 사실대로 안내한다. (하루칩 데이터는 저장할 때마다 계정에 자동 저장된다)
@@ -331,32 +325,44 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text('고유 유저 식별 코드', style: TextStyle(fontSize: 13, color: AppColors.protoSubtitle, fontWeight: FontWeight.w600)),
-                            const SizedBox(height: 4),
-                            Text(_userUniqueCode, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.protoHeading, letterSpacing: 0.5)),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      OutlinedButton.icon(
-                        onPressed: _copyUserCode,
-                        icon: const Icon(Icons.copy_rounded, size: 14),
-                        label: const Text('코드 복사'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF007AFF),
-                          side: const BorderSide(color: Color(0xFFBFDBFE)),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        ),
-                      ),
-                    ],
+                  Builder(
+                    builder: (context) {
+                      final myProfile = ref.watch(friendSystemProvider).myProfile;
+                      final currentUser = ref.watch(currentUserProvider);
+                      final handle = myProfile.fullHandle.trim().isNotEmpty
+                          ? myProfile.fullHandle
+                          : (currentUser?.uid.isNotEmpty == true
+                              ? currentUser!.uid
+                              : '미설정');
+                      final canCopy = handle != '미설정';
+                      return Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text('내 프로필 코드', style: TextStyle(fontSize: 13, color: AppColors.protoSubtitle, fontWeight: FontWeight.w600)),
+                                const SizedBox(height: 4),
+                                Text(handle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.protoHeading, letterSpacing: 0.5)),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          OutlinedButton.icon(
+                            onPressed: canCopy ? () => _copyUserCode(handle) : null,
+                            icon: const Icon(Icons.copy_rounded, size: 14),
+                            label: const Text('코드 복사'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF007AFF),
+                              side: const BorderSide(color: Color(0xFFBFDBFE)),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                   const Divider(height: 24, color: Color(0xFFF3F4F6)),
                   // 실제 로그인한 방식만 '연동됨'
@@ -714,7 +720,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             Center(
               child: Column(
                 children: [
-                  Text('하루칩 (Haruchip) v2.5.0', style: AppTypography.caption.copyWith(color: AppColors.protoSubtitle, fontWeight: FontWeight.bold)),
+                  Text('하루칩 (Haruchip) v1.0.0', style: AppTypography.caption.copyWith(color: AppColors.protoSubtitle, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 4),
                   Text('Made with ❤️ for everyone who cherishes every day', style: AppTypography.caption.copyWith(fontSize: 11, color: const Color(0xFF9CA3AF))),
                 ],

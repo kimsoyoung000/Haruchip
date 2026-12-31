@@ -486,13 +486,53 @@ class ExternalCalendarPushService {
   }) async {
     final results = <CalendarPushResult>[];
 
+    // 시간 지정 일정(!isAllDay)은 PlanItem.deadlineTime / endDeadlineTime 을
+    // DateTime 에 합성해 00:00~01:00 으로 고정 등록되는 버그를 방지한다.
+    DateTime effectiveStart = item.date;
+    DateTime? effectiveEnd = item.endDate;
+    if (!item.isAllDay && item.deadlineTime != null) {
+      effectiveStart = DateTime(
+        item.date.year,
+        item.date.month,
+        item.date.day,
+        item.deadlineTime!.hour,
+        item.deadlineTime!.minute,
+      );
+      if (item.endDeadlineTime != null) {
+        final endBase = item.endDate ?? item.date;
+        final candidateEnd = DateTime(
+          endBase.year,
+          endBase.month,
+          endBase.day,
+          item.endDeadlineTime!.hour,
+          item.endDeadlineTime!.minute,
+        );
+        effectiveEnd = candidateEnd.isAfter(effectiveStart)
+            ? candidateEnd
+            : effectiveStart.add(const Duration(hours: 1));
+      } else if (item.endDate != null) {
+        final candidateEnd = DateTime(
+          item.endDate!.year,
+          item.endDate!.month,
+          item.endDate!.day,
+          item.deadlineTime!.hour,
+          item.deadlineTime!.minute,
+        ).add(const Duration(hours: 1));
+        effectiveEnd = candidateEnd.isAfter(effectiveStart)
+            ? candidateEnd
+            : effectiveStart.add(const Duration(hours: 1));
+      } else {
+        effectiveEnd = null;
+      }
+    }
+
     if (item.calendarSync.google) {
       final gResult = await pushToGoogleCalendar(
         planId: item.id,
         calendarId: googleCalendarId ?? selectedGoogleCalendarId,
         title: item.title,
-        startDate: item.date,
-        endDate: item.endDate,
+        startDate: effectiveStart,
+        endDate: effectiveEnd,
         isAllDay: item.isAllDay,
         categoryKey: item.categoryKey,
         colorHex: categoryColorHex,
@@ -507,8 +547,8 @@ class ExternalCalendarPushService {
         planId: item.id,
         calendarId: naverCalendarId ?? selectedNaverCalendarId,
         title: item.title,
-        startDate: item.date,
-        endDate: item.endDate,
+        startDate: effectiveStart,
+        endDate: effectiveEnd,
         isAllDay: item.isAllDay,
         reminder: item.reminder,
         repeatConfig: item.repeatConfig,

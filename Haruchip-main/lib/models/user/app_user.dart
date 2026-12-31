@@ -84,6 +84,7 @@ class AppUser {
     String? photoUrl,
     this.avatarIcon = 'simple_chick',
     this.marketingAgreedAt,
+    this.requiredTermsAgreed = false,
     this.isDeleted = false,
     this.nicknameConfirmed = true,
     DateTime? createdAt,
@@ -118,6 +119,9 @@ class AppUser {
   /// 마케팅 수신 동의 일시 (미동의 시 null)
   final DateTime? marketingAgreedAt;
 
+  /// 필수 이용약관·개인정보처리방침 동의 여부 (서버 `AppUserResponse.requiredTermsAgreed`)
+  final bool requiredTermsAgreed;
+
   /// 회원 탈퇴(Soft Delete) 여부 (기본값: false)
   final bool isDeleted;
 
@@ -150,6 +154,7 @@ class AppUser {
     String? avatarIcon,
     DateTime? marketingAgreedAt,
     bool clearMarketingAgreedAt = false,
+    bool? requiredTermsAgreed,
     bool? isDeleted,
     bool? nicknameConfirmed,
     DateTime? createdAt,
@@ -168,6 +173,7 @@ class AppUser {
       marketingAgreedAt: clearMarketingAgreedAt
           ? null
           : (marketingAgreedAt ?? this.marketingAgreedAt),
+      requiredTermsAgreed: requiredTermsAgreed ?? this.requiredTermsAgreed,
       isDeleted: isDeleted ?? this.isDeleted,
       nicknameConfirmed: nicknameConfirmed ?? this.nicknameConfirmed,
       createdAt: createdAt ?? _createdAt,
@@ -189,6 +195,7 @@ class AppUser {
         'avatarIcon': avatarIcon,
         if (marketingAgreedAt != null)
           'marketingAgreedAt': marketingAgreedAt!.toIso8601String(),
+        'requiredTermsAgreed': requiredTermsAgreed,
         'isDeleted': isDeleted,
         'nicknameConfirmed': nicknameConfirmed,
         'createdAt': createdAt.toIso8601String(),
@@ -212,6 +219,7 @@ class AppUser {
       marketingAgreedAt: json['marketingAgreedAt'] != null
           ? DateTime.tryParse(json['marketingAgreedAt'].toString())
           : null,
+      requiredTermsAgreed: json['requiredTermsAgreed'] as bool? ?? false,
       isDeleted: json['isDeleted'] as bool? ?? false,
       nicknameConfirmed: json['nicknameConfirmed'] as bool? ?? true,
       createdAt: json['createdAt'] != null
@@ -232,6 +240,7 @@ class AppUser {
         other.profileImageUrl == profileImageUrl &&
         other.avatarIcon == avatarIcon &&
         other.marketingAgreedAt == marketingAgreedAt &&
+        other.requiredTermsAgreed == requiredTermsAgreed &&
         other.isDeleted == isDeleted &&
         other.nicknameConfirmed == nicknameConfirmed &&
         other._createdAt == _createdAt;
@@ -247,6 +256,7 @@ class AppUser {
         profileImageUrl,
         avatarIcon,
         marketingAgreedAt,
+        requiredTermsAgreed,
         isDeleted,
         nicknameConfirmed,
         _createdAt,

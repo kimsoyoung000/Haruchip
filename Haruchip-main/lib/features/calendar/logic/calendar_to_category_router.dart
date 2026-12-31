@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/utils/compact_id.dart';
 import '../../categories/logic/category_entry_mirrors.dart';
 import '../../categories/logic/repeat_rule.dart';
 import '../../categories/models/baby_profile.dart';
@@ -339,8 +340,12 @@ abstract class CalendarCategoryHandler {
 
 DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
-String _newId(String prefix) =>
-    '$prefix-${DateTime.now().microsecondsSinceEpoch}';
+String _newId(String prefix) {
+  // prefix에 기존 catId 등 긴 문자열이 섞여 들어와도 첫 토큰만 사용해
+  // 항상 32자 이하 순수 ASCII(영문·숫자·`-`) 랜덤 ID를 발급한다.
+  final head = prefix.split('-').first;
+  return generateCompactId(head.isEmpty ? 'id' : head);
+}
 
 String _formatTimeOfDay(TimeOfDay t) =>
     '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
@@ -387,7 +392,6 @@ List<PlanItem> _saveAsPlanItems(
       ? endDay.difference(startDay).inDays
       : 0;
 
-  final nowMicro = DateTime.now().microsecondsSinceEpoch;
   final items = <PlanItem>[];
 
   if (effectiveRepeat.type != RepeatType.none) {
@@ -400,7 +404,7 @@ List<PlanItem> _saveAsPlanItems(
       final d = dates[i];
       items.add(
         PlanItem(
-          id: '${idPrefix}_${nowMicro}_$i',
+          id: _newId(idPrefix),
           categoryKey: effectiveKey,
           categoryInstanceId: effectiveInstanceId,
           photoUrl: draft.photoUrl,
@@ -421,7 +425,7 @@ List<PlanItem> _saveAsPlanItems(
     reader.read(planListProvider.notifier).addItems(items);
   } else {
     final item = PlanItem(
-      id: '${idPrefix}_$nowMicro',
+      id: _newId(idPrefix),
       categoryKey: effectiveKey,
       categoryInstanceId: effectiveInstanceId,
       photoUrl: draft.photoUrl,
@@ -1293,8 +1297,9 @@ class WeddingCalendarHandler extends CalendarCategoryHandler {
     // 1) '청첩장 모임' 선택 시 결혼 준비 청첩장 모임 섹션에 즉시 등록 + 캘린더/파트너 동기화
     if (draft.weddingTargetMode ==
         WeddingCalendarTargetMode.invitationMeeting) {
+      final meetingId = 'm${generateCompactSuffix(12)}';
       final meeting = WeddingInvitationMeeting(
-        id: _newId('meeting-$catId'),
+        id: meetingId,
         title: draft.title.trim(),
         meetingDate: startDay,
         affiliation: GuestAffiliation.joint,
@@ -1304,7 +1309,7 @@ class WeddingCalendarHandler extends CalendarCategoryHandler {
           .addMeeting(meeting);
 
       final syncedPlan = PlanItem(
-        id: 'plan-wedding-meet-$catId-${meeting.id}',
+        id: 'plan-wedding-meet-${meeting.id}',
         title: '💌 ${meeting.title}',
         date: startDay,
         categoryKey: 'wedding',
@@ -1319,7 +1324,7 @@ class WeddingCalendarHandler extends CalendarCategoryHandler {
 
       _syncWeddingEventWithPartner(
         reader,
-        eventId: 'wedding-meet-$catId-${meeting.id}',
+        eventId: 'wed-meet-${meeting.id}',
         categoryId: catId,
         title: '💌 ${meeting.title}',
         startDay: startDay,
@@ -1673,10 +1678,17 @@ class BabyCalendarHandler extends CalendarCategoryHandler {
           );
         }
 
-        // BabyProfile 예방접종/검진 항목과 연결된 D-Day PlanItem 업서트
+        // BabyProfile 예방접종/검진 항목과 연결된 D-Day PlanItem 업서트 (전역 PK 충돌 방지를 위해 랜덤 ID 사용)
         final displayTitle = matched?.title ?? draft.title.trim();
-        final linkedPlanId = 'baby-health-${liveCat.id}-$targetId';
-        final existingLinked = plans.where((p) => p.id == linkedPlanId);
+        final existingLinked = plans.where(
+          (p) =>
+              p.categoryKey == 'baby' &&
+              p.categoryInstanceId == liveCat.id &&
+              p.title == displayTitle,
+        );
+        final linkedPlanId = existingLinked.isNotEmpty
+            ? existingLinked.first.id
+            : generateCompactId('baby-h');
         final planItem = PlanItem(
           id: linkedPlanId,
           title: displayTitle,

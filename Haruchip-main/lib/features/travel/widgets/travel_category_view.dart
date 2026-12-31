@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/sample_data.dart';
 import '../../../core/theme/category_theme_repository.dart';
 import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/app_spacing.dart';
@@ -161,6 +162,7 @@ class _TravelCategoryViewState extends ConsumerState<TravelCategoryView> {
           )
           .toList();
     }
+    if (!showSampleData) return const [];
     return kDiscoverableSampleUsers
         .map(
           (u) => _CompanionCandidate(
@@ -1940,7 +1942,8 @@ class _TravelArchiveModalSheet extends ConsumerWidget {
     FriendSystemState friendState,
   ) {
     final byUid = <String, String>{
-      for (final u in kDiscoverableSampleUsers) u.uid: u.nickname,
+      if (showSampleData)
+        for (final u in kDiscoverableSampleUsers) u.uid: u.nickname,
       for (final f in friendState.friends) f.uid: f.nickname,
     };
     final result = <String>[];

@@ -199,8 +199,10 @@ class _AddRoomEventDialogState extends State<_AddRoomEventDialog> {
                     const SizedBox(height: 6),
                     TextField(
                       controller: _titleController,
+                      maxLength: 200,
                       style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                       decoration: InputDecoration(
+                        counterText: '',
                         hintText: '예: 1차 회식, 팀 주간회의, 정기 모임',
                         filled: true,
                         fillColor: const Color(0xFFF8FAFC),
@@ -332,8 +334,10 @@ class _AddRoomEventDialogState extends State<_AddRoomEventDialog> {
                     const SizedBox(height: 6),
                     TextField(
                       controller: _locationController,
+                      maxLength: 200,
                       style: const TextStyle(fontSize: 14),
                       decoration: InputDecoration(
+                        counterText: '',
                         hintText: '예: 강남역 3번 출구 스타벅스',
                         prefixIcon: const Icon(Icons.place_outlined, size: 18, color: Color(0xFF64748B)),
                         filled: true,
@@ -358,9 +362,11 @@ class _AddRoomEventDialogState extends State<_AddRoomEventDialog> {
                     const SizedBox(height: 6),
                     TextField(
                       controller: _memoController,
+                      maxLength: 1000,
                       maxLines: 2,
                       style: const TextStyle(fontSize: 14),
                       decoration: InputDecoration(
+                        counterText: '',
                         hintText: '준비물, 공지사항 등 메모 입력',
                         filled: true,
                         fillColor: const Color(0xFFF8FAFC),

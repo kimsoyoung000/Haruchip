@@ -557,6 +557,9 @@ class _ScheduleRoomDetailScreenState
     required bool fromMyCalendar,
   }) {
     final linkedPlanId = ev.linkedEntityId ??
+        ref
+            .read(scheduleRoomsProvider.notifier)
+            .planIdForMirrorEvent(room.id, ev.id) ??
         (ev.id.startsWith('mycal-')
             ? ev.id.substring('mycal-'.length)
             : (ev.id.startsWith('room-plan-')
@@ -1448,7 +1451,9 @@ class _ScheduleRoomDetailScreenState
               Expanded(
                 child: TextField(
                   controller: _meetingCommentController,
+                  maxLength: 1000,
                   decoration: InputDecoration(
+                    counterText: '',
                     hintText: '예: 참석! 7시쯤 도착해요',
                     isDense: true,
                     filled: true,

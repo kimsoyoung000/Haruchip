@@ -5,13 +5,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/icons/haruchip_icon_viewer.dart';
 import '../../../core/theme/category_theme_repository.dart';
+import '../../../core/utils/compact_id.dart';
 import '../../../design_system/app_spacing.dart';
 import '../../../design_system/app_typography.dart';
 import '../../calendar/logic/calendar_to_category_router.dart';
 import '../../calendar/logic/smart_time_shift.dart';
 import '../../calendar/models/schedule_room.dart';
 import '../../calendar/providers/schedule_room_provider.dart';
+import '../../calendar/services/external_calendar_connector.dart';
 import '../../calendar/widgets/themed_color_palette_sheet.dart';
+import '../../onboarding/providers/calendar_integration_provider.dart';
 import '../../categories/logic/fandom_schedule_builder.dart';
 import '../../categories/logic/repeat_rule.dart';
 import '../../categories/models/category.dart';
@@ -361,6 +364,9 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
       _syncNaver = item.calendarSync.naver;
       _selectedRoomIds.addAll(item.roomLinks);
     } else {
+      final integrated = ref.read(calendarIntegrationProvider);
+      _syncGoogle = integrated.contains('google');
+      _syncNaver = integrated.contains('naver');
       if (widget.initialRoomId != null) {
         _selectedRoomIds.add(widget.initialRoomId!);
       }
@@ -541,11 +547,16 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
       LocalPushNotificationService.instance.schedulePlanReminder(item);
 
       // External calendar push
-      ExternalCalendarPushService.instance.pushPlanItem(
-        item: item,
-        googleCalendarId: _selectedGoogleCalendarId,
-        naverCalendarId: _selectedNaverCalendarId,
-        categoryColorHex: selectedCatColorHex,
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      unawaited(
+        ExternalCalendarPushService.instance
+            .pushPlanItem(
+              item: item,
+              googleCalendarId: _selectedGoogleCalendarId,
+              naverCalendarId: _selectedNaverCalendarId,
+              categoryColorHex: selectedCatColorHex,
+            )
+            .then((res) => notifyExternalCalendarPushResults(messenger, res)),
       );
     } else {
       final isRoomMode =
@@ -639,7 +650,7 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                 final planCat = planCats.isNotEmpty
                     ? planCats.first
                     : Category(
-                        id: 'plan',
+                        id: generateCompactId('cat'),
                         categoryKey: 'plan',
                         name: '일정 / 약속',
                         emoji: '📝',
@@ -702,11 +713,16 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
                 isAllDay: _isAllDay || _startTime == null,
                 roomLinks: targetRoomIds,
               );
-        ExternalCalendarPushService.instance.pushPlanItem(
-          item: pushItem,
-          googleCalendarId: _selectedGoogleCalendarId,
-          naverCalendarId: _selectedNaverCalendarId,
-          categoryColorHex: selectedCatColorHex,
+        final messenger = ScaffoldMessenger.maybeOf(context);
+        unawaited(
+          ExternalCalendarPushService.instance
+              .pushPlanItem(
+                item: pushItem,
+                googleCalendarId: _selectedGoogleCalendarId,
+                naverCalendarId: _selectedNaverCalendarId,
+                categoryColorHex: selectedCatColorHex,
+              )
+              .then((res) => notifyExternalCalendarPushResults(messenger, res)),
         );
       }
 
@@ -1678,11 +1694,13 @@ class _AddEventBottomSheetState extends ConsumerState<AddEventBottomSheet> {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         child: TextField(
           controller: _titleCtrl,
+          maxLength: 200,
           style: const TextStyle(fontSize: 16, color: _kLabel, fontWeight: FontWeight.w500),
           onChanged: (v) => setState(() {
             if (v.trim().isNotEmpty) _titleError = false;
           }),
           decoration: InputDecoration(
+            counterText: '',
             hintText: '일정 제목을 입력하세요',
             hintStyle: const TextStyle(color: _kSubLabel, fontSize: 15),
             border: InputBorder.none,

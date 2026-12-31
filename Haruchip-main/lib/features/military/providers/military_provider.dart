@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/utils/compact_id.dart';
 import '../../../services/api/haruchip_api.dart';
 import '../../../services/storage/local_store.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -748,6 +749,9 @@ class ScopedMilitaryServiceNotifier
     }
   }
 
+  String _leaveMirrorPlanId(String leaveId) =>
+      'mil-leave-${toCompactAsciiToken(leaveId, maxLength: 22)}';
+
   void addLeave(MilitaryLeaveRecord record) {
     if (_isPrimaryLegacy) {
       ref.read(militaryServiceProvider.notifier).addLeave(record);
@@ -756,7 +760,7 @@ class ScopedMilitaryServiceNotifier
     final updatedLeaves = [...state.leaves, record]
       ..sort((a, b) => a.startDate.compareTo(b.startDate));
     state = state.copyWith(leaves: updatedLeaves);
-    final planId = 'mil-leave-$arg-${record.id}';
+    final planId = _leaveMirrorPlanId(record.id);
     final plan = PlanItem(
       id: planId,
       title: '${record.type.emoji} ${record.summaryLabel}',
@@ -780,7 +784,7 @@ class ScopedMilitaryServiceNotifier
         .toList()
       ..sort((a, b) => a.startDate.compareTo(b.startDate));
     state = state.copyWith(leaves: updatedLeaves);
-    final planId = 'mil-leave-$arg-${record.id}';
+    final planId = _leaveMirrorPlanId(record.id);
     final plan = PlanItem(
       id: planId,
       title: '${record.type.emoji} ${record.summaryLabel}',
@@ -808,7 +812,9 @@ class ScopedMilitaryServiceNotifier
     state = state.copyWith(
       leaves: state.leaves.where((l) => l.id != leaveId).toList(),
     );
-    ref.read(planListProvider.notifier).removeItem('mil-leave-$arg-$leaveId');
+    final notifier = ref.read(planListProvider.notifier);
+    notifier.removeItem(_leaveMirrorPlanId(leaveId));
+    notifier.removeItem('mil-leave-$arg-$leaveId');
   }
 
   String ensureShareCode() {

@@ -76,13 +76,16 @@ class HaruInputSanitizer {
   ];
 
   /// 유효하면 null, 위반 시 사용자 안내 에러 문구 반환
+  /// 백엔드 `NicknamePolicy.validateStrict()` 규약과 일치하게 공백을 금지한다.
   static String? validateNickname(String raw) {
     final sanitized = sanitizeText(raw);
-    final compact = sanitized.replaceAll(RegExp(r'\s+'), '');
-    if (compact.length < 2 || compact.length > 10) {
-      return '닉네임은 공백 제외 2~10자 이내로 입력해 주세요.';
+    if (RegExp(r'\s').hasMatch(sanitized)) {
+      return '닉네임에는 공백을 포함할 수 없습니다.';
     }
-    final lower = compact.toLowerCase();
+    if (sanitized.length < 2 || sanitized.length > 10) {
+      return '닉네임은 2~10자 이내로 입력해 주세요.';
+    }
+    final lower = sanitized.toLowerCase();
     for (final token in _kForbiddenNicknameTokens) {
       if (lower.contains(token)) {
         return '사용할 수 없는 금칙어 또는 예약어가 포함되어 있습니다.';

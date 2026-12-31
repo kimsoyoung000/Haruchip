@@ -5,6 +5,7 @@ import '../../../core/theme/category_theme_tokens.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
 import '../../../design_system/typography.dart';
+import '../../calendar/services/external_calendar_connector.dart';
 import '../../shared/widgets/common_date_time_picker.dart';
 import '../../shared/widgets/event_sync_options_section.dart';
 import '../models/category.dart';
@@ -96,6 +97,11 @@ class _AddExamModalContentState extends State<_AddExamModalContent> {
     _syncNaver = existing?.syncNaver ?? false;
     _selectedRoomIds.addAll(existing?.roomLinks ?? const []);
     _syncRoom = _selectedRoomIds.isNotEmpty;
+    if (existing == null) {
+      final defaults = readDefaultExternalCalendarSync(context);
+      _syncGoogle = defaults.google;
+      _syncNaver = defaults.naver;
+    }
 
     if (existing != null) {
       _stages = List.from(existing.stages);

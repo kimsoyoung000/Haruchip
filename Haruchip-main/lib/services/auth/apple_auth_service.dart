@@ -29,13 +29,17 @@ class AppleAuthService {
       if (token == null || token.isEmpty || credential.authorizationCode.isEmpty) {
         throw const AuthUnavailableException('Apple 인증 정보를 받지 못했어요.');
       }
-      final name = [credential.familyName, credential.givenName]
-          .whereType<String>().where((v) => v.trim().isNotEmpty).join(' ').trim();
+      final rawName = [credential.familyName, credential.givenName]
+          .whereType<String>()
+          .where((v) => v.trim().isNotEmpty)
+          .join()
+          .replaceAll(RegExp(r'\s+'), '');
+      final name = rawName.length > 10 ? rawName.substring(0, 10) : rawName;
       return {
         'idToken': token,
         'authorizationCode': credential.authorizationCode,
         'nonce': nonce,
-        if (name.isNotEmpty && name.length <= 20) 'nickname': name,
+        if (name.length >= 2) 'nickname': name,
       };
     } on SignInWithAppleAuthorizationException catch (e) {
       if (e.code == AuthorizationErrorCode.canceled) throw const AuthCancelledException();

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/sample_data.dart';
 import '../../../services/storage/local_store.dart';
 import '../../plan/models/plan_item.dart';
 import '../../plan/providers/plan_provider.dart';
@@ -226,10 +227,14 @@ class WeddingBudgetNotifier extends StateNotifier<List<WeddingBudgetItem>> {
   final String _storageKey;
 
   static List<WeddingBudgetItem> _loadInitial(LocalStore? store, String key) {
-    if (store == null) return createDefaultWeddingBudgetItems();
+    if (store == null) {
+      return showSampleData
+          ? createDefaultWeddingBudgetItems()
+          : const <WeddingBudgetItem>[];
+    }
     final raw = store.readString(key);
     if (raw == null) {
-      return key == LocalStoreKeys.weddingBudgetItems
+      return (showSampleData && key == LocalStoreKeys.weddingBudgetItems)
           ? createDefaultWeddingBudgetItems()
           : const <WeddingBudgetItem>[];
     }

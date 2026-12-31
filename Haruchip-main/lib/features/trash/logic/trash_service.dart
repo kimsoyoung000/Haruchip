@@ -4,6 +4,7 @@ import 'dart:developer' as developer;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/utils/compact_id.dart';
 import '../../../services/storage/local_store.dart';
 import '../../calendar/models/schedule_room.dart';
 import '../../calendar/providers/calendar_provider.dart';
@@ -98,7 +99,7 @@ class TrashService {
 
     _ref.read(trashBinProvider.notifier).moveToTrash(
           TrashItem(
-            id: 'trash-${type.name}-${entry['id']}-${DateTime.now().microsecondsSinceEpoch}',
+            id: generateCompactId('tr'),
             entityType: type,
             originalTitle: title,
             deletedAt: DateTime.now(),
@@ -130,7 +131,7 @@ class TrashService {
     final bool isDetached = !deleteForCompanions;
     final storedTrip = isDetached ? trip.detachForUser(ownerUserId) : trip;
     final trashItem = TrashItem(
-      id: 'trash-trip-${trip.id}-${DateTime.now().microsecondsSinceEpoch}',
+      id: generateCompactId('tr-trip'),
       entityType: TrashEntityType.event,
       originalTitle: trip.destination,
       deletedAt: DateTime.now(),
@@ -203,7 +204,7 @@ class TrashService {
     required String ownerUserId,
   }) {
     final trashItem = TrashItem(
-      id: 'trash-hobby-${schedule.id}-${DateTime.now().microsecondsSinceEpoch}',
+      id: generateCompactId('tr-hby'),
       entityType: TrashEntityType.event,
       originalTitle: schedule.title,
       deletedAt: DateTime.now(),
@@ -228,7 +229,7 @@ class TrashService {
     bool detachedFromShared = true,
   }) {
     final trashItem = TrashItem(
-      id: 'trash-wed-${item.id}-${DateTime.now().microsecondsSinceEpoch}',
+      id: generateCompactId('tr-wed'),
       entityType: TrashEntityType.event,
       originalTitle: item.title,
       deletedAt: DateTime.now(),
@@ -255,7 +256,7 @@ class TrashService {
     bool detachedFromShared = true,
   }) {
     final trashItem = TrashItem(
-      id: 'trash-wed-meet-${meeting.id}-${DateTime.now().microsecondsSinceEpoch}',
+      id: generateCompactId('tr-wmt'),
       entityType: TrashEntityType.event,
       originalTitle: meeting.title,
       deletedAt: DateTime.now(),
@@ -283,7 +284,7 @@ class TrashService {
     required String ownerUserId,
   }) {
     final trashItem = TrashItem(
-      id: 'trash-grp-sched-${schedule.id}-${DateTime.now().microsecondsSinceEpoch}',
+      id: generateCompactId('tr-grp'),
       entityType: TrashEntityType.event,
       originalTitle: schedule.title,
       deletedAt: DateTime.now(),
@@ -310,7 +311,7 @@ class TrashService {
         ? plan.copyWith(roomLinks: const [])
         : plan;
     final trashItem = TrashItem(
-      id: 'trash-plan-${plan.id}-${DateTime.now().microsecondsSinceEpoch}',
+      id: generateCompactId('tr-pln'),
       entityType: TrashEntityType.plan,
       originalTitle: plan.title,
       deletedAt: DateTime.now(),
@@ -334,7 +335,7 @@ class TrashService {
   }) {
     final storedEvent = event.copyWith(detachedFromShared: detachedFromShared);
     final trashItem = TrashItem(
-      id: 'trash-ev-${event.id}-${DateTime.now().microsecondsSinceEpoch}',
+      id: generateCompactId('tr-ev'),
       entityType: TrashEntityType.event,
       originalTitle: event.title,
       deletedAt: DateTime.now(),

@@ -39,8 +39,11 @@ class SettlementScreen extends ConsumerStatefulWidget {
 
 class _SettlementScreenState extends ConsumerState<SettlementScreen> {
   Color _hexToColor(String hex) {
-    final clean = hex.replaceAll('#', '');
-    return Color(int.parse('FF$clean', radix: 16));
+    final clean = hex.replaceAll('#', '').trim();
+    final full = clean.length == 6
+        ? 'FF$clean'
+        : (clean.length == 8 ? clean : 'FFE2E8F0');
+    return Color(int.tryParse(full, radix: 16) ?? 0xFFE2E8F0);
   }
 
   /// 내가 송금 받을 정보(계좌 / 카카오페이 송금코드 링크) 등록 — 같은 방 멤버에게만 보인다.
@@ -172,8 +175,17 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
   void _showAddRoundDialog(ScheduleRoom room, {SettlementRound? existing}) {
     final titleController = TextEditingController(text: existing?.title ?? '${room.rounds.length + 1}차 ');
     final amountController = TextEditingController(text: existing?.totalAmount.toString());
-    String selectedPayerUid = existing?.payerUid ?? (room.members.isNotEmpty ? room.members.first.uid : '');
-    final selectedAttendees = existing?.attendeeUids.toSet() ?? room.members.map((m) => m.uid).toSet();
+    final memberUids = room.members.map((m) => m.uid).toSet();
+    String selectedPayerUid =
+        (existing?.payerUid != null && memberUids.contains(existing!.payerUid))
+            ? existing.payerUid
+            : (room.members.isNotEmpty ? room.members.first.uid : '');
+    final existingAttendees =
+        existing?.attendeeUids.where(memberUids.contains).toSet();
+    final selectedAttendees =
+        (existingAttendees != null && existingAttendees.isNotEmpty)
+            ? existingAttendees
+            : memberUids.toSet();
 
     final exceptionNameController = TextEditingController();
     final exceptionAmountController = TextEditingController();
@@ -559,6 +571,17 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                                 setModalState(() {
                                   roundValidationError =
                                       '예외 공제 금액은 1원 이상의 양수여야 합니다.';
+                                });
+                                return;
+                              }
+                              final totalExceptionAmt = tempExceptions.fold<int>(
+                                0,
+                                (sum, e) => sum + e.amount,
+                              );
+                              if (totalExceptionAmt > totalAmt) {
+                                setModalState(() {
+                                  roundValidationError =
+                                      '예외 공제 합계(${formatWon(totalExceptionAmt)})가 총 결제 금액(${formatWon(totalAmt)})을 초과할 수 없습니다.';
                                 });
                                 return;
                               }

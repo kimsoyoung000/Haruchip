@@ -3,6 +3,7 @@ import 'dart:developer' as developer;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/sample_data.dart';
 import '../../../services/storage/local_store.dart';
 import '../models/y2k_diary_models.dart';
 
@@ -140,7 +141,7 @@ class Y2KDiaryNotifier extends Notifier<Map<String, Y2KDayData>> {
       _writeY2KDiaryMap(store, _defaultStoreKey, next);
     });
     return _readY2KDiaryMap(store, _defaultStoreKey) ??
-        _buildDefaultY2KDiaryMap();
+        (showSampleData ? _buildDefaultY2KDiaryMap() : <String, Y2KDayData>{});
   }
 
   Y2KDayData getDayData(DateTime date) {

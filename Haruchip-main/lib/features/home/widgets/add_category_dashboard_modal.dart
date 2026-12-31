@@ -333,8 +333,10 @@ class _AddCategoryDashboardModalState
         const SizedBox(height: 6),
         TextField(
           controller: _nameController,
+          maxLength: 50,
           style: AppTypography.body.copyWith(color: AppColors.protoHeading),
           decoration: InputDecoration(
+            counterText: '',
             hintText: type.key == 'custom'
                 ? '예: 우리 가족, 나만의 디데이, 버킷리스트'
                 : type.labelKo,

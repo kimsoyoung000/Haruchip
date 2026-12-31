@@ -5,7 +5,9 @@ import '../../../core/sample_data.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/typography.dart';
 import '../../categories/providers/category_provider.dart';
+import '../../friends/providers/friend_system_provider.dart';
 import '../../plan/providers/plan_provider.dart';
+import '../../trash/logic/trash_service.dart';
 import '../../trash/models/trash_item.dart';
 import '../../trash/providers/trash_provider.dart';
 import '../../../shared/widgets/app_modal_bottom_sheet.dart';
@@ -661,6 +663,31 @@ class _CategoryCleanupSheetState extends ConsumerState<_CategoryCleanupSheet> {
 
   void _initRecords() {
     final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    if (!showSampleData) {
+      final pastPlans = ref
+          .read(planListProvider)
+          .where((p) {
+            if (p.categoryKey != widget.item.categoryKey) return false;
+            final end = p.endDate ?? p.date;
+            final endDay = DateTime(end.year, end.month, end.day);
+            return endDay.isBefore(today);
+          })
+          .toList()
+        ..sort((a, b) => a.date.compareTo(b.date));
+      _records = [
+        for (final p in pastPlans)
+          ArchiveRecordItem(
+            id: p.id,
+            title: p.title,
+            date: p.date,
+            sizeKb: (p.photoUrl != null && p.photoUrl!.isNotEmpty) ? 512 : 12,
+            hasPhoto: p.photoUrl != null && p.photoUrl!.isNotEmpty,
+          ),
+      ];
+      return;
+    }
+
     _records = [
       ArchiveRecordItem(
         id: 'rec-1',
@@ -693,16 +720,26 @@ class _CategoryCleanupSheetState extends ConsumerState<_CategoryCleanupSheet> {
     ];
   }
 
-  /// 선택 삭제 수행 (휴지통 연동)
-  void _deleteSelected() {
-    if (_selectedRecordIds.isEmpty) return;
+  void _moveRecordsToTrash(List<ArchiveRecordItem> targets) {
+    if (!showSampleData) {
+      final ownerUid = ref.read(friendSystemProvider).myProfile.id;
+      final plansById = {
+        for (final p in ref.read(planListProvider)) p.id: p,
+      };
+      final trashService = ref.read(trashServiceProvider);
+      for (final rec in targets) {
+        final realPlan = plansById[rec.id];
+        if (realPlan == null) continue;
+        trashService.trashPlanSeparately(
+          plan: realPlan,
+          ownerUserId: ownerUid,
+          detachedFromShared: true,
+        );
+      }
+      return;
+    }
 
-    final selectedRecords = _records.where((r) => _selectedRecordIds.contains(r.id)).toList();
-    final count = selectedRecords.length;
-    final totalKb = selectedRecords.fold<int>(0, (sum, r) => sum + r.sizeKb);
-    final mb = totalKb / 1024.0;
-
-    for (final rec in selectedRecords) {
+    for (final rec in targets) {
       ref.read(trashBinProvider.notifier).moveToTrash(
         TrashItem(
           id: 'trash-${rec.id}',
@@ -719,6 +756,19 @@ class _CategoryCleanupSheetState extends ConsumerState<_CategoryCleanupSheet> {
         ),
       );
     }
+  }
+
+  /// 선택 삭제 수행 (휴지통 연동)
+  void _deleteSelected() {
+    if (_selectedRecordIds.isEmpty) return;
+
+    final selectedRecords =
+        _records.where((r) => _selectedRecordIds.contains(r.id)).toList();
+    final count = selectedRecords.length;
+    final totalKb = selectedRecords.fold<int>(0, (sum, r) => sum + r.sizeKb);
+    final mb = totalKb / 1024.0;
+
+    _moveRecordsToTrash(selectedRecords);
 
     setState(() {
       _records.removeWhere((r) => _selectedRecordIds.contains(r.id));
@@ -754,27 +804,12 @@ class _CategoryCleanupSheetState extends ConsumerState<_CategoryCleanupSheet> {
           ElevatedButton(
             onPressed: () {
               Navigator.pop(ctx);
-              final count = _records.length;
-              final totalKb = _records.fold<int>(0, (sum, r) => sum + r.sizeKb);
+              final targets = List<ArchiveRecordItem>.from(_records);
+              final count = targets.length;
+              final totalKb = targets.fold<int>(0, (sum, r) => sum + r.sizeKb);
               final mb = totalKb / 1024.0;
 
-              for (final rec in _records) {
-                ref.read(trashBinProvider.notifier).moveToTrash(
-                  TrashItem(
-                    id: 'trash-${rec.id}',
-                    entityType: TrashEntityType.plan,
-                    originalTitle: rec.title,
-                    deletedAt: DateTime.now(),
-                    originalData: {
-                      'id': rec.id,
-                      'title': rec.title,
-                      'date': rec.date.toIso8601String(),
-                      'categoryKey': widget.item.categoryKey,
-                    },
-                    categoryKey: widget.item.categoryKey,
-                  ),
-                );
-              }
+              _moveRecordsToTrash(targets);
 
               setState(() {
                 _records.clear();

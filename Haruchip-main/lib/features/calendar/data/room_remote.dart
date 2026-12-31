@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/icons/haruchip_icon_registry.dart';
+import '../../../core/utils/compact_id.dart';
 import '../../../services/api/haruchip_api.dart';
 import '../../../services/auth/auth_service.dart';
 import '../models/schedule_room.dart';
@@ -143,9 +145,14 @@ class ApiRoomRemote implements RoomRemote {
     return out.toString().trim();
   }
 
+  static String _clampText(String raw, int maxLen) {
+    final trimmed = raw.trim();
+    return trimmed.length <= maxLen ? trimmed : trimmed.substring(0, maxLen);
+  }
+
   static Map<String, dynamic> _memberBody(RoomMember m) => {
         'name': _memberName(m.name),
-        'icon': m.icon,
+        'icon': HaruChipIconRegistry.sanitizeServerIconKey(m.icon),
         'colorHex': m.colorHex,
       };
 
@@ -157,10 +164,11 @@ class ApiRoomRemote implements RoomRemote {
     String categoryTag = '모임',
     required RoomMember host,
   }) async {
+    final safeTag = _clampText(categoryTag, 20);
     final res = await _api.post<Map<String, dynamic>>('/api/rooms', data: {
-      'name': name,
-      'description': description,
-      'categoryTag': categoryTag,
+      'name': _clampText(name, 50),
+      'description': description != null ? _clampText(description, 500) : null,
+      'categoryTag': safeTag.isEmpty ? '모임' : safeTag,
       'member': _memberBody(host),
     });
     _changed();
@@ -212,26 +220,34 @@ class ApiRoomRemote implements RoomRemote {
 
   @override
   Future<void> addMeetingComment({required String roomId, required NoticeComment comment}) async {
-    await _api.post<void>('/api/rooms/$roomId/comments', data: {'id': comment.id, 'content': comment.content});
+    await _api.post<void>('/api/rooms/$roomId/comments', data: {
+      'id': comment.id.length <= 64 ? comment.id : generateCompactId('cmt'),
+      'content': _clampText(comment.content, 1000),
+    });
     _changed();
   }
 
   @override
   Future<void> addEvent({required String roomId, required RoomSharedEvent event}) async {
-    final safeId = event.id.length <= 64
-        ? event.id
-        : 'ev-${event.id.hashCode.toUnsigned(32).toRadixString(36)}-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
+    final safeId = event.id.length <= 64 ? event.id : generateCompactId('ev');
     await _api.post<void>('/api/rooms/$roomId/events', data: {
       'id': safeId,
-      'title': event.title,
+      'title': _clampText(event.title, 200),
       'date': event.date.toIso8601String(),
       if (event.endDate != null) 'endDate': event.endDate!.toIso8601String(),
       if (!event.isAllDay && event.time != null) 'time': event.time,
       'isAllDay': event.isAllDay,
-      'location': event.location,
-      'memo': event.memo,
+      if (event.location != null) 'location': _clampText(event.location!, 200),
+      if (event.memo != null) 'memo': _clampText(event.memo!, 1000),
       'participantUids': event.participantUids,
       'isSharedGroupEvent': event.isSharedGroupEvent,
+      if (event.linkedCategoryId != null)
+        'linkedCategoryId': event.linkedCategoryId,
+      if (event.linkedCategoryKey != null)
+        'linkedCategoryKey': event.linkedCategoryKey,
+      if (event.linkedEntityId != null) 'linkedEntityId': event.linkedEntityId,
+      'isSharedOwner': event.isSharedOwner,
+      'detachedFromShared': event.detachedFromShared,
     });
     _changed();
   }
@@ -251,8 +267,8 @@ class ApiRoomRemote implements RoomRemote {
     String? colorHex,
   }) async {
     await _api.patch<void>('/api/rooms/$roomId/members/me', data: {
-      if (name != null) 'name': name,
-      if (icon != null) 'icon': icon,
+      if (name != null) 'name': _memberName(name),
+      if (icon != null) 'icon': HaruChipIconRegistry.sanitizeServerIconKey(icon),
       if (colorHex != null) 'colorHex': colorHex,
     });
     _changed();
@@ -414,13 +430,37 @@ class ApiRoomRemote implements RoomRemote {
       description: j['description'] as String?,
       categoryTag: j['categoryTag'] as String? ?? '모임',
       inviteCode: j['inviteCode'] as String? ?? '',
+      hostUid: j['hostUid'] as String?,
+      inviteCodeExpiresAt: j['inviteCodeExpiresAt'] is String
+          ? DateTime.tryParse(j['inviteCodeExpiresAt'] as String)
+          : null,
+      availability: j['availability'] is Map
+          ? Map<String, dynamic>.from(j['availability'] as Map)
+          : const {},
+      createdAt: j['createdAt'] is String
+          ? DateTime.tryParse(j['createdAt'] as String)
+          : null,
       sharedEventColorHex: j['sharedEventColorHex'] as String? ?? '#FFE699',
       members: members,
       dates: dates,
       confirmedDate: j['confirmedDate'] as String?,
       events: ((j['events'] as List?) ?? const [])
           .whereType<Map>()
-          .map((e) => RoomSharedEvent.fromJson(Map<String, dynamic>.from(e)))
+          .map((e) {
+            final raw = Map<String, dynamic>.from(e);
+            final parsed = RoomSharedEvent.fromJson(raw);
+            return parsed.copyWith(
+              linkedCategoryId:
+                  raw['linkedCategoryId'] as String? ?? parsed.linkedCategoryId,
+              linkedCategoryKey:
+                  raw['linkedCategoryKey'] as String? ?? parsed.linkedCategoryKey,
+              linkedEntityId:
+                  raw['linkedEntityId'] as String? ?? parsed.linkedEntityId,
+              isSharedOwner: raw['isSharedOwner'] as bool? ?? parsed.isSharedOwner,
+              detachedFromShared:
+                  raw['detachedFromShared'] as bool? ?? parsed.detachedFromShared,
+            );
+          })
           .toList(),
       meetingComments: ((j['meetingComments'] as List?) ?? const [])
           .whereType<Map>()

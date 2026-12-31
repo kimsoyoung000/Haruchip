@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:developer' as developer;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/sample_data.dart';
 import '../../../models/group/group_room.dart';
 import '../../../services/storage/local_store.dart';
 import '../../calendar/providers/schedule_room_provider.dart';
@@ -32,7 +33,13 @@ class GroupListNotifier extends StateNotifier<List<GroupCategoryItem>> {
   GroupListNotifier([
     List<GroupCategoryItem>? initial,
     this._store,
-  ]) : super(initial ?? _loadFromStore(_store) ?? kDefaultGroupCategories);
+  ]) : super(
+          initial ??
+              _loadFromStore(_store) ??
+              (showSampleData
+                  ? kDefaultGroupCategories
+                  : const <GroupCategoryItem>[]),
+        );
 
   final LocalStore? _store;
 
@@ -140,7 +147,9 @@ class GroupScheduleListNotifier
   ]) : super(
           initial ??
               _loadFromStore(_store) ??
-              kDefaultGroupMeetingSchedules,
+              (showSampleData
+                  ? kDefaultGroupMeetingSchedules
+                  : const <GroupMeetingScheduleItem>[]),
         );
 
   final LocalStore? _store;
@@ -350,6 +359,7 @@ final pastSchedulesForSelectedGroupProvider =
 final unifiedGroupRoomsProvider = Provider<List<GroupRoom>>((ref) {
   final scheduleRooms = ref.watch(scheduleRoomsProvider);
   final categoryGroups = ref.watch(groupListProvider);
+  final me = ref.watch(currentUserProfileProvider);
 
   final byId = <String, GroupRoom>{};
   for (final room in scheduleRooms) {
@@ -364,12 +374,12 @@ final unifiedGroupRoomsProvider = Provider<List<GroupRoom>>((ref) {
         title: item.name,
         categoryTag: '모임',
         groupCommonColorHex: item.themeColorHex,
-        creatorId: 'local_user_self',
+        creatorId: me.uid,
         createdAt: item.createdAt,
-        members: const [
+        members: [
           GroupMember(
-            userId: 'local_user_self',
-            nickname: '나',
+            userId: me.uid,
+            nickname: me.name,
             memberColorHex: '#DFE7FD',
             role: GroupRole.host,
           ),

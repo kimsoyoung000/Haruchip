@@ -1,10 +1,9 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/category_theme_repository.dart';
 import '../../../core/theme/category_theme_tokens.dart';
+import '../../../core/utils/safe_image_widget.dart';
 import '../../../design_system/colors.dart';
 import '../../../design_system/layout_tokens.dart';
 import '../../friends/providers/friend_system_provider.dart';
@@ -198,13 +197,14 @@ class _HobbyCategoryViewState extends ConsumerState<HobbyCategoryView> {
               border: Border.all(color: _kSageBorder, width: 1.4),
             ),
             alignment: Alignment.center,
-            child: hobby.imagePath != null
+            child: hobby.imagePath != null && hobby.imagePath!.trim().isNotEmpty
                 ? ClipOval(
-                    child: Image.file(
-                      File(hobby.imagePath!),
+                    child: buildUserImage(
+                      hobby.imagePath!,
                       width: 50,
                       height: 50,
                       fit: BoxFit.cover,
+                      fallback: Text(hobby.icon, style: const TextStyle(fontSize: 24)),
                     ),
                   )
                 : Text(hobby.icon, style: const TextStyle(fontSize: 24)),

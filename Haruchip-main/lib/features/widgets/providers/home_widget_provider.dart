@@ -1262,10 +1262,12 @@ final widgetCalendarEventsProvider =
     );
   }
 
-  // 모임(공유방) 일정 추가 — 개인 캘린더 미러(`mycal-*`, `room-plan-*`) 중복 제외
+  // 모임(공유방) 일정 추가 — 개인 캘린더 미러(`mycal-*`, `room-plan-*`, `rp_*`) 중복 제외
   for (final room in rooms) {
     for (final ev in room.events) {
-      if (ev.id.startsWith('mycal-') || ev.id.startsWith('room-plan-')) {
+      if (ev.id.startsWith('mycal-') ||
+          ev.id.startsWith('room-plan-') ||
+          ev.id.startsWith('rp_')) {
         continue;
       }
       final start = DateTime(ev.date.year, ev.date.month, ev.date.day);

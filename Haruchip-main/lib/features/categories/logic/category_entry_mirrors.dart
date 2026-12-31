@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../plan/models/plan_item.dart';
 import '../../professional/models/appointment_model.dart';
 import '../../professional/models/goal_model.dart';
+import '../../professional/models/routine_model.dart';
 import '../../professional/widgets/add_appointment_modal.dart';
 import '../../professional/widgets/add_goal_modal.dart';
 import '../../professional/widgets/add_routine_modal.dart';
@@ -11,6 +12,7 @@ import '../models/exam_model.dart';
 import '../widgets/add_exam_modal.dart';
 import '../widgets/birthday_friend_modal.dart';
 import 'exam_title_formatter.dart';
+import 'repeat_rule.dart';
 
 // 카테고리 metadata 항목(목표/약속/생일친구/시험)이 메인 캘린더에 보이도록
 // 만드는 "미러" PlanItem 규칙. 카테고리 상세 화면과 "카테고리 첫 추가"
@@ -128,6 +130,45 @@ class FirstCategoryEntry {
   final List<PlanItem> mirrors;
 }
 
+/// 루틴 — 캘린더 표시·모임 연동·외부 캘린더 연동 중 하나라도 켜져 있으면
+/// 최초 등록 시 동기화용 미러 PlanItem을 생성한다.
+PlanItem? routineMirror(RoutineItem r, String categoryId) {
+  final needsSync =
+      r.showInCalendar || r.roomLinks.isNotEmpty || r.syncGoogle || r.syncNaver;
+  if (!needsSync) return null;
+  final now = DateTime.now();
+  var anchor = DateTime(now.year, now.month, now.day);
+  if (r.daysOfWeek.isNotEmpty) {
+    for (var i = 0; i < 7; i++) {
+      final candidate = anchor.add(Duration(days: i));
+      if (r.daysOfWeek.contains(candidate.weekday)) {
+        anchor = candidate;
+        break;
+      }
+    }
+  }
+  return PlanItem(
+    id: r.id,
+    title: r.title,
+    date: anchor,
+    categoryKey: 'routine',
+    categoryInstanceId: categoryId,
+    deadlineTime: r.startTime,
+    endDeadlineTime: r.endTime,
+    isAllDay: false,
+    repeatConfig: RepeatConfig(
+      type: RepeatType.weekly,
+      weekdays: List<int>.from(r.daysOfWeek),
+    ),
+    calendarSync: CalendarSyncFlags(
+      google: r.syncGoogle,
+      naver: r.syncNaver,
+      haruchip: r.showInCalendar,
+    ),
+    roomLinks: r.roomLinks,
+  );
+}
+
 /// 첫 항목 입력창이 있는 카테고리 타입 — 카테고리 상세 화면에서 "+ 추가"로
 /// 여는 것과 똑같은 입력창을 쓴다.
 const Set<String> kCategoryKeysWithFirstEntryForm = {
@@ -159,7 +200,13 @@ Future<FirstCategoryEntry?> showFirstEntryFormForCategory(
       return FirstCategoryEntry(metaKey: 'goals', json: g.toJson(), mirrors: [if (mirror != null) mirror]);
     case 'routine':
       final r = await showAddRoutineModal(context);
-      return r == null ? null : FirstCategoryEntry(metaKey: 'routines', json: r.toJson(), mirrors: const []);
+      if (r == null) return null;
+      final mirror = routineMirror(r, categoryId);
+      return FirstCategoryEntry(
+        metaKey: 'routines',
+        json: r.toJson(),
+        mirrors: [if (mirror != null) mirror],
+      );
     case 'exam':
       final e = await showAddExamModal(context);
       return e == null ? null : FirstCategoryEntry(metaKey: 'exams', json: e.toJson(), mirrors: examMirrors(e, categoryId));

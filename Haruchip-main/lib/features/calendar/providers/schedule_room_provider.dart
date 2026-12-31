@@ -1046,6 +1046,17 @@ class ScheduleRoomListNotifier extends Notifier<List<ScheduleRoom>> {
     return _readMirrorIdMap()[planId]?[roomId];
   }
 
+  /// 특정 `roomId`의 미러 `RoomSharedEvent.id`(`rp_...` 포함)로부터 원본 `planId`를 역조회한다.
+  String? planIdForMirrorEvent(String roomId, String eventId) {
+    final map = _readMirrorIdMap();
+    for (final entry in map.entries) {
+      if (entry.value[roomId] == eventId) {
+        return entry.key;
+      }
+    }
+    return null;
+  }
+
   bool _sameDateOnly(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 

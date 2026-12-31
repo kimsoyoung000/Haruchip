@@ -77,7 +77,7 @@ class _CreateRoomDialogState extends ConsumerState<_CreateRoomDialog> {
       return;
     }
 
-    final resolvedCategory = _linkedCategory != null
+    final rawCategory = _linkedCategory != null
         ? _linkedCategory!.name
         : (_isCustomCategory
             ? (HaruInputSanitizer.sanitizeText(_customCategoryController.text)
@@ -85,6 +85,8 @@ class _CreateRoomDialogState extends ConsumerState<_CreateRoomDialog> {
                 ? HaruInputSanitizer.sanitizeText(_customCategoryController.text)
                 : '기타 모임')
             : _selectedCategory);
+    final resolvedCategory =
+        rawCategory.length > 20 ? rawCategory.substring(0, 20) : rawCategory;
 
     final myBattleProfile = ref.read(friendSystemProvider).myProfile;
     final nickname = _useCustomRoomProfile
@@ -195,8 +197,10 @@ class _CreateRoomDialogState extends ConsumerState<_CreateRoomDialog> {
             const SizedBox(height: 6),
             TextField(
               controller: _nameController,
+              maxLength: 50,
               inputFormatters: [HaruInputSanitizer.safeTextInputFormatter],
               decoration: InputDecoration(
+                counterText: '',
                 hintText: '모임명을 입력해 주세요',
                 hintStyle: const TextStyle(
                   fontSize: 13,
@@ -286,9 +290,11 @@ class _CreateRoomDialogState extends ConsumerState<_CreateRoomDialog> {
               const SizedBox(height: 8),
               TextField(
                 controller: _customCategoryController,
+                maxLength: 20,
                 inputFormatters: [HaruInputSanitizer.safeTextInputFormatter],
                 autofocus: true,
                 decoration: InputDecoration(
+                  counterText: '',
                   hintText: '원하는 모임 분류명을 입력해 주세요 (예: 북클럽, 러닝크루)',
                   hintStyle: const TextStyle(
                     fontSize: 12.5,
@@ -403,7 +409,9 @@ class _CreateRoomDialogState extends ConsumerState<_CreateRoomDialog> {
                 Expanded(
                   child: TextField(
                     controller: _nicknameController,
+                    maxLength: 20,
                     decoration: InputDecoration(
+                      counterText: '',
                       hintText: '내 닉네임 입력',
                       hintStyle: const TextStyle(
                         fontSize: 13,

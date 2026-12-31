@@ -171,16 +171,21 @@ MultiRoundSettlementResult calculateMultiRoundSettlement({
       _addShares(owedMap, baseAmount, attendees, round.payerUid);
     }
 
-    // 2. 예외 항목(술값, 특정 메뉴 등)은 비참여자 제외 후 분배
+    // 2. 예외 항목(술값, 특정 메뉴 등)은 비참여자 제외 후 분배 (합계가 총 결제액을 초과하지 않도록 방어)
+    var remainingExceptionBudget = round.totalAmount - baseAmount;
     for (final exp in round.exceptions) {
-      if (exp.amount <= 0) continue;
+      if (exp.amount <= 0 || remainingExceptionBudget <= 0) continue;
+      final effectiveExpAmount = exp.amount > remainingExceptionBudget
+          ? remainingExceptionBudget
+          : exp.amount;
+      remainingExceptionBudget -= effectiveExpAmount;
       final eligibleAttendees = attendees
           .where((uid) => !exp.exemptMemberUids.contains(uid))
           .toList();
 
       final targetGroup = eligibleAttendees.isNotEmpty ? eligibleAttendees : attendees;
       if (targetGroup.isNotEmpty) {
-        _addShares(owedMap, exp.amount, targetGroup, round.payerUid);
+        _addShares(owedMap, effectiveExpAmount, targetGroup, round.payerUid);
       }
     }
   }

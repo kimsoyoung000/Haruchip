@@ -1,4 +1,6 @@
+import '../../features/categories/services/image_upload_service.dart';
 import '../../services/api/protected_image.dart';
+import '../../services/auth/auth_service.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -119,6 +121,19 @@ Uint8List? decodeDataImageUri(String uri) {
   } catch (_) {
     return null;
   }
+}
+
+/// 로그인 상태에서는 `POST /api/files`로 업로드한 서버 URL을 반환해
+/// JSON 페이로드에 Base64 데이터가 직접 삽입되지 않도록 한다.
+/// 비로그인(오프라인/테스트) 환경에서만 `xFileToSafeImageSource`로 폴백한다.
+Future<String?> uploadOrSafeImageSource(
+  XFile picked, {
+  required String folder,
+}) async {
+  if (AuthService.instance.isLoggedIn && AuthService.instance.api != null) {
+    return ImageUploadService().uploadXFile(picked, folder: folder);
+  }
+  return xFileToSafeImageSource(picked);
 }
 
 /// `XFile`을 플랫폼 무관(Web/iOS/Android/Desktop) 메모리 기반 Data URI로 안전 변환

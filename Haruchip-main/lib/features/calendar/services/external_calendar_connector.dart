@@ -51,3 +51,36 @@ Future<void> toggleExternalCalendar(BuildContext context, WidgetRef ref, String 
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(result.message), behavior: SnackBarBehavior.floating));
 }
+
+/// 현재 앱 전역 외부 캘린더 연동 토글(`calendarIntegrationProvider`)에서
+/// 신규 일정 생성 모달의 기본 Google/Naver 연동 상태를 안전하게 조회한다.
+({bool google, bool naver}) readDefaultExternalCalendarSync(BuildContext context) {
+  try {
+    final integrated =
+        ProviderScope.containerOf(context, listen: false).read(calendarIntegrationProvider);
+    return (
+      google: integrated.contains('google'),
+      naver: integrated.contains('naver'),
+    );
+  } catch (_) {
+    return (google: false, naver: false);
+  }
+}
+
+/// 외부 캘린더 단방향 Push 결과에서 재인증 필요(`requiresReauth`) 또는 오류를 사용자에게 안내한다.
+void notifyExternalCalendarPushResults(
+  ScaffoldMessengerState? messenger,
+  List<CalendarPushResult> results,
+) {
+  if (messenger == null || results.isEmpty) return;
+  final reauth = results.where((r) => !r.isSuccess && r.requiresReauth).firstOrNull;
+  if (reauth == null) return;
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(reauth.message),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+}

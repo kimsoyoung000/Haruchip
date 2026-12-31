@@ -143,11 +143,13 @@ class _AddPlanItemDialogState extends ConsumerState<AddPlanItemDialog> {
               const SizedBox(height: 6),
               TextField(
                 controller: _titleController,
+                maxLength: 200,
                 onChanged: (_) => setState(() {}),
                 style: AppTypography.body.copyWith(
                   color: AppColors.protoHeading,
                 ),
                 decoration: InputDecoration(
+                  counterText: '',
                   hintText: '예: 정보처리기사 필기시험',
                   filled: true,
                   fillColor: AppColors.surfaceMuted,

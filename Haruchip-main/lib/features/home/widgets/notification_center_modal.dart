@@ -27,7 +27,9 @@ class _NotificationCenterModal extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final notifications = ref.watch(notificationListProvider);
-    final requests = ref.watch(friendSystemProvider).incomingRequests;
+    final friendState = ref.watch(friendSystemProvider);
+    final requests = friendState.incomingRequests;
+    final categoryRequests = friendState.incomingCategoryRequests;
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -99,7 +101,43 @@ class _NotificationCenterModal extends ConsumerWidget {
                   ),
                 ),
               ),
-            if (notifications.isEmpty && requests.isEmpty)
+            for (final req in categoryRequests)
+              GestureDetector(
+                key: Key('notification_category_request_${req.id}'),
+                onTap: () {
+                  final navigator = Navigator.of(context);
+                  navigator.pop();
+                  showFriendManagementModal(navigator.context);
+                },
+                child: Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.chipYellowBg,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        req.isTripScope ? '여행 공유 요청' : '카테고리 공유 요청',
+                        style: AppTypography.cardLabel
+                            .copyWith(color: AppColors.protoHeading),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${req.fromUser.fullHandle}님이 [${req.categoryName}] 공유를 요청했어요. 눌러서 확인하기',
+                        style: AppTypography.caption
+                            .copyWith(color: AppColors.protoSubtitle),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            if (notifications.isEmpty &&
+                requests.isEmpty &&
+                categoryRequests.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 child: Text(

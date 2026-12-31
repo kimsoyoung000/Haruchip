@@ -5,12 +5,15 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/icons/haruchip_icon_registry.dart';
 import '../../../core/security/input_sanitizer.dart';
+import '../../../core/utils/compact_id.dart';
 import '../../../services/api/haruchip_api.dart';
 import '../../../services/auth/auth_service.dart';
 import '../../../services/storage/local_store.dart';
 import '../../../services/storage/user_session.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../categories/models/category.dart';
 import '../../categories/providers/category_provider.dart';
 import '../../onboarding/providers/legal_consent_provider.dart';
 import '../../travel/models/trip_item.dart';
@@ -18,6 +21,7 @@ import '../../travel/providers/travel_provider.dart';
 import '../models/battle_tag_user.dart';
 
 const String _kFriendSystemStoreKey = 'haruchip.friends.system.v1';
+const String _kHandledShareReqIdsStoreKey = 'haruchip.friends.handledShareReqs.v1';
 
 /// 오프라인/테스트 환경에서도 `닉네임#TAG` 검색 및 접두사 자동완성을 검증할 수 있는 기본 디렉토리
 const List<AppUser> kDiscoverableSampleUsers = [
@@ -75,6 +79,8 @@ bool _isServerUserId(String id) => _serverUserId.hasMatch(id);
 class FriendSystemNotifier extends Notifier<FriendSystemState> {
   final Map<String, Timer> _partnerSubs = {};
   final Map<String, int> _partnerVersions = {};
+  bool _isApplyingRemoteTripSync = false;
+  bool _isApplyingRemoteCategorySync = false;
 
   /// 테스트에서 특정 `linkKey`의 10초 주기 파트너 폴링 타이머 활성 여부를 검증하기 위한 헬퍼
   @visibleForTesting
@@ -115,6 +121,58 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
 
     listenSelf((_, next) {
       store.writeString(_kFriendSystemStoreKey, jsonEncode(next.toJson()));
+    });
+
+    _loadHandledShareReqIds(store);
+
+    // 공유된 여행 1건이 수정되면 자동으로 상대방 공유방에 실시간 푸시 (원격 반영 에코 차단)
+    ref.listen<List<TripItem>>(travelTripListProvider, (prev, next) {
+      if (_isApplyingRemoteTripSync || prev == null) return;
+      final prevById = {for (final t in prev) t.id: t};
+      for (final trip in next) {
+        if (trip.detachedFromShared) continue;
+        final linkKey = 'travel_trip:${trip.id}';
+        final hasSharedRoom = state.partnerLinks.containsKey(linkKey) ||
+            (trip.linkedRoomId != null &&
+                trip.linkedRoomId!.startsWith('travel_trip_'));
+        if (!hasSharedRoom) continue;
+        final before = prevById[trip.id];
+        if (before != null &&
+            jsonEncode(before.toJson()) == jsonEncode(trip.toJson())) {
+          continue;
+        }
+        unawaited(pushSharedTripUpdate(trip));
+      }
+    });
+
+    // 공유 연결된 카테고리의 허용 메타데이터가 수정되면 자동으로 상대방 공유방에 실시간 푸시
+    ref.listen<List<Category>>(categoryListProvider, (prev, next) {
+      if (_isApplyingRemoteCategorySync || prev == null) return;
+      final prevById = {for (final c in prev) c.id: c};
+      for (final cat in next) {
+        final link = resolvePartnerLink(
+          categoryKey: cat.categoryKey,
+          categoryId: cat.id,
+          categoryMetadata: cat.metadata,
+        );
+        if (link == null) continue;
+        final nextSafeMeta = sanitizeSharedCategoryMetadata(
+          cat.metadata ?? const <String, dynamic>{},
+        );
+        if (nextSafeMeta.isEmpty) continue;
+        final before = prevById[cat.id];
+        final prevSafeMeta = sanitizeSharedCategoryMetadata(
+          before?.metadata ?? const <String, dynamic>{},
+        );
+        if (jsonEncode(prevSafeMeta) == jsonEncode(nextSafeMeta)) continue;
+        unawaited(
+          pushSharedCategoryUpdate(
+            categoryKey: cat.categoryKey,
+            categoryId: cat.id,
+            sharedMetadata: nextSafeMeta,
+          ),
+        );
+      }
     });
 
     final raw = store.readString(_kFriendSystemStoreKey);
@@ -170,7 +228,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     return FriendSystemState(myProfile: initialProfile);
   }
 
-  /// 내 닉네임 / 4자리 태그 / 아바타 / 사진 수정 (`users/{uid}` 즉시 상태 갱신 + 동기화)
+  /// 내 닉네임 / 4자리 태그 / 아바타 / 사진 수정 (`users/{uid}` 즉시 상태 갱신 + 변경 필드만 동기화)
   bool updateMyProfile({
     String? nickname,
     String? tag,
@@ -178,25 +236,38 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     String? photoUrl,
     bool clearPhotoUrl = false,
   }) {
-    final nextNick =
-        nickname != null && nickname.trim().isNotEmpty
-            ? nickname.trim()
-            : state.myProfile.nickname;
+    final hasNick = nickname != null && nickname.trim().isNotEmpty;
+    final nextNick = hasNick ? nickname.trim() : state.myProfile.nickname;
     var nextTag = state.myProfile.tag;
-    if (tag != null && tag.trim().isNotEmpty) {
+    final hasTag = tag != null && tag.trim().isNotEmpty;
+    if (hasTag) {
       final upper = tag.trim().toUpperCase();
       if (!isValidBattleTag(upper)) return false;
       nextTag = upper;
     }
+    final safeAvatarIcon = avatarIcon != null
+        ? HaruChipIconRegistry.sanitizeServerIconKey(
+            avatarIcon,
+            fallback: HaruChipIconRegistry.sanitizeServerIconKey(
+              state.myProfile.avatarIcon,
+            ),
+          )
+        : null;
     final updated = state.myProfile.copyWith(
       nickname: nextNick,
       tag: nextTag,
-      avatarIcon: avatarIcon ?? state.myProfile.avatarIcon,
+      avatarIcon: safeAvatarIcon ?? state.myProfile.avatarIcon,
       profileImageUrl: photoUrl,
       clearProfileImageUrl: clearPhotoUrl,
     );
     state = state.copyWith(myProfile: updated);
-    _syncMyProfileToServer(updated);
+    _syncMyProfileToServer(
+      updated,
+      sendNickname: hasNick,
+      sendTag: hasTag,
+      sendAvatarIcon: safeAvatarIcon != null,
+      sendPhotoUrl: photoUrl != null || clearPhotoUrl,
+    );
     return true;
   }
 
@@ -237,17 +308,31 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
       regenerated = true;
     }
 
+    final safeAvatarIcon = avatarIcon != null
+        ? HaruChipIconRegistry.sanitizeServerIconKey(
+            avatarIcon,
+            fallback: HaruChipIconRegistry.sanitizeServerIconKey(
+              state.myProfile.avatarIcon,
+            ),
+          )
+        : null;
     final updated = state.myProfile.copyWith(
       nickname: trimmedNick,
       tag: candidateTag,
-      avatarIcon: avatarIcon ?? state.myProfile.avatarIcon,
+      avatarIcon: safeAvatarIcon ?? state.myProfile.avatarIcon,
       profileImageUrl: photoUrl,
       clearProfileImageUrl: clearPhotoUrl,
     );
 
     // Riverpod 상태 즉시 강제 갱신 + 서버(PATCH /api/users/me) 반영
     state = state.copyWith(myProfile: updated);
-    await _syncMyProfileToServer(updated);
+    await _syncMyProfileToServer(
+      updated,
+      sendNickname: true,
+      sendTag: true,
+      sendAvatarIcon: safeAvatarIcon != null,
+      sendPhotoUrl: photoUrl != null || clearPhotoUrl,
+    );
 
     return (
       ok: true,
@@ -259,8 +344,8 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
 
   Future<bool> _isFullHandleTakenByOther(String fullHandle) async {
     final lower = fullHandle.toLowerCase();
-    // 1) 로컬 디렉토리 중복 검사
-    for (final u in kDiscoverableSampleUsers) {
+    // 1) 로컬 샘플 디렉토리 중복 검사 (오프라인+샘플 모드 전용)
+    for (final u in _samples) {
       if (u.id != state.myProfile.id &&
           u.fullHandle.toLowerCase() == lower) {
         return true;
@@ -475,8 +560,67 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     await _refreshCategoryShareRequestsFromServer();
   }
 
-  /// 자동 연결 처리를 마친 수락 완료(`ACCEPTED`) 발신 요청 ID 캐시 (수동 해제 후 재연결 방지)
+  /// 자동 연결 처리를 마쳤거나 수동 해제한 수락 완료(`ACCEPTED`) 발신 요청 ID 영속 캐시
   final Set<String> _handledAcceptedOutgoingShareReqIds = <String>{};
+
+  void _loadHandledShareReqIds(LocalStore store) {
+    _handledAcceptedOutgoingShareReqIds.clear();
+    final raw = store.readString(_kHandledShareReqIdsStoreKey);
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        for (final item in decoded) {
+          if (item is String && item.isNotEmpty) {
+            _handledAcceptedOutgoingShareReqIds.add(item);
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  void _markHandledShareReqId(String reqId) {
+    if (reqId.isEmpty) return;
+    if (_handledAcceptedOutgoingShareReqIds.add(reqId)) {
+      try {
+        final store = ref.read(localStoreProvider);
+        final list = _handledAcceptedOutgoingShareReqIds.toList();
+        if (list.length > 300) {
+          list.removeRange(0, list.length - 300);
+          _handledAcceptedOutgoingShareReqIds
+            ..clear()
+            ..addAll(list);
+        }
+        store.writeString(_kHandledShareReqIdsStoreKey, jsonEncode(list));
+      } catch (_) {}
+    }
+  }
+
+  String _buildSafeTripRoomCode(String tripId, List<String> sortedUids) {
+    final safeTripToken = toCompactAsciiToken(tripId, maxLength: 24);
+    return 'travel_trip_${safeTripToken}_${sortedUids.join('_')}';
+  }
+
+  String _buildSafeCategoryRoomCode(
+    String categoryKey,
+    String? categoryId,
+    List<String> sortedUids,
+  ) {
+    if (categoryId != null && categoryId.isNotEmpty) {
+      final prefix = categoryId.startsWith('cat-')
+          ? 'cat-${toCompactAsciiToken(categoryId.substring(4), maxLength: 24)}'
+          : toCompactAsciiToken(categoryKey, maxLength: 24);
+      return '${prefix}_${sortedUids.join('_')}';
+    }
+    return '${categoryKey}_${sortedUids.join('_')}';
+  }
+
+  static final RegExp _validSharedRoomCodePattern = RegExp(
+    r'^(?:MIL-[A-Za-z0-9-]{4,56}|(?:[a-z_]{2,32}|cat-[A-Za-z0-9-]{1,36}|travel_trip_[A-Za-z0-9-]{1,32})_[A-Za-z0-9-]+_[A-Za-z0-9-]+)$',
+  );
+
+  bool _isValidSharedRoomCode(String roomId) =>
+      roomId.length <= 128 && _validSharedRoomCodePattern.hasMatch(roomId);
 
   /// 서버에서 받은 상대방 공유 메타데이터 병합 시 허용하는 도메인 키 화이트리스트.
   /// 제어용 키(`partnerUid`, `partnerRoomId`, `coEditors`, `isolatedInstance`, `linkedRoomId`,
@@ -542,7 +686,11 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
       }
       final serverIds = serverReqs.map((r) => r.id).toSet();
       final localOnly = state.categoryShareRequests
-          .where((r) => !serverIds.contains(r.id) && r.id.startsWith('csr_local_'))
+          .where(
+            (r) =>
+                !serverIds.contains(r.id) &&
+                (r.id.startsWith('csr-') || r.id.startsWith('csr_local_')),
+          )
           .toList();
       state = state.copyWith(
         categoryShareRequests: [...localOnly, ...serverReqs],
@@ -562,7 +710,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
             !state.isFriend(partner.id)) {
           continue;
         }
-        _handledAcceptedOutgoingShareReqIds.add(req.id);
+        _markHandledShareReqId(req.id);
         await _autoConnectAcceptedOutgoingShare(req);
       }
     } on ApiException catch (e) {
@@ -583,7 +731,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
 
       final roomId = req.roomId.isNotEmpty
           ? req.roomId
-          : 'travel_trip_${tripId}_${([state.myProfile.id, partner.id]..sort()).join('_')}';
+          : _buildSafeTripRoomCode(tripId, [state.myProfile.id, partner.id]..sort());
 
       try {
         final trips = ref.read(travelTripListProvider);
@@ -695,12 +843,12 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
 
     final uids = [state.myProfile.id, target.id]..sort();
     final roomId = isTrip
-        ? 'travel_trip_${trip!.id}_${uids.join('_')}'
-        : '${(categoryId != null && categoryId.isNotEmpty) ? categoryId : categoryKey}_${uids.join('_')}';
+        ? _buildSafeTripRoomCode(trip!.id, uids)
+        : _buildSafeCategoryRoomCode(categoryKey, categoryId, uids);
 
     final now = DateTime.now();
     var req = CategoryShareRequest(
-      id: 'csr_local_${now.microsecondsSinceEpoch}',
+      id: generateCompactId('csr'),
       categoryKey: categoryKey,
       categoryId: categoryId,
       categoryName: categoryName ?? categoryShareLabelForKey(categoryKey),
@@ -1052,7 +1200,10 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
 
     final roomId = req.roomId.isNotEmpty
         ? req.roomId
-        : 'travel_trip_${incomingTrip.id}_${([state.myProfile.id, req.fromUser.id]..sort()).join('_')}';
+        : _buildSafeTripRoomCode(
+            incomingTrip.id,
+            [state.myProfile.id, req.fromUser.id]..sort(),
+          );
     final linkKey = 'travel_trip:${incomingTrip.id}';
     final link = CategoryPartnerLink(
       categoryKey: linkKey,
@@ -1109,7 +1260,12 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
         ..remove(linkKey);
       state = state.copyWith(partnerLinks: nextLinks);
     }
-    // 해당 여행에 대해 내가 보냈던 미수락 요청도 정리
+    // 해당 여행에 대해 내가 보냈던 수락/미수락 요청 ID를 영속 차단 및 정리
+    for (final r in state.categoryShareRequests) {
+      if (r.isTripScope && r.targetTripId == tripId) {
+        _markHandledShareReqId(r.id);
+      }
+    }
     final hasTripReqs = state.categoryShareRequests
         .any((r) => r.isTripScope && r.targetTripId == tripId);
     if (hasTripReqs) {
@@ -1149,7 +1305,12 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
             linkedRoomId: local.linkedRoomId,
             detachedFromShared: false,
           );
-          ref.read(travelTripListProvider.notifier).updateTrip(remoteTrip);
+          _isApplyingRemoteTripSync = true;
+          try {
+            ref.read(travelTripListProvider.notifier).updateTrip(remoteTrip);
+          } finally {
+            _isApplyingRemoteTripSync = false;
+          }
         } catch (_) {}
       }
     }
@@ -1641,6 +1802,14 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
 
     final nextLinks = Map<String, CategoryPartnerLink>.from(state.partnerLinks)
       ..remove(linkKey);
+    for (final req in state.categoryShareRequests) {
+      final sameCategory = !req.isTripScope &&
+          ((categoryId != null && categoryId.isNotEmpty && req.categoryId == categoryId) ||
+              req.categoryKey == categoryKey);
+      if (sameCategory) {
+        _markHandledShareReqId(req.id);
+      }
+    }
     state = state.copyWith(partnerLinks: nextLinks);
 
     _updateCategoryPartnerMetadata(
@@ -1863,6 +2032,7 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     store.writeString(LocalStoreKeys.partnerSharedQueue, jsonEncode(queue));
 
     // 2) 카테고리 metadata['sharedCalendarEvents']에 공유 페이로드 미러링
+    List<Map<String, dynamic>> sharedEventsPayload = <Map<String, dynamic>>[entry];
     if (liveCat != null) {
       final meta = Map<String, dynamic>.from(liveCat.metadata ?? const {});
       final existingList = (meta['sharedCalendarEvents'] as List<dynamic>?)
@@ -1872,24 +2042,35 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
           <Map<String, dynamic>>[];
       existingList.removeWhere((e) => e['id'] == eventId);
       existingList.add(entry);
+      if (existingList.length > 200) {
+        existingList.removeRange(0, existingList.length - 200);
+      }
       meta['sharedCalendarEvents'] = existingList;
-      ref
-          .read(categoryListProvider.notifier)
-          .updateCategory(liveCat.copyWith(metadata: meta));
+      sharedEventsPayload = existingList;
+      _isApplyingRemoteCategorySync = true;
+      try {
+        ref
+            .read(categoryListProvider.notifier)
+            .updateCategory(liveCat.copyWith(metadata: meta));
+      } finally {
+        _isApplyingRemoteCategorySync = false;
+      }
     }
 
-    // 3) 서버 연결 시 공유방 페이로드 낙관적 락 푸시 (오프라인/실패 시 예외 무시)
-    final res = await _putSharedRoomPayloadWithOptimisticLock(
-      linkKey: categoryId,
-      roomId: roomId,
-      payload: {
-        'sharedMetadata': {
-          'lastSharedCalendarEvent': entry,
-        },
-        'updatedBy': state.myProfile.id,
-        'updatedAt': entry['updatedAt'],
-      },
-    );
+    // 3) 서버 연결 시 유효한 공유방 코드에 한해 'sharedCalendarEvents' 화이트리스트 키로 낙관적 락 푸시
+    final res = _isValidSharedRoomCode(roomId)
+        ? await _putSharedRoomPayloadWithOptimisticLock(
+            linkKey: categoryId,
+            roomId: roomId,
+            payload: {
+              'sharedMetadata': {
+                'sharedCalendarEvents': sharedEventsPayload,
+              },
+              'updatedBy': state.myProfile.id,
+              'updatedAt': entry['updatedAt'],
+            },
+          )
+        : null;
     if (res != null) {
       entry['syncedToServer'] = true;
       store.writeString(LocalStoreKeys.partnerSharedQueue, jsonEncode(queue));
@@ -1898,21 +2079,35 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
     return true;
   }
 
-  /// 내 프로필을 서버에 반영 (닉네임·태그·아바타·사진). 다른 사람이 이미 쓰는 핸들이면 서버가 409 → 무시.
-  Future<void> _syncMyProfileToServer(AppUser profile) async {
-    final photo = profile.profileImageUrl;
-    final serverPhoto = ref.read(currentUserProvider)?.profileImageUrl;
-    // 서버는 "내가 하루칩에 올린 사진"(또는 지금 서버 값)만 받는다 (보안 리뷰 M-3).
-    // 기기 로컬 경로·외부 URL 은 보내지 않아야 닉네임 등 다른 변경까지 거절되지 않는다.
-    final sendPhoto = photo == null || photo.isEmpty
-        ? ''
-        : (photo == serverPhoto || photo.contains('/api/files/') ? photo : null);
-    final res = await _server((api) => api.patch<Map<String, dynamic>>('/api/users/me', data: {
-          'nickname': profile.nickname,
-          'tag': profile.tag,
-          'avatarIcon': profile.avatarIcon,
-          if (sendPhoto != null) 'profileImageUrl': sendPhoto,
-        }));
+  /// 내 프로필을 서버에 반영 (변경된 필드만 PATCH — 아바타만 변경 시 nickname 미전송).
+  Future<void> _syncMyProfileToServer(
+    AppUser profile, {
+    bool sendNickname = false,
+    bool sendTag = false,
+    bool sendAvatarIcon = false,
+    bool sendPhotoUrl = false,
+  }) async {
+    final data = <String, dynamic>{};
+    if (sendNickname) data['nickname'] = profile.nickname;
+    if (sendTag) data['tag'] = profile.tag;
+    if (sendAvatarIcon) {
+      data['avatarIcon'] = HaruChipIconRegistry.sanitizeServerIconKey(
+        profile.avatarIcon,
+      );
+    }
+    if (sendPhotoUrl) {
+      final photo = profile.profileImageUrl;
+      final serverPhoto = ref.read(currentUserProvider)?.profileImageUrl;
+      // 서버는 "내가 하루칩에 올린 사진"(또는 지금 서버 값)만 받는다 (보안 리뷰 M-3).
+      final sendPhoto = photo == null || photo.isEmpty
+          ? ''
+          : (photo == serverPhoto || photo.contains('/api/files/') ? photo : null);
+      if (sendPhoto != null) data['profileImageUrl'] = sendPhoto;
+    }
+    if (data.isEmpty) return;
+    final res = await _server(
+      (api) => api.patch<Map<String, dynamic>>('/api/users/me', data: data),
+    );
     if (res != null) AuthService.instance.updateCurrentUser(AppUser.fromJson(res));
   }
 
@@ -1942,16 +2137,22 @@ class FriendSystemNotifier extends Notifier<FriendSystemState> {
           final targetId = (categoryId != null && categoryId.isNotEmpty)
               ? categoryId
               : (categories.any((c) => c.id == linkKey) ? linkKey : null);
-          for (final cat in categories) {
-            final matches =
-                targetId != null ? cat.id == targetId : cat.categoryKey == linkKey;
-            if (matches) {
-              final merged = Map<String, dynamic>.from(cat.metadata ?? {})
-                ..addAll(safeRemoteMeta);
-              ref
-                  .read(categoryListProvider.notifier)
-                  .updateCategory(cat.copyWith(metadata: merged));
+          _isApplyingRemoteCategorySync = true;
+          try {
+            for (final cat in categories) {
+              final matches = targetId != null
+                  ? cat.id == targetId
+                  : cat.categoryKey == linkKey;
+              if (matches) {
+                final merged = Map<String, dynamic>.from(cat.metadata ?? {})
+                  ..addAll(safeRemoteMeta);
+                ref
+                    .read(categoryListProvider.notifier)
+                    .updateCategory(cat.copyWith(metadata: merged));
+              }
             }
+          } finally {
+            _isApplyingRemoteCategorySync = false;
           }
         } catch (_) {}
       }

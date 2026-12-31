@@ -8,6 +8,7 @@ import '../../../core/icons/haruchip_icon_picker.dart';
 import '../../../core/icons/haruchip_icon_registry.dart';
 import '../../../core/icons/haruchip_icon_viewer.dart';
 import '../../../core/theme/category_theme_tokens.dart';
+import '../../../core/utils/compact_id.dart';
 import '../../../core/utils/safe_image_widget.dart';
 import '../../../design_system/app_spacing.dart';
 import '../../../design_system/app_touch_target.dart';
@@ -718,8 +719,17 @@ class _BabyOnboardingSheetState extends ConsumerState<_BabyOnboardingSheet> {
         imageQuality: 85,
       );
       if (image != null) {
-        final safeSource = await xFileToSafeImageSource(image);
+        final safeSource = await uploadOrSafeImageSource(
+          image,
+          folder: 'baby',
+        );
         if (mounted) {
+          if (safeSource == null || safeSource.isEmpty) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('사진 업로드에 실패했습니다. 잠시 후 다시 시도해주세요.')),
+            );
+            return;
+          }
           setState(() {
             _photoUrl = safeSource;
           });
@@ -2071,8 +2081,7 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
         final idx = e.key;
         final m = e.value;
         return m.toFandomMember(
-          idOverride:
-              'member_${presetMemberId(m.displayName)}_${DateTime.now().microsecondsSinceEpoch + idx}',
+          idOverride: generateCompactId('mem'),
           biasRank: idx == 0
               ? BiasRank.first
               : (idx == 1
@@ -2126,7 +2135,7 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
     if (!hasFandom) {
       ref.read(planListProvider.notifier).addItem(
             PlanItem(
-              id: 'fandom-$categoryId-start-${DateTime.now().microsecondsSinceEpoch}',
+              id: generateCompactId('fn-st'),
               title: '$starName 입덕일',
               date: _fandomStartDate,
               categoryKey: widget.category.categoryKey,
@@ -2141,7 +2150,7 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
     if (_debutDate != null && !existingItems.any((i) => i.title.contains('데뷔'))) {
       ref.read(planListProvider.notifier).addItem(
             PlanItem(
-              id: 'fandom-$categoryId-debut-${DateTime.now().microsecondsSinceEpoch}',
+              id: generateCompactId('fn-db'),
               title: '$starName 데뷔 기념일',
               date: _debutDate!,
               categoryKey: widget.category.categoryKey,
@@ -2159,7 +2168,7 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
       if (!existingItems.any((i) => i.title == title)) {
         ref.read(planListProvider.notifier).addItem(
               PlanItem(
-                id: 'fandom-$categoryId-bday-${member.id}-${DateTime.now().microsecondsSinceEpoch}',
+                id: generateCompactId('fn-bd'),
                 title: title,
                 date: member.birthDate,
                 categoryKey: widget.category.categoryKey,
@@ -2176,7 +2185,8 @@ class _FandomOnboardingSheetState extends ConsumerState<_FandomOnboardingSheet> 
   }
 
   String presetMemberId(String name) {
-    return name.replaceAll(RegExp(r'[^a-zA-Z0-9가-힣]'), '');
+    final ascii = name.replaceAll(RegExp(r'[^a-zA-Z0-9-]'), '');
+    return ascii.isNotEmpty ? ascii : generateCompactSuffix(6);
   }
 
   @override

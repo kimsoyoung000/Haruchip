@@ -602,16 +602,31 @@ class MonthGrid extends StatelessWidget {
       ),
     );
 
-    if (onEventLongPress != null) {
+    if (onEventLongPress != null || onDateDoubleTap != null) {
+      Offset? lastDoubleTapPos;
+      DateTime dateAt(Offset localPos) {
+        final spanCols = seg.endCol - seg.startCol + 1;
+        final colOffset =
+            (localPos.dx ~/ colWidth).clamp(0, spanCols - 1);
+        return weekStart.add(Duration(days: seg.startCol + colOffset));
+      }
+
       barContent = GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTapUp: (details) {
-          final spanCols = seg.endCol - seg.startCol + 1;
-          final colOffset =
-              (details.localPosition.dx ~/ colWidth).clamp(0, spanCols - 1);
-          onDateSelected(weekStart.add(Duration(days: seg.startCol + colOffset)));
-        },
-        onLongPress: () => onEventLongPress!(ev),
+        onTapUp: (details) => onDateSelected(dateAt(details.localPosition)),
+        onDoubleTapDown: onDateDoubleTap != null
+            ? (details) => lastDoubleTapPos = details.localPosition
+            : null,
+        onDoubleTap: onDateDoubleTap != null
+            ? () {
+                final targetDate = lastDoubleTapPos != null
+                    ? dateAt(lastDoubleTapPos!)
+                    : weekStart.add(Duration(days: seg.startCol));
+                onDateDoubleTap!(targetDate);
+              }
+            : null,
+        onLongPress:
+            onEventLongPress != null ? () => onEventLongPress!(ev) : null,
         child: barContent,
       );
     } else {

@@ -162,7 +162,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('환경 설정 및 데이터 관리'), findsOneWidget);
-      expect(find.text(SettingsScreen.userUniqueCode), findsOneWidget);
+      expect(find.text('내 프로필 코드'), findsOneWidget);
+      expect(find.text('HARU-8921-X9'), findsNothing);
       expect(find.text('대시보드 숨김 카드 보관함'), findsOneWidget);
       expect(find.text('휴지통 (30일 복구 보존)'), findsOneWidget);
       expect(find.text('모바일 홈/잠금화면 위젯 시뮬레이터'), findsOneWidget);

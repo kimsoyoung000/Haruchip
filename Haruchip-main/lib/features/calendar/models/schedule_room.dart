@@ -785,6 +785,10 @@ class ScheduleRoom {
     required this.inviteCode,
     required this.members,
     required this.dates,
+    this.hostUid,
+    this.inviteCodeExpiresAt,
+    this.availability = const {},
+    this.createdAt,
     this.description,
     this.categoryTag = '모임',
     this.sharedEventColorHex = '#FFE699',
@@ -805,6 +809,10 @@ class ScheduleRoom {
   final String id;
   final String name;
   final String inviteCode; // 8~10자리 보안 코드
+  final String? hostUid;
+  final DateTime? inviteCodeExpiresAt;
+  final Map<String, dynamic> availability;
+  final DateTime? createdAt;
   final String? description;
   final String categoryTag;
 
@@ -837,10 +845,15 @@ class ScheduleRoom {
   final bool isDeleted;
   final DateTime? deletedAt;
 
-  /// 모임 생성자 ID (방장 기준 파생)
+  /// 모임 생성자 ID (서버 `hostUid` 우선, 없으면 방장 멤버 기준 파생)
   String get creatorId =>
-      members.where((m) => m.role == GroupRole.host).map((m) => m.userId).firstOrNull ??
-      '';
+      (hostUid != null && hostUid!.isNotEmpty)
+          ? hostUid!
+          : (members
+                  .where((m) => m.role == GroupRole.host)
+                  .map((m) => m.userId)
+                  .firstOrNull ??
+              '');
 
   /// 단일 표준 `GroupRoom` 모델로 파생(Projection)
   GroupRoom toGroupRoom({DateTime? createdAt}) => GroupRoom(
@@ -849,7 +862,7 @@ class ScheduleRoom {
         categoryTag: categoryTag,
         groupCommonColorHex: sharedEventColorHex,
         creatorId: creatorId,
-        createdAt: createdAt ?? DateTime.now(),
+        createdAt: createdAt ?? this.createdAt ?? DateTime.now(),
         members: members,
       );
 
@@ -857,6 +870,10 @@ class ScheduleRoom {
     String? id,
     String? name,
     String? inviteCode,
+    String? hostUid,
+    DateTime? inviteCodeExpiresAt,
+    Map<String, dynamic>? availability,
+    DateTime? createdAt,
     String? description,
     String? categoryTag,
     String? sharedEventColorHex,
@@ -879,6 +896,10 @@ class ScheduleRoom {
       id: id ?? this.id,
       name: name ?? this.name,
       inviteCode: inviteCode ?? this.inviteCode,
+      hostUid: hostUid ?? this.hostUid,
+      inviteCodeExpiresAt: inviteCodeExpiresAt ?? this.inviteCodeExpiresAt,
+      availability: availability ?? this.availability,
+      createdAt: createdAt ?? this.createdAt,
       description: description ?? this.description,
       categoryTag: categoryTag ?? this.categoryTag,
       sharedEventColorHex: sharedEventColorHex ?? this.sharedEventColorHex,
@@ -907,6 +928,11 @@ class ScheduleRoom {
         'id': id,
         'name': name,
         'inviteCode': inviteCode,
+        if (hostUid != null) 'hostUid': hostUid,
+        if (inviteCodeExpiresAt != null)
+          'inviteCodeExpiresAt': inviteCodeExpiresAt!.toIso8601String(),
+        if (availability.isNotEmpty) 'availability': availability,
+        if (createdAt != null) 'createdAt': createdAt!.toIso8601String(),
         if (description != null) 'description': description,
         'categoryTag': categoryTag,
         'sharedEventColorHex': sharedEventColorHex,
@@ -968,6 +994,16 @@ class ScheduleRoom {
       id: json['id'] as String? ?? 'room-${DateTime.now().microsecondsSinceEpoch}',
       name: json['name'] as String? ?? '모임',
       inviteCode: json['inviteCode'] as String? ?? '',
+      hostUid: json['hostUid'] as String?,
+      inviteCodeExpiresAt: json['inviteCodeExpiresAt'] is String
+          ? DateTime.tryParse(json['inviteCodeExpiresAt'] as String)
+          : null,
+      availability: json['availability'] is Map
+          ? Map<String, dynamic>.from(json['availability'] as Map)
+          : const {},
+      createdAt: json['createdAt'] is String
+          ? DateTime.tryParse(json['createdAt'] as String)
+          : null,
       description: json['description'] as String?,
       categoryTag: json['categoryTag'] as String? ?? '모임',
       sharedEventColorHex: json['sharedEventColorHex'] as String? ?? '#FFE699',

@@ -179,7 +179,9 @@ class _JoinRoomDialogState extends ConsumerState<_JoinRoomDialog> {
                 Expanded(
                   child: TextField(
                     controller: _nicknameController,
+                    maxLength: 20,
                     decoration: InputDecoration(
+                      counterText: '',
                       hintText: '내 이름 / 닉네임',
                       hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
                       filled: true,
