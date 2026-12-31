@@ -195,8 +195,40 @@ class HaruchipApi {
       final res = await call();
       return res.data;
     } on DioException catch (e) {
+      if (e.requestOptions.path.contains('/auth/login/')) {
+        debugPrint(
+          '[KAKAO_LOGIN_DEBUG] HaruchipApi DioException '
+          'path=${e.requestOptions.path} '
+          'type=${e.type} '
+          'status=${e.response?.statusCode} '
+          'body=${_sanitizeDebugBody(e.response?.data)}',
+        );
+      }
       throw toApiException(e);
     }
+  }
+
+  static String _sanitizeDebugBody(dynamic data) {
+    if (data == null) return 'null';
+    if (data is Map) {
+      final safe = <String, dynamic>{};
+      for (final entry in data.entries) {
+        final k = entry.key.toString();
+        final lower = k.toLowerCase();
+        if (lower.contains('token') ||
+            lower.contains('secret') ||
+            lower.contains('password') ||
+            lower.contains('key')) {
+          safe[k] = '<redacted>';
+        } else {
+          safe[k] = entry.value;
+        }
+      }
+      final encoded = safe.toString();
+      return encoded.length > 400 ? '${encoded.substring(0, 400)}...' : encoded;
+    }
+    final text = data.toString();
+    return text.length > 400 ? '${text.substring(0, 400)}...' : text;
   }
 
   static ApiException toApiException(DioException e) {

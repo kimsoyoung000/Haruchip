@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import '../../models/user/app_user.dart';
 import '../api/haruchip_api.dart';
 import 'apple_auth_service.dart';
@@ -163,6 +165,10 @@ class AuthService {
 
   Future<AuthResult> signInWithKakao({SignupConsent? consent}) async {
     final accessToken = await KakaoAuthService.instance.obtainAccessToken();
+    debugPrint(
+      '[KAKAO_LOGIN_DEBUG] AuthService.signInWithKakao calling backend '
+      '(hasAccessToken=${accessToken.isNotEmpty})',
+    );
     return _social('kakao', {
       'accessToken': accessToken,
       'nickname': generateRandomNickname(),
@@ -212,13 +218,21 @@ class AuthService {
 
   Future<AuthResult> _authCall(String path, Map<String, dynamic> body) async {
     final api = _requireApi();
+    debugPrint('[KAKAO_LOGIN_DEBUG] AuthService._authCall POST $path');
     final res = await api.post<Map<String, dynamic>>(path, data: body, auth: false);
     if (res == null ||
         res['user'] is! Map ||
         res['accessToken'] is! String ||
         res['refreshToken'] is! String) {
+      debugPrint(
+        '[KAKAO_LOGIN_DEBUG] AuthService._authCall invalid response shape: '
+        'keys=${res?.keys.toList()}',
+      );
       throw ApiException(0, 'INVALID_RESPONSE', '로그인 응답 형식이 올바르지 않아요.');
     }
+    debugPrint(
+      '[KAKAO_LOGIN_DEBUG] AuthService._authCall ok (keys=${res.keys.toList()}, isNewUser=${res['isNewUser']})',
+    );
     final rawUser = AppUser.fromJson(Map<String, dynamic>.from(res['user'] as Map));
     final user = await _enrichKakaoEmailIfEmpty(rawUser);
     await api.replaceSession(

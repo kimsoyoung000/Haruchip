@@ -1,4 +1,6 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
@@ -172,12 +174,22 @@ class _LoginScreenState extends State<LoginScreen> {
         SocialProvider.apple => await auth.signInWithApple(consent: consent),
       };
       if (!mounted) return;
+      debugPrint(
+        '[KAKAO_LOGIN_DEBUG] LoginScreen auth succeeded for $provider '
+        '(isNewUser=${result.isNewUser}), entering _afterSignIn',
+      );
       await _afterSignIn(result);
     } on AuthCancelledException {
+      debugPrint('[KAKAO_LOGIN_DEBUG] LoginScreen caught AuthCancelledException ($provider)');
       // 사용자가 로그인 창을 닫음 — 조용히 무시
     } on AuthUnavailableException catch (e) {
+      debugPrint('[KAKAO_LOGIN_DEBUG] LoginScreen caught AuthUnavailableException ($provider): ${e.message}');
       _showError(e.message);
     } on ApiException catch (e) {
+      debugPrint(
+        '[KAKAO_LOGIN_DEBUG] LoginScreen caught ApiException ($provider): '
+        'status=${e.status}, code=${e.code}, message=${e.message}',
+      );
       if (e.code == 'U003' && mounted) {
         // "이미 계정이 있으신가요?"로 들어왔지만 사실 처음 가입하는 경우 → 약관 동의부터
         _showError('처음 오셨네요! 약관에 동의하면 바로 가입돼요.');
@@ -186,11 +198,46 @@ class _LoginScreenState extends State<LoginScreen> {
         return;
       }
       _showError(e.message);
-    } catch (e) {
+    } catch (e, st) {
+      final extra = e is DioException
+          ? ' status=${e.response?.statusCode} type=${e.type} body=${_sanitizeDebugBody(e.response?.data)}'
+          : e is PlatformException
+              ? ' code=${e.code} message=${e.message} details=${e.details}'
+              : '';
+      debugPrint(
+        '[KAKAO_LOGIN_DEBUG] LoginScreen caught unexpected error ($provider): '
+        '${e.runtimeType}: $e$extra\n$st',
+      );
       _showError('${_label(provider)} 로그인에 실패했습니다. 잠시 후 다시 시도해주세요.');
     } finally {
       if (mounted) setState(() => _loading = null);
     }
+  }
+
+  static String _sanitizeDebugBody(dynamic data) {
+    if (data == null) return 'null';
+    if (data is Map) {
+      final safe = <String, dynamic>{};
+      for (final entry in data.entries) {
+        final k = entry.key.toString();
+        final lower = k.toLowerCase();
+        if (lower.contains('token') ||
+            lower.contains('secret') ||
+            lower.contains('password') ||
+            lower.contains('key')) {
+          safe[k] = '<redacted>';
+        } else {
+          safe[k] = entry.value;
+        }
+      }
+      final s = safe.toString();
+      return s.length > 400 ? '${s.substring(0, 400)}...' : s;
+    }
+    final s = data.toString();
+    if (s.toLowerCase().contains('token') || s.toLowerCase().contains('secret')) {
+      return '<redacted len=${s.length}>';
+    }
+    return s.length > 400 ? '${s.substring(0, 400)}...' : s;
   }
 
   void _showError(String message) {

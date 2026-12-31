@@ -1,5 +1,6 @@
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter/services.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:kakao_flutter_sdk_user/kakao_flutter_sdk_user.dart';
 
 import '../api/api_config.dart';
@@ -41,22 +42,73 @@ class KakaoAuthService {
     }
     try {
       OAuthToken token;
-      if (await isKakaoTalkInstalled()) {
+      final talkInstalled = await isKakaoTalkInstalled();
+      debugPrint(
+        '[KAKAO_LOGIN_DEBUG] obtainAccessToken start (talkInstalled=$talkInstalled)',
+      );
+      if (talkInstalled) {
         try {
           token = await UserApi.instance.loginWithKakaoTalk();
         } catch (e) {
           // 카카오톡 로그인 화면에서 사용자가 취소한 경우엔 계정 로그인으로 넘어가지 않는다
           if (_isCancel(e)) rethrow;
+          debugPrint(
+            '[KAKAO_LOGIN_DEBUG] loginWithKakaoTalk failed -> fallback to account: '
+            '${_describeError(e)}',
+          );
           token = await UserApi.instance.loginWithKakaoAccount();
         }
       } else {
         token = await UserApi.instance.loginWithKakaoAccount();
       }
+      debugPrint(
+        '[KAKAO_LOGIN_DEBUG] Kakao SDK login succeeded (hasToken=${token.accessToken.isNotEmpty})',
+      );
       return token.accessToken;
-    } catch (e) {
-      if (_isCancel(e)) throw const AuthCancelledException();
+    } catch (e, st) {
+      if (_isCancel(e)) {
+        debugPrint('[KAKAO_LOGIN_DEBUG] Kakao SDK login cancelled: ${e.runtimeType}');
+        throw const AuthCancelledException();
+      }
+      debugPrint(
+        '[KAKAO_LOGIN_DEBUG] Kakao SDK login failed: ${_describeError(e)}\n$st',
+      );
       rethrow;
     }
+  }
+
+  static String _describeError(Object e) {
+    if (e is DioException) {
+      return 'DioException(type=${e.type}, status=${e.response?.statusCode}, '
+          'body=${_sanitizeBody(e.response?.data)})';
+    }
+    if (e is PlatformException) {
+      return 'PlatformException(code=${e.code}, message=${e.message}, details=${e.details})';
+    }
+    return '${e.runtimeType}: $e';
+  }
+
+  static String _sanitizeBody(dynamic data) {
+    if (data == null) return 'null';
+    if (data is Map) {
+      final safe = <String, dynamic>{};
+      for (final entry in data.entries) {
+        final k = entry.key.toString();
+        final lower = k.toLowerCase();
+        if (lower.contains('token') ||
+            lower.contains('secret') ||
+            lower.contains('password') ||
+            lower.contains('key')) {
+          safe[k] = '<redacted>';
+        } else {
+          safe[k] = entry.value;
+        }
+      }
+      final s = safe.toString();
+      return s.length > 400 ? '${s.substring(0, 400)}...' : s;
+    }
+    final s = data.toString();
+    return s.length > 400 ? '${s.substring(0, 400)}...' : s;
   }
 
   static bool _isCancel(Object e) =>
